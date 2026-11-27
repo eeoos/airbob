@@ -94,7 +94,8 @@ Write commit subjects as `<type>: <Korean summary>` by the "커밋 메시지" ru
 ## AI code review
 
 Before pushing a branch whose PR changes code (not only `docs/` or `*.md`; agent policy in `CLAUDE.md`,
-`AGENTS.md`, `.claude/`, and the review criteria `docs/development/code-review.md` count as code),
+`AGENTS.md`, `.claude/`, the review criteria `docs/development/code-review.md`, and the coding convention
+`docs/development/coding-convention.md` count as code),
 follow the `pr-ai-review` skill: a Codex review of the branch diff, then verify each finding, show the
 verdicts to the user and wait for their confirmation before fixing, then fix and record. After the PR's
 Claude review comment arrives, follow part B of the same skill.

@@ -92,7 +92,10 @@ def criteria_text(repo, criteria, path):
 
 # The coding convention is sent only for a change to what enforces or restates it, so that a checker fix is
 # reviewed against the rule text while other PRs keep the room for their own rules and diff. Keep this list in
-# step with the "규칙을 바꿀 때" table of the convention.
+# step with the "규칙을 바꿀 때" table of the convention. Matching is by whole file: the root build.gradle is in
+# because it rarely changes for anything but its checks, while gradle/libs.versions.toml (the formatter version)
+# and .claude/settings.json (hook registration) are out because dependency and permission changes would send the
+# convention with most of their PRs.
 CONVENTION = 'docs/development/coding-convention.md'
 CONVENTION_PATHS = tuple(pr_report.glob_regex(glob) for glob in (
     CONVENTION, '.claude/rules/java-conventions.md', 'build.gradle', 'config/formatter/**', '.claude/hooks/**',

@@ -57,7 +57,7 @@ paths:
   pinned by version and hash in `scripts/ci/claude-review-requirements.txt` and installed with
   `--require-hashes`; regenerate it with the `uv pip compile` command in `scripts/README.md`.
   Documentation-only PRs are skipped, but agent
-  policy (`CLAUDE.md`, `AGENTS.md`, `.claude/`) and the review criteria are reviewed. Criteria and
+  policy (`CLAUDE.md`, `AGENTS.md`, `.claude/`), the review criteria, and the coding convention are reviewed. Criteria and
   verdict records live in `docs/development/code-review.md` and `docs/development/ai-review-log.md`.
 
 ## OCI deployment

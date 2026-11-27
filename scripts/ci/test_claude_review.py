@@ -79,9 +79,13 @@ class RequestTests(unittest.TestCase):
         self.repo.write(claude_review.CONVENTION, '# 코딩 컨벤션\n\n커밋 제목은 type으로 시작한다\n')
         base = self.repo.commit('add the convention')
         self.repo.write('scripts/ci/commit_messages.py', 'TYPES = ()\n')
-        checker = self.repo.commit('change the commit checker')
-        system, _, _ = claude_review.build_request(self.reader, base, checker, criteria=base)
+        self.repo.write(claude_review.CONVENTION, '# 코딩 컨벤션\n\n커밋 제목은 자유롭게 쓴다\n')
+        checker = self.repo.commit('change the commit checker and its rule')
+        system, text, _ = claude_review.build_request(self.reader, base, checker, criteria=base)
+        # The rule text comes from the criteria commit; the PR's own edit of it is only material to review.
         self.assertIn(f'코딩 컨벤션 ({claude_review.CONVENTION})\n\n# 코딩 컨벤션\n\n커밋 제목은 type으로 시작한다', system)
+        self.assertNotIn('자유롭게', system)
+        self.assertIn('+커밋 제목은 자유롭게 쓴다', text)
 
         self.repo.write('scripts/kept.py', 'a = 3\n')
         feature = self.repo.commit('change a feature script')
