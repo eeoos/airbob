@@ -39,7 +39,7 @@ paths:
   API data, and the criteria and rules come from the default-branch commit the workflow runs, so a PR
   cannot change how it is reviewed; never check out, install from, or run anything from the PR head in
   that job. The criteria and rules go in the system prompt and the PR only in the user message, as
-  material to review; the coding convention joins them only for a change to its checkers or copies
+  material to review; the coding convention joins them only for a change to its checkers, its copies, or the convention itself
   (`CONVENTION_PATHS`). The job runs only when the event links exactly one PR. The run log, not the PR
   comment, is the review of record, because a PR's own workflow can post a look-alike comment. The script
   sends one review request to the Messages API with no tools (structured output; the SDK retries up to

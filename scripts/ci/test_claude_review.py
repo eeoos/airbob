@@ -75,37 +75,50 @@ class RequestTests(unittest.TestCase):
         self.assertIn('전체 내용을 싣지 않은 파일(크기 한도 또는 바이너리, diff만 있음): ', text)
         self.assertIn('제목: (없음)\n\n(설명 없음)', text)
 
-    def test_the_convention_is_sent_only_when_the_change_touches_what_enforces_it(self):
+    def test_the_convention_is_sent_only_when_the_change_touches_it_or_what_enforces_it(self):
+        heading = f'코딩 컨벤션 ({claude_review.CONVENTION})\n\n# 코딩 컨벤션\n\n커밋 제목은 type으로 시작한다'
         self.repo.write(claude_review.CONVENTION, '# 코딩 컨벤션\n\n커밋 제목은 type으로 시작한다\n')
         base = self.repo.commit('add the convention')
+
         self.repo.write('scripts/ci/commit_messages.py', 'TYPES = ()\n')
+        checker = self.repo.commit('change only the commit checker')
+        system, _, _ = claude_review.build_request(self.reader, base, checker, criteria=base)
+        self.assertIn(heading, system)
+
         self.repo.write(claude_review.CONVENTION, '# 코딩 컨벤션\n\n커밋 제목은 자유롭게 쓴다\n')
-        checker = self.repo.commit('change the commit checker and its rule')
-        system, text, _ = claude_review.build_request(self.reader, base, checker, criteria=base)
+        rule = self.repo.commit('change only the rule')
+        system, text, _ = claude_review.build_request(self.reader, checker, rule, criteria=base)
         # The rule text comes from the criteria commit; the PR's own edit of it is only material to review.
-        self.assertIn(f'코딩 컨벤션 ({claude_review.CONVENTION})\n\n# 코딩 컨벤션\n\n커밋 제목은 type으로 시작한다', system)
+        self.assertIn(heading, system)
         self.assertNotIn('자유롭게', system)
         self.assertIn('+커밋 제목은 자유롭게 쓴다', text)
 
         self.repo.write('scripts/kept.py', 'a = 3\n')
         feature = self.repo.commit('change a feature script')
-        system, _, _ = claude_review.build_request(self.reader, checker, feature, criteria=base)
+        system, _, _ = claude_review.build_request(self.reader, rule, feature, criteria=base)
         self.assertNotIn(claude_review.CONVENTION, system)
 
     def test_criteria_and_rules_come_from_the_criteria_commit(self):
         # Neither the PR head nor a base branch the PR stacks on can weaken what the PR is reviewed against.
+        self.repo.write(claude_review.CONVENTION, '# 원래 규칙\n')
+        criteria = self.repo.commit('the default branch with the convention')
         self.repo.write(claude_review.GUIDE, '# 약해진 기준\n')
         self.repo.write('.claude/rules/ci.md', '---\npaths:\n  - "nothing/**"\n---\n')
+        self.repo.write(claude_review.CONVENTION, '# base에서 약해진 규칙\n')
         stacked_base = self.repo.commit('a base branch that weakens the rules')
         self.repo.write('scripts/kept.py', 'a = 2\n')
+        self.repo.write('scripts/ci/commit_messages.py', 'TYPES = ()\n')
         self.repo.write('CLAUDE.md', '# Weakened\n')
-        head = self.repo.commit('weaken more and change a script')
+        self.repo.write(claude_review.CONVENTION, '# head에서 약해진 규칙\n')
+        head = self.repo.commit('weaken more and change a script and the checker')
 
-        system, _, _ = claude_review.build_request(self.reader, stacked_base, head, criteria=self.base)
+        system, _, _ = claude_review.build_request(self.reader, stacked_base, head, criteria=criteria)
 
         self.assertIn('# 리뷰 기준 (docs/development/code-review.md)\n\n# 리뷰 기준\n', system)
         self.assertIn('# 프로젝트 규칙 (CLAUDE.md)\n\n# Project\n', system)
         self.assertIn('(.claude/rules/ci.md)\n\n' + RULE, system)
+        self.assertIn(f'({claude_review.CONVENTION})\n\n# 원래 규칙', system)
+        self.assertNotIn('약해진 규칙', system)
 
     def test_criteria_the_pr_adds_are_not_used(self):
         directory = tempfile.TemporaryDirectory()
