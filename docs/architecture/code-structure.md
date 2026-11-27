@@ -191,10 +191,10 @@ airbob/
 ├─ core/core-api        유일한 실행 모듈 (Presentation, Business, Implement, JPA 엔티티)
 ├─ support/monitoring   actuator, prometheus 의존성과 monitoring.yml
 ├─ support/logging      logging.yml
-├─ clients/client-slack, clients/client-toss-payments, clients/client-google-geocoding, clients/client-aws-s3   외부 연동 전송 계층만 담당
-├─ tests/api-docs       Spring REST Docs 전환 시 생성
-└─ (선택) core/core-enum, storage/db-core   엔티티를 분리하는 단계에서 생성
+└─ clients/client-slack, clients/client-toss-payments, clients/client-google-geocoding, clients/client-aws-s3   외부 연동 전송 계층만 담당
 ```
+
+앞으로 생길 수 있는 모듈(REST Docs 전환의 `tests/api-docs`, 엔티티 분리의 `core/core-enum`·`storage/db-core`)은 [이전 기록의 PR 로드맵](migration-history.md#pr-로드맵)에 있다.
 
 - 외부 시스템의 응답을 어떻게 해석하는지는 core-api가 맡는다. 예를 들어 결제 결과 분류와 운영 알림 재시도 의미가 여기에 해당한다. client 모듈은 HTTP 요청과 응답 매핑만 맡는다.
 - JPA 엔티티는 상태 전이 로직을 가진 도메인 모델이다. 그래서 당분간 core-api에 둔다.

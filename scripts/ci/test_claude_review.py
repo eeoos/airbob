@@ -75,6 +75,19 @@ class RequestTests(unittest.TestCase):
         self.assertIn('전체 내용을 싣지 않은 파일(크기 한도 또는 바이너리, diff만 있음): ', text)
         self.assertIn('제목: (없음)\n\n(설명 없음)', text)
 
+    def test_the_convention_is_sent_only_when_the_change_touches_what_enforces_it(self):
+        self.repo.write(claude_review.CONVENTION, '# 코딩 컨벤션\n\n커밋 제목은 type으로 시작한다\n')
+        base = self.repo.commit('add the convention')
+        self.repo.write('scripts/ci/commit_messages.py', 'TYPES = ()\n')
+        checker = self.repo.commit('change the commit checker')
+        system, _, _ = claude_review.build_request(self.reader, base, checker, criteria=base)
+        self.assertIn(f'코딩 컨벤션 ({claude_review.CONVENTION})\n\n# 코딩 컨벤션\n\n커밋 제목은 type으로 시작한다', system)
+
+        self.repo.write('scripts/kept.py', 'a = 3\n')
+        feature = self.repo.commit('change a feature script')
+        system, _, _ = claude_review.build_request(self.reader, checker, feature, criteria=base)
+        self.assertNotIn(claude_review.CONVENTION, system)
+
     def test_criteria_and_rules_come_from_the_criteria_commit(self):
         # Neither the PR head nor a base branch the PR stacks on can weaken what the PR is reviewed against.
         self.repo.write(claude_review.GUIDE, '# 약해진 기준\n')

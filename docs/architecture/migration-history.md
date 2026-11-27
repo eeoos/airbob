@@ -1,7 +1,7 @@
 # 템플릿 구조 이전 기록
 
 airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spring-boot-java-template)의 구조로 옮긴 과정의 기록이다.
-이전은 PR 1~18로 끝났다(2026-11-24). 지금 구조와 규칙은 [코드 구조](code-structure.md)가 기준이고, 이 문서는 경과와 남은 선택 단계만 담는다.
+이전은 PR 1~18로 끝났다(2026-11-24). 각 PR은 동작을 바꾸지 않는 구조 변경으로 끝내고 따로 검증할 수 있게 나눴다. 지금 구조와 규칙은 [코드 구조](code-structure.md)가 기준이고, 이 문서는 경과와 남은 선택 단계만 담는다.
 
 ## ArchUnit 동결 위반의 변화
 
@@ -154,7 +154,7 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 1. Service의 세부 구현을 Reader/Writer/Validator로 추출한다. Service에는 흐름만 남긴다.
    잠금 순서와 트랜잭션 경계는 그대로 둔다. 잠금을 잡는 조회는 Reader의 `...ForUpdate` 메서드로 옮기고, Business가 그 순서대로 호출한다.
 2. Business 시그니처에서 Request/Response를 제거한다. 변환은 Controller와 DTO 팩토리가 맡는다.
-   기준은 위의 "Business 입출력과 도메인 레코드"를 따른다. 서비스를 직접 호출하는 통합 테스트는 결과를 `XxxResponse.from`으로 바꿔 기존 JSON 계약 단언을 유지한다.
+   기준은 [코드 구조](code-structure.md#business-입출력과-도메인-레코드)의 "Business 입출력과 도메인 레코드"를 따른다. 서비스를 직접 호출하는 통합 테스트는 결과를 `XxxResponse.from`으로 바꿔 기존 JSON 계약 단언을 유지한다.
 3. Business가 받는 조회 결과를 `repository` 패키지 밖의 도메인 레코드로 바꾼다. 응답 DTO의 `@QueryProjection`도 도메인 레코드로 옮긴다.
 
 **3단계: 패키지 이동** (wishlist는 PR 7c)

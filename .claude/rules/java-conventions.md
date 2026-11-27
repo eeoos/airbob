@@ -13,6 +13,8 @@ review checks.
 ## Names
 
 - Use English words, never romanized Korean. Put a Korean test description in `@DisplayName`.
+- Packages are lowercase; classes are UpperCamelCase; methods and variables are lowerCamelCase; constants are
+  UPPER_SNAKE_CASE (`retryCount`, not `retry_count`).
 - Capitalize only the first letter of an abbreviation, two-letter ones included: `userId`, `ioError`, not
   `userID`. Do not copy an enum constant into a method name (`returnsCardDescription`, not `CARD_description`).
 - Name classes with nouns and interfaces with nouns or adjectives. Start methods with a verb or a
