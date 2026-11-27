@@ -26,8 +26,7 @@ paths:
 - `scripts/ci/contracts.py` runs in the `scope` job and fails CI when an archived `load-test/` file no
   longer matches `load-test/archive-source.json` or an applied Flyway migration is edited or deleted.
 - `scripts/ci/commit_messages.py` runs in the `scope` job on pull requests only and fails CI when a
-  non-merge commit subject in `base..head` is not `<type>: <summary>` with an allowed type and Korean
-  in the summary, followed by a blank line (rule in `docs/development/coding-convention.md`).
+  non-merge commit in `base..head` breaks the commit message rule in `docs/development/coding-convention.md`.
 - PR report: `ci.yml`'s `report` job collects deterministic facts read-only (`scripts/ci/pr_report.py`)
   and is not part of `CI result`; `pr-report.yml` (`workflow_run`, default-branch code) posts the one
   sticky comment. Never add `pull-requests: write` or `actions: read` to `ci.yml`: CD reuses it with

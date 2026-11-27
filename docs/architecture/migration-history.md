@@ -1,0 +1,188 @@
+# 템플릿 구조 이전 기록
+
+airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spring-boot-java-template)의 구조로 옮긴 과정의 기록이다.
+이전은 PR 1~18로 끝났다(2026-11-24). 지금 구조와 규칙은 [코드 구조](code-structure.md)가 기준이고, 이 문서는 경과와 남은 선택 단계만 담는다.
+
+## ArchUnit 동결 위반의 변화
+
+동결 시점(PR 6)의 위반 수는 다음과 같다. 규칙과 동결 방식은 [코드 구조의 ArchUnit](code-structure.md#archunit으로-규칙-강제)에 있다.
+
+| 규칙 | 위반 |
+|---|---|
+| 다른 도메인의 Repository 사용 | 35 (클래스 → Repository 쌍) |
+| 도메인 순환 | 26개 간선(13쌍): accommodation↔image·reservation·review·search·wishlist, auth↔member, image↔review, payment↔accommodation·reservation·search, reservation↔review·search, review↔search, search↔wishlist |
+| 엔티티·임베디드 타입의 DTO·service 의존 | 14 |
+
+진행 현황(저장소 기준):
+
+| 시점 | Repository 사용 | 순환 간선 | 엔티티 의존 |
+|---|---|---|---|
+| PR 6 (동결) | 35 | 26 | 14 |
+| PR 7a (wishlist 경계) | 30 | 22 (wishlist 관련 4개 해소) | 14 |
+| PR 10a (auth·member 경계) | 27 | 20 (auth ↔ member 해소) | 14 |
+| PR 10b-1 (member Repository 사용 정리) | 22 | 20 | 14 |
+| PR 10b-2 (member 이전) | 22 | 20 | 13 (`Member` → 가입 요청 DTO 해소) |
+| PR 11 (image 이전) | 22 | 16 (image ↔ accommodation, image ↔ review 해소) | 13 |
+| PR 12a (review 경계) | 18 | 10 (review ↔ accommodation, review ↔ reservation, review ↔ search 해소) | 13 |
+| PR 12b (review 이전) | 18 | 10 | 13 |
+| PR 13a (accommodation Repository 사용 정리) | 9 | 10 | 13 |
+| PR 13b (accommodation 순환 정리) | 9 | 5 (accommodation ↔ reservation, accommodation ↔ search, payment → accommodation 해소) | 13 |
+| PR 13c (accommodation 엔티티 입력) | 9 | 5 | 9 (`Accommodation`·`Address`·`OccupancyPolicy` → 요청 DTO·`GeocodeResult` 해소) |
+| PR 13d (accommodation 쓰기 계층화) | 9 | 5 | 9 |
+| PR 13e (accommodation 상세 캐시 값) | 9 | 5 | 9 |
+| PR 13f (accommodation 조회 출력) | 9 | 5 | 9 |
+| PR 13g (accommodation 이전) | 9 | 5 | 9 |
+| PR 14a (coupon 입력과 사용 처리) | 9 | 5 | 7 (`Coupon` → 요청 DTO 해소) |
+| PR 14b (coupon 계층화) | 9 | 5 | 7 |
+| PR 14c (coupon 이전) | 9 | 5 | 7 |
+| PR 15a (reservation 경계) | 0 (payment·search → reservation Repository 해소) | 2 (reservation ↔ search, payment → search 해소) | 7 |
+| PR 15b (reservation 취소 경로와 견적 입력) | 0 | 2 | 6 (`ReservationQuote` → 요청 DTO 해소) |
+| PR 15c-1 (reservation 재고 계층) | 0 | 2 | 6 |
+| PR 15c-2 (reservation 조회) | 0 | 2 | 6 |
+| PR 15c-3 (reservation 체크아웃) | 0 | 2 | 6 |
+| PR 15c-4 (reservation 견적·홀드·정리) | 0 | 2 | 6 |
+| PR 15d (reservation 이전) | 0 | 2 | 6 |
+| PR 16a (payment 결제사 연동 타입) | 0 | 2 | 0 (`Payment`·`PaymentTransaction`·`PaymentOperation` → `service` 패키지 해소) |
+| PR 16b (payment 워커·수동 처리 계층) | 0 | 2 | 0 |
+| PR 16c-1 (payment 명령) | 0 | 2 | 0 |
+| PR 16c-2 (payment 조회) | 0 | 2 | 0 |
+| PR 16d (payment 이전) | 0 | 2 | 0 |
+| PR 17a (settlement 이전) | 0 | 2 | 0 |
+| PR 17b (recentlyviewed 이전) | 0 | 2 | 0 |
+| PR 17c (search 이전) | 0 | 2 | 0 |
+| PR 17d (common 이전) | 0 | 2 | 0 |
+| PR 17e (config 이전) | 0 | 2 | 0 |
+| PR 17f (messaging 인프라 이전) | 0 | 2 | 0 |
+| PR 17g (운영 알림 이전) | 0 | 2 | 0 |
+| PR 17h (geo 정리) | 0 | 2 | 0 |
+| PR 17i (Google Geocoding client 모듈) | 0 | 2 | 0 |
+| PR 17j (마무리) | 0 | 2 (동결로 남긴 reservation ↔ payment. [코드 구조](code-structure.md)의 "reservation의 경계" 참고) | 0 |
+| PR 18 (S3 client 모듈) | 0 | 2 | 0 |
+
+## PR 로드맵
+
+| PR | 내용 | 확인할 것 | 상태 |
+|---|---|---|---|
+| 1 | 멀티모듈 골격: 소스를 `core/core-api`로 이동, version catalog 도입, 경로 계약 유지, 훅·규칙·문서 경로 갱신 | 전체 테스트, 루트 산출물 경로, CI scope·infra 테스트 | 완료 |
+| 2 | `support/monitoring`, `support/logging`: 설정 yml 분리 | 프로필별 effective 프로퍼티가 전후로 같은지 | 완료 |
+| 3 | `clients/client-slack` | `OperatorAlertDelivery*Exception`의 의미(retry/DLT) 보존 | 완료 |
+| 4 | `clients/client-toss-payments`: 전송 계층만 분리하고 분류 로직은 core-api 어댑터에 남김 | payment runbook을 먼저 읽는다. `TossPaymentsAdapterTest`의 단언을 바꾸지 않는다 | 완료 |
+| 5 | `common.exception`, `common.dto`, `cursor`를 `core.support.*`로, `GlobalExceptionHandler`를 `core.api.controller`로 이동 | OpenAPI 스냅샷이 그대로인지 | 완료 |
+| 6 | ArchUnit 규칙: 새 패키지는 엄격, 레거시는 동결 | 동결 저장소 커밋 | 완료 |
+| 7a | wishlist 경계: `MemberReader`·`AccommodationReader` 추가, accommodation·search가 소유한 포트를 wishlist가 구현해 순환 해소, 다른 도메인의 wishlist Repository 사용 제거 | 동결 위반이 줄었는지 | 완료 |
+| 7b | wishlist 내부 계층화: `WishlistReader`/`WishlistWriter` 추출, Business 입출력에서 web DTO 제거, 목록 조회 projection을 도메인 레코드로 변경, 테스트 정리 | API 응답·OpenAPI 스냅샷 불변 | 완료 |
+| 7c | wishlist를 `core.api.controller.v1.wishlist`·`core.domain.wishlist`로 이동하고 도메인 이전 레시피 확정 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 8 | commoncode 이전: 레시피 3단계를 한 PR로. `CommonCodeReader`(캐시·조회)·`CommonCodeWriter` 추출, 입출력 도메인 레코드, accommodation이 Reader로 코드 검증 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 9 | statistics 이전: `RevenueStatsReader`·`RevenueStatsWriter` 추출, 조회 결과를 도메인 레코드 `DailyRevenueTotal`로, 스케줄러를 진입점으로 분류하는 ArchUnit 규칙 추가 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 10a | auth·member 경계: 웹 보안을 `core.api.security`로 옮겨 순환 해소, auth의 member Repository 사용을 `MemberReader`로, 비밀번호 검증을 `Member`로, 필터의 세션 조회를 `SessionAuthenticationService`로, 관리자 확인을 `MemberService.isActiveAdmin`으로 | 동결 위반 감소, 스냅샷 불변 | 완료 |
+| 10b-1 | member 경계: accommodation·coupon·reservation(2)·review의 `MemberRepository` 사용을 `MemberReader`(`readActive`, `readActiveForUpdate`, `readReference`)로. 옮길 때 동결 위반 메시지(클래스 전체 이름)가 바뀌어 새 위반이 되지 않도록 먼저 없앤다 | 동결 위반 감소, 쿼리 불변 | 완료 |
+| 10b-2 | member 이전: 내부 계층화(Reader/Writer, 입출력 레코드, 엔티티의 요청 DTO 의존 제거)와 패키지 이동 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 10c | auth 이전: `SessionReader`·`SessionWriter`·`SessionIssuer`(Implement) 추출, 세션 저장소가 직접 구현하던 `SessionInvalidator`를 `SessionWriter`로, 쓰이지 않던 `NotEqualHostException` 삭제, 패키지 이동 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 11 | image 이전: 숙소·리뷰 이미지 엔티티를 Repository가 있는 소유 도메인으로 옮겨 순환 해소, 저장 기능(`Image`, S3 업로더, 저장소 정리 이벤트·리스너, 예외)은 `core.domain.image`로, `ImageResponse`는 `core.api.controller.v1.image.response`로 | 동결 위반 감소, 스냅샷 불변 | 완료 |
+| 12a | review 경계: 리뷰 요약(엔티티·Repository·응답 DTO)을 accommodation으로 옮기고 `AccommodationReviewSummaryReader`·`AccommodationReviewSummaryWriter` 추가, review의 숙소·예약 Repository 사용을 `AccommodationReader`·`ReservationReader`로, reservation의 리뷰 확인을 포트 `ReservationReviewReader`(구현 `ReviewReader`)로 | 동결 위반 감소, 쿼리·스냅샷 불변 | 완료 |
+| 12b | review 이전: `ReviewReader`·`ReviewWriter`·`ReviewImageReader`·`ReviewImageWriter` 추출, Business 입출력을 원시값과 도메인 레코드(`ReviewItem`, `ReviewPage`, `StoredImage`)로, 패키지 이동 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 13a | accommodation Repository 사용 정리: reservation(견적·체크아웃·재고 seed)·search·recentlyviewed의 accommodation Repository 사용을 `AccommodationReader`·`AccommodationAmenityReader`로, accommodation의 예약 조회를 `ReservationReader`로. 다른 도메인이 받는 projection(`InventorySeedTarget`, `RecentlyViewedAccommodationProjection`)은 repository 패키지 밖 도메인 루트로 | 동결 위반 감소, 쿼리·잠금 순서 불변 | 완료 |
+| 13b | accommodation 순환 정리: accommodation이 소유한 포트(검색 갱신 요청, 재고 seed, 미래 예약 확인, 예약 가능일)를 search·reservation이 구현해 accommodation → reservation·search 간선 제거, 검색 문서 → 주소 응답 변환을 search로 | 동결 위반 감소, 트랜잭션 경계 불변 | 완료 |
+| 13c | accommodation 엔티티 입력: 엔티티가 받던 요청 DTO를 도메인 입력 레코드(`AccommodationPatch`, `NewAddress`, `NewOccupancyPolicy`)로, `Address`는 `GeocodeResult` 대신 좌표를 받음 | 동결 위반 감소, 스냅샷 불변 | 완료 |
+| 13d | accommodation 쓰기 계층화: `AccommodationWriter`·`AccommodationValidator`·`AccommodationLocationResolver`·`AccommodationImageReader`·`AccommodationImageWriter` 추출, 쓰기 Business 입출력을 `AccommodationUpdate`·숙소 ID·`StoredImage`로 | 호출 순서·트랜잭션 경계·스냅샷 불변 | 완료 |
+| 13e | accommodation 상세 캐시 값: `AccommodationDetailSnapshot`을 도메인 루트로 옮기고 중첩 값을 도메인 레코드로. 바꾸기 전 캐시 JSON을 문자열로 고정한 테스트를 추가해 저장된 값과 호환 확인 | 캐시 JSON·스냅샷 불변 | 완료 |
+| 13f | accommodation 조회 출력: 공개 상세·가용일·호스트 목록·호스트 상세의 Business 출력을 도메인 레코드로(repository 패키지 projection 포함) | 엄격 규칙 준비, 스냅샷 불변 | 완료 |
+| 13g | accommodation 패키지 이동(cache 하위 패키지 포함) | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 14a | coupon 입력과 사용 처리: `Coupon`이 요청 DTO 대신 `NewCoupon`·`CouponPatch`를 받음, 관리 서비스 입력을 도메인 레코드로, 다른 도메인이 쓰는 `CouponUsageService`를 Implement `CouponUsageManager`로(트랜잭션 참여 방식 그대로) | 동결 위반 감소, 스냅샷 불변 | 완료 |
+| 14b | coupon 계층화: 관리·재고 준비·조회의 Repository 사용을 `CouponReader`·`CouponWriter`로, 발급 시도 한 번의 데이터 작업을 `CouponIssuer`로(재시도와 시도별 트랜잭션은 Business에 그대로), 조회 출력을 도메인 레코드(`CouponCampaignPage`, `MemberCouponPage`)로 | `coupon.md`의 잠금·트랜잭션 계약 불변 | 완료 |
+| 14c | coupon 패키지 이동 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 15a | reservation 경계: payment·search의 reservation Repository 사용을 `ReservationReader`(잠금 조회, 활성 예약 구간)·`ReservationHistoryWriter`로, reservation·payment의 search 발행기 사용을 accommodation 포트 `AccommodationSearchRefreshRequester`로 | 동결 위반 감소, 잠금 순서 불변 | 완료 |
+| 15b | 예약 취소 API가 결제 취소 Business(`PaymentCancellationCommandService`)를 직접 호출(`ReservationService`의 위임 제거), `ReservationQuote`가 요청 DTO 대신 `NewReservationQuote`를 받음 | 동결 위반 감소, 스냅샷 불변 | 완료 |
+| 15c-1 | reservation 재고 계층: 여러 Business와 payment가 쓰는 `ReservationInventoryService`를 Implement `ReservationInventoryManager`로, 숙소 재고 seed 포트 구현을 `ReservationInventorySeeder`로, 과거 FREE 행 정리를 `ReservationInventoryManager`로(메서드별 `@Transactional` 그대로) | `reservation.md`·`payment.md`의 락 순서와 트랜잭션 경계 불변식 | 완료 |
+| 15c-2 | 예약 조회: 게스트·호스트 목록과 상세를 `ReservationQueryService`로 옮기고 `ReservationReader`로 읽음, 출력을 도메인 레코드(`GuestReservationPage`, `GuestReservationDetail`, `HostReservationPage`, 호스트 상세 projection)로 | 스냅샷·쿼리 수 불변 | 완료 |
+| 15c-3 | 체크아웃: `ReservationService`와 `ReservationTransactionService`를 `ReservationCheckoutService`로 합침, Repository 사용을 `ReservationReader`·`ReservationWriter`·`ReservationHistoryWriter`·`ReservationQuoteReader`로, 입력 `ReservationCheckout`·출력 `ReservationReady` | `reservation.md`·`payment.md`의 락 순서와 트랜잭션 경계 불변식 | 완료 |
+| 15c-4 | 견적·홀드·만료 정리·견적 정리: Repository 사용을 `ReservationReader`·`ReservationHistoryWriter`(배치 기록 포함)·`ReservationQuoteWriter`로, 견적 입력 `NewReservationQuote`, 출력 `ReservationQuoteDetail`·`ReservationHoldRelease`·`ReservationPaymentAttempt` | `reservation.md`·`payment.md`의 락 순서와 트랜잭션 경계 불변식 | 완료 |
+| 15d | reservation 패키지 이동: 도메인 루트·`entity`·`exception`·`service`·`command`·`scheduler`는 `core.domain.reservation`으로 합치고, `inventory`·`policy`·`idempotency`·`port`·`repository`·`config`는 하위 패키지로 둠 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 16a | payment 결제사 연동 타입: 결제사 포트·명령·결과·실패 분류(`service.gateway`)를 `gateway` 패키지로, `PaymentExecutionMode`를 도메인 루트로 옮겨 엔티티의 `service` 패키지 의존을 없앰 | 동결 위반 감소, 스냅샷 불변 | 완료 |
+| 16b | payment 워커·수동 처리 계층: Business가 부르던 트랜잭션 단계를 Implement로(`PaymentOperationLeaseService` → `PaymentOperationLeaseManager`, `PaymentOperationFinalizer`는 `@Component`로, `PaymentOperationManualReviewTransactionService` → `PaymentOperationManualReviewProcessor`). 메서드별 `@Transactional`, 실행 펜스, 임대는 그대로 | `payment.md`의 실행 펜스와 수동 처리 불변식 | 완료 |
+| 16c-1 | payment 명령: 결제 승인·취소 요청, DLT 처리, 복구가 `PaymentReader`·`PaymentOperationReader`·`PaymentOperationWriter`를 씀. 입력 `PaymentConfirmation`·`PaymentCancellation`, 출력 `PaymentOperationReceipt`(상태 URL은 응답 DTO가 만듦) | `payment.md`의 실행 펜스와 수동 처리 불변식 | 완료 |
+| 16c-2 | payment 조회: operation 상세, 결제 정보, 수동 검토 대기열이 `PaymentOperationReader`·`PaymentReader`·`PaymentTransactionReader`·`PaymentOperationManualReviewReader`를 씀. 출력 `PaymentOperationDetail`(회원의 다음 행동과 재조회 간격을 serverTime 기준으로 계산)·`PaymentDetail`·`PaymentOperationManualReviewQueue`. Business가 받는 projection 두 개를 `repository/projection`에서 도메인 루트로 | `payment.md`의 실행 펜스와 수동 처리 불변식 | 완료 |
+| 16d | payment 패키지 이동: 도메인 루트·`entity`·`exception`·`service`·`scheduler`는 `core.domain.payment`로 합치고, `gateway`·`infrastructure`·`messaging`·`monitoring`·`repository`·`config`는 하위 패키지로 둠. `PaymentOperationExecutor` → `PaymentOperationExecutionService`(이름 규칙) | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 17a | settlement 이전: `SettlementReader`·`SettlementHistoryWriter`·`SettlementGenerator`(월 집계·적재. 월 단위 분산 락과 트랜잭션은 Business에 그대로) 추출, 출력을 도메인 레코드(`SettlementSummary`, `HostSettlementDetail`, `HostSettlementTotals`)로, Implement만 읽는 원장 집계 projection은 `repository/projection`으로, 패키지 이동 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 17b | recentlyviewed 이전: Redis ZSET 기록 읽기·쓰기를 `RecentlyViewedReader`·`RecentlyViewedWriter`로, 출력을 도메인 레코드 `RecentlyViewedAccommodation` 목록으로, 응답 DTO를 `AccommodationResponse`에서 `RecentlyViewedResponse`로 옮김(스키마 이름 유지. accommodation 응답이 recentlyviewed 레코드를 알면 순환이 생기므로), 패키지 이동 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 17c | search 이전: 검색 조건을 도메인 레코드 `AccommodationSearchCondition`으로(요청 DTO의 `toCondition`), Elasticsearch 질의 생성·실행을 `AccommodationDocumentReader`로, 색인 저장·삭제를 `AccommodationDocumentWriter`로, 출력을 `AccommodationSearchPage`로(페이지 계산 포함), 패키지 이동. AWS 성능 실험실 검색 프로브는 이동 전후 jar 모두에서 리더를 찾음 | `search.md`의 색인 불변식, 스냅샷 불변 | 완료 |
+| 17d | common 이전: `context`·`persistence`(BaseEntity, 이력 기반)·`monitoring`·`validation`을 `core.support.*`로 | 엄격 규칙 통과, 스냅샷 불변 | 완료 |
+| 17e | config 이전: 앱 설정을 `core.api.config`로(템플릿 위치), 숙소 상세 캐시 전용 Redis 설정은 `core.domain.accommodation.cache.config`로, `config.apidocs`는 `core.api.config.apidocs`로 | 스냅샷 불변 | 완료 |
+| 17f | messaging 기술 인프라(`event`, `outbox`, `infrastructure.kafka`)를 `core.support.messaging`으로 | `messaging.md`의 outbox·토픽 불변식 | 완료 |
+| 17g | 운영 알림(`messaging.alert`)을 도메인 `core.domain.operatoralert`로 | `messaging.md`의 알림 불변식 | 완료 |
+| 17h | geo 포트·어댑터를 소비 도메인 `core.domain.accommodation.location`으로(`GeocodingGateway`, `GoogleGeocodingAdapter`), 도메인 결과에서 Google 타입 viewport 제거 | 위치 확인 동작 불변 | 완료 |
+| 17i | Google Geocoding HTTP 전송을 `clients/client-google-geocoding`으로(client-toss-payments 방식). URL 조립·호출·응답 DTO는 모듈로, 키·활성화·`OK` 판정·실패 매핑은 `GoogleGeocodingAdapter`에 | CI scope, 모듈 테스트 | 완료 |
+| 17j | 마무리: ArchUnit의 레거시 패키지 참조와 엄격 규칙의 `allowEmptyShould` 정리, 현재 상태·목표 구조·CLAUDE.md 갱신 | 동결 저장소 | 완료 |
+| 18 | S3 전송을 `clients/client-aws-s3`로 분리(17i와 같은 방식). 업로드·삭제는 모듈의 `S3StorageClient`로, 쓰기 허용·키 이름·CloudFront URL 변환은 `S3ImageUploader`에 | 이미지 업로드·삭제 동작 불변 | 완료 |
+| 이후 | Spring REST Docs 전환과 `tests/api-docs` 모듈. springdoc 스냅샷 태스크, `ApiDocumentationTest`, `api-docs.md`, CI scope를 대체한다 | 문서 산출물 경로를 CI·문서와 함께 바꾼다 | |
+| 선택 | `core-enum`과 `storage/db-core`로 엔티티 분리. 분리 전에 목표를 먼저 정한다(아래 "엔티티 분리 방식") | 마이그레이션의 JAR 경로 계약 | |
+| 보류 | 예외를 템플릿의 `ErrorType`으로 통합 | [코드 구조](code-structure.md)의 "템플릿과 다르게 가는 부분"의 예외 항목 참고 | |
+
+권장 순서는 S3 모듈 분리(PR 18) → REST Docs 전환(이후) → 필요가 생기면 엔티티 분리다. S3 분리는 작고 독립적이고, REST Docs 전환은 다른 항목과 서로 의존하지 않는다.
+엔티티 분리는 가장 크고 경로 계약을 바꾸므로 목표가 생길 때 한다.
+
+### 엔티티 분리 방식
+
+- **엔티티를 한 모듈로 옮기기만 하는 경우**: 모든 엔티티가 `storage/db-core`에 함께 있으므로 `Payment.reservation`, `Reservation.accommodation` 같은 연관관계를 그대로 둘 수 있다.
+  다만 엔티티의 상태 전이 로직도 함께 옮겨져 저장 모듈이 도메인 로직을 갖게 되므로, 템플릿의 의도(storage는 영속성만)와 맞지 않고 얻는 것이 적다.
+- **다른 애그리거트를 ID로 참조하도록 바꿔야 하는 경우**: 아래 두 방식에서만 필요하다.
+  - 템플릿처럼 엔티티(저장 모델)와 도메인 모델을 나눌 때. 순수 도메인 객체는 지연 로딩으로 다른 애그리거트를 따라갈 수 없으므로 ID를 들고, 필요하면 그 도메인의 Reader로 읽는다.
+  - 도메인별로 모듈을 나눌 때(예: payment 모듈). 다른 모듈의 엔티티와 연관관계를 맺으면 그 모듈에 컴파일 의존이 생기므로 ID로 끊는다.
+- 동결로 남긴 reservation ↔ payment 순환([코드 구조](code-structure.md)의 "reservation의 경계")도 이 두 방식 중 하나를 택할 때 함께 정리한다.
+
+### 도메인 이전 레시피 (wishlist 파일럿에서 확정, PR 7a~7c)
+
+옮기는 순간부터 엄격 규칙이 적용된다. 그래서 경계와 내부 계층을 먼저 정리하고, 패키지 이동은 마지막에 한다.
+작은 도메인은 세 단계를 한 PR로 합쳐도 된다. 큰 도메인은 wishlist처럼 나눈다.
+
+**1단계: 경계 정리** (wishlist는 PR 7a)
+
+1. 다른 도메인이 이 도메인의 Repository를 쓰던 곳을 이 도메인의 Reader로 바꾼다.
+2. 이 도메인이 다른 도메인의 Repository를 쓰던 곳은 그 도메인의 Reader(`MemberReader.readActive` 등)로 바꾼다.
+3. 순환이 생기면 필요한 쪽이 소유한 포트를 이 도메인의 Reader가 구현한다.
+   다만 순환의 원인이 이 도메인에 있는, 다른 도메인에 속한 자식 엔티티라면 포트 대신 그 엔티티를 Repository가 있는 소유 도메인으로 옮긴다
+   (예: PR 11의 `AccommodationImage`, `ReviewImage`). 클래스 이름이 같으면 테이블 이름과 JPQL은 바뀌지 않는다.
+4. 동결 저장소에서 줄어든 위반을 함께 커밋한다.
+5. 저장소에서 이 도메인의 클래스 이름이 들어간 위반을 찾는다(`grep <도메인> archunit_store/*`).
+   위반 메시지에는 클래스 전체 이름이 들어가므로, 남은 채로 옮기면 기존 위반은 "해결"되고 같은 내용이 새 위반으로 잡혀 실패한다.
+   다른 도메인이 이 도메인의 Repository를 쓰는 위반은 이동 전에 Reader로 바꾼다(예: PR 10b-1).
+6. 동결 규칙은 `repository` 패키지에 있는 타입(Repository의 중첩 인터페이스, `repository/projection`)을 받아 쓰는 것도 Repository 사용으로 본다.
+   다른 도메인에 돌려주는 projection은 도메인 루트 패키지로 옮기고 Reader가 돌려준다(예: PR 13a의 `InventorySeedTarget`).
+
+**2단계: 내부 계층화** (wishlist는 PR 7b)
+
+1. Service의 세부 구현을 Reader/Writer/Validator로 추출한다. Service에는 흐름만 남긴다.
+   잠금 순서와 트랜잭션 경계는 그대로 둔다. 잠금을 잡는 조회는 Reader의 `...ForUpdate` 메서드로 옮기고, Business가 그 순서대로 호출한다.
+2. Business 시그니처에서 Request/Response를 제거한다. 변환은 Controller와 DTO 팩토리가 맡는다.
+   기준은 위의 "Business 입출력과 도메인 레코드"를 따른다. 서비스를 직접 호출하는 통합 테스트는 결과를 `XxxResponse.from`으로 바꿔 기존 JSON 계약 단언을 유지한다.
+3. Business가 받는 조회 결과를 `repository` 패키지 밖의 도메인 레코드로 바꾼다. 응답 DTO의 `@QueryProjection`도 도메인 레코드로 옮긴다.
+
+**3단계: 패키지 이동** (wishlist는 PR 7c)
+
+1. `git mv`로 옮긴다.
+
+   | 이전 위치 | 새 위치 |
+   |---|---|
+   | `domain.<도메인>.api` | `core.api.controller.v1.<도메인>` |
+   | `domain.<도메인>.dto`의 요청 DTO | `core.api.controller.v1.<도메인>.request` |
+   | `domain.<도메인>.dto`의 응답 DTO | `core.api.controller.v1.<도메인>.response` |
+   | `domain.<도메인>.{entity,exception,service}`, 도메인 레코드 | `core.domain.<도메인>` (하위 패키지 없이) |
+   | `domain.<도메인>.repository` | `core.domain.<도메인>.repository` (`querydsl`, `projection` 유지) |
+   | `domain.<도메인>.scheduler` 등 진입점 | `core.domain.<도메인>` (Business만 호출) |
+   | `domain.<도메인>.port` | `core.domain.<도메인>.port` (포트 관례 유지) |
+
+2. 패키지 문자열을 더 구체적인 경로부터 바꾼다(`...api` → `...dto.XxxRequest` → `...dto.XxxResponse` → `...{entity,exception,service}` → 나머지).
+   - 이 치환으로 JPQL `select new` FQCN과 QueryDSL `import static ...QXxx.*`도 함께 바뀐다.
+   - 각 파일의 `package` 선언을 경로에 맞추고, 같은 패키지가 된 클래스의 import를 지운다.
+   - 이전 구조의 파일은 import 순서를 통째로 정렬하지 않고, 바뀐 줄만 제자리에 옮긴다(diff 최소화).
+3. 테스트를 옮긴다. 도메인·통합 테스트는 `core.domain.<도메인>`, 컨트롤러 테스트는 `core.api.controller.v1.<도메인>`.
+4. 경로 참조를 고친다.
+   - `.claude/rules`의 `paths`: `**/src/**/domain/<도메인>/**/*`는 `core/domain/<도메인>`도 잡지만 컨트롤러는 잡지 못한다. 규칙 파일이 있는 도메인이면 `**/src/**/controller/v1/<도메인>/**/*`를 추가한다.
+   - `docs/`의 소스 링크.
+   - `ApiDocumentationTest`의 컨트롤러 스캔은 `core.api.controller.v1`을 이미 포함한다.
+   - 직렬화된 값에 클래스 이름이 들어가는지 확인한다. 들어가면 배포 시 이미 저장된 값을 읽지 못한다.
+     현재 일반 Redis 템플릿(`GenericJackson2JsonRedisSerializer`, `@class` 저장)에는 세션의 `Long`·`Boolean`·`String`만 저장된다. 최근 본 숙소는 문자열 템플릿을 쓴다.
+     숙소 상세 캐시는 `AccommodationDetailCacheValue` 타입을 지정해 읽으므로 클래스 이름을 저장하지 않는다.
+5. 전체 빌드로 확인한다.
+   - 전체 테스트와 `verifyOpenApi`(스냅샷 불변)
+   - ArchUnit: 엄격 규칙이 이 도메인에 적용되고 통과하는지, 동결 저장소에 새 위반이 없는지

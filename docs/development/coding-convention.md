@@ -15,18 +15,19 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 
 ## 규칙을 바꿀 때
 
-규칙의 요약은 여러 곳에 있다. 에이전트와 리뷰어는 이 문서보다 요약을 읽기 때문이다. 예를 들어 Claude 리뷰는 리뷰 기준, `CLAUDE.md`, 바뀐 경로의 `.claude/rules`만 받는다. 규칙을 더하거나 바꾸거나 강제하는 방식을 바꾸면 아래 표에서 그 규칙을 적은 곳을 찾아 함께 고친다. 도입 PR들(#227~#233)의 Claude 리뷰 지적 25건 가운데 9건이, 이 요약들이 서로 다르거나 실제 규칙과 다른 것이었다.
+규칙의 내용은 이 문서에만 쓴다. 다른 문서는 검사 도구의 이름과 이 문서의 링크만 둔다.
 
-| 고칠 곳 | 무엇을 |
+- 예외는 `.claude/rules/java-conventions.md` 하나다. Claude 리뷰는 도구 없이 리뷰 기준, `CLAUDE.md`, 바뀐 경로의 `.claude/rules`만 받는다. 그래서 리뷰만 보는 Java 규칙은 이 파일에 영어로 옮겨 둔다.
+- 2026-11-27에 이렇게 정리했다. 전에는 규칙의 요약이 여러 문서에 있었고, 도입 PR들(#227~#233)의 Claude 리뷰 지적 25건 가운데 9건이 요약끼리 다르거나 실제 규칙과 다른 것이었다.
+
+규칙을 더하거나 바꿀 때 고칠 곳은 다음과 같다.
+
+| 고칠 곳 | 언제 |
 |---|---|
-| 이 문서 | 규칙, 이유, 도입할 때 관행(개수), 강제 방식, 맨 위 표의 "강제하는 장치" |
-| 강제 장치 | Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 Stop 훅(`.claude/hooks/test-before-stop.sh`)의 경로 조건과 CI의 검사 선택(`scripts/ci/scope.py`)도 본다 |
-| `CLAUDE.md` | 기계가 막는 것의 요약. Spotless는 Commands, ArchUnit은 "Module and package structure", 커밋 메시지는 "Pull requests" |
-| `.claude/rules/java-conventions.md` | 리뷰만 보는 Java 규칙. 기계 검사로 옮긴 규칙은 여기서 뺀다 |
-| `docs/development/code-review.md` | "지적하지 않는 것"의 CI가 이미 강제하는 목록 |
-| `docs/development/ai-change-verification.md` | 장치 표의 항목과 규칙 수 |
-| `.claude/rules/deploy-ci.md`, `scripts/README.md` | 커밋 메시지 검사의 설명 |
-| `docs/architecture/code-structure.md` | 계층 역할 이름과 도메인 레코드 이름(`NewXxx`, `XxxPatch`) |
+| 이 문서 | 언제나. 규칙, 이유, 도입할 때 관행, 강제 방식, 맨 위 표 |
+| 강제 장치 | 기계가 막는 규칙일 때. Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 Stop 훅(`.claude/hooks/test-before-stop.sh`)의 경로 조건과 CI의 검사 선택(`scripts/ci/scope.py`)도 본다 |
+| `.claude/rules/java-conventions.md` | 리뷰만 보는 Java 규칙일 때. 기계 검사로 옮긴 규칙은 여기서 뺀다 |
+| `CLAUDE.md`, `docs/development/code-review.md`, `docs/development/ai-change-verification.md` | 검사 도구를 새로 들이거나 뺄 때만. 이 문서들은 도구 이름만 적는다 |
 
 ## 포매팅
 

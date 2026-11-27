@@ -8,14 +8,10 @@ state. The README, `docs/` and `scripts/README.md` are written in Korean.
 
 - Run `./gradlew compileJava` after entity changes to regenerate QueryDSL Q-classes.
 - Java code follows the Naver convention through Spotless. The edit hook formats each edited file.
-  `spotlessCheck`, part of `./gradlew build`, fails on unformatted code, a non-static wildcard import,
-  a non-AssertJ assertion class (JUnit `Assertions`, JUnit 4/3 `Assert`, Hamcrest `MatcherAssert`), a
-  `void` method name in Korean or starting with a capital (put a Korean test description in `@DisplayName`),
-  `@MockBean`/`@SpyBean` (use `@MockitoBean`/`@MockitoSpyBean`), or Mockito `when`/`verify`/`do...` in tests
-  (use BDDMockito `given`/`then`/`will...`).
-  Fix formatting with `./gradlew spotlessApply`. `spotlessApply` cannot fix a non-static wildcard
-  import; replace it with class imports by hand. The Stop hook runs `spotlessCheck`; the edit hook
-  does not. Do not change the formatter XML; see `docs/development/coding-convention.md`.
+  `spotlessCheck`, part of `./gradlew build`, fails on unformatted code and on the lint bans listed in
+  `docs/development/coding-convention.md`; each failure names the ban and what to use instead.
+  `./gradlew spotlessApply` fixes formatting but not the lint bans; change those by hand. The Stop hook
+  runs `spotlessCheck`; the edit hook does not. Do not change the formatter XML.
 - `./gradlew test` needs Docker running (Testcontainers).
 - Datasource and AWS credentials come from environment variables (`SPRING_DATASOURCE_*`, `AWS_*`,
   `CLOUDFRONT_DOMAIN`) supplied by `.env`.
@@ -32,26 +28,18 @@ properties, bean wiring, and the mapping of provider responses to domain outcome
 Versions live in `gradle/libs.versions.toml`. Build outputs stay at the
 repository root (`build/libs/airbob.jar`, `build/openapi`) because deployment and CI read them there.
 All application code is in the template layout: `core.api` (`controller.v1.<domain>`, `config`,
-`security`), `core.domain.<domain>`, and `core.support`. The layering rules, the domain recipe
-(Business inputs and outputs as domain records), and the PR-by-PR roadmap are in
-`docs/architecture/code-structure.md`; follow it when adding or moving code.
+`security`), `core.domain.<domain>`, and `core.support`. The layering rules and Business inputs and outputs
+(domain records) are in `docs/architecture/code-structure.md`; follow it when adding or moving code. The finished
+migration and its remaining optional steps are in `docs/architecture/migration-history.md`.
 
 ArchUnit tests in `core/core-api/src/test/java/kr/kro/airbob/architecture` enforce the layer rules
 strictly for `kr.kro.airbob.core..` and freeze legacy violations (cross-domain repository use,
 domain cycles, entity → DTO/service) in `core/core-api/src/test/resources/archunit_store`. Never add
 entries to the store to make a new violation pass; fixing a violation prunes it, so commit the
-shrunk store with the fix. `CodingRulesTest` bans field injection (including `@Value` fields; use
-constructor or `@Bean` method parameters), `System.out`/`System.err`/`printStackTrace()`, creating
-`Throwable`/`Exception`/`RuntimeException` (constructor references included), `java.util.logging`, and
-reading the current time without the `Clock` bean (`now()`, `now(ZoneId)`, `System.currentTimeMillis()`,
-or a system `Clock`/`InstantSource` created outside `ClockConfiguration`). It also bans public `set...`
-methods of any arity on entities and their `@MappedSuperclass` parents.
-`NamingRulesTest` and
-`TestNamingRulesTest` enforce the naming rules in `docs/development/coding-convention.md` ("이름"): role suffixes,
-Reader `read` (required value or list) and `find` (`Optional`), `get` for `@Service` and controller queries, no
-`Dto` suffix, and no capitalized abbreviations. `.claude/rules/java-conventions.md` lists what only review checks.
-When you add or change a convention rule or how it is enforced, check the list in "규칙을 바꿀 때" of
-`docs/development/coding-convention.md` and update the places that describe that rule.
+shrunk store with the fix. `CodingRulesTest`, `NamingRulesTest` and `TestNamingRulesTest` enforce the code and
+naming rules in `docs/development/coding-convention.md`; a failure message describes the broken rule.
+`.claude/rules/java-conventions.md` lists what only review checks. Rules are written only in the convention
+document; when you add or change one, update the places its "규칙을 바꿀 때" section lists.
 
 Do not recreate root `kafka/`, root `outbox/`, generic translator, or catch-all DLQ packages.
 Domain Kafka adapters live beside their domain (`core/domain/payment/messaging/`,
@@ -100,9 +88,8 @@ directly, even if you have not opened a matching file yet.
 ## Pull requests
 
 Write PR titles and bodies with the `pr-description` skill; the format is `.github/pull_request_template.md`.
-Commit subjects are `<type>: <Korean summary>` with a type from feat, fix, refactor, perf, test, docs, style,
-build, ci, chore, revert, no scope or `!`, and a blank line after it. CI's `scope` job checks every non-merge
-commit of a PR (`scripts/ci/commit_messages.py`; rule in `docs/development/coding-convention.md`).
+Write commit subjects as `<type>: <Korean summary>` by the "커밋 메시지" rule in
+`docs/development/coding-convention.md`; CI checks every non-merge commit of a PR (`scripts/ci/commit_messages.py`).
 
 ## AI code review
 
