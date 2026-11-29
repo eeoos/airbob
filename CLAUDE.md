@@ -11,7 +11,8 @@ state. The README, `docs/` and `scripts/README.md` are written in Korean.
   `spotlessCheck`, part of `./gradlew build`, fails on unformatted code and on the lint bans listed in
   `docs/development/coding-convention.md`; each failure names the ban and what to use instead.
   `./gradlew spotlessApply` fixes formatting but not the lint bans; change those by hand. The Stop hook
-  runs `spotlessCheck`; the edit hook does not. Do not change the formatter XML.
+  runs `spotlessCheck`; the edit hook does not. Do not change the formatter XML or the `eclipse-formatter`
+  version; upgrading the formatter follows `docs/development/coding-convention.md` (a formatting-only commit).
 - `./gradlew test` needs Docker running (Testcontainers).
 - Datasource and AWS credentials come from environment variables (`SPRING_DATASOURCE_*`, `AWS_*`,
   `CLOUDFRONT_DOMAIN`) supplied by `.env`.
