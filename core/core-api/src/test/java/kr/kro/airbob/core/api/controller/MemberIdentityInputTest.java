@@ -58,7 +58,7 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 			}
 			for (MethodParameter parameter : handler.getMethodParameters()) {
 				findQueryNames(parameter).stream()
-					.filter(name -> IDENTITY_NAMES.contains(name.replace("_", "").toLowerCase(Locale.ROOT)))
+					.filter(MemberIdentityInputTest::isIdentityName)
 					.forEach(name -> violations.add(RestDocsUtils.toSnippetId(handler) + " " + name));
 			}
 		});
@@ -69,16 +69,22 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 	@Test
 	@DisplayName("MVC가 쿼리로 바인딩하는 매개변수의 이름만 모은다")
 	void collectsNamesOnlyFromParametersBoundToQuery() throws Exception {
-		assertThat(findQueryNames(parameterOf("implicitQuery", Long.class))).containsExactly("memberId");
-		assertThat(findQueryNames(parameterOf("explicitQuery", Long.class))).containsExactly("member_id");
-		assertThat(findQueryNames(parameterOf("validOnlyObject", QueryObject.class)))
+		assertThat(findQueryNames(findParameter("acceptImplicitQuery", Long.class))).containsExactly("memberId");
+		assertThat(findQueryNames(findParameter("acceptExplicitQuery", Long.class))).containsExactly("member_id");
+		assertThat(findQueryNames(findParameter("acceptValidObject", QueryObject.class)))
 			.containsExactlyInAnyOrder("hostId", "keyword");
-		assertThat(findQueryNames(parameterOf("currentMember", Long.class))).isEmpty();
-		assertThat(findQueryNames(parameterOf("pathVariable", Long.class))).isEmpty();
-		assertThat(findQueryNames(parameterOf("sessionCookie", String.class))).isEmpty();
+		assertThat(findQueryNames(findParameter("acceptCurrentMember", Long.class))).isEmpty();
+		assertThat(findQueryNames(findParameter("acceptPathVariable", Long.class))).isEmpty();
+		assertThat(findQueryNames(findParameter("acceptSessionCookie", String.class))).isEmpty();
+		assertThat(findQueryNames(findParameter("acceptSessionQuery", String.class)))
+			.singleElement().matches(MemberIdentityInputTest::isIdentityName);
 	}
 
-	private static MethodParameter parameterOf(String methodName, Class<?> parameterType) throws Exception {
+	private static boolean isIdentityName(String name) {
+		return IDENTITY_NAMES.contains(name.replace("_", "").toLowerCase(Locale.ROOT));
+	}
+
+	private static MethodParameter findParameter(String methodName, Class<?> parameterType) throws Exception {
 		return new HandlerMethod(new QueryInputFixture(), methodName, parameterType).getMethodParameters()[0];
 	}
 
@@ -117,26 +123,30 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 	 */
 	static class QueryInputFixture {
 
-		public void implicitQuery(Long memberId) {}
+		public void acceptImplicitQuery(Long memberId) {}
 
-		public void explicitQuery(
+		public void acceptExplicitQuery(
 			@RequestParam("member_id")
 			Long id) {}
 
-		public void validOnlyObject(
+		public void acceptValidObject(
 			@Valid
 			QueryObject query) {}
 
-		public void currentMember(
+		public void acceptCurrentMember(
 			@CurrentMemberId
 			Long memberId) {}
 
-		public void pathVariable(
+		public void acceptPathVariable(
 			@PathVariable
 			Long memberId) {}
 
-		public void sessionCookie(
+		public void acceptSessionCookie(
 			@CookieValue("SESSION_ID")
+			String session) {}
+
+		public void acceptSessionQuery(
+			@RequestParam("SESSION_ID")
 			String session) {}
 	}
 

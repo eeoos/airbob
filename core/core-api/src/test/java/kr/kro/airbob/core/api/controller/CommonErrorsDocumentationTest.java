@@ -31,10 +31,13 @@ import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -48,6 +51,9 @@ import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
+import kr.kro.airbob.core.support.cursor.exception.CursorDecodingException;
+import kr.kro.airbob.core.support.cursor.exception.CursorPageSizeException;
+import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
 import kr.kro.airbob.core.support.error.ErrorCode;
 import kr.kro.airbob.test.api.CommonErrors;
 import kr.kro.airbob.test.api.DocumentedErrorsExtension;
@@ -103,18 +109,18 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		}
 		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(false);
 		if (access == Access.ADMIN) {
-			expectError(api.request().cookie(SESSION), ErrorCode.ADMIN_ACCESS_DENIED);
+			expectError(api.request().cookie(SESSION), ErrorCode.ADMIN_ACCESS_DENIED, AdminAccessDeniedException.class);
 			errors.add(toRow(ErrorCode.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
 			given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
 		}
 		if (hasParameter(api, RequestBody.class)) {
 			for (String body : List.of("", "{")) {
 				expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body),
-					ErrorCode.INVALID_INPUT_VALUE);
+					ErrorCode.INVALID_INPUT_VALUE, HttpMessageNotReadableException.class);
 			}
 			errors.add(toRow(ErrorCode.INVALID_INPUT_VALUE, "본문이 비었거나 JSON 형식이 아님"));
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
-				ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
 			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 `text/plain`으로 보냄"));
 		}
 		CursorParam cursor = findCursorParam(api);
@@ -124,12 +130,12 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
 			for (String size : List.of("0", String.valueOf(cursor.maxSize() + 1), "abc")) {
 				expectError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
-					ErrorCode.CURSOR_PAGE_SIZE_INVALID);
+					ErrorCode.CURSOR_PAGE_SIZE_INVALID, CursorPageSizeException.class);
 			}
 			errors.add(toRow(ErrorCode.CURSOR_PAGE_SIZE_INVALID,
 				cursor.sizeParam() + "가 1~" + cursor.maxSize() + "의 정수가 아님"));
 			expectError(api.request().cookie(SESSION).param(cursor.cursorParam(), "not-a-cursor!"),
-				ErrorCode.CURSOR_DECODING_ERROR);
+				ErrorCode.CURSOR_DECODING_ERROR, CursorDecodingException.class);
 			errors.add(toRow(ErrorCode.CURSOR_DECODING_ERROR, cursor.cursorParam() + "를 풀 수 없음"));
 		}
 		CommonErrors.write(DocumentedErrorsExtension.getSnippetsDirectory(), api.operation(), access.sentence,
@@ -150,11 +156,24 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		return passed.get() ? Access.PUBLIC : Access.SIGNED_IN;
 	}
 
-	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode) throws Exception {
-		mockMvc.perform(request)
+	/**
+	 * 세션 필터가 직접 쓰는 응답처럼 MVC 예외가 없는 오류의 상태와 코드
+	 */
+	private MvcResult expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode) throws Exception {
+		return mockMvc.perform(request)
 			.andExpect(status().is(errorCode.getStatus().value()))
 			.andExpect(jsonPath("$.success").value(false))
-			.andExpect(jsonPath("$.error.code").value(errorCode.getCode()));
+			.andExpect(jsonPath("$.error.code").value(errorCode.getCode()))
+			.andReturn();
+	}
+
+	/**
+	 * 상태와 코드에 더해 MVC가 처리한 원인 예외의 타입까지 단언
+	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등)으로 대신 통과하지 않게 하려는 것
+	 */
+	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode,
+		Class<? extends Exception> cause) throws Exception {
+		assertThat(expectError(request, errorCode).getResolvedException()).isInstanceOf(cause);
 	}
 
 	private static ErrorRow toRow(ErrorCode errorCode, String situation) {
@@ -220,11 +239,16 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	 * 본문·커서 검사가 헤더 누락으로 같은 오류 코드를 내며 대신 통과하지 않게 하려는 것
 	 */
 	private static List<String> findRequiredHeaders(HandlerMethod handler) {
-		return Stream.of(handler.getMethodParameters())
-			.map(parameter -> parameter.getParameterAnnotation(RequestHeader.class))
-			.filter(header -> header != null && header.required())
-			.map(header -> !header.name().isEmpty() ? header.name() : header.value())
-			.toList();
+		List<String> headers = new ArrayList<>();
+		for (MethodParameter parameter : handler.getMethodParameters()) {
+			RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+			if (header != null && header.required()) {
+				parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+				headers.add(!header.name().isEmpty() ? header.name()
+					: !header.value().isEmpty() ? header.value() : parameter.getParameterName());
+			}
+		}
+		return headers;
 	}
 
 	private enum Access {
