@@ -96,6 +96,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).param("accommodationId", "101").param("wishlistId", "42"))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(true))
 				.andExpect(jsonPath("$.data.target_wishlist_contains").value(false))
 				.andExpect(jsonPath("$.data.target_wishlist_found").value(true))
@@ -196,6 +197,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"accommodation_id\":101}"))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.id").value(501))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("숙소를 추가할 위시리스트 ID")),
@@ -251,6 +253,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(memoOf("역에서 가까운 숙소")))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.id").value(501))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("메모를 바꿀 숙소 연결 ID(wishlistAccommodationId)")),
@@ -356,18 +359,20 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("목록 이름과 저장한 공개 숙소의 현재 정보를 응답한다")
 		void returnsCurrentAccommodationsOfOwnWishlist() throws Exception {
-			String nextCursor = cursorOf(500L, LocalDateTime.parse("2027-01-09T02:00:00"));
+			LocalDateTime addedAt = LocalDateTime.parse("2027-01-10T02:00:00");
+			String nextCursor = cursorOf(501L, addedAt);
 			given(wishlistService.getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID)))
 				.willReturn(new WishlistAccommodationPage("서울 여행",
 					List.of(
 						new WishlistAccommodationItem(501L, "창가 방", 101L, "서울 하우스", "https://cdn.example.com/stay.jpg",
-							"대한민국", null, "서울", "마포구", new BigDecimal("4.50"), 3,
-							LocalDateTime.parse("2027-01-10T02:00:00"))),
+							"대한민국", null, "서울", "마포구", new BigDecimal("4.67"), 3, addedAt)),
 					new CursorResponse.PageInfo(true, nextCursor, 1)));
 
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION).param("size", "1"))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.wishlist_name").value("서울 여행"))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.state").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(true))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("조회할 위시리스트 ID")),
@@ -395,7 +400,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 						fieldWithPath("wishlist_accommodations[].review_summary.total_count")
 							.description("게시된 리뷰 수. 없으면 0"),
 						fieldWithPath("wishlist_accommodations[].review_summary.average_rating")
-							.description("게시된 리뷰의 평균 평점(소수 둘째 자리 반올림). 리뷰가 없으면 0"),
+							.description("게시된 리뷰의 평균 평점(소수 둘째 자리까지 반올림). 리뷰가 없으면 0"),
 						fieldWithPath("wishlist_accommodations[].is_in_wishlist").description("이 목록에 저장한 항목이라 항상 true"))
 						.andWithPrefix("data.", pageInfoFields())));
 		}
@@ -410,27 +415,47 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.wishlist_name").value("서울 여행"))
+				.andExpect(jsonPath("$.data.wishlist_accommodations").isArray())
 				.andExpect(jsonPath("$.data.wishlist_accommodations").isEmpty())
 				.andExpect(jsonPath("$.data.page_info.current_size").value(0));
 		}
 
 		@Test
-		@DisplayName("리뷰와 메모가 없는 숙소는 0건·0점 리뷰 요약과 null 메모로 응답한다")
-		void writesZeroReviewSummaryAndNullMemo() throws Exception {
+		@DisplayName("리뷰·메모·썸네일·구가 없는 숙소는 0건·0점 리뷰 요약과 null 값으로 응답한다")
+		void writesZeroReviewSummaryAndNullValues() throws Exception {
 			given(wishlistService.getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID)))
 				.willReturn(new WishlistAccommodationPage("서울 여행",
 					List.of(new WishlistAccommodationItem(501L, null, 101L, "서울 하우스", null, "대한민국", null, "서울", null,
-						null, null, LocalDateTime.parse("2027-01-10T02:00:00.123456"))),
+						null, null, LocalDateTime.parse("2027-01-10T02:00:00"))),
 					new CursorResponse.PageInfo(false, null, 1)));
 
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].memo").value(nullValue()))
-				.andExpect(
-					jsonPath("$.data.wishlist_accommodations[0].created_at").value("2027-01-10T02:00:00.123456Z"))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].accommodation.thumbnail_url").value(nullValue()))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.district").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.total_count").value(0))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.average_rating").value(0))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(true));
+		}
+
+		@Test
+		@DisplayName("추가 시각은 UTC(Z)로 응답하고 과거 데이터의 빈 추가 시각은 null로 응답한다")
+		void writesCreatedAtInUtc() throws Exception {
+			given(wishlistService.getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID)))
+				.willReturn(new WishlistAccommodationPage("서울 여행",
+					List.of(
+						new WishlistAccommodationItem(502L, null, 102L, "부산 하우스", null, "대한민국", null, "부산", null,
+							null, null, LocalDateTime.parse("2027-01-10T02:00:00.123456")),
+						new WishlistAccommodationItem(501L, null, 101L, "서울 하우스", null, "대한민국", null, "서울", null,
+							null, null, null)),
+					new CursorResponse.PageInfo(false, null, 2)));
+
+			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(
+					jsonPath("$.data.wishlist_accommodations[0].created_at").value("2027-01-10T02:00:00.123456Z"))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[1].created_at").value(nullValue()));
 		}
 
 		@Test

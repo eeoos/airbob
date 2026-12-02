@@ -3,7 +3,7 @@
 
 모든 위시리스트 API는 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다.
 
-위시리스트 API는 두 가지 ID를 쓴다.
+위시리스트 API는 세 가지 ID를 쓴다.
 
 [cols="2,2,3"]
 |===
@@ -12,6 +12,10 @@
 |위시리스트 ID(`wishlistId`)
 |목록 하나
 |이름 변경, 삭제, 숙소 추가, 숙소 조회
+
+|숙소 ID(쿼리 `accommodationId`, JSON 필드 `accommodation_id`)
+|숙소 자체
+|숙소 추가, 목록 조회, 저장 여부 조회
 
 |숙소 연결 ID(`wishlistAccommodationId`)
 |목록에 저장한 숙소 하나
@@ -131,7 +135,9 @@ include::{snippets}/wishlist/get-wishlists/error-codes.adoc[]
 `GET /api/v1/members/wishlists/membership`
 
 숙소가 내 활성 위시리스트 중 어디에라도 저장됐는지 확인한다. `wishlistId`를 주면 그 목록에 있는지도 함께 확인한다.
-없는 숙소나 목록도 오류 대신 저장되지 않은 상태로 응답하며, 404로 응답하지 않는다. 숙소의 공개 상태는 확인하지 않는다.
+`is_in_any_wishlist`는 `wishlistId`와 관계없이 내 활성 목록 전체에서 따로 계산한다.
+`wishlistId`가 없거나 삭제됐거나 다른 회원의 목록이면 `target_wishlist_found`는 false, `target_wishlist_contains`는 null이다.
+없는 숙소는 저장되지 않은 상태로 응답한다. 두 경우 모두 404로 응답하지 않는다. 숙소의 공개 상태는 확인하지 않는다.
 
 .요청
 include::{snippets}/wishlist-accommodation/get-membership/http-request.adoc[]

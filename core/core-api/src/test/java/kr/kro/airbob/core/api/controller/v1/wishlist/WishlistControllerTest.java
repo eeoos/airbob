@@ -99,6 +99,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(nameOf("서울 여행")))
 				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.id").value(42))
 				.andDo(documentHandler(sessionCookie(),
 					requestFields(nameField()),
@@ -153,6 +154,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(nameOf("부산 여행")))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.id").value(42))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("wishlistId").description("이름을 바꿀 위시리스트 ID")),
@@ -259,10 +261,12 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION).param("accommodationId", "101").param("size", "2"))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.wishlists[0].is_contained").value(true))
 				.andExpect(jsonPath("$.data.wishlists[0].wishlist_accommodation_id").value(501))
 				.andExpect(jsonPath("$.data.wishlists[1].is_contained").value(false))
 				.andExpect(jsonPath("$.data.wishlists[1].wishlist_accommodation_id").value(nullValue()))
+				.andExpect(jsonPath("$.data.wishlists[1].thumbnail_image_url").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(cursorParameters()).and(parameterWithName("accommodationId").optional()
 						.description("목록마다 저장 여부를 함께 확인할 숙소 ID. 목록을 거르지 않음")),
@@ -332,6 +336,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.param("cursor", cursorOf(43L, lastCreatedAt))
 				.param("size", "50"))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.wishlists").isArray())
 				.andExpect(jsonPath("$.data.wishlists").isEmpty());
 
 			then(wishlistService).should().getWishlists(
