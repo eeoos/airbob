@@ -35,6 +35,11 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(scope.classify(['core/core-api/src/test/java/example/ServiceTest.java']),
             dict(app=True, infrastructure=False, data=False, oci=False, api_docs=False))
 
+    def test_rest_docs_source_runs_the_build_without_deploying(self):
+        # The app build's check runs the REST Docs tests and asciidoctor; the HTML does not ship yet.
+        self.assertEqual(scope.classify(['core/core-api/src/docs/asciidoc/index.adoc']),
+            dict(app=True, infrastructure=False, data=False, oci=False, api_docs=False))
+
     def test_shipped_modules_deploy_but_test_support_modules_do_not(self):
         for path in ('clients/client-example/src/main/java/example/Client.java',
                      'support/monitoring/src/main/resources/monitoring.yml'):
