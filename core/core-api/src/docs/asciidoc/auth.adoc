@@ -1,0 +1,85 @@
+[[auth]]
+== 인증
+
+로그인하면 세션 쿠키(`SESSION_ID`)가 발급된다. 브라우저는 이 쿠키를 저장해 이후 요청에 자동으로 보낸다. 세션은 발급 후 최대 1시간 유효하다.
+
+[[auth-login]]
+=== 로그인
+
+`POST /api/v1/auth/login`
+
+가입한 활성 회원의 이메일과 비밀번호로 로그인한다. 성공하면 `Set-Cookie`로 HttpOnly `SESSION_ID` 쿠키를 발급하고, 응답 본문에는 세션 ID를 담지 않는다.
+브라우저 정책상 JavaScript에서는 `Set-Cookie` 헤더와 HttpOnly 쿠키 값을 읽을 수 없다. 로그인한 뒤 로그인 회원 조회의 200 응답으로 세션을 확인한다.
+
+.요청
+include::{snippets}/auth/login/http-request.adoc[]
+
+.요청 필드
+include::{snippets}/auth/login/request-fields.adoc[]
+
+.응답
+include::{snippets}/auth/login/http-response.adoc[]
+
+.응답 쿠키
+include::{snippets}/auth/login/response-cookies.adoc[]
+
+.응답 필드
+include::{snippets}/auth/login/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/auth/login/common-errors.adoc[]
+
+.오류
+include::{snippets}/auth/login/error-codes.adoc[]
+
+[[auth-logout]]
+=== 로그아웃
+
+`POST /api/v1/auth/logout`
+
+요청에 실린 세션 하나만 무효화한다. 다른 로그인 세션은 유지된다.
+브라우저 쿠키를 지우는 `Set-Cookie`는 보내지 않지만, 무효화한 세션으로 보낸 이후 요청은 401(`M004`)이다. 쿠키가 없거나 이미 무효화된 세션으로 로그아웃해도 401(`M004`)이다.
+
+.요청
+include::{snippets}/auth/logout/http-request.adoc[]
+
+.쿠키
+include::{snippets}/auth/logout/request-cookies.adoc[]
+
+.응답
+include::{snippets}/auth/logout/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/auth/logout/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/auth/logout/common-errors.adoc[]
+
+.오류
+include::{snippets}/auth/logout/error-codes.adoc[]
+
+[[auth-get-my-info]]
+=== 로그인 회원 조회
+
+`GET /api/v1/auth/me`
+
+현재 세션 회원의 ID, 이메일, 닉네임을 조회한다. 회원 ID는 세션으로 정하며 요청에 넣지 않는다.
+세션은 유효하지만 활성 회원을 찾지 못하면 404(`M001`)이다.
+
+.요청
+include::{snippets}/auth/get-my-info/http-request.adoc[]
+
+.쿠키
+include::{snippets}/auth/get-my-info/request-cookies.adoc[]
+
+.응답
+include::{snippets}/auth/get-my-info/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/auth/get-my-info/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/auth/get-my-info/common-errors.adoc[]
+
+.오류
+include::{snippets}/auth/get-my-info/error-codes.adoc[]

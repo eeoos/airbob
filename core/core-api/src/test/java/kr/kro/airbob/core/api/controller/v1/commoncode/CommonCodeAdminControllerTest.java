@@ -1,281 +1,454 @@
 package kr.kro.airbob.core.api.controller.v1.commoncode;
 
-import static org.mockito.BDDMockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
+import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
+import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
+import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
+import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.restdocs.payload.FieldDescriptor;
+import org.springframework.restdocs.payload.JsonFieldType;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
-import kr.kro.airbob.core.api.controller.v1.commoncode.request.CommonCodeGroupRequest;
-import kr.kro.airbob.core.api.controller.v1.commoncode.request.CommonCodeRequest;
+import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeDetail;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeDuplicateException;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupDetail;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupDuplicateException;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupNotFoundException;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupPatch;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeNotFoundException;
+import kr.kro.airbob.core.domain.commoncode.CommonCodePatch;
+import kr.kro.airbob.core.domain.commoncode.NewCommonCode;
+import kr.kro.airbob.core.domain.commoncode.NewCommonCodeGroup;
+import kr.kro.airbob.core.support.error.ErrorCode;
 
-@ExtendWith(MockitoExtension.class)
-@DisplayName("공통 코드 관리자 API 테스트")
-class CommonCodeAdminControllerTest {
+@DisplayName("공통 코드 관리 API")
+class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
-	@Mock
-	private CommonCodeAdminService adminService;
+	private static final String GROUPS = "/api/v1/admin/common-code-groups";
+	private static final String GROUP = GROUPS + "/{groupCode}";
+	private static final String CODES = "/api/v1/admin/common-codes/{group}";
+	private static final String CODE = CODES + "/{code}";
+	private static final String IDEOGRAPHIC_SPACE = "　";
 
-	private MockMvc mockMvc;
-	private ObjectMapper objectMapper;
+	@Autowired
+	private CommonCodeAdminService commonCodeAdminService;
 
 	@BeforeEach
-	void setUp() {
-		objectMapper = new ObjectMapper()
-			.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-		mockMvc = MockMvcBuilders.standaloneSetup(new CommonCodeAdminController(adminService))
-			.setControllerAdvice(new GlobalExceptionHandler())
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
-			.build();
+	void useAdminSession() {
+		signInAsAdmin();
 	}
 
-	@Test
-	@DisplayName("관리자 그룹 목록을 200으로 반환한다")
-	void getGroups() throws Exception {
-		given(adminService.getGroups()).willReturn(List.of(
-			new CommonCodeGroupDetail("AMENITY_TYPE", "편의시설", null, true)));
-
-		mockMvc.perform(get("/api/v1/admin/common-code-groups"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.success").value(true))
-			.andExpect(jsonPath("$.data[0].group_code").value("AMENITY_TYPE"))
-			.andExpect(jsonPath("$.data[0].group_name").value("편의시설"));
+	private static FieldDescriptor[] groupFields() {
+		return new FieldDescriptor[] {
+			fieldWithPath("group_code").description("그룹 코드. 공통 코드 조회·생성·관리 경로의 그룹 식별자"),
+			fieldWithPath("group_name").description("그룹 표시명"),
+			fieldWithPath("description").optional().type(JsonFieldType.STRING).description("그룹 설명. 없으면 null 또는 빈 문자열"),
+			fieldWithPath("active").description("그룹 활성 여부. false이면 공개 코드 목록이 비어 있음. 입력 이름은 is_active")};
 	}
 
-	@Test
-	@DisplayName("관리자 그룹 생성은 201을 반환한다")
-	void createGroup() throws Exception {
-		CommonCodeGroupRequest.Create request = new CommonCodeGroupRequest.Create(
-			"payment_method", "결제 수단", null, null);
-		given(adminService.createGroup(request.toNewCommonCodeGroup())).willReturn(
-			new CommonCodeGroupDetail("PAYMENT_METHOD", "결제 수단", null, true));
-
-		mockMvc.perform(post("/api/v1/admin/common-code-groups")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content(objectMapper.writeValueAsString(request)))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.success").value(true))
-			.andExpect(jsonPath("$.data.group_code").value("PAYMENT_METHOD"))
-			.andExpect(jsonPath("$.data.active").value(true));
-
-		then(adminService).should().createGroup(request.toNewCommonCodeGroup());
+	private static FieldDescriptor[] codeFields() {
+		return new FieldDescriptor[] {
+			fieldWithPath("code").description("그룹 내 고유 코드. 수정 경로의 code에 사용"),
+			fieldWithPath("name").description("코드 표시명"),
+			fieldWithPath("description").optional().type(JsonFieldType.STRING).description("코드 설명. 없으면 null 또는 빈 문자열"),
+			fieldWithPath("sort_order").description("정렬 값. 오름차순, 같으면 code 오름차순, 음수 가능"),
+			fieldWithPath("active").description("코드 자체의 활성 여부. 그룹의 활성 여부와 별개. 입력 이름은 is_active")};
 	}
 
-	@Test
-	@DisplayName("그룹 수정 경로를 대문자로 정규화하고 200을 반환한다")
-	void updateGroup() throws Exception {
-		CommonCodeGroupRequest.Update request = new CommonCodeGroupRequest.Update("새 이름", null, false);
-		given(adminService.updateGroup("PAYMENT_METHOD", request.toPatch())).willReturn(
-			new CommonCodeGroupDetail("PAYMENT_METHOD", "새 이름", "기존 설명", false));
+	@Nested
+	@DisplayName("공통 코드 그룹 조회")
+	class GetGroupsTest {
 
-		mockMvc.perform(patch("/api/v1/admin/common-code-groups/payment_method")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content(objectMapper.writeValueAsString(request)))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.data.group_code").value("PAYMENT_METHOD"))
-			.andExpect(jsonPath("$.data.group_name").value("새 이름"))
-			.andExpect(jsonPath("$.data.active").value(false));
+		@Test
+		@DisplayName("활성·비활성 그룹을 모두 응답한다")
+		void returnsActiveAndInactiveGroups() throws Exception {
+			given(commonCodeAdminService.getGroups()).willReturn(List.of(
+				new CommonCodeGroupDetail("ACCOMMODATION_TYPE", "숙소 유형", "숙소 등록의 유형 선택", true),
+				new CommonCodeGroupDetail("AMENITY_TYPE", "편의시설", null, false)));
 
-		then(adminService).should().updateGroup("PAYMENT_METHOD", request.toPatch());
+			mockMvc.perform(get(GROUPS).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data[1].description").value(nullValue()))
+				.andExpect(jsonPath("$.data[1].active").value(false))
+				.andExpect(jsonPath("$.data[1].is_active").doesNotExist())
+				.andDo(documentHandler(sessionCookie(), successListResponse(groupFields())));
+		}
 	}
 
-	@Test
-	@DisplayName("필수 그룹 생성 값이 없으면 C001 400을 반환한다")
-	void rejectMissingCreateValues() throws Exception {
-		mockMvc.perform(post("/api/v1/admin/common-code-groups")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
+	@Nested
+	@DisplayName("공통 코드 그룹 생성")
+	class CreateGroupTest {
 
-		then(adminService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("허용되지 않는 그룹 코드 형식은 C001 400을 반환한다")
-	void rejectMalformedGroupCode() throws Exception {
-		mockMvc.perform(post("/api/v1/admin/common-code-groups")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"group_code\":\"PAYMENT-METHOD\",\"group_name\":\"결제 수단\"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-
-		then(adminService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("유니코드 공백으로만 된 그룹 이름 생성은 C001 400을 반환한다")
-	void rejectUnicodeBlankCreateGroupName() throws Exception {
-		mockMvc.perform(post("/api/v1/admin/common-code-groups")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"group_code\":\"PAYMENT_METHOD\",\"group_name\":\"\\u3000\"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-
-		then(adminService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("공백으로만 된 그룹 이름 수정은 C001 400을 반환한다")
-	void rejectBlankUpdateName() throws Exception {
-		mockMvc.perform(patch("/api/v1/admin/common-code-groups/PAYMENT_METHOD")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"group_name\":\"   \"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-
-		then(adminService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("유니코드 공백으로만 된 그룹 이름 수정은 C001 400을 반환한다")
-	void rejectUnicodeBlankUpdateGroupName() throws Exception {
-		mockMvc.perform(patch("/api/v1/admin/common-code-groups/PAYMENT_METHOD")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"group_name\":\"\\u3000\"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-
-		then(adminService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("중복 그룹 생성은 CC004 409를 반환한다")
-	void rejectDuplicateGroup() throws Exception {
-		CommonCodeGroupRequest.Create request = new CommonCodeGroupRequest.Create(
-			"AMENITY_TYPE", "중복 그룹", null, true);
-		given(adminService.createGroup(request.toNewCommonCodeGroup()))
-			.willThrow(new CommonCodeGroupDuplicateException());
-
-		mockMvc.perform(post("/api/v1/admin/common-code-groups")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content(objectMapper.writeValueAsString(request)))
-			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.error.code").value("CC004"));
-	}
-
-	@Test
-	@DisplayName("존재하지 않는 그룹 수정은 CC001 404를 반환한다")
-	void rejectMissingGroupUpdate() throws Exception {
-		CommonCodeGroupRequest.Update request = new CommonCodeGroupRequest.Update("새 이름", null, null);
-		given(adminService.updateGroup("MISSING_GROUP", request.toPatch()))
-			.willThrow(new CommonCodeGroupNotFoundException());
-
-		mockMvc.perform(patch("/api/v1/admin/common-code-groups/MISSING_GROUP")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content(objectMapper.writeValueAsString(request)))
-			.andExpect(status().isNotFound())
-			.andExpect(jsonPath("$.error.code").value("CC001"));
-	}
-
-	@Test
-	@DisplayName("공통 코드 생성 시 코드의 앞뒤 공백을 제거한다")
-	void trimCodeOnCreate() throws Exception {
-		CommonCodeRequest.Create normalizedRequest = new CommonCodeRequest.Create(
-			"wifi", "무선 인터넷", null, null, null);
-		given(adminService.create("AMENITY_TYPE", normalizedRequest.toNewCommonCode())).willReturn(
-			new CommonCodeDetail("WIFI", "무선 인터넷", null, 0, true));
-
-		mockMvc.perform(post("/api/v1/admin/common-codes/amenity_type")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"code\":\"　wifi　\",\"name\":\"무선 인터넷\"}"))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.data.code").value("WIFI"));
-
-		then(adminService).should().create("AMENITY_TYPE", normalizedRequest.toNewCommonCode());
-	}
-
-	@Test
-	@DisplayName("허용되지 않는 공통 코드 형식은 C001 400을 반환한다")
-	void rejectMalformedCode() throws Exception {
-		mockMvc.perform(post("/api/v1/admin/common-codes/AMENITY_TYPE")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"code\":\"WI-FI\",\"name\":\"무선 인터넷\"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-
-		then(adminService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("공백으로만 된 공통 코드 이름 생성은 C001 400을 반환한다")
-	void rejectBlankCommonCodeCreateName() throws Exception {
-		mockMvc.perform(post("/api/v1/admin/common-codes/AMENITY_TYPE")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"code\":\"WIFI\",\"name\":\"　\"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-
-		then(adminService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("공통 코드 생성 필드의 최대 길이를 초과하면 C001 400을 반환한다")
-	void rejectOversizedCreateFields() throws Exception {
-		List<String> invalidRequests = List.of(
-			"{\"code\":\"%s\",\"name\":\"이름\"}".formatted("A".repeat(51)),
-			"{\"code\":\"VALID_CODE\",\"name\":\"%s\"}".formatted("이".repeat(101)),
-			"{\"code\":\"VALID_CODE\",\"name\":\"이름\",\"description\":\"%s\"}"
-				.formatted("설".repeat(256)));
-
-		for (String invalidRequest : invalidRequests) {
-			mockMvc.perform(post("/api/v1/admin/common-codes/AMENITY_TYPE")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content(invalidRequest))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value("C001"));
+		static Stream<String> invalidGroups() {
+			return Stream.of("{}", "{\"group_code\":\"BAD-CODE\",\"group_name\":\"이름\"}",
+				"{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"" + IDEOGRAPHIC_SPACE + "\"}",
+				"{\"group_code\":\"" + "A".repeat(51) + "\",\"group_name\":\"이름\"}",
+				"{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"" + "이".repeat(101) + "\"}",
+				"{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"이름\",\"description\":\"" + "설".repeat(256) + "\"}",
+				"null", "{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"이름\",\"is_active\":\"invalid\"}");
 		}
 
-		then(adminService).shouldHaveNoInteractions();
-	}
+		@Test
+		@DisplayName("그룹을 만들고 201과 만든 그룹을 Location 헤더 없이 응답한다")
+		void createsGroup() throws Exception {
+			given(commonCodeAdminService.createGroup(any()))
+				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", "선택 목록에 표시할 그룹", true));
 
-	@Test
-	@DisplayName("공백으로만 된 공통 코드 이름 수정은 C001 400을 반환한다")
-	void rejectBlankCommonCodeUpdateName() throws Exception {
-		mockMvc.perform(patch("/api/v1/admin/common-codes/AMENITY_TYPE/WIFI")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"name\":\"　\"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-
-		then(adminService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("공통 코드 수정 필드의 최대 길이를 초과하면 C001 400을 반환한다")
-	void rejectOversizedUpdateFields() throws Exception {
-		List<String> invalidRequests = List.of(
-			"{\"name\":\"%s\"}".formatted("이".repeat(101)),
-			"{\"description\":\"%s\"}".formatted("설".repeat(256)));
-
-		for (String invalidRequest : invalidRequests) {
-			mockMvc.perform(patch("/api/v1/admin/common-codes/AMENITY_TYPE/WIFI")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content(invalidRequest))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value("C001"));
+			mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
+				{"group_code":"EXAMPLE_GROUP","group_name":"예시 그룹","description":"선택 목록에 표시할 그룹","is_active":true}"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data.group_code").value("EXAMPLE_GROUP"))
+				.andExpect(header().doesNotExist("Location"))
+				.andDo(documentHandler(sessionCookie(),
+					requestFields(
+						fieldWithPath("group_code").description(
+							"그룹 코드. 앞뒤 공백을 지운 뒤 영문자로 시작하는 영문·숫자·밑줄 1~50자, 대문자로 저장, 생성 후 변경 불가, 동시 요청에도 중복 불가"),
+						fieldWithPath("group_name").description("그룹 표시명. 최대 100자, 빈 값·공백만은 불가(유니코드 공백 포함)"),
+						fieldWithPath("description").optional().type(JsonFieldType.STRING)
+							.description("그룹 설명. 최대 255자, 생략·null이면 설명 없음, 빈 문자열 허용"),
+						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
+							.description("그룹 활성 여부. 생략·null이면 true")),
+					successResponse(groupFields())));
 		}
 
-		then(adminService).shouldHaveNoInteractions();
+		@Test
+		@DisplayName("그룹 코드의 앞뒤 공백을 지우고 생략한 선택 값은 null로 넘긴다")
+		void trimsGroupCodeAndPassesOmittedValuesAsNull() throws Exception {
+			given(commonCodeAdminService.createGroup(any()))
+				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", null, true));
+
+			mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\"}"))
+				.andExpect(status().isCreated());
+
+			then(commonCodeAdminService).should()
+				.createGroup(new NewCommonCodeGroup("example_group", "예시 그룹", null, null));
+		}
+
+		@ParameterizedTest
+		@MethodSource("invalidGroups")
+		@DisplayName("필수 값이 없거나 형식·길이가 맞지 않거나 본문이 null이면 400(C001)으로 거절한다")
+		void rejectsInvalidGroup(String body) throws Exception {
+			documentError(mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				"필수 값 누락, 그룹 코드 형식·50자, 이름 100자·공백만, 설명 255자 위반, 본문 null, 필드 타입 불일치");
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("이미 있는 그룹 코드면 409(CC004)로 응답한다")
+		void rejectsDuplicateGroup() throws Exception {
+			willThrow(new CommonCodeGroupDuplicateException()).given(commonCodeAdminService).createGroup(any());
+
+			documentError(mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"예시 그룹\"}")),
+				ErrorCode.COMMON_CODE_GROUP_DUPLICATE, "같은 그룹 코드가 있음(동시 요청 포함)");
+		}
+	}
+
+	@Nested
+	@DisplayName("공통 코드 그룹 수정")
+	class UpdateGroupTest {
+
+		static Stream<String> invalidPatches() {
+			return Stream.of("{\"group_name\":\"\"}", "{\"group_name\":\"" + IDEOGRAPHIC_SPACE + "\"}",
+				"{\"group_name\":\"" + "이".repeat(101) + "\"}", "{\"description\":\"" + "설".repeat(256) + "\"}", "null",
+				"{\"is_active\":\"invalid\"}");
+		}
+
+		@Test
+		@DisplayName("경로의 그룹 코드를 대문자로 바꾸고 보낸 값만 바꿔 수정한 그룹을 응답한다")
+		void updatesOnlyGivenValues() throws Exception {
+			given(commonCodeAdminService.updateGroup(eq("EXAMPLE_GROUP"), any()))
+				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", "", false));
+
+			mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"group_name\":null,\"description\":\"\",\"is_active\":false}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data.active").value(false))
+				.andDo(documentHandler(sessionCookie(),
+					pathParameters(parameterWithName("groupCode").description("수정할 그룹 코드. 대문자로 바꿔 찾음")),
+					requestFields(
+						fieldWithPath("group_name").optional().type(JsonFieldType.STRING)
+							.description("바꿀 그룹 표시명. 생략·null이면 유지, 최대 100자, 빈 값·공백만은 불가"),
+						fieldWithPath("description").optional().type(JsonFieldType.STRING)
+							.description("바꿀 설명. 생략·null이면 유지, 빈 문자열이면 비움, 최대 255자"),
+						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
+							.description("바꿀 활성 여부. 생략·null이면 유지. false이면 공개 목록에서 그룹 전체를 숨기고 하위 코드의 active는 그대로")),
+					successResponse(groupFields())));
+
+			then(commonCodeAdminService).should()
+				.updateGroup("EXAMPLE_GROUP", new CommonCodeGroupPatch(null, "", false));
+		}
+
+		@Test
+		@DisplayName("빈 객체도 받아 아무것도 바꾸지 않는 수정으로 넘긴다")
+		void acceptsEmptyPatch() throws Exception {
+			given(commonCodeAdminService.updateGroup(eq("EXAMPLE_GROUP"), any()))
+				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", null, true));
+
+			mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{}"))
+				.andExpect(status().isOk());
+
+			then(commonCodeAdminService).should()
+				.updateGroup("EXAMPLE_GROUP", new CommonCodeGroupPatch(null, null, null));
+		}
+
+		@ParameterizedTest
+		@MethodSource("invalidPatches")
+		@DisplayName("이름이 비었거나 공백뿐이거나 길이를 넘거나 본문이 null이면 400(C001)으로 거절한다")
+		void rejectsInvalidPatch(String body) throws Exception {
+			documentError(mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				"이름 빈 값·공백만·100자, 설명 255자 위반, 본문 null, 필드 타입 불일치");
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("없는 그룹이면 404(CC001)로 응답한다")
+		void rejectsMissingGroup() throws Exception {
+			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeAdminService)
+				.updateGroup(eq("EXAMPLE_GROUP"), any());
+
+			documentError(mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorCode.COMMON_CODE_GROUP_NOT_FOUND,
+				"그룹이 없음");
+		}
+	}
+
+	@Nested
+	@DisplayName("공통 코드 전체 조회")
+	class GetAllTest {
+
+		@Test
+		@DisplayName("그룹의 활성 여부와 관계없이 활성·비활성 코드를 모두 응답한다")
+		void returnsActiveAndInactiveCodes() throws Exception {
+			given(commonCodeAdminService.getAll("AMENITY_TYPE")).willReturn(List.of(
+				new CommonCodeDetail("WIFI", "무선 인터넷", "숙소 전체 무선 인터넷", 1, true),
+				new CommonCodeDetail("PARKING", "주차", null, 2, false)));
+
+			mockMvc.perform(get(CODES, "amenity_type").cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data[1].description").value(nullValue()))
+				.andExpect(jsonPath("$.data[1].active").value(false))
+				.andExpect(jsonPath("$.data[1].is_active").doesNotExist())
+				.andDo(documentHandler(sessionCookie(),
+					pathParameters(parameterWithName("group").description("조회할 그룹 코드. 대문자로 바꿔 찾음, 비활성 그룹도 가능")),
+					successListResponse(codeFields())));
+		}
+
+		@Test
+		@DisplayName("코드가 없는 그룹이면 빈 배열로 응답한다")
+		void returnsEmptyList() throws Exception {
+			given(commonCodeAdminService.getAll("EMPTY_GROUP")).willReturn(List.of());
+
+			mockMvc.perform(get(CODES, "empty_group").cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data").isArray())
+				.andExpect(jsonPath("$.data").isEmpty());
+		}
+
+		@Test
+		@DisplayName("없는 그룹이면 404(CC001)로 응답한다")
+		void rejectsMissingGroup() throws Exception {
+			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeAdminService).getAll("MISSING_GROUP");
+
+			documentError(mockMvc.perform(get(CODES, "missing_group").cookie(SESSION)),
+				ErrorCode.COMMON_CODE_GROUP_NOT_FOUND, "그룹이 없음");
+		}
+	}
+
+	@Nested
+	@DisplayName("공통 코드 생성")
+	class CreateTest {
+
+		static Stream<String> invalidCodes() {
+			return Stream.of("{}", "{\"code\":\"BAD-CODE\",\"name\":\"이름\"}",
+				"{\"code\":\"WIFI\",\"name\":\"" + IDEOGRAPHIC_SPACE + "\"}",
+				"{\"code\":\"" + "A".repeat(51) + "\",\"name\":\"이름\"}",
+				"{\"code\":\"WIFI\",\"name\":\"" + "이".repeat(101) + "\"}",
+				"{\"code\":\"WIFI\",\"name\":\"이름\",\"description\":\"" + "설".repeat(256) + "\"}", "null",
+				"{\"code\":\"WIFI\",\"name\":\"이름\",\"is_active\":\"invalid\"}");
+		}
+
+		@Test
+		@DisplayName("그룹을 대문자로 바꿔 코드를 만들고 201과 만든 코드를 Location 헤더 없이 응답한다")
+		void createsCode() throws Exception {
+			given(commonCodeAdminService.create(eq("AMENITY_TYPE"), any()))
+				.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", "숙소 전체 무선 인터넷", 1, true));
+
+			mockMvc
+				.perform(post(CODES, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
+					{"code":"WIFI","name":"무선 인터넷","description":"숙소 전체 무선 인터넷","sort_order":1,"is_active":true}"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data.code").value("WIFI"))
+				.andExpect(header().doesNotExist("Location"))
+				.andDo(documentHandler(sessionCookie(),
+					pathParameters(parameterWithName("group").description("코드를 만들 기존 그룹 코드. 대문자로 바꿔 찾음, 비활성 그룹도 가능")),
+					requestFields(
+						fieldWithPath("code").description(
+							"그룹 내 고유 코드. 앞뒤 공백을 지운 뒤 영문자로 시작하는 영문·숫자·밑줄 1~50자, 대문자로 저장, 생성 후 변경 불가, 동시 요청에도 중복 불가"),
+						fieldWithPath("name").description("코드 표시명. 최대 100자, 빈 값·공백만은 불가(유니코드 공백 포함)"),
+						fieldWithPath("description").optional().type(JsonFieldType.STRING)
+							.description("설명. 최대 255자, 생략·null이면 설명 없음, 빈 문자열 허용"),
+						fieldWithPath("sort_order").optional().type(JsonFieldType.NUMBER)
+							.description("32비트 정렬 값. 생략·null이면 0, 음수 가능"),
+						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
+							.description("코드 활성 여부. 생략·null이면 true. 공개 목록에는 그룹과 코드가 모두 활성인 것만 표시")),
+					successResponse(codeFields())));
+		}
+
+		@Test
+		@DisplayName("코드의 앞뒤 공백(유니코드 공백 포함)을 지워 넘긴다")
+		void stripsCode() throws Exception {
+			given(commonCodeAdminService.create(eq("AMENITY_TYPE"), any()))
+				.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", null, -1, false));
+
+			mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"code\":\"" + IDEOGRAPHIC_SPACE + "wifi" + IDEOGRAPHIC_SPACE
+					+ "\",\"name\":\"무선 인터넷\",\"sort_order\":-1,\"is_active\":false}"))
+				.andExpect(status().isCreated());
+
+			then(commonCodeAdminService).should()
+				.create("AMENITY_TYPE", new NewCommonCode("wifi", "무선 인터넷", null, -1, false));
+		}
+
+		@ParameterizedTest
+		@MethodSource("invalidCodes")
+		@DisplayName("필수 값이 없거나 형식·길이가 맞지 않거나 본문이 null이면 400(C001)으로 거절한다")
+		void rejectsInvalidCode(String body) throws Exception {
+			documentError(mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				"필수 값 누락, 코드 형식·50자, 이름 100자·공백만, 설명 255자 위반, 본문 null, 필드 타입 불일치");
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("그룹이 없으면 404(CC001), 같은 그룹에 같은 코드가 있으면 409(CC003)로 응답한다")
+		void rejectsMissingGroupOrDuplicateCode() throws Exception {
+			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeAdminService)
+				.create(eq("MISSING_GROUP"), any());
+			willThrow(new CommonCodeDuplicateException()).given(commonCodeAdminService)
+				.create(eq("AMENITY_TYPE"), any());
+			String request = "{\"code\":\"WIFI\",\"name\":\"무선 인터넷\"}";
+
+			documentError(mockMvc.perform(post(CODES, "missing_group").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content(request)), ErrorCode.COMMON_CODE_GROUP_NOT_FOUND,
+				"그룹이 없음");
+			documentError(mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content(request)), ErrorCode.COMMON_CODE_DUPLICATE,
+				"같은 그룹에 같은 코드가 있음(동시 요청 포함)");
+		}
+	}
+
+	@Nested
+	@DisplayName("공통 코드 수정")
+	class UpdateTest {
+
+		static Stream<String> invalidPatches() {
+			return Stream.of("{\"name\":\"\"}", "{\"name\":\"" + IDEOGRAPHIC_SPACE + "\"}",
+				"{\"name\":\"" + "이".repeat(101) + "\"}", "{\"description\":\"" + "설".repeat(256) + "\"}",
+				"{\"sort_order\":2147483648}", "null", "{\"is_active\":\"invalid\"}");
+		}
+
+		@Test
+		@DisplayName("그룹은 대문자로 바꾸고 코드는 받은 그대로 넘겨 보낸 값만 바꾼 코드를 응답한다")
+		void updatesOnlyGivenValues() throws Exception {
+			given(commonCodeAdminService.update(eq("AMENITY_TYPE"), eq("wifi"), any()))
+				.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", "", 0, false));
+
+			mockMvc.perform(patch(CODE, "amenity_type", "wifi").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":null,\"description\":\"\",\"sort_order\":0,\"is_active\":false}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data.active").value(false))
+				.andDo(documentHandler(sessionCookie(),
+					pathParameters(
+						parameterWithName("group").description("코드가 속한 그룹 코드. 대문자로 바꿔 찾음, 비활성 그룹도 가능"),
+						parameterWithName("code").description("수정할 코드. 대소문자 구분 없이 찾음")),
+					requestFields(
+						fieldWithPath("name").optional().type(JsonFieldType.STRING)
+							.description("바꿀 표시명. 생략·null이면 유지, 최대 100자, 빈 값·공백만은 불가"),
+						fieldWithPath("description").optional().type(JsonFieldType.STRING)
+							.description("바꿀 설명. 생략·null이면 유지, 빈 문자열이면 비움, 최대 255자"),
+						fieldWithPath("sort_order").optional().type(JsonFieldType.NUMBER)
+							.description("바꿀 32비트 정렬 값. 생략·null이면 유지, 0과 음수 가능"),
+						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
+							.description("바꿀 활성 여부. 생략·null이면 유지, false도 실제 변경값")),
+					successResponse(codeFields())));
+
+			then(commonCodeAdminService).should()
+				.update("AMENITY_TYPE", "wifi", new CommonCodePatch(null, "", 0, false));
+		}
+
+		@Test
+		@DisplayName("빈 객체도 받아 아무것도 바꾸지 않는 수정으로 넘긴다")
+		void acceptsEmptyPatch() throws Exception {
+			given(commonCodeAdminService.update(eq("AMENITY_TYPE"), eq("wifi"), any()))
+				.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", null, 1, true));
+
+			mockMvc.perform(patch(CODE, "amenity_type", "wifi").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{}"))
+				.andExpect(status().isOk());
+
+			then(commonCodeAdminService).should()
+				.update("AMENITY_TYPE", "wifi", new CommonCodePatch(null, null, null, null));
+		}
+
+		@ParameterizedTest
+		@MethodSource("invalidPatches")
+		@DisplayName("이름이 비었거나 공백뿐이거나 길이·범위를 넘거나 본문이 null이면 400(C001)으로 거절한다")
+		void rejectsInvalidPatch(String body) throws Exception {
+			documentError(mockMvc.perform(patch(CODE, "amenity_type", "wifi").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				"이름 빈 값·공백만·100자, 설명 255자, 정렬 값 32비트 범위 위반, 본문 null, 필드 타입 불일치");
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("그룹과 코드 조합이 없으면 404(CC002)로 응답한다")
+		void rejectsMissingCode() throws Exception {
+			willThrow(new CommonCodeNotFoundException()).given(commonCodeAdminService)
+				.update(eq("MISSING_GROUP"), eq("wifi"), any());
+
+			documentError(mockMvc.perform(patch(CODE, "missing_group", "wifi").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorCode.COMMON_CODE_NOT_FOUND,
+				"그룹이나 코드가 없어 조합을 찾지 못함");
+		}
 	}
 }

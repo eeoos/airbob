@@ -1,128 +1,190 @@
 package kr.kro.airbob.core.api.controller.v1.auth;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.restdocs.cookies.CookieDocumentation.cookieWithName;
+import static org.springframework.restdocs.cookies.CookieDocumentation.responseCookies;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
+import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
+import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import org.junit.jupiter.api.BeforeEach;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.core.MethodParameter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
+import org.springframework.restdocs.payload.JsonFieldType;
+import org.springframework.test.web.servlet.ResultActions;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
-import kr.kro.airbob.core.api.security.CurrentMemberId;
+import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.auth.AuthService;
+import kr.kro.airbob.core.domain.auth.InvalidPasswordException;
+import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberProfile;
 import kr.kro.airbob.core.domain.member.MemberService;
+import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.ErrorCode;
 
-@ExtendWith(MockitoExtension.class)
-class AuthControllerTest {
+@DisplayName("인증 API")
+class AuthControllerTest extends ControllerDocsTest {
 
-	@Mock
+	private static final String LOGIN = "/api/v1/auth/login";
+	private static final String LOGOUT = "/api/v1/auth/logout";
+	private static final String ME = "/api/v1/auth/me";
+	private static final String CREDENTIALS = "{\"email\":\"docs@example.invalid\",\"password\":\"example-password\"}";
+
+	@Autowired
 	private AuthService authService;
-	@Mock
+
+	@Autowired
 	private MemberService memberService;
-	private MockMvc mockMvc;
 
-	@BeforeEach
-	void setUp() {
-		ObjectMapper objectMapper = new ObjectMapper()
-			.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-		mockMvc = MockMvcBuilders
-			.standaloneSetup(new AuthController(authService, memberService))
-			.setControllerAdvice(new GlobalExceptionHandler())
-			.setCustomArgumentResolvers(new FixedCurrentMemberIdArgumentResolver())
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
-			.build();
-	}
+	@Nested
+	@DisplayName("로그인")
+	class LoginTest {
 
-	@ParameterizedTest
-	@ValueSource(strings = {
-		"{}",
-		"{\"email\":null,\"password\":\"example-password\"}",
-		"{\"email\":\"\",\"password\":\"example-password\"}",
-		"{\"email\":\"   \",\"password\":\"example-password\"}",
-		"{\"email\":\"docs@example.invalid\"}",
-		"{\"email\":\"docs@example.invalid\",\"password\":null}",
-		"{\"email\":\"docs@example.invalid\",\"password\":\"\"}",
-		"{\"email\":\"docs@example.invalid\",\"password\":\"   \"}"
-	})
-	void loginRejectsMissingOrBlankCredentialsBeforeIssuingSession(String body) throws Exception {
-		var response = mockMvc.perform(post("/api/v1/auth/login")
-			.contentType(MediaType.APPLICATION_JSON).content(body))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.success").value(false))
-			.andExpect(jsonPath("$.error.code").value("C001"))
-			.andReturn().getResponse();
-
-		assertThat(response.getCookie("SESSION_ID")).isNull();
-		then(authService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	void loginValidationMasksPasswordAndMalformedJsonDoesNotIssueSession() throws Exception {
-		mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"docs@example.invalid\",\"password\":\"   \"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.errors[0].field").value("password"))
-			.andExpect(jsonPath("$.error.errors[0].value").value("[REDACTED]"));
-		mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content("{"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-		then(authService).shouldHaveNoInteractions();
-	}
-
-	@Test
-	void getMyInfoUsesCurrentMemberAndExposesOnlyViewerFields() throws Exception {
-		MemberProfile me = new MemberProfile(
-			10L, "guest@airbob.test", "guest");
-		given(memberService.getMemberInfo(10L)).willReturn(me);
-
-		mockMvc.perform(get("/api/v1/auth/me"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.data.id").value(10))
-			.andExpect(jsonPath("$.data.email").value("guest@airbob.test"))
-			.andExpect(jsonPath("$.data.nickname").value("guest"))
-			.andExpect(jsonPath("$.data.thumbnail_image_url").doesNotExist());
-
-		then(memberService).should().getMemberInfo(10L);
-		then(authService).shouldHaveNoInteractions();
-	}
-
-	private static class FixedCurrentMemberIdArgumentResolver implements HandlerMethodArgumentResolver {
-
-		@Override
-		public boolean supportsParameter(MethodParameter parameter) {
-			return parameter.hasParameterAnnotation(CurrentMemberId.class)
-				&& Long.class.equals(parameter.getParameterType());
+		static Stream<Arguments> loginErrors() {
+			return Stream.of(
+				Arguments.of(new MemberNotFoundException(), "이메일에 해당하는 활성 회원이 없음"),
+				Arguments.of(new InvalidPasswordException(), "비밀번호가 틀림"));
 		}
 
-		@Override
-		public Object resolveArgument(
-			MethodParameter parameter,
-			ModelAndViewContainer mavContainer,
-			NativeWebRequest webRequest,
-			WebDataBinderFactory binderFactory) {
-			return 10L;
+		@Test
+		@DisplayName("활성 회원의 이메일과 비밀번호가 맞으면 HttpOnly 세션 쿠키를 발급하고 data 없이 성공으로 응답한다")
+		void issuesHttpOnlySessionCookie() throws Exception {
+			given(authService.login("docs@example.invalid", "example-password")).willReturn("issued-session");
+
+			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(CREDENTIALS))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(cookie().value("SESSION_ID", "issued-session"))
+				.andExpect(cookie().httpOnly("SESSION_ID", true))
+				.andExpect(cookie().path("SESSION_ID", "/"))
+				.andExpect(cookie().maxAge("SESSION_ID", 3600))
+				.andDo(documentHandler(
+					requestFields(
+						fieldWithPath("email").description("가입한 활성 회원의 이메일. 빈 값·공백만은 불가"),
+						fieldWithPath("password").description("회원 비밀번호. 빈 값·공백만은 불가")),
+					responseCookies(cookieWithName("SESSION_ID")
+						.description("세션 ID. HttpOnly, Path=/, Max-Age=3600(서버 세션과 같은 1시간). 응답 본문에는 없음")),
+					emptySuccessResponse()));
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"{}", "{\"email\":null,\"password\":\"example-password\"}",
+			"{\"email\":\"\",\"password\":\"example-password\"}",
+			"{\"email\":\"   \",\"password\":\"example-password\"}",
+			"{\"email\":\"docs@example.invalid\"}", "{\"email\":\"docs@example.invalid\",\"password\":null}",
+			"{\"email\":\"docs@example.invalid\",\"password\":\"\"}",
+			"{\"email\":\"docs@example.invalid\",\"password\":\"   \"}"})
+		@DisplayName("이메일이나 비밀번호가 없거나 공백뿐이면 세션 없이 400(C001)으로 거절한다")
+		void rejectsMissingOrBlankCredentials(String body) throws Exception {
+			ResultActions actions = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(body));
+
+			documentError(actions, ErrorCode.INVALID_INPUT_VALUE, "이메일이나 비밀번호가 없거나 공백뿐");
+			actions.andExpect(cookie().doesNotExist("SESSION_ID"));
+			then(authService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("검증 오류의 비밀번호 값은 [REDACTED]로 가린다")
+		void masksPasswordInValidationErrors() throws Exception {
+			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"docs@example.invalid\",\"password\":\"   \"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.errors[0].field").value("password"))
+				.andExpect(jsonPath("$.error.errors[0].value").value("[REDACTED]"));
+		}
+
+		@ParameterizedTest(name = "{1}")
+		@MethodSource("loginErrors")
+		@DisplayName("활성 회원이 없으면 404(M001), 비밀번호가 틀리면 401(M003)로 세션 없이 응답한다")
+		void rejectsUnknownMemberOrWrongPassword(BaseException error, String situation) throws Exception {
+			willThrow(error).given(authService).login("docs@example.invalid", "example-password");
+
+			ResultActions actions = mockMvc.perform(
+				post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(CREDENTIALS));
+
+			documentError(actions, error.getErrorCode(), situation);
+			actions.andExpect(cookie().doesNotExist("SESSION_ID"));
+		}
+	}
+
+	@Nested
+	@DisplayName("로그아웃")
+	class LogoutTest {
+
+		@Test
+		@DisplayName("요청한 세션 하나만 무효화하고 쿠키를 지우는 Set-Cookie 없이 성공으로 응답한다")
+		void invalidatesRequestedSession() throws Exception {
+			mockMvc.perform(post(LOGOUT).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(header().doesNotExist("Set-Cookie"))
+				.andDo(documentHandler(sessionCookie(), emptySuccessResponse()));
+
+			then(authService).should().logout("documentation-session");
+		}
+	}
+
+	@Nested
+	@DisplayName("로그인 회원 조회")
+	class GetMyInfoTest {
+
+		@Test
+		@DisplayName("세션 회원의 ID, 이메일, 닉네임만 응답한다")
+		void returnsSessionMember() throws Exception {
+			given(memberService.getMemberInfo(MEMBER_ID))
+				.willReturn(new MemberProfile(MEMBER_ID, "docs@example.invalid", "여행자"));
+
+			mockMvc.perform(get(ME).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data.id").value(MEMBER_ID))
+				.andExpect(jsonPath("$.data.thumbnail_image_url").doesNotExist())
+				.andDo(documentHandler(sessionCookie(),
+					successResponse(
+						fieldWithPath("id").description("로그인한 회원 ID"),
+						fieldWithPath("email").optional().type(JsonFieldType.STRING)
+							.description("회원 이메일. 과거 데이터는 null"),
+						fieldWithPath("nickname").optional().type(JsonFieldType.STRING)
+							.description("회원 닉네임. 과거 데이터는 null"))));
+		}
+
+		@Test
+		@DisplayName("과거 데이터의 빈 이메일과 닉네임은 null로 응답한다")
+		void writesNullLegacyFields() throws Exception {
+			given(memberService.getMemberInfo(MEMBER_ID)).willReturn(new MemberProfile(MEMBER_ID, null, null));
+
+			mockMvc.perform(get(ME).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.email").value(nullValue()))
+				.andExpect(jsonPath("$.data.nickname").value(nullValue()));
+		}
+
+		@Test
+		@DisplayName("세션은 유효하지만 활성 회원이 없으면 404(M001)로 응답한다")
+		void rejectsInactiveMember() throws Exception {
+			willThrow(new MemberNotFoundException()).given(memberService).getMemberInfo(MEMBER_ID);
+
+			documentError(mockMvc.perform(get(ME).cookie(SESSION)), ErrorCode.MEMBER_NOT_FOUND,
+				"세션은 유효하지만 활성 회원이 없음");
 		}
 	}
 }

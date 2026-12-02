@@ -1,171 +1,139 @@
 package kr.kro.airbob.core.api.controller.v1.member;
 
+import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
+import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
+import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
+import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
+import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.core.MethodParameter;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
-import kr.kro.airbob.core.api.controller.v1.member.request.MemberAdminRequest;
-import kr.kro.airbob.core.api.security.CurrentMemberId;
+import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.member.MemberAdminService;
+import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberRole;
 import kr.kro.airbob.core.domain.member.MemberRoleChangeNotAllowedException;
-import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
+import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.ErrorCode;
 
-@ExtendWith(MockitoExtension.class)
-@DisplayName("회원 관리자 API 테스트")
-class MemberAdminControllerTest {
+@DisplayName("회원 관리 API")
+class MemberAdminControllerTest extends ControllerDocsTest {
 
-	@Mock
+	private static final String ROLE = "/api/v1/admin/members/{memberId}/role";
+
+	@Autowired
 	private MemberAdminService memberAdminService;
 
-	private MockMvc mockMvc;
-
 	@BeforeEach
-	void setUp() {
-		ObjectMapper objectMapper = new ObjectMapper()
-			.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-		mockMvc = MockMvcBuilders.standaloneSetup(new MemberAdminController(memberAdminService))
-			.setControllerAdvice(new GlobalExceptionHandler())
-			.setCustomArgumentResolvers(new FixedCurrentMemberIdArgumentResolver())
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
-			.build();
+	void useAdminSession() {
+		signInAsAdmin();
 	}
 
-	@Test
-	@DisplayName("현재 관리자가 회원 역할을 변경하고 200을 반환한다")
-	void changeRole() throws Exception {
-		MemberAdminRequest.ChangeRole request = new MemberAdminRequest.ChangeRole(
-			MemberRole.ADMIN, "운영 관리자 지정");
-		given(memberAdminService.changeRole(1L, 10L, request.role(), request.reason()))
-			.willReturn(MemberRole.ADMIN);
+	@Nested
+	@DisplayName("회원 역할 변경")
+	class ChangeRoleTest {
 
-		mockMvc.perform(patch("/api/v1/admin/members/10/role")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("""
-				{"role":"ADMIN","reason":"운영 관리자 지정"}
-				"""))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.data.member_id").value(10))
-			.andExpect(jsonPath("$.data.role").value("ADMIN"));
-
-		then(memberAdminService).should().changeRole(1L, 10L, request.role(), request.reason());
-	}
-
-	@Test
-	@DisplayName("관리자 권한이 없으면 M006 403을 반환한다")
-	void rejectNonAdminActor() throws Exception {
-		MemberAdminRequest.ChangeRole request = new MemberAdminRequest.ChangeRole(
-			MemberRole.ADMIN, "운영 관리자 지정");
-		given(memberAdminService.changeRole(1L, 10L, request.role(), request.reason()))
-			.willThrow(new AdminAccessDeniedException());
-
-		mockMvc.perform(patch("/api/v1/admin/members/10/role")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("""
-				{"role":"ADMIN","reason":"운영 관리자 지정"}
-				"""))
-			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.error.code").value("M006"));
-	}
-
-	@Test
-	@DisplayName("역할이 누락되면 C001 400을 반환한다")
-	void rejectMissingRole() throws Exception {
-		assertInvalidRequest("""
-			{"reason":"운영 관리자 지정"}
-			""");
-	}
-
-	@Test
-	@DisplayName("알 수 없는 역할이면 C001 400을 반환한다")
-	void rejectUnknownRole() throws Exception {
-		assertInvalidRequest("""
-			{"role":"SUPER_ADMIN","reason":"운영 관리자 지정"}
-			""");
-	}
-
-	@Test
-	@DisplayName("변경 사유가 공백이면 C001 400을 반환한다")
-	void rejectBlankReason() throws Exception {
-		assertInvalidRequest("""
-			{"role":"ADMIN","reason":"   "}
-			""");
-	}
-
-	@Test
-	@DisplayName("변경 사유가 255자를 초과하면 C001 400을 반환한다")
-	void rejectTooLongReason() throws Exception {
-		String reason = "a".repeat(256);
-
-		assertInvalidRequest("""
-			{"role":"ADMIN","reason":"%s"}
-			""".formatted(reason));
-	}
-
-	@Test
-	@DisplayName("자신의 관리자 권한 회수를 거부하면 M007 409를 반환한다")
-	void rejectSelfDemotion() throws Exception {
-		MemberAdminRequest.ChangeRole request = new MemberAdminRequest.ChangeRole(
-			MemberRole.MEMBER, "관리자 권한 회수");
-		given(memberAdminService.changeRole(1L, 10L, request.role(), request.reason()))
-			.willThrow(new MemberRoleChangeNotAllowedException());
-
-		mockMvc.perform(patch("/api/v1/admin/members/10/role")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("""
-				{"role":"MEMBER","reason":"관리자 권한 회수"}
-				"""))
-			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.error.code").value("M007"));
-	}
-
-	private void assertInvalidRequest(String content) throws Exception {
-		mockMvc.perform(patch("/api/v1/admin/members/10/role")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content(content))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C001"));
-
-		then(memberAdminService).shouldHaveNoInteractions();
-	}
-
-	private static class FixedCurrentMemberIdArgumentResolver implements HandlerMethodArgumentResolver {
-
-		@Override
-		public boolean supportsParameter(MethodParameter parameter) {
-			return parameter.hasParameterAnnotation(CurrentMemberId.class)
-				&& Long.class.equals(parameter.getParameterType());
+		static Stream<Arguments> roleChangeErrors() {
+			return Stream.of(
+				Arguments.of(new MemberNotFoundException(), "대상 회원이 없거나 탈퇴·휴면 상태"),
+				Arguments.of(new MemberRoleChangeNotAllowedException(), "자신을 MEMBER로 변경"));
 		}
 
-		@Override
-		public Object resolveArgument(
-			MethodParameter parameter,
-			ModelAndViewContainer mavContainer,
-			NativeWebRequest webRequest,
-			WebDataBinderFactory binderFactory) {
-			return 1L;
+		private static String toRoleJson(String role, String reason) {
+			return "{\"role\":\"" + role + "\",\"reason\":\"" + reason + "\"}";
+		}
+
+		@Test
+		@DisplayName("세션의 관리자가 대상 회원의 역할을 바꾸고 대상 ID와 처리 후 역할을 응답한다")
+		void changesRoleOfTargetMember() throws Exception {
+			given(memberAdminService.changeRole(MEMBER_ID, 20L, MemberRole.ADMIN, "운영 관리자 지정"))
+				.willReturn(MemberRole.ADMIN);
+
+			mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("ADMIN", "운영 관리자 지정")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data.member_id").value(20))
+				.andExpect(jsonPath("$.data.role").value("ADMIN"))
+				.andDo(documentHandler(sessionCookie(),
+					pathParameters(parameterWithName("memberId").description("역할을 바꿀 대상 회원 ID. 요청자는 세션으로 정함")),
+					requestFields(
+						fieldWithPath("role").description("바꿀 역할. `MEMBER`(일반 회원) 또는 `ADMIN`(관리자)"),
+						fieldWithPath("reason").description("변경 사유. 앞뒤 공백을 지운 뒤 1~255자, 같은 역할을 다시 요청할 때도 필수")),
+					successResponse(
+						fieldWithPath("member_id").description("역할 변경 대상 회원 ID"),
+						fieldWithPath("role").description("처리 후 대상 회원의 역할. 이미 같은 역할이면 그대로"))));
+		}
+
+		@Test
+		@DisplayName("사유의 앞뒤 공백을 지워 넘기고 255자까지 받는다")
+		void stripsReasonAndAcceptsMaxLength() throws Exception {
+			given(memberAdminService.changeRole(anyLong(), anyLong(), any(), any())).willReturn(MemberRole.ADMIN);
+
+			mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("ADMIN", "  " + "a".repeat(255) + "  ")))
+				.andExpect(status().isOk());
+
+			then(memberAdminService).should().changeRole(MEMBER_ID, 20L, MemberRole.ADMIN, "a".repeat(255));
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"{}", "{\"role\":\"UNKNOWN\",\"reason\":\"역할 변경\"}",
+			"{\"role\":\"ADMIN\",\"reason\":\"   \"}", "{\"role\":\"ADMIN\"}"})
+		@DisplayName("역할이 없거나 알 수 없고, 사유가 없거나 공백뿐이면 400(C001)으로 거절한다")
+		void rejectsInvalidRoleOrReason(String body) throws Exception {
+			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body)), ErrorCode.INVALID_INPUT_VALUE, "역할이 없거나 MEMBER·ADMIN이 아님, 사유가 없거나 공백뿐이거나 255자 초과");
+
+			then(memberAdminService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("사유가 앞뒤 공백을 지운 뒤 255자를 넘으면 400(C001)으로 거절한다")
+		void rejectsTooLongReason() throws Exception {
+			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("ADMIN", "a".repeat(256)))), ErrorCode.INVALID_INPUT_VALUE,
+				"역할이 없거나 MEMBER·ADMIN이 아님, 사유가 없거나 공백뿐이거나 255자 초과");
+
+			then(memberAdminService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("대상 회원 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericMemberId() throws Exception {
+			documentError(mockMvc.perform(patch(ROLE, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorCode.INVALID_TYPE_VALUE, "memberId가 숫자가 아님");
+
+			then(memberAdminService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{1}")
+		@MethodSource("roleChangeErrors")
+		@DisplayName("대상이 없거나 비활성이면 404(M001), 자신을 MEMBER로 바꾸면 409(M007)로 응답한다")
+		void rejectsUnavailableChange(BaseException error, String situation) throws Exception {
+			willThrow(error).given(memberAdminService).changeRole(anyLong(), anyLong(), any(), any());
+
+			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), error.getErrorCode(), situation);
 		}
 	}
 }
