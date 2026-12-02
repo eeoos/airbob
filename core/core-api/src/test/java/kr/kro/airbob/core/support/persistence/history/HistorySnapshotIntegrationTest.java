@@ -17,13 +17,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
@@ -33,8 +31,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import io.awspring.cloud.s3.S3Template;
 import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequest;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
@@ -49,13 +45,14 @@ import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.member.MemberStatus;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
-import kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository;
+import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
 
 @Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("이력 테이블 SCD2 동작 통합 테스트")
+@MockElasticsearchAndS3
 class HistorySnapshotIntegrationTest {
 
 	@Autowired
@@ -76,15 +73,6 @@ class HistorySnapshotIntegrationTest {
 	private AccommodationRepository accommodationRepository;
 	@Autowired
 	private AccommodationHistoryRepository accommodationHistoryRepository;
-
-	@MockitoBean
-	private ElasticsearchClient elasticsearchClient;
-	@MockitoBean
-	private ElasticsearchOperations elasticsearchOperations;
-	@MockitoBean
-	private AccommodationSearchRepository accommodationSearchRepository;
-	@MockitoBean
-	private S3Template s3Template;
 
 	@Container
 	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")

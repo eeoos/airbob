@@ -17,12 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -30,12 +28,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import io.awspring.cloud.s3.S3Template;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
-import kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository;
 import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
 
 /**
  * 공통 코드 관리 서비스 통합 테스트.
@@ -46,6 +42,7 @@ import kr.kro.airbob.core.support.error.BaseException;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("공통 코드 관리 서비스 통합 테스트")
+@MockElasticsearchAndS3
 class CommonCodeAdminServiceIntegrationTest {
 
 	@Autowired
@@ -58,15 +55,6 @@ class CommonCodeAdminServiceIntegrationTest {
 	private CommonCodeGroupRepository groupRepository;
 	@Autowired
 	private CommonCodeRepository commonCodeRepository;
-
-	@MockitoBean
-	private ElasticsearchClient elasticsearchClient;
-	@MockitoBean
-	private ElasticsearchOperations elasticsearchOperations;
-	@MockitoBean
-	private AccommodationSearchRepository accommodationSearchRepository;
-	@MockitoBean
-	private S3Template s3Template;
 
 	@Container
 	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")

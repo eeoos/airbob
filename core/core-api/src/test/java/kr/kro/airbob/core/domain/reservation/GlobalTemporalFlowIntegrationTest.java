@@ -38,7 +38,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,7 +45,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -87,9 +85,9 @@ import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.AccommodationDocument;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
 import kr.kro.airbob.core.domain.search.AccommodationSearchSnapshotReader;
-import kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
+import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
 
 /** Real MySQL/services/MVC serialization; authentication is preset and Elasticsearch transport is mocked. */
 @Testcontainers
@@ -99,6 +97,7 @@ import kr.kro.airbob.core.support.context.UserInfo;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Execution(ExecutionMode.SAME_THREAD)
 @DisplayName("MySQL 8.4 시간 경계: 견적·checkout·날짜 재고·상세·검색 원본")
+@MockElasticsearchAndS3
 class GlobalTemporalFlowIntegrationTest {
 
 	private static final Instant INITIAL_NOW = Instant.parse("2026-11-15T07:30:00Z");
@@ -160,14 +159,8 @@ class GlobalTemporalFlowIntegrationTest {
 	@Autowired
 	private TimeZoneResolver timeZoneResolver;
 
-	@MockitoBean
+	@Autowired
 	private ElasticsearchClient elasticsearchClient;
-	@MockitoBean
-	private ElasticsearchOperations elasticsearchOperations;
-	@MockitoBean
-	private AccommodationSearchRepository accommodationSearchRepository;
-	@MockitoBean
-	private io.awspring.cloud.s3.S3Template s3Template;
 
 	private MockMvc mvc;
 	private Member host;
