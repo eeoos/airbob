@@ -135,7 +135,7 @@ payment(결제할 예약의 잠금과 상태 전이), search(검색 문서의 �
 
 | 계층 | wishlist 위치 |
 |---|---|
-| Presentation | `core.api.controller.v1.wishlist`(Controller, 문서 인터페이스), `.request`, `.response` |
+| Presentation | `core.api.controller.v1.wishlist`(Controller), `.request`, `.response` |
 | Business·Implement·도메인 모델 | `core.domain.wishlist`(`WishlistService`, `WishlistReader`, `WishlistWriter`, 엔티티, enum, 예외, 도메인 레코드) |
 | Data Access | `core.domain.wishlist.repository`(Spring Data, `querydsl`, `projection`) |
 
@@ -206,7 +206,7 @@ kr.kro.airbob
 ├─ core.api.config                         앱 설정, OpenAPI 설정(apidocs)
 ├─ core.api.security                       세션 인증 필터, 관리자 인터셉터, @CurrentMemberId
 ├─ core.api.controller                     전역 예외 처리, 공통 웹 설정
-├─ core.api.controller.v1.<도메인>         Controller, Swagger/문서 인터페이스
+├─ core.api.controller.v1.<도메인>         Controller
 │   ├─ request/                            요청 DTO (toXxx()로 도메인 입력을 만든다)
 │   └─ response/                           응답 DTO (from(도메인 결과))
 ├─ core.domain.<도메인>                    @Service(Business), @Component(Implement),

@@ -25,7 +25,7 @@ review checks.
   entity's collection, `update`/`change` a value, `record` a history row.
 - Name an integration event `<Subject><PastParticiple>V<n>`, such as `AccommodationSearchRefreshRequestedV1`.
 - Name a query with `get` in a `core.domain` `@Service`, even when its first word would be another verb such
-  as `show` or `browse`, and in any controller or Swagger interface, including one mapped with
+  as `show` or `browse`, and in any controller, including one mapped with
   `@RequestMapping(method = GET)`; the tests check `@GetMapping` methods and only the common other verbs.
 - In test code too: no class ends with `Dto`, and a `@TestFactory` method that returns a value starts with a
   lowercase English word like any test method (`_` allowed); the Spotless lint reads `void` declarations only.

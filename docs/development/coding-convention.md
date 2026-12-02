@@ -153,12 +153,12 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 대상 | 규칙 | 강제 |
 |---|---|---|
 | `core.domain`의 Reader 메서드(public이거나 다른 main 클래스가 부르는 것) | `read`는 반드시 있는 단건(없으면 예외)이나 목록을 돌려준다(`void` 아님). `find`는 `Optional`만 돌려준다. 그 밖에는 `is`·`exists`·`has`(boolean), `count`, `search`를 쓴다 | ArchUnit |
-| `core.domain`의 `@Service`, `@RestController`, Swagger 인터페이스(`@Tag`)의 조회 | 조회는 `get`으로 시작한다. 검색도 같다(`getSearchResults`) | `@GetMapping` 메서드는 ArchUnit이 `get` 시작을 본다. 세 곳의 public 메서드가 `find`·`read`·`search`·`list`·`load`·`fetch`·`retrieve`·`query`·`select`·`lookup`으로 시작하는 것도 ArchUnit이 막는다. Service는 이름만으로 조회인지 알 수 없어, 그 밖의 동사로 지은 조회는 리뷰가 본다. `@GetMapping` 대신 `@RequestMapping(method = GET)`으로 매핑한 조회도 리뷰가 본다 |
+| `core.domain`의 `@Service`, `@RestController`의 조회 | 조회는 `get`으로 시작한다. 검색도 같다(`getSearchResults`) | `@GetMapping` 메서드는 ArchUnit이 `get` 시작을 본다. 두 곳의 public 메서드가 `find`·`read`·`search`·`list`·`load`·`fetch`·`retrieve`·`query`·`select`·`lookup`으로 시작하는 것도 ArchUnit이 막는다. Service는 이름만으로 조회인지 알 수 없어, 그 밖의 동사로 지은 조회는 리뷰가 본다. `@GetMapping` 대신 `@RequestMapping(method = GET)`으로 매핑한 조회도 리뷰가 본다 |
 | Writer 메서드 | 뜻으로 짝을 맞춘다. `create`·`delete`는 엔티티 자체를 만들고 지운다. `add`·`remove`는 다른 엔티티의 컬렉션에 넣고 뺀다. `update`·`change`는 값을 바꾸고, `record`는 이력을 남긴다 | 리뷰 |
 | `core.domain`의 `@Component` | 역할을 드러내는 명사로 끝난다(`Reader`, `Writer`, `Validator`, `Issuer` …). `Helper`·`Util`·`Utils`·`Common`·`Misc`·`Etc`로 끝나지 않는다 | ArchUnit |
 | main의 `@Configuration`, 테스트의 `@TestConfiguration` | `*Configuration`. 최소 스프링 컨텍스트를 띄우는 테스트용 앱 루트(`@Configuration` `Application`)는 대상이 아니다 | ArchUnit |
 | 모든 클래스 | `Dto`로 끝나지 않는다. 역할로 짓는다(`Request`, `Response`, `Condition` …) | main은 ArchUnit, test는 리뷰 |
-| `@RestController`, Swagger 인터페이스 | `*Controller`, `*Api` | ArchUnit |
+| `@RestController` | `*Controller` | ArchUnit |
 | `@Scheduled` 메서드가 있는 클래스, `@KafkaListener` | `*Scheduler`, `*Listener`. 어노테이션을 여러 번 붙여도 같다 | ArchUnit |
 | 예외(`Exception`의 하위 클래스) | `*Exception`. 익명 클래스는 뺀다. `Error`의 하위 클래스는 대상이 아니다 | ArchUnit |
 | `request`·`response` 패키지의 최상위 클래스 | `*Request`, `*Response` | ArchUnit |

@@ -24,7 +24,6 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.lang.ArchRule;
 
-import io.swagger.v3.oas.annotations.tags.Tag;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEvent;
 
 /**
@@ -62,7 +61,6 @@ class NamingRulesFixtureTest {
 
 		assertThat(hasViolation(rule, FindingService.class)).isTrue();
 		assertThat(hasViolation(rule, SearchingController.class)).isTrue();
-		assertThat(hasViolation(rule, LoadingApi.class)).isTrue();
 		assertThat(hasViolation(rule, ListingController.class)).isTrue();
 		assertThat(hasViolation(rule, GettingService.class)).isFalse();
 	}
@@ -235,11 +233,6 @@ class NamingRulesFixtureTest {
 		public String searchNames() {
 			return "";
 		}
-	}
-
-	@Tag(name = "fixture")
-	interface LoadingApi {
-		String loadName();
 	}
 
 	@RestController
