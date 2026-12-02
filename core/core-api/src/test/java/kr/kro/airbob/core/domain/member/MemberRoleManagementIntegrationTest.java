@@ -43,7 +43,7 @@ import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
-import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")

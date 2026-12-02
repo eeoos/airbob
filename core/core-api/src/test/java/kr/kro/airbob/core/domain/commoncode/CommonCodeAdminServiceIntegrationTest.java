@@ -30,7 +30,7 @@ import org.testcontainers.utility.DockerImageName;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
  * 공통 코드 관리 서비스 통합 테스트.

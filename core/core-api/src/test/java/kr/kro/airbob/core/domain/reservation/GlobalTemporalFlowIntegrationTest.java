@@ -86,7 +86,7 @@ import kr.kro.airbob.core.domain.search.AccommodationSearchService;
 import kr.kro.airbob.core.domain.search.AccommodationSearchSnapshotReader;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
-import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /** Real MySQL/services/MVC serialization; authentication is preset and Elasticsearch transport is mocked. */
 @Testcontainers

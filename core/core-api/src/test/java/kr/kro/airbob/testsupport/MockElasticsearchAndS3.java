@@ -1,4 +1,4 @@
-package kr.kro.airbob.core.support.test;
+package kr.kro.airbob.testsupport;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

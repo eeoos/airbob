@@ -18,7 +18,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
  * 순수 공통 코드 테이블 동작 검증.

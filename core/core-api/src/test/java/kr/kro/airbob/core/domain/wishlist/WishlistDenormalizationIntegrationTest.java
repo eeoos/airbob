@@ -23,7 +23,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponse;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
-import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
 @SpringBootTest(properties = {

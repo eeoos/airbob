@@ -35,7 +35,7 @@ import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.monitoring.QueryCountContext;
 import kr.kro.airbob.core.support.monitoring.QueryCountContextHolder;
 import kr.kro.airbob.core.support.monitoring.SqlQueryType;
-import kr.kro.airbob.core.support.test.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
 @SpringBootTest(properties = {
