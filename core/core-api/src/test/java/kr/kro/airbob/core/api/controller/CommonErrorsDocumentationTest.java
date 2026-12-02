@@ -40,6 +40,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -51,6 +52,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
+import kr.kro.airbob.core.api.security.SessionCookie;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
@@ -106,12 +108,18 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		List<ErrorRow> errors = new ArrayList<>();
 		Access access = findAccess(api);
 		if (access == Access.PUBLIC) {
-			// MVC 안에서 로그인을 요구하는 수단(필수 @CurrentMemberId)이 없는지 핸들러로 확인, 본문 검증 순서와 무관
+			// MVC 안에서 로그인을 요구하는 수단(필수 @CurrentMemberId, 필수 세션 쿠키)이 없는지 핸들러로 확인, 본문 검증 순서와 무관
 			assertThat(Stream.of(api.handler().getMethodParameters())
 				.map(parameter -> parameter.getParameterAnnotation(CurrentMemberId.class))
 				.filter(Objects::nonNull)
 				.filter(CurrentMemberId::required))
 				.as("필수 @CurrentMemberId를 받는 API는 공개 API가 아님")
+				.isEmpty();
+			assertThat(Stream.of(api.handler().getMethodParameters())
+				.map(parameter -> parameter.getParameterAnnotation(CookieValue.class))
+				.filter(cookie -> cookie != null && cookie.required()
+					&& SessionCookie.NAME.equals(!cookie.name().isEmpty() ? cookie.name() : cookie.value())))
+				.as("필수 세션 쿠키를 받는 API는 공개 API가 아님")
 				.isEmpty();
 			// 그 밖의 수단 보조 확인, 본문·필수 입력 검증에서 먼저 끝나는 API는 이 요청으로 확인하지 못함
 			assertThat(mockMvc.perform(api.request()).andReturn().getResponse().getStatus())

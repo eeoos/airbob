@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.BindParam;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.support.BindParamNameResolver;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.annotation.ModelAttributeMethodProcessor;
 import org.springframework.web.method.annotation.RequestParamMapMethodArgumentResolver;
@@ -97,17 +98,23 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 		assertThat(findQueryNames(findParameter("acceptAliasedObject", AliasedQuery.class)))
 			.containsExactlyInAnyOrder("member_id", "keyword");
 		assertThat(findQueryNames(findParameter("acceptFileMap", Map.class))).isEmpty();
+		assertThat(findQueryNames(findParameter("acceptFieldAliasedObject", FieldAliasedQuery.class)))
+			.containsExactly("member_id");
+		assertThat(findQueryNames(findParameter("acceptBlankAliasObject", BlankAliasQuery.class)))
+			.containsExactly("memberId");
+		assertThat(findQueryNames(findParameter("acceptPartSubtypeMap", Map.class)))
+			.singleElement().matches(MemberIdentityInputTest::isIdentityName);
 	}
 
 	/**
-	 * 값이 파일인 맵은 업로드 파일만 받고 쿼리는 받지 않음(Spring의 요청 매개변수 맵 리졸버와 같은 판정)
+	 * 값 타입이 정확히 MultipartFile·Part인 맵은 업로드 파일만 받고 쿼리는 받지 않음(Spring의 요청 매개변수 맵 리졸버와 같은 판정, 하위 타입은 일반 매개변수 맵)
 	 */
 	private static boolean isFileMap(MethodParameter parameter) {
 		ResolvableType type = ResolvableType.forMethodParameter(parameter);
 		Class<?> value = MultiValueMap.class.isAssignableFrom(type.toClass())
 			? type.as(MultiValueMap.class).getGeneric(1).resolve()
 			: type.asMap().getGeneric(1).resolve();
-		return value != null && (MultipartFile.class.isAssignableFrom(value) || Part.class.isAssignableFrom(value));
+		return value == MultipartFile.class || value == Part.class;
 	}
 
 	private static boolean isIdentityName(String name) {
@@ -145,10 +152,12 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 		Class<?> type = parameter.getParameterType();
 		Constructor<?> constructor = BeanUtils.getResolvableConstructor(type);
 		String[] parameterNames = BeanUtils.getParameterNames(constructor);
+		BindParamNameResolver aliases = new BindParamNameResolver();
 		Stream<String> constructorNames = IntStream.range(0, parameterNames.length)
 			.mapToObj(index -> {
-				BindParam alias = constructor.getParameters()[index].getAnnotation(BindParam.class);
-				return alias == null ? parameterNames[index] : alias.value();
+				String alias = aliases.resolveName(
+					MethodParameter.forFieldAwareConstructor(constructor, index, parameterNames[index]));
+				return alias == null ? parameterNames[index] : alias;
 			});
 		Stream<String> setterNames = Stream.of(BeanUtils.getPropertyDescriptors(type))
 			.filter(property -> property.getWriteMethod() != null)
@@ -198,6 +207,14 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 		public void acceptFileMap(
 			@RequestParam
 			Map<String, MultipartFile> files) {}
+
+		public void acceptFieldAliasedObject(FieldAliasedQuery query) {}
+
+		public void acceptBlankAliasObject(BlankAliasQuery query) {}
+
+		public void acceptPartSubtypeMap(
+			@RequestParam
+			Map<String, UploadPart> parts) {}
 	}
 
 	record QueryObject(Long hostId, String keyword) {
@@ -235,4 +252,28 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 			this.keyword = keyword;
 		}
 	}
+
+	/**
+	 * 생성자 인자와 같은 이름의 필드에 {@code @BindParam}을 둔 쿼리 객체
+	 */
+	static class FieldAliasedQuery {
+
+		@BindParam("member_id")
+		private final Long id;
+
+		FieldAliasedQuery(Long id) {
+			this.id = id;
+		}
+	}
+
+	/**
+	 * 별칭 없이 {@code @BindParam}만 둔 쿼리 객체, Spring은 원래 이름으로 바인딩
+	 */
+	record BlankAliasQuery(@BindParam Long memberId) {
+	}
+
+	/**
+	 * {@link Part}의 하위 타입, Spring은 이 값의 맵을 파일 맵이 아닌 요청 매개변수 맵으로 처리
+	 */
+	interface UploadPart extends Part {}
 }
