@@ -63,8 +63,9 @@ Apply these to code you write or change; existing code is not rewritten for them
   active transaction) or a flow that opens a new transaction per attempt.
 - Use `Optional` for return values and for record components that may be absent, never for method
   parameters or class fields.
-- Write comments in Korean, keeping code names and types as they are. Write log messages and internal
-  exception messages in English; client-facing text comes from `ErrorCode`.
+- Write comments in Korean in the noun-ending note style (개조식): end each line with a noun, add no trailing
+  period, and put each statement on its own line. Keep code names and types as they are. Write log
+  messages and internal exception messages in English; client-facing text comes from `ErrorCode`.
 
 ## Tests
 
