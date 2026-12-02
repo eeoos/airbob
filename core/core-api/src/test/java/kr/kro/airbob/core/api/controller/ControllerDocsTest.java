@@ -34,9 +34,15 @@ import kr.kro.airbob.test.api.RestDocsUtils;
 @SpringBootTest(classes = ControllerTestApplication.class)
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-@AutoConfigureRestDocs
+@AutoConfigureRestDocs(outputDir = ControllerDocsTest.SNIPPETS_DIRECTORY)
 @MockedServices
 public abstract class ControllerDocsTest extends RestDocsTest {
+
+	/**
+	 * MockMvc 스니펫 출력 경로(테스트 작업 디렉터리인 저장소 루트 기준)
+	 * Gradle restDocsTest의 {@code airbob.restdocs.snippets}와 같은 경로, {@link SnippetOutputDirectoryTest}가 일치 확인
+	 */
+	static final String SNIPPETS_DIRECTORY = "core/core-api/build/generated-snippets";
 
 	/**
 	 * {@link #SESSION} 쿠키가 가리키는 회원

@@ -177,8 +177,9 @@ def restDocsTest = tasks.register('restDocsTest', Test) {
 	useJUnitPlatform {
 		includeTags 'restdocs'
 	}
-	// Read by Spring REST Docs and DocumentedErrorsExtension; the test working directory is the repository root.
-	systemProperty 'org.springframework.restdocs.outputDir', snippetsDirectory.get().asFile.absolutePath
+	// Read by DocumentedErrorsExtension for the error tables. MockMvc snippets go to the same directory through
+	// ControllerDocsTest's @AutoConfigureRestDocs(outputDir); SnippetOutputDirectoryTest checks that the two agree.
+	systemProperty 'airbob.restdocs.snippets', snippetsDirectory.get().asFile.absolutePath
 	outputs.dir snippetsDirectory
 	// Snippets of renamed or removed operations must not survive from an earlier run.
 	doFirst {
