@@ -49,6 +49,7 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import jakarta.servlet.http.Cookie;
+import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
@@ -105,7 +106,14 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		List<ErrorRow> errors = new ArrayList<>();
 		Access access = findAccess(api);
 		if (access == Access.PUBLIC) {
-			// 필터 밖(인자 리졸버·인터셉터)에서 로그인을 요구하지 않는지 실제 요청으로 확인
+			// MVC 안에서 로그인을 요구하는 수단(필수 @CurrentMemberId)이 없는지 핸들러로 확인, 본문 검증 순서와 무관
+			assertThat(Stream.of(api.handler().getMethodParameters())
+				.map(parameter -> parameter.getParameterAnnotation(CurrentMemberId.class))
+				.filter(Objects::nonNull)
+				.filter(CurrentMemberId::required))
+				.as("필수 @CurrentMemberId를 받는 API는 공개 API가 아님")
+				.isEmpty();
+			// 그 밖의 수단 보조 확인, 본문·필수 입력 검증에서 먼저 끝나는 API는 이 요청으로 확인하지 못함
 			assertThat(mockMvc.perform(api.request()).andReturn().getResponse().getStatus())
 				.isNotEqualTo(ErrorCode.UNAUTHORIZED_ACCESS.getStatus().value());
 		} else {

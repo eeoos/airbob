@@ -3,11 +3,13 @@ package kr.kro.airbob.core.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.beans.PropertyDescriptor;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +18,9 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.ResolvableType;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.BindParam;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -24,9 +29,11 @@ import org.springframework.web.method.annotation.ModelAttributeMethodProcessor;
 import org.springframework.web.method.annotation.RequestParamMapMethodArgumentResolver;
 import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import jakarta.servlet.http.Part;
 import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.test.api.RestDocsUtils;
@@ -87,6 +94,20 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 			.containsExactlyInAnyOrder("memberId", "keyword");
 		assertThat(findQueryNames(findParameter("acceptQueryMap", Map.class)))
 			.singleElement().matches(MemberIdentityInputTest::isIdentityName);
+		assertThat(findQueryNames(findParameter("acceptAliasedObject", AliasedQuery.class)))
+			.containsExactlyInAnyOrder("member_id", "keyword");
+		assertThat(findQueryNames(findParameter("acceptFileMap", Map.class))).isEmpty();
+	}
+
+	/**
+	 * 값이 파일인 맵은 업로드 파일만 받고 쿼리는 받지 않음(Spring의 요청 매개변수 맵 리졸버와 같은 판정)
+	 */
+	private static boolean isFileMap(MethodParameter parameter) {
+		ResolvableType type = ResolvableType.forMethodParameter(parameter);
+		Class<?> value = MultiValueMap.class.isAssignableFrom(type.toClass())
+			? type.as(MultiValueMap.class).getGeneric(1).resolve()
+			: type.asMap().getGeneric(1).resolve();
+		return value != null && (MultipartFile.class.isAssignableFrom(value) || Part.class.isAssignableFrom(value));
 	}
 
 	private static boolean isIdentityName(String name) {
@@ -99,7 +120,7 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 
 	/**
 	 * MVC가 이 매개변수에 고르는 인자 리졸버 기준의 쿼리 이름
-	 * 요청 매개변수 리졸버면 매개변수 이름, 쿼리 맵 리졸버면 {@link #ANY_QUERY_NAME}
+	 * 요청 매개변수 리졸버면 매개변수 이름, 쿼리 맵 리졸버면 {@link #ANY_QUERY_NAME}(파일 맵은 제외)
 	 * 모델 속성 리졸버면 바인딩 생성자 매개변수 이름과 setter 속성 이름(레코드 포함)
 	 * 어노테이션이 없어도 MVC가 쿼리로 바인딩하는 단순 타입과 객체 포함
 	 */
@@ -110,7 +131,7 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 			.findFirst()
 			.orElseThrow(() -> new IllegalStateException("No argument resolver for " + parameter));
 		if (resolver instanceof RequestParamMapMethodArgumentResolver) {
-			return List.of(ANY_QUERY_NAME);
+			return isFileMap(parameter) ? List.of() : List.of(ANY_QUERY_NAME);
 		}
 		if (resolver instanceof RequestParamMethodArgumentResolver) {
 			RequestParam requestParam = parameter.getParameterAnnotation(RequestParam.class);
@@ -122,8 +143,13 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 			return List.of();
 		}
 		Class<?> type = parameter.getParameterType();
-		Stream<String> constructorNames = Stream.of(
-			BeanUtils.getParameterNames(BeanUtils.getResolvableConstructor(type)));
+		Constructor<?> constructor = BeanUtils.getResolvableConstructor(type);
+		String[] parameterNames = BeanUtils.getParameterNames(constructor);
+		Stream<String> constructorNames = IntStream.range(0, parameterNames.length)
+			.mapToObj(index -> {
+				BindParam alias = constructor.getParameters()[index].getAnnotation(BindParam.class);
+				return alias == null ? parameterNames[index] : alias.value();
+			});
 		Stream<String> setterNames = Stream.of(BeanUtils.getPropertyDescriptors(type))
 			.filter(property -> property.getWriteMethod() != null)
 			.map(PropertyDescriptor::getName);
@@ -166,6 +192,12 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 		public void acceptQueryMap(
 			@RequestParam
 			Map<String, String> query) {}
+
+		public void acceptAliasedObject(AliasedQuery query) {}
+
+		public void acceptFileMap(
+			@RequestParam
+			Map<String, MultipartFile> files) {}
 	}
 
 	record QueryObject(Long hostId, String keyword) {
@@ -181,6 +213,25 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 
 		ConstructorQuery(Long memberId, String keyword) {
 			this.memberId = memberId;
+			this.keyword = keyword;
+		}
+	}
+
+	/**
+	 * 생성자 인자의 바인딩 이름을 {@code @BindParam}으로 바꾸고 setter 속성도 둔 쿼리 객체
+	 */
+	static class AliasedQuery {
+
+		private final Long id;
+		private String keyword;
+
+		AliasedQuery(
+			@BindParam("member_id")
+			Long id) {
+			this.id = id;
+		}
+
+		public void setKeyword(String keyword) {
 			this.keyword = keyword;
 		}
 	}
