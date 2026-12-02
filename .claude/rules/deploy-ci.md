@@ -26,8 +26,7 @@ paths:
 - `scripts/ci/contracts.py` runs in the `scope` job and fails CI when an archived `load-test/` file no
   longer matches `load-test/archive-source.json` or an applied Flyway migration is edited or deleted.
 - `scripts/ci/commit_messages.py` runs in the `scope` job on pull requests only and fails CI when a
-  non-merge commit subject in `base..head` is not `<type>: <summary>` with an allowed type and Korean
-  in the summary, followed by a blank line (rule in `docs/development/coding-convention.md`).
+  non-merge commit in `base..head` breaks the commit message rule in `docs/development/coding-convention.md`.
 - PR report: `ci.yml`'s `report` job collects deterministic facts read-only (`scripts/ci/pr_report.py`)
   and is not part of `CI result`; `pr-report.yml` (`workflow_run`, default-branch code) posts the one
   sticky comment. Never add `pull-requests: write` or `actions: read` to `ci.yml`: CD reuses it with
@@ -40,7 +39,8 @@ paths:
   API data, and the criteria and rules come from the default-branch commit the workflow runs, so a PR
   cannot change how it is reviewed; never check out, install from, or run anything from the PR head in
   that job. The criteria and rules go in the system prompt and the PR only in the user message, as
-  material to review. The job runs only when the event links exactly one PR. The run log, not the PR
+  material to review; the coding convention joins them only for a change to its checkers, its copies, or the convention itself
+  (`CONVENTION_PATHS`). The job runs only when the event links exactly one PR. The run log, not the PR
   comment, is the review of record, because a PR's own workflow can post a look-alike comment. The script
   sends one review request to the Messages API with no tools (structured output; the SDK retries up to
   twice on connection errors and HTTP 408/409/429/5xx), logs the usage and then the
@@ -57,7 +57,7 @@ paths:
   pinned by version and hash in `scripts/ci/claude-review-requirements.txt` and installed with
   `--require-hashes`; regenerate it with the `uv pip compile` command in `scripts/README.md`.
   Documentation-only PRs are skipped, but agent
-  policy (`CLAUDE.md`, `AGENTS.md`, `.claude/`) and the review criteria are reviewed. Criteria and
+  policy (`CLAUDE.md`, `AGENTS.md`, `.claude/`), the review criteria, and the coding convention are reviewed. Criteria and
   verdict records live in `docs/development/code-review.md` and `docs/development/ai-review-log.md`.
 
 ## OCI deployment

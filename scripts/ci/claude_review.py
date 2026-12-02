@@ -2,8 +2,9 @@
 
 The first review, by Codex, runs locally before push (docs/development/ai-review-log.md). claude-review.yml
 runs this script from the default branch (workflow_run), so a PR cannot change the review it gets. The
-script reads the PR only as Git objects and data: the review criteria, CLAUDE.md, and the .claude/rules
-files whose paths match the change come from the default-branch commit the workflow runs (`--criteria`);
+script reads the PR only as Git objects and data: the review criteria, CLAUDE.md, the .claude/rules
+files whose paths match the change, and the coding convention when the change touches what enforces or
+restates it come from the default-branch commit the workflow runs (`--criteria`);
 the PR description comes from the API; the commits, the diff, and the changed files come from the PR head.
 It asks Claude for the review as structured output and posts it as a new PR comment.
 
@@ -89,6 +90,23 @@ def criteria_text(repo, criteria, path):
     return '(없음)' if text is None else text
 
 
+# The coding convention is sent only for a change to what enforces or restates it, so that a checker fix is
+# reviewed against the rule text while other PRs keep the room for their own rules and diff. Keep this list in
+# step with the "규칙을 바꿀 때" table of the convention. Matching is by whole file: the root build.gradle is in
+# because it rarely changes for anything but its checks, while gradle/libs.versions.toml (the formatter version)
+# and .claude/settings.json (hook registration) are out because dependency and permission changes would send the
+# convention with most of their PRs.
+CONVENTION = 'docs/development/coding-convention.md'
+CONVENTION_PATHS = tuple(pr_report.glob_regex(glob) for glob in (
+    CONVENTION, '.claude/rules/java-conventions.md', 'build.gradle', 'config/formatter/**', '.claude/hooks/**',
+    'core/core-api/src/test/java/kr/kro/airbob/architecture/**', 'scripts/ci/commit_messages.py',
+    'scripts/ci/test_commit_messages.py'))
+
+
+def touches_convention(paths):
+    return any(pattern.match(path) for path in paths for pattern in CONVENTION_PATHS)
+
+
 def matched_rules(repo, revision, paths):
     compiled = {name: [pr_report.glob_regex(glob) for glob in globs]
                 for name, globs in pr_report.rule_globs(repo, revision).items()}
@@ -111,6 +129,9 @@ def build_request(repo, base, head, title='', body='', *, criteria):
     for name in matched_rules(repo, criteria, paths):
         rules.append(f'# 이 변경에 해당하는 영역 규칙 (.claude/rules/{name})\n\n'
                      f'{criteria_text(repo, criteria, ".claude/rules/" + name)}')
+    if touches_convention(paths):
+        rules.append(f'# 이 변경이 강제하거나 옮겨 적는 코딩 컨벤션 ({CONVENTION})\n\n'
+                     f'{criteria_text(repo, criteria, CONVENTION)}')
     system = '\n\n'.join(rules)
     sections = [f'# PR\n\n제목: {title or "(없음)"}\n\n{body or "(설명 없음)"}']
     commits = git_text(repo, 'log', '--format=%h %s', f'{base}..{head}')

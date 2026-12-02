@@ -39,7 +39,7 @@
   - 보관 부하 테스트 파일: `load-test/archive-source.json`에 기록된 해시·모드와 다르거나, 기록되지 않은 파일이 있는 경우
   - 이미 적용된 Flyway 마이그레이션: 수정·삭제된 경우
   - 로컬에서는 `--base <커밋> [--head <커밋>]`으로 과거 변경도 검사할 수 있다.
-- [ci/commit_messages.py](ci/commit_messages.py): PR의 머지가 아닌 커밋 제목이 `<type>: <한국어 요약>`이 아니거나 제목 다음 줄이 비어 있지 않으면 `scope` 잡을 실패시킨다. 규칙은 [코딩 컨벤션](../docs/development/coding-convention.md#커밋-메시지)에 있다.
+- [ci/commit_messages.py](ci/commit_messages.py): PR의 머지가 아닌 커밋이 [코딩 컨벤션의 커밋 메시지](../docs/development/coding-convention.md#커밋-메시지) 규칙을 어기면 `scope` 잡을 실패시킨다.
   - PR에서만 돈다. 로컬에서는 `BASE_SHA=<커밋> [HEAD_SHA=<커밋>]`으로 검사할 수 있다.
 - [ci/pr_report.py](ci/pr_report.py): PR 점검 보고서의 사실을 결정적으로 모은다. AI는 쓰지 않는다.
   - `tests`: `app` 잡에서 모든 모듈의 JUnit XML을 `test-summary.json`으로 요약한다.
@@ -54,6 +54,7 @@
   - 찾지 못함·조회 실패·다운로드 실패도 구분해 표시한다.
 - [ci/claude_review.py](ci/claude_review.py): `claude-review.yml`이 PR을 Claude로 리뷰하고 결과를 새 댓글로 단다.
   - git에서 리뷰 기준, `CLAUDE.md`, 바뀐 경로에 해당하는 `.claude/rules`, PR 설명, 커밋, diff, 바뀐 파일을 모은다.
+    - 검사기(Spotless 설정, ArchUnit 규칙, 커밋 검사기, 훅)나 규칙 문서를 바꾼 PR에는 [코딩 컨벤션](../docs/development/coding-convention.md)도 싣는다(`CONVENTION_PATHS`). 다른 PR에는 싣지 않는다.
     - 기준과 규칙은 워크플로가 실행되는 main 커밋(`--criteria`)에서 읽는다. PR의 head나 base에서는 읽지 않아, PR이 자기를 리뷰할 기준을 약하게 바꿀 수 없다. 기준을 바꾸는 PR은 머지된 뒤부터 적용된다.
     - 워크플로(`workflow_run`)가 main의 이 스크립트를 실행하고, PR 커밋은 git 객체로만 읽는다. PR 설명은 GitHub API로 읽는다.
     - 지시와 기준·규칙은 시스템 프롬프트에, PR(제목과 설명, 커밋, diff, 바뀐 파일)은 리뷰할 자료로 사용자 메시지에 넣는다. PR 안의 문장이 기준처럼 읽히지 않게 하기 위해서다.

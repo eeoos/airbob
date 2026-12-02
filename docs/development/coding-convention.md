@@ -15,18 +15,20 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 
 ## 규칙을 바꿀 때
 
-규칙의 요약은 여러 곳에 있다. 에이전트와 리뷰어는 이 문서보다 요약을 읽기 때문이다. 예를 들어 Claude 리뷰는 리뷰 기준, `CLAUDE.md`, 바뀐 경로의 `.claude/rules`만 받는다. 규칙을 더하거나 바꾸거나 강제하는 방식을 바꾸면 아래 표에서 그 규칙을 적은 곳을 찾아 함께 고친다. 도입 PR들(#227~#233)의 Claude 리뷰 지적 25건 가운데 9건이, 이 요약들이 서로 다르거나 실제 규칙과 다른 것이었다.
+규칙의 내용은 이 문서에만 쓴다. 다른 문서는 검사 도구의 이름과 이 문서의 링크만 둔다.
 
-| 고칠 곳 | 무엇을 |
+- 예외는 `.claude/rules/java-conventions.md` 하나다. 도구 없는 Claude 리뷰는 리뷰 기준, `CLAUDE.md`, 바뀐 경로의 `.claude/rules`를 받는다. 그래서 리뷰만 보는 Java 규칙은 이 파일에 영어로 옮겨 둔다.
+- 이 문서는 검사기나 규칙의 사본, 또는 이 문서 자체를 바꾼 PR에서만 Claude 리뷰에 함께 보낸다(`scripts/ci/claude_review.py`의 `CONVENTION_PATHS`). 고친 검사기를 규칙 원문과 대조하게 하고, 다른 PR에서는 그 자리를 영역 규칙과 diff에 남기기 위해서다.
+- 2026-11-27에 이렇게 정리했다. 전에는 규칙의 요약이 여러 문서에 있었고, 도입 PR들(#227~#233)의 Claude 리뷰 지적 25건 가운데 9건이 요약끼리 다르거나 실제 규칙과 다른 것이었다.
+
+규칙을 더하거나 바꿀 때 고칠 곳은 다음과 같다.
+
+| 고칠 곳 | 언제 |
 |---|---|
-| 이 문서 | 규칙, 이유, 도입할 때 관행(개수), 강제 방식, 맨 위 표의 "강제하는 장치" |
-| 강제 장치 | Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 Stop 훅(`.claude/hooks/test-before-stop.sh`)의 경로 조건과 CI의 검사 선택(`scripts/ci/scope.py`)도 본다 |
-| `CLAUDE.md` | 기계가 막는 것의 요약. Spotless는 Commands, ArchUnit은 "Module and package structure", 커밋 메시지는 "Pull requests" |
-| `.claude/rules/java-conventions.md` | 리뷰만 보는 Java 규칙. 기계 검사로 옮긴 규칙은 여기서 뺀다 |
-| `docs/development/code-review.md` | "지적하지 않는 것"의 CI가 이미 강제하는 목록 |
-| `docs/development/ai-change-verification.md` | 장치 표의 항목과 규칙 수 |
-| `.claude/rules/deploy-ci.md`, `scripts/README.md` | 커밋 메시지 검사의 설명 |
-| `docs/architecture/code-structure.md` | 계층 역할 이름과 도메인 레코드 이름(`NewXxx`, `XxxPatch`) |
+| 이 문서 | 언제나. 규칙, 이유, 도입할 때 관행, 강제 방식, 맨 위 표 |
+| 강제 장치 | 기계가 막는 규칙일 때. Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 Stop 훅(`.claude/hooks/test-before-stop.sh`)의 경로 조건과 CI의 검사 선택(`scripts/ci/scope.py`)도 본다. 검사 파일을 새로 만들면 `scripts/ci/claude_review.py`의 `CONVENTION_PATHS`에도 더한다 |
+| `.claude/rules/java-conventions.md` | 리뷰만 보는 Java 규칙일 때. 기계 검사로 옮긴 규칙은 여기서 뺀다 |
+| 그 도구를 가리키는 문서: `CLAUDE.md`, `docs/development/code-review.md`, `docs/development/ai-change-verification.md`, 커밋 검사기면 `.claude/rules/deploy-ci.md`·`scripts/README.md` | 검사 도구를 새로 들이거나 빼거나 바꿀 때만. 이 문서들은 도구 이름과 실행 방법만 적는다 |
 
 ## 포매팅
 
@@ -45,7 +47,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 - 원본 저장소에는 라이선스 표기가 없다.
 - 옵션을 바꾸지 않고 원본 그대로 쓰기로 했다(2026-11-25). 지금 코드와 모양이 다른 곳도 네이버 설정에 맞췄다. 예를 들면 여러 줄로 쓴 파라미터 목록의 닫는 괄호를 앞 줄 끝에 둔다.
 - 옵션을 바꾸려면 전체 코드를 다시 포매팅하고 이 문서를 함께 고친다.
-- Eclipse 버전을 고정한 이유: 버전을 비워 두면 Spotless의 기본값을 따르므로, 다른 이유로 Spotless를 올려도 포매터가 바뀌어 전체 파일이 `spotlessCheck`에서 실패할 수 있다. 포매터는 일부러 올릴 때만 바꾼다. 올릴 때는 버전을 바꾸고 `./gradlew spotlessApply`의 결과를 포매팅만 담은 커밋으로 따로 만든 뒤, 그 SHA를 `.git-blame-ignore-revs`에 더한다.
+- Eclipse 버전을 고정한 이유: 버전을 비워 두면 Spotless의 기본값을 따르므로, 다른 이유로 Spotless를 올려도 포매터가 바뀌어 전체 파일이 `spotlessCheck`에서 실패할 수 있다. 포매터는 일부러 올릴 때만 바꾼다. 올릴 때는 버전을 바꾸고 `./gradlew spotlessApply`의 결과를 포매팅만 담은 커밋으로 따로 만든 뒤, 그 SHA를 `.git-blame-ignore-revs`에 더한다. rebase로 커밋을 다시 쓰면 SHA가 바뀌므로 바뀐 SHA로 다시 적는다.
 
 ### Spotless
 
@@ -161,7 +163,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 예외(`Exception`의 하위 클래스) | `*Exception`. 익명 클래스는 뺀다. `Error`의 하위 클래스는 대상이 아니다 | ArchUnit |
 | `request`·`response` 패키지의 최상위 클래스 | `*Request`, `*Response` | ArchUnit |
 | 통합 이벤트(`IntegrationEvent` 구현) | `<주어><과거분사>V<버전>`(`AccommodationSearchRefreshRequestedV1`) | 버전 접미사는 ArchUnit, 과거분사는 리뷰 |
-| 도메인 입출력 레코드 | 생성은 `NewXxx`, 부분 수정은 `XxxPatch`([코드 구조](../architecture/code-structure.md#business-입출력과-도메인-레코드)) | 리뷰 |
+| 도메인 입출력 레코드 | 생성은 `NewXxx`, 부분 수정은 `XxxPatch`(입력 필드가 `null`이면 저장된 값을 유지하는 수정). 입력 record를 만드는 경우는 [코드 구조](../architecture/code-structure.md#business-입출력과-도메인-레코드)에 있다 | 리뷰 |
 
 - **Reader 동사를 결과로 나누는 이유.** 이름만 보고 값이 없을 때를 안다. `read`는 예외를 던지고, `find`는 빈 `Optional`을 돌려준다. Spring Data의 `findById`와도 맞는다. Service와 Controller는 조회 동사를 `get` 하나로 둔다. 호출하는 쪽이 Reader의 구분을 알 필요가 없어서다.
 - **Reader 검사 범위.** public 메서드와, 다른 main 클래스가 부르는 메서드를 본다. 그래서 package-private이어도 Service가 부르면 대상이다. 테스트에서만 부르는 메서드는 Reader의 조회 어휘가 아니어서 뺀다. 예: 검색 쿼리를 만드는 `AccommodationDocumentReader.buildQuery`, 테스트용 팩토리 `CommonCodeReader.withTicker`.

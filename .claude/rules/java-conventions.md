@@ -13,6 +13,8 @@ review checks.
 ## Names
 
 - Use English words, never romanized Korean. Put a Korean test description in `@DisplayName`.
+- Packages are lowercase; classes are UpperCamelCase; methods and variables are lowerCamelCase; constants are
+  UPPER_SNAKE_CASE (`retryCount`, not `retry_count`); test methods may also use `_`.
 - Capitalize only the first letter of an abbreviation, two-letter ones included: `userId`, `ioError`, not
   `userID`. Do not copy an enum constant into a method name (`returnsCardDescription`, not `CARD_description`).
 - Name classes with nouns and interfaces with nouns or adjectives. Start methods with a verb or a
@@ -33,8 +35,9 @@ review checks.
   Elsewhere the rule is stricter than JUnit: a concrete class with test methods, inherited ones included,
   must end with `Test` even if JUnit skips it (a private class, an inner class without `@Nested`, a class whose
   inherited tests are all overridden without `@Test`); rename it or move the test methods out.
-- Name domain input records `NewXxx` for creation and `XxxPatch` for a partial update that keeps null fields;
-  see `docs/architecture/code-structure.md` ("Business 입출력과 도메인 레코드").
+- Name domain input records `NewXxx` for creation and `XxxPatch` for a partial update that keeps null fields
+  (`docs/development/coding-convention.md`, "이름"). When to make an input record is in
+  `docs/architecture/code-structure.md` ("Business 입출력과 도메인 레코드").
 
 ## Design
 
