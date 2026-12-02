@@ -181,6 +181,13 @@ def restDocsTest = tasks.register('restDocsTest', Test) {
 	// ControllerDocsTest's @AutoConfigureRestDocs(outputDir); SnippetOutputDirectoryTest checks that the two agree.
 	systemProperty 'airbob.restdocs.snippets', snippetsDirectory.get().asFile.absolutePath
 	outputs.dir snippetsDirectory
+	// ApiDocumentationCoverageTest reads the AsciiDoc sources, so editing only them must rerun this task.
+	inputs.dir(layout.projectDirectory.dir('src/docs/asciidoc'))
+		.withPropertyName('asciidocSources')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+	// DocumentedErrors keeps static state per test class, so documentation tests run one class at a time in one JVM.
+	maxParallelForks = 1
+	systemProperty 'junit.jupiter.execution.parallel.enabled', 'false'
 	// Snippets of renamed or removed operations must not survive from an earlier run.
 	doFirst {
 		delete snippetsDirectory
