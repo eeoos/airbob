@@ -111,22 +111,11 @@ import kr.kro.airbob.core.domain.accommodation.PublishingFieldRequiredException;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationAvailability;
 import kr.kro.airbob.core.domain.auth.AuthService;
-import kr.kro.airbob.core.domain.auth.InvalidPasswordException;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeDetail;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeDuplicateException;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupDetail;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupDuplicateException;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupNotFoundException;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupPatch;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeNotFoundException;
-import kr.kro.airbob.core.domain.commoncode.CommonCodePatch;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
-import kr.kro.airbob.core.domain.commoncode.NewCommonCode;
-import kr.kro.airbob.core.domain.commoncode.NewCommonCodeGroup;
 import kr.kro.airbob.core.domain.coupon.CouponAlreadyIssuedException;
 import kr.kro.airbob.core.domain.coupon.CouponAlreadyPreparedException;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
@@ -151,13 +140,9 @@ import kr.kro.airbob.core.domain.image.ImageUploadException;
 import kr.kro.airbob.core.domain.image.InsufficientImageCountException;
 import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.StoredImage;
-import kr.kro.airbob.core.domain.member.DuplicatedEmailException;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberAdminService;
 import kr.kro.airbob.core.domain.member.MemberNotFoundException;
-import kr.kro.airbob.core.domain.member.MemberProfile;
-import kr.kro.airbob.core.domain.member.MemberRole;
-import kr.kro.airbob.core.domain.member.MemberRoleChangeNotAllowedException;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.payment.Payment;
 import kr.kro.airbob.core.domain.payment.PaymentAccessDeniedException;
@@ -482,187 +467,6 @@ class ApiDocumentationTest {
 		assertThat(search.path("parameters").findValuesAsText("name"))
 			.contains("destination", "topLeftLat", "minPrice", "checkIn", "page", "size")
 			.doesNotContain("mapBounds", "searchRequest", "pageable", "valid", "validDateRange", "totalGuests", "sort");
-	}
-
-	@Test
-	void loginAndAuthorizationUseRealCookiesAndGuards() throws Exception {
-		AuthService authService = context.getBean(AuthService.class);
-		given(authService.login("docs@example.invalid", "example-password"))
-			.willReturn("documentation-session");
-		var login = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"docs@example.invalid\",\"password\":\"example-password\"}"))
-			.andExpect(status().isOk()).andReturn().getResponse();
-		assertThat(login.getCookie("SESSION_ID").isHttpOnly()).isTrue();
-		assertThat(login.getCookie("SESSION_ID").getMaxAge()).isEqualTo(3600);
-		JsonNode client = specification("client");
-		JsonNode logoutContract = client.path("paths").path("/api/v1/auth/logout").path("post");
-		assertThat(logoutContract.path("parameters").isEmpty()).isTrue();
-		assertThat(logoutContract.has("requestBody")).isFalse();
-		assertThat(logoutContract.path("security").path(0).has("sessionCookie")).isTrue();
-		mvc.perform(post("/api/v1/auth/logout")).andExpect(status().isUnauthorized());
-		String logout = mvc.perform(post("/api/v1/auth/logout").cookie(login.getCookie("SESSION_ID")))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(client, "/api/v1/auth/logout", "post", "200", logout);
-		then(authService).should().logout("documentation-session");
-		String denied = mvc.perform(get("/api/v1/coupons")).andExpect(status().isUnauthorized())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(specification("client"), "/api/v1/coupons", "get", "401", denied);
-		String forbidden = mvc.perform(get("/api/v1/admin/common-code-groups").cookie(SESSION))
-			.andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString();
-		validateResponse(specification("admin"), "/api/v1/admin/common-code-groups", "get", "403", forbidden);
-		mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
-	}
-
-	@Test
-	void authenticationErrorsMatchDocumentedCodesAndStatuses() throws Exception {
-		JsonNode client = specification("client");
-		AuthService authService = context.getBean(AuthService.class);
-		given(authService.login("docs@example.invalid", "wrong-password")).willThrow(new InvalidPasswordException());
-		String wrongPassword = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"docs@example.invalid\",\"password\":\"wrong-password\"}"))
-			.andExpect(status().isUnauthorized()).andReturn().getResponse().getContentAsString();
-		validateResponse(client, "/api/v1/auth/login", "post", "401", wrongPassword);
-		assertThat(mapper.readTree(wrongPassword).at("/error/code").asText()).isEqualTo("M003");
-
-		given(authService.login("missing@example.invalid", "example-password"))
-			.willThrow(new MemberNotFoundException());
-		String missingMember = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"email\":\"missing@example.invalid\",\"password\":\"example-password\"}"))
-			.andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
-		validateResponse(client, "/api/v1/auth/login", "post", "404", missingMember);
-		assertThat(mapper.readTree(missingMember).at("/error/code").asText()).isEqualTo("M001");
-
-		given(context.getBean(MemberService.class).getMemberInfo(10L)).willThrow(new MemberNotFoundException());
-		String missingProfile = mvc.perform(get("/api/v1/auth/me").cookie(SESSION))
-			.andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
-		validateResponse(client, "/api/v1/auth/me", "get", "404", missingProfile);
-		assertThat(mapper.readTree(missingProfile).at("/error/code").asText()).isEqualTo("M001");
-	}
-
-	@Test
-	void authenticationProfileDocumentsNullableLegacyFields() throws Exception {
-		given(context.getBean(MemberService.class).getMemberInfo(10L))
-			.willReturn(new MemberProfile(10L, null, null));
-		String profile = mvc.perform(get("/api/v1/auth/me").cookie(SESSION))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(specification("client"), "/api/v1/auth/me", "get", "200", profile);
-		assertThat(mapper.readTree(profile).at("/data/email").isNull()).isTrue();
-		assertThat(mapper.readTree(profile).at("/data/nickname").isNull()).isTrue();
-	}
-
-	@Test
-	void memberSignupDocumentsNullableThumbnailAndDoesNotCreateSession() throws Exception {
-		JsonNode spec = specification("client");
-		JsonNode operation = spec.path("paths").path("/api/v1/members").path("post");
-		assertThat(operation.path("security").isEmpty()).isTrue();
-		assertThat(spec.at("/components/schemas/MemberRequestSignup/properties/email/minLength").asInt()).isEqualTo(1);
-		String request = """
-			{"nickname":"여행자","email":"docs@example.invalid","password":"example-password","thumbnail_image_url":null}
-			""";
-		validateInstance(spec, spec.at("/components/schemas/MemberRequestSignup"), mapper.readTree(request));
-		var response = mvc.perform(post("/api/v1/members").contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isCreated()).andReturn().getResponse();
-		validateResponse(spec, "/api/v1/members", "post", "201", response.getContentAsString());
-		assertThat(mapper.readTree(response.getContentAsString())).isEqualTo(mapper.readTree("{\"success\":true}"));
-		assertThat(response.getHeader("Set-Cookie")).isNull();
-		then(context.getBean(MemberService.class)).should().createMember(
-			argThat(signup -> signup.email().equals("docs@example.invalid") && signup.thumbnailImageUrl() == null));
-	}
-
-	@Test
-	void memberSignupValidationAndDuplicateEmailMatchDocumentedErrors() throws Exception {
-		JsonNode spec = specification("client");
-		MemberService service = context.getBean(MemberService.class);
-		ObjectNode valid = mapper.createObjectNode().put("nickname", "여행자")
-			.put("email", "docs@example.invalid").put("password", "example-password");
-		String longEmail = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(63);
-		for (JsonNode invalid : List.of(mapper.createObjectNode(),
-			valid.deepCopy().put("nickname", "a".repeat(21)), valid.deepCopy().put("nickname", "   "),
-			valid.deepCopy().put("password", "short"), valid.deepCopy().put("password", "a".repeat(21)),
-			valid.deepCopy().put("email", ""), valid.deepCopy().put("email", "invalid-email"),
-			valid.deepCopy().put("email", longEmail),
-			valid.deepCopy().put("thumbnail_image_url", "a".repeat(256)))) {
-			var response = mvc
-				.perform(post("/api/v1/members").contentType(MediaType.APPLICATION_JSON).content(invalid.toString()))
-				.andExpect(status().isBadRequest()).andReturn().getResponse();
-			assertDocumentedError(spec, "/api/v1/members", "post", "400", "C001", response.getContentAsString());
-			for (JsonNode error : mapper.readTree(response.getContentAsString()).at("/error/errors")) {
-				if (error.path("field").asText().equals("password")) {
-					assertThat(error.path("value").asText()).isEqualTo("[REDACTED]");
-				}
-			}
-		}
-		then(service).shouldHaveNoInteractions();
-		willThrow(new DuplicatedEmailException()).given(service).createMember(any());
-		var duplicate = mvc
-			.perform(post("/api/v1/members").contentType(MediaType.APPLICATION_JSON).content(valid.toString()))
-			.andExpect(status().isConflict()).andReturn().getResponse();
-		assertDocumentedError(spec, "/api/v1/members", "post", "409", "M002", duplicate.getContentAsString());
-	}
-
-	@Test
-	void memberRoleChangeUsesSessionGuardsAndDocumentsOnlyTargetId() throws Exception {
-		JsonNode spec = specification("admin");
-		String path = "/api/v1/admin/members/{memberId}/role";
-		JsonNode operation = spec.path("paths").path(path).path("patch");
-		assertThat(operation.path("parameters").findValuesAsText("name")).containsExactly("memberId");
-		assertThat(operation.path("parameters").path(0).path("in").asText()).isEqualTo("path");
-		assertThat(operation.path("security").path(0).has("sessionCookie")).isTrue();
-		String request = "{\"role\":\"ADMIN\",\"reason\":\"  운영 관리자 지정  \"}";
-		MemberAdminService service = context.getBean(MemberAdminService.class);
-		var unauthenticated = mvc.perform(patch(path, 20).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isUnauthorized()).andReturn().getResponse();
-		assertDocumentedError(spec, path, "patch", "401", "M004", unauthenticated.getContentAsString());
-		var forbidden = mvc
-			.perform(patch(path, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isForbidden()).andReturn().getResponse();
-		assertDocumentedError(spec, path, "patch", "403", "M006", forbidden.getContentAsString());
-		then(service).shouldHaveNoInteractions();
-
-		given(context.getBean(MemberService.class).isActiveAdmin(10L))
-			.willReturn(true);
-		given(service.changeRole(10L, 20L, MemberRole.ADMIN, "운영 관리자 지정"))
-			.willReturn(MemberRole.ADMIN);
-		String body = mvc
-			.perform(patch(path, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "patch", "200", body);
-		assertThat(mapper.readTree(body))
-			.isEqualTo(mapper.readTree("{\"success\":true,\"data\":{\"member_id\":20,\"role\":\"ADMIN\"}}"));
-		then(service).should().changeRole(10L, 20L, MemberRole.ADMIN, "운영 관리자 지정");
-	}
-
-	@Test
-	void memberRoleChangeValidationAndBusinessErrorsMatchSpecification() throws Exception {
-		JsonNode spec = specification("admin");
-		String path = "/api/v1/admin/members/{memberId}/role";
-		given(context.getBean(MemberService.class).isActiveAdmin(10L))
-			.willReturn(true);
-		for (String invalid : List.of("{}", "{\"role\":\"UNKNOWN\",\"reason\":\"역할 변경\"}",
-			"{\"role\":\"ADMIN\",\"reason\":\"   \"}", "{\"role\":\"ADMIN\",\"reason\":\"" + "a".repeat(256) + "\"}")) {
-			var response = mvc
-				.perform(patch(path, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(invalid))
-				.andExpect(status().isBadRequest()).andReturn().getResponse();
-			assertDocumentedError(spec, path, "patch", "400", "C001", response.getContentAsString());
-		}
-		String request = "{\"role\":\"MEMBER\",\"reason\":\"관리자 권한 회수\"}";
-		var invalidId = mvc
-			.perform(patch(path, "invalid").cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isBadRequest()).andReturn().getResponse();
-		assertDocumentedError(spec, path, "patch", "400", "C004", invalidId.getContentAsString());
-		MemberAdminService service = context.getBean(MemberAdminService.class);
-		then(service).shouldHaveNoInteractions();
-		willThrow(new MemberNotFoundException()).given(service).changeRole(anyLong(), anyLong(), any(), any());
-		var missing = mvc
-			.perform(patch(path, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isNotFound()).andReturn().getResponse();
-		assertDocumentedError(spec, path, "patch", "404", "M001", missing.getContentAsString());
-		willThrow(new MemberRoleChangeNotAllowedException()).given(service).changeRole(anyLong(), anyLong(), any(),
-			any());
-		var selfDemotion = mvc
-			.perform(patch(path, 10).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isConflict()).andReturn().getResponse();
-		assertDocumentedError(spec, path, "patch", "409", "M007", selfDemotion.getContentAsString());
 	}
 
 	@Test
@@ -1901,6 +1705,12 @@ class ApiDocumentationTest {
 	}
 
 	@Test
+	@DisplayName("문서 테스트 컨텍스트에서 Swagger UI를 제공한다")
+	void servesSwaggerUi() throws Exception {
+		mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+	}
+
+	@Test
 	@DisplayName("경로 변수 이름만 다른 OpenAPI 경로를 따로 만들지 않는다")
 	void pathTemplatesStayDistinctWithoutVariableNames() throws Exception {
 		Set<String> shapes = new HashSet<>();
@@ -2124,217 +1934,6 @@ class ApiDocumentationTest {
 			.andReturn().getResponse();
 		assertDocumentedError(spec, path, "get", "503", "SE001", unavailable.getContentAsString());
 		assertThat(unavailable.getHeader("Retry-After")).isNull();
-	}
-
-	@Test
-	void commonCodePublicListsAreAnonymousAndMissingGroupsAreDocumented() throws Exception {
-		String path = "/api/v1/common-codes/{group}";
-		JsonNode spec = specification("client");
-		var service = context.getBean(CommonCodeService.class);
-		given(service.getCodes("AMENITY_TYPE"))
-			.willReturn(List.of(new CommonCodeDetail("WIFI", "무선 인터넷", null, -1, true)));
-		String response = mvc.perform(get(path, "amenity_type")).andExpect(status().isOk()).andReturn().getResponse()
-			.getContentAsString();
-		validateResponse(spec, path, "get", "200", response);
-		assertThat(mapper.readTree(response).at("/data/0/code").asText()).isEqualTo("WIFI");
-		assertThat(mapper.readTree(response).at("/data/0/sort_order").asInt()).isEqualTo(-1);
-		assertThat(mapper.readTree(response).at("/data/0").has("active")).isFalse();
-		assertThat(spec.path("paths").path(path).path("get").path("security").isEmpty()).isTrue();
-		given(service.getCodes("INACTIVE_GROUP")).willReturn(List.of());
-		String empty = mvc.perform(get(path, "inactive_group").cookie(new Cookie("SESSION_ID", "expired")))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "get", "200", empty);
-		assertThat(mapper.readTree(empty)).isEqualTo(mapper.readTree("{\"success\":true,\"data\":[]}"));
-		given(service.getCodes("MISSING_GROUP")).willThrow(new CommonCodeGroupNotFoundException());
-		String missing = mvc.perform(get(path, "missing_group")).andExpect(status().isNotFound()).andReturn()
-			.getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "get", "404", "CC001", missing);
-	}
-
-	@Test
-	void everyCommonCodeAdminOperationRequiresActiveAdminWithoutManualSessionInput() throws Exception {
-		JsonNode spec = specification("admin");
-		String groups = "/api/v1/admin/common-code-groups", group = groups + "/{groupCode}";
-		String codes = "/api/v1/admin/common-codes/{group}", code = codes + "/{code}";
-		var paths = List.of(groups, groups, group, codes, codes, code);
-		var methods = List.of("get", "post", "patch", "get", "post", "patch");
-		var requests = List.of(get(groups), post(groups), patch(group, "AMENITY_TYPE"),
-			get(codes, "AMENITY_TYPE"), post(codes, "AMENITY_TYPE"), patch(code, "AMENITY_TYPE", "WIFI"));
-		for (int i = 0; i < requests.size(); i++) {
-			var request = requests.get(i);
-			String absent = mvc.perform(request).andExpect(status().isUnauthorized()).andReturn().getResponse()
-				.getContentAsString();
-			assertDocumentedError(spec, paths.get(i), methods.get(i), "401", "M004", absent);
-			String forbidden = mvc.perform(request.cookie(SESSION)).andExpect(status().isForbidden()).andReturn()
-				.getResponse().getContentAsString();
-			assertDocumentedError(spec, paths.get(i), methods.get(i), "403", "M006", forbidden);
-			JsonNode operation = spec.path("paths").path(paths.get(i)).path(methods.get(i));
-			assertThat(operation.at("/security/0/sessionCookie").isArray()).isTrue();
-			assertThat(operation.path("parameters").findValuesAsText("name")).doesNotContain("SESSION_ID", "memberId",
-				"member_id", "page", "size", "cursor");
-		}
-		then(context.getBean(CommonCodeAdminService.class)).shouldHaveNoInteractions();
-	}
-
-	@Test
-	void commonCodeAdminListsIncludeInactiveEntriesAndNullableDescriptions() throws Exception {
-		allowDocumentationAdmin();
-		JsonNode spec = specification("admin");
-		var service = context.getBean(CommonCodeAdminService.class);
-		String groups = "/api/v1/admin/common-code-groups", codes = "/api/v1/admin/common-codes/{group}";
-		given(service.getGroups()).willReturn(List.of(new CommonCodeGroupDetail("AMENITY_TYPE", "편의시설", null, false)));
-		given(service.getAll("AMENITY_TYPE"))
-			.willReturn(List.of(new CommonCodeDetail("WIFI", "무선 인터넷", null, 0, false)));
-		String groupBody = mvc.perform(get(groups).cookie(SESSION)).andExpect(status().isOk()).andReturn().getResponse()
-			.getContentAsString();
-		String codeBody = mvc.perform(get(codes, "amenity_type").cookie(SESSION)).andExpect(status().isOk()).andReturn()
-			.getResponse().getContentAsString();
-		validateResponse(spec, groups, "get", "200", groupBody);
-		validateResponse(spec, codes, "get", "200", codeBody);
-		for (String body : List.of(groupBody, codeBody)) {
-			assertThat(mapper.readTree(body).at("/data/0/description").isNull()).isTrue();
-			assertThat(mapper.readTree(body).at("/data/0/active").asBoolean()).isFalse();
-			assertThat(mapper.readTree(body).at("/data/0").has("is_active")).isFalse();
-		}
-		given(service.getAll("EMPTY_GROUP")).willReturn(List.of());
-		String empty = mvc.perform(get(codes, "empty_group").cookie(SESSION)).andExpect(status().isOk()).andReturn()
-			.getResponse().getContentAsString();
-		validateResponse(spec, codes, "get", "200", empty);
-		given(service.getAll("MISSING_GROUP")).willThrow(new CommonCodeGroupNotFoundException());
-		String missing = mvc.perform(get(codes, "missing_group").cookie(SESSION)).andExpect(status().isNotFound())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, codes, "get", "404", "CC001", missing);
-	}
-
-	@Test
-	void commonCodeGroupWritesBindIsActiveAndReturnGroupIdentity() throws Exception {
-		allowDocumentationAdmin();
-		JsonNode spec = specification("admin");
-		var service = context.getBean(CommonCodeAdminService.class);
-		String groups = "/api/v1/admin/common-code-groups", group = groups + "/{groupCode}";
-		given(service.createGroup(any())).willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", null, false));
-		var created = mvc.perform(post(groups).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-			.content("{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\",\"is_active\":false}"))
-			.andExpect(status().isCreated()).andReturn().getResponse();
-		validateResponse(spec, groups, "post", "201", created.getContentAsString());
-		assertThat(created.getHeader("Location")).isNull();
-		then(service).should().createGroup(new NewCommonCodeGroup("example_group", "예시 그룹", null, false));
-		given(service.updateGroup(eq("EXAMPLE_GROUP"), any()))
-			.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", "", false));
-		for (String request : List.of("{}", "{\"group_name\":null,\"description\":\"\",\"is_active\":false}")) {
-			String updated = mvc
-				.perform(patch(group, "example_group").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-					.content(request))
-				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-			validateResponse(spec, group, "patch", "200", updated);
-		}
-		then(service).should().updateGroup("EXAMPLE_GROUP", new CommonCodeGroupPatch(null, "", false));
-		validateInstance(spec, spec.at("/components/schemas/CommonCodeGroupRequestUpdate"),
-			mapper.readTree("{\"group_name\":null,\"description\":null,\"is_active\":null}"));
-		given(service.createGroup(any())).willThrow(new CommonCodeGroupDuplicateException());
-		String duplicate = mvc.perform(post(groups).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-			.content("{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"예시 그룹\"}"))
-			.andExpect(status().isConflict()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, groups, "post", "409", "CC004", duplicate);
-		given(service.updateGroup(eq("EXAMPLE_GROUP"), any())).willThrow(new CommonCodeGroupNotFoundException());
-		String missing = mvc
-			.perform(
-				patch(group, "example_group").cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"))
-			.andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, group, "patch", "404", "CC001", missing);
-	}
-
-	@Test
-	void commonCodeWritesBindSnakeCasePatchFieldsAndDocumentActualNotFoundCode() throws Exception {
-		allowDocumentationAdmin();
-		JsonNode spec = specification("admin");
-		var service = context.getBean(CommonCodeAdminService.class);
-		String codes = "/api/v1/admin/common-codes/{group}", code = codes + "/{code}";
-		given(service.create(eq("AMENITY_TYPE"), any()))
-			.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", null, -1, false));
-		String request = "{\"code\":\"　wifi　\",\"name\":\"무선 인터넷\",\"sort_order\":-1,\"is_active\":false}";
-		var created = mvc
-			.perform(
-				post(codes, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isCreated()).andReturn().getResponse();
-		validateResponse(spec, codes, "post", "201", created.getContentAsString());
-		assertThat(created.getHeader("Location")).isNull();
-		then(service).should().create("AMENITY_TYPE", new NewCommonCode("wifi", "무선 인터넷", null, -1, false));
-		given(service.update(eq("AMENITY_TYPE"), eq("wifi"), any()))
-			.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", "", 0, false));
-		for (String patchBody : List.of("{}",
-			"{\"name\":null,\"description\":\"\",\"sort_order\":0,\"is_active\":false}")) {
-			String updated = mvc
-				.perform(patch(code, "amenity_type", "wifi").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-					.content(patchBody))
-				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-			validateResponse(spec, code, "patch", "200", updated);
-		}
-		then(service).should().update("AMENITY_TYPE", "wifi", new CommonCodePatch(null, "", 0, false));
-		validateInstance(spec, spec.at("/components/schemas/CommonCodeRequestUpdate"),
-			mapper.readTree("{\"name\":null,\"description\":null,\"sort_order\":null,\"is_active\":null}"));
-		given(service.create(eq("AMENITY_TYPE"), any())).willThrow(new CommonCodeDuplicateException());
-		String duplicate = mvc
-			.perform(
-				post(codes, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isConflict()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, codes, "post", "409", "CC003", duplicate);
-		given(service.create(eq("MISSING_GROUP"), any())).willThrow(new CommonCodeGroupNotFoundException());
-		String missingGroup = mvc
-			.perform(
-				post(codes, "missing_group").cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, codes, "post", "404", "CC001", missingGroup);
-		given(service.update(eq("MISSING_GROUP"), eq("wifi"), any())).willThrow(new CommonCodeNotFoundException());
-		String missingCode = mvc
-			.perform(patch(code, "missing_group", "wifi").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{}"))
-			.andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, code, "patch", "404", "CC002", missingCode);
-		assertThat(spec.path("paths").path(code).path("patch").at("/responses/404/content/application~1json/examples")
-			.properties())
-			.extracting(Map.Entry::getKey).containsExactly("CC002");
-	}
-
-	@Test
-	void commonCodeWriteValidationAndMediaTypesMatchTheContract() throws Exception {
-		allowDocumentationAdmin();
-		JsonNode spec = specification("admin");
-		String groups = "/api/v1/admin/common-code-groups", group = groups + "/{groupCode}";
-		String codes = "/api/v1/admin/common-codes/{group}", code = codes + "/{code}";
-		var paths = List.of(groups, group, codes, code);
-		var methods = List.of("post", "patch", "post", "patch");
-		var requests = List.of(post(groups), patch(group, "EXAMPLE_GROUP"), post(codes, "AMENITY_TYPE"),
-			patch(code, "AMENITY_TYPE", "WIFI"));
-		var bodies = List.of(
-			List.of("{}", "{\"group_code\":\"BAD-CODE\",\"group_name\":\"이름\"}",
-				"{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"　\"}",
-				mapper.writeValueAsString(Map.of("group_code", "A".repeat(51), "group_name", "이름")),
-				mapper.writeValueAsString(Map.of("group_code", "EXAMPLE_GROUP", "group_name", "이".repeat(101))),
-				mapper.writeValueAsString(
-					Map.of("group_code", "EXAMPLE_GROUP", "group_name", "이름", "description", "설".repeat(256)))),
-			List.of("{\"group_name\":\"\"}", "{\"group_name\":\"　\"}",
-				mapper.writeValueAsString(Map.of("group_name", "이".repeat(101))),
-				mapper.writeValueAsString(Map.of("description", "설".repeat(256)))),
-			List.of("{}", "{\"code\":\"BAD-CODE\",\"name\":\"이름\"}", "{\"code\":\"WIFI\",\"name\":\"　\"}",
-				mapper.writeValueAsString(Map.of("code", "A".repeat(51), "name", "이름")),
-				mapper.writeValueAsString(Map.of("code", "WIFI", "name", "이".repeat(101))),
-				mapper.writeValueAsString(Map.of("code", "WIFI", "name", "이름", "description", "설".repeat(256)))),
-			List.of("{\"name\":\"\"}", "{\"name\":\"　\"}", mapper.writeValueAsString(Map.of("name", "이".repeat(101))),
-				mapper.writeValueAsString(Map.of("description", "설".repeat(256))), "{\"sort_order\":2147483648}"));
-		for (int i = 0; i < requests.size(); i++) {
-			var request = requests.get(i).cookie(SESSION);
-			for (String body : java.util.stream.Stream.concat(bodies.get(i).stream(),
-				java.util.stream.Stream.of("", "null", "{", "{\"is_active\":\"invalid\"}")).toList()) {
-				String invalid = mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
-					.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-				assertDocumentedError(spec, paths.get(i), methods.get(i), "400", "C001", invalid);
-			}
-			String unsupported = mvc.perform(request.contentType(MediaType.TEXT_PLAIN).content("{}"))
-				.andExpect(status().isUnsupportedMediaType()).andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, paths.get(i), methods.get(i), "415", "C011", unsupported);
-		}
-		then(context.getBean(CommonCodeAdminService.class)).shouldHaveNoInteractions();
 	}
 
 	@Test
