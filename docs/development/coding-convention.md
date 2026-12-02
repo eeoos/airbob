@@ -11,7 +11,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 | 이름 | 아래 [이름](#이름) | ArchUnit `NamingRulesTest`·`TestNamingRulesTest`, 테스트 메서드 이름은 Spotless, 나머지는 리뷰 |
 | 설계 | 아래 [설계](#설계) | 엔티티의 public setter 금지는 ArchUnit `CodingRulesTest`, 나머지는 리뷰 |
 | 테스트 | 아래 [테스트](#테스트) | 목 API 제한은 Spotless, 나머지는 리뷰 |
-| 커밋 메시지 | 아래 [커밋 메시지](#커밋-메시지) | CI `scope` 잡의 `scripts/ci/commit_messages.py`(형식). 개조식 종결은 리뷰 |
+| 커밋 메시지 | 아래 [커밋 메시지](#커밋-메시지) | CI `scope` 잡의 `scripts/ci/commit_messages.py`(형식). 개조식은 검사하지 않음 |
 
 ## 규칙을 바꿀 때
 
@@ -253,15 +253,14 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 
 - 요약은 한국어로, 무엇을 하는지 명사로 끝나는 개조식으로 쓴다. 클래스·파일 이름 같은 영어 식별자는 섞어도 된다.
   - 예: `docs: CLAUDE.md에 행동 가이드라인 추가`, `test: 테스트 MySQL 이미지를 운영과 같은 8.4.11로 통일`
-  - `-한다`·`-맞춘다` 같은 서술형이나 `-함`·`-음`으로 끝내지 않는다.
 - 범위 표기(`fix(aws): …`)와 깨는 변경 표시(`feat!: …`)는 쓰지 않는다.
 - `git revert`가 만드는 `Revert "…"` 제목은 `revert: …`로 고쳐 쓴다. `fixup!`·`squash!` 커밋은 PR을 열기 전에 합친다.
 - 제목 다음 줄은 비운다. git은 빈 줄 없이 이어진 줄을 제목에 합쳐 보여 준다(`%s`, `git log --oneline`).
 - 본문도 명사로 끝나는 목록으로 쓴다(`- … 변경`, `- … 해소`). 검사하지 않는다.
-- PR 제목도 같은 형식으로 쓴다(`pr-description` 스킬). 개조식 종결은 PR 본문에는 적용하지 않는다. PR 제목과 본문은 검사하지 않는다.
+- PR 제목도 같은 형식으로 쓴다(`pr-description` 스킬). 개조식은 PR 본문에는 적용하지 않는다. PR 제목과 본문은 검사하지 않는다.
 
 **강제.** CI `scope` 잡의 `scripts/ci/commit_messages.py`가 PR의 머지가 아닌 커밋(`base..head`) 제목(메시지의 첫 줄)을 검사한다. 형식, type 목록, 요약의 한글(완성형 1자 이상), 제목 다음 빈 줄을 본다. 위반이 있으면 `scope` 잡과 `CI result`가 실패하고, 빌드와 테스트도 돌지 않는다.
-- 개조식 종결은 검사하지 않고 리뷰가 본다. 다시 서술형으로 흐르면 검사를 더할지 사용자와 정한다.
+- 개조식은 검사하지 않는다. 작성자가 지키고, Claude 리뷰는 이 문서가 함께 실리는 PR(검사기·사본·이 문서를 바꾼 PR)에서만 본다. 다시 서술형으로 흐르면 검사를 더할지 사용자와 정한다.
 - 도입 당시 관행: 형식 검사를 들인 2026-11-26부터 12-01까지 머지가 아닌 커밋 58개는 모두 `-다`로 끝났다. 그 전 커밋은 1,213개 중 81개만 `-다`로 끝났다. 그 무렵 안내가 서로 달랐다. 이 문서의 예는 명사 종결이었는데, 문구("한 문장으로")와 `pr-description`·PR 템플릿의 예는 서술형이었다. 이번에 이 안내를 모두 이 절로 모았다.
 - 고치는 법: 해당 커밋의 제목을 고치고(`git rebase -i <base>`에서 `reword`) `git push --force-with-lease`로 다시 올린다.
 - 로컬 확인: `BASE_SHA=origin/main python3 -B scripts/ci/commit_messages.py` (`HEAD_SHA`를 주지 않으면 `HEAD`)
