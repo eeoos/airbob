@@ -40,13 +40,18 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import jakarta.servlet.http.Cookie;
@@ -76,6 +81,9 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 
 	@Autowired
 	private RequestMappingHandlerMapping handlerMapping;
+
+	@Autowired
+	private RequestMappingHandlerAdapter handlerAdapter;
 
 	@Autowired
 	private SessionAuthFilter sessionAuthFilter;
@@ -115,12 +123,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				.filter(CurrentMemberId::required))
 				.as("필수 @CurrentMemberId를 받는 API는 공개 API가 아님")
 				.isEmpty();
-			assertThat(Stream.of(api.handler().getMethodParameters())
-				.map(parameter -> parameter.getParameterAnnotation(CookieValue.class))
-				.filter(cookie -> cookie != null && cookie.required()
-					&& SessionCookie.NAME.equals(!cookie.name().isEmpty() ? cookie.name() : cookie.value())))
-				.as("필수 세션 쿠키를 받는 API는 공개 API가 아님")
-				.isEmpty();
+			assertThat(findRequiredSessionCookies(api)).as("필수 세션 쿠키를 받는 API는 공개 API가 아님").isEmpty();
 			// 그 밖의 수단 보조 확인, 본문·필수 입력 검증에서 먼저 끝나는 API는 이 요청으로 확인하지 못함
 			assertThat(mockMvc.perform(api.request()).andReturn().getResponse().getStatus())
 				.isNotEqualTo(ErrorCode.UNAUTHORIZED_ACCESS.getStatus().value());
@@ -194,6 +197,33 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	 * 상태와 코드에 더해 MVC가 처리한 원인 예외의 타입까지 단언
 	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등)으로 대신 통과하지 않게 하려는 것
 	 */
+	/**
+	 * 쿠키 없는 요청에서 MVC 쿠키 리졸버가 세션 쿠키 누락으로 실패하는 인자
+	 * defaultValue·@Nullable·이름 생략 같은 필수 여부 판정은 Spring에 맡김
+	 */
+	private List<MethodParameter> findRequiredSessionCookies(Api api) throws Exception {
+		List<MethodParameter> required = new ArrayList<>();
+		for (MethodParameter parameter : api.handler().getMethodParameters()) {
+			if (!parameter.hasParameterAnnotation(CookieValue.class)) {
+				continue;
+			}
+			parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+			HandlerMethodArgumentResolver resolver = handlerAdapter.getArgumentResolvers().stream()
+				.filter(candidate -> candidate.supportsParameter(parameter))
+				.findFirst()
+				.orElseThrow(() -> new IllegalStateException("No argument resolver for " + parameter));
+			try {
+				resolver.resolveArgument(parameter, new ModelAndViewContainer(),
+					new ServletWebRequest(new MockHttpServletRequest()), null);
+			} catch (MissingRequestCookieException exception) {
+				if (SessionCookie.NAME.equals(exception.getCookieName())) {
+					required.add(parameter);
+				}
+			}
+		}
+		return required;
+	}
+
 	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode,
 		Class<? extends Exception> cause) throws Exception {
 		assertThat(expectError(request, errorCode).getResolvedException()).isInstanceOf(cause);
