@@ -48,7 +48,7 @@ public final class DocumentationCoverage {
 	 * asciidoctor가 실제로 처리하는 문서만 기준
 	 * index.adoc에서 시작해 include한 문서를 따라가고, 주석 처리한 줄은 제외
 	 * asciidoctor처럼 줄 맨 앞의 include와 주석만 인정, 조건부 구문(ifdef 등)은 해석하지 않고 실패
-	 * 스니펫은 include로만 싣고, REST Docs의 operation 매크로는 세지 않고 실패
+	 * 스니펫은 include로만 싣고, REST Docs의 operation 매크로는 줄 어디에 있든(표 셀, 소스 예제 포함) 세지 않고 실패
 	 */
 	public static Set<String> readIncludedOperations(Path index) throws IOException {
 		Set<String> operations = new LinkedHashSet<>();
@@ -69,7 +69,7 @@ public final class DocumentationCoverage {
 			if (inBlockComment || line.startsWith("//")) {
 				continue;
 			}
-			if (line.startsWith("operation::")) {
+			if (line.contains("operation::")) {
 				throw new IllegalStateException(
 					"The operation:: macro is not counted by the coverage check; include each "
 						+ "snippet with include::{snippets}/<operation>/<snippet>.adoc[] instead: " + line + " in "
