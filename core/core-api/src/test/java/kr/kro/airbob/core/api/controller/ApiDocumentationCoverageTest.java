@@ -96,16 +96,7 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 		"settlement/get-host-settlements",
 		"settlement/get-host-summary",
 		"settlement/get-settlements",
-		"settlement/pay",
-		"wishlist-accommodation/create-wishlist-accommodation",
-		"wishlist-accommodation/delete-wishlist-accommodation",
-		"wishlist-accommodation/get-membership",
-		"wishlist-accommodation/get-wishlist-accommodations",
-		"wishlist-accommodation/update-wishlist-accommodation",
-		"wishlist/create-wishlist",
-		"wishlist/delete-wishlist",
-		"wishlist/get-wishlists",
-		"wishlist/update-wishlist");
+		"settlement/pay");
 
 	@Autowired
 	private RequestMappingHandlerMapping handlerMapping;

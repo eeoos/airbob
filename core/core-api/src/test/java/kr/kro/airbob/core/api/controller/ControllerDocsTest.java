@@ -2,6 +2,11 @@ package kr.kro.airbob.core.api.controller;
 
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.springframework.restdocs.cookies.CookieDocumentation.cookieWithName;
+import static org.springframework.restdocs.cookies.CookieDocumentation.requestCookies;
+import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
+import static org.springframework.restdocs.payload.PayloadDocumentation.responseFields;
+import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,6 +17,11 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.restdocs.cookies.RequestCookiesSnippet;
+import org.springframework.restdocs.payload.FieldDescriptor;
+import org.springframework.restdocs.payload.JsonFieldType;
+import org.springframework.restdocs.payload.ResponseFieldsSnippet;
+import org.springframework.restdocs.request.ParameterDescriptor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,7 +44,7 @@ import kr.kro.airbob.test.api.RestDocsUtils;
 @SpringBootTest(classes = ControllerTestApplication.class)
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-@AutoConfigureRestDocs
+@AutoConfigureRestDocs(uriScheme = "https", uriHost = "api.airbob.cloud", uriPort = 443)
 @MockedServices
 public abstract class ControllerDocsTest extends RestDocsTest {
 
@@ -56,6 +66,53 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 		given(redis.opsForValue()).willReturn(values);
 		given(values.get("SESSION:documentation-session")).willReturn(MEMBER_ID);
 		given(redis.hasKey("MEMBER_SESSION_ACTIVE:" + MEMBER_ID)).willReturn(true);
+	}
+
+	/**
+	 * 로그인이 필요한 API의 세션 쿠키 설명
+	 */
+	protected static RequestCookiesSnippet sessionCookie() {
+		return requestCookies(cookieWithName("SESSION_ID").description("로그인 응답으로 받은 세션 ID"));
+	}
+
+	/**
+	 * 성공 응답 봉투의 {@code success}와 {@code data} 아래 필드
+	 * {@code data} 아래 필드는 {@code data.} 없이 기술
+	 * null이 될 수 있는 필드는 {@code optional()}과 {@code type()}으로 표시, 문서 표의 "null 가능" 열
+	 * {@code optional()}은 키가 빠진 응답도 통과시키므로 어느 테스트에서든 null 값을 {@code value(nullValue())}로 단언해 키 존재 확인
+	 * 키 자체가 생략되는 필드에는 {@code optional()} 미사용
+	 */
+	protected static ResponseFieldsSnippet successResponse(FieldDescriptor... data) {
+		return responseFields(fieldWithPath("success").description("성공 여부. 항상 true")).andWithPrefix("data.", data);
+	}
+
+	/**
+	 * 응답할 값이 없어 {@code data}를 생략한 성공 응답
+	 */
+	protected static ResponseFieldsSnippet emptySuccessResponse() {
+		return responseFields(fieldWithPath("success").description("성공 여부. 항상 true, 응답할 값이 없어 data 생략"));
+	}
+
+	/**
+	 * 커서 페이지 요청의 {@code cursor}와 {@code size}
+	 */
+	protected static ParameterDescriptor[] cursorParameters() {
+		return new ParameterDescriptor[] {
+			parameterWithName("cursor").optional()
+				.description("이전 응답의 page_info.next_cursor 값. 첫 페이지는 생략, 조회 조건을 바꾸면 처음부터"),
+			parameterWithName("size").optional().description("한 페이지의 최대 항목 수. 1~50, 기본 20")};
+	}
+
+	/**
+	 * 커서 페이지 응답의 {@code page_info}
+	 * {@link #successResponse}처럼 {@code data.}를 붙여 사용
+	 */
+	protected static FieldDescriptor[] pageInfoFields() {
+		return new FieldDescriptor[] {
+			fieldWithPath("page_info.has_next").description("다음 페이지 존재 여부"),
+			fieldWithPath("page_info.next_cursor").optional().type(JsonFieldType.STRING)
+				.description("다음 요청의 cursor 값. 마지막 페이지에서는 null"),
+			fieldWithPath("page_info.current_size").description("이번 응답의 항목 수")};
 	}
 
 	/**

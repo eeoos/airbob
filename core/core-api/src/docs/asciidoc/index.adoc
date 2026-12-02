@@ -5,6 +5,7 @@
 :toc: left
 :toclevels: 3
 :sectlinks:
+:table-caption!:
 
 이 문서는 컨트롤러 테스트(Spring REST Docs)가 실제 요청과 응답으로 만든다.
 예약·결제처럼 여러 API를 잇는 흐름은 저장소의 `docs/api` 가이드에 있다.
@@ -47,3 +48,5 @@
 각 API의 오류 표에는 그 API에서 테스트가 실제로 확인한 오류만 싣는다. 아래는 전체 오류 코드다.
 
 include::{snippets}/common/error-code-catalog.adoc[]
+
+include::wishlist.adoc[]
