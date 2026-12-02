@@ -37,6 +37,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -114,10 +115,13 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			errors.add(toRow(ErrorCode.INVALID_INPUT_VALUE, "본문이 비었거나 JSON 형식이 아님"));
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
 				ErrorCode.UNSUPPORTED_MEDIA_TYPE);
-			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type이 application/json이 아님"));
+			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 `text/plain`으로 보냄"));
 		}
 		CursorParam cursor = findCursorParam(api);
 		if (cursor != null) {
+			assertThat(List.of(cursor.sizeParam(), cursor.cursorParam(), cursor.defaultSize(), cursor.maxSize()))
+				.as("cursorParameters() 설명과 같은 커서 설정")
+				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
 			for (String size : List.of("0", String.valueOf(cursor.maxSize() + 1), "abc")) {
 				expectError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
 					ErrorCode.CURSOR_PAGE_SIZE_INVALID);
@@ -133,16 +137,17 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	}
 
 	/**
-	 * 실제 세션 필터가 세션 없는 요청을 통과시키면 공개 API
+	 * 관리자 경로는 세션 필터 판정과 무관하게 관리자 API
+	 * 그 밖은 실제 세션 필터가 세션 없는 요청을 통과시키면 공개 API
 	 */
 	private Access findAccess(Api api) throws Exception {
+		if (api.uri().startsWith("/api/v1/admin/")) {
+			return Access.ADMIN;
+		}
 		AtomicBoolean passed = new AtomicBoolean();
 		sessionAuthFilter.doFilter(new MockHttpServletRequest(api.method().name(), api.uri()),
 			new MockHttpServletResponse(), (request, response) -> passed.set(true));
-		if (passed.get()) {
-			return Access.PUBLIC;
-		}
-		return api.uri().startsWith("/api/v1/admin/") ? Access.ADMIN : Access.SIGNED_IN;
+		return passed.get() ? Access.PUBLIC : Access.SIGNED_IN;
 	}
 
 	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode) throws Exception {
@@ -184,7 +189,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			RequestMethod method = mapping.getMethodsCondition().getMethods().iterator().next();
 			String uri = fillPathVariables(mapping.getPatternValues().iterator().next(), entry.getValue());
 			apis.add(new Api(RestDocsUtils.toSnippetId(entry.getValue()), method.asHttpMethod(), uri,
-				entry.getValue()));
+				findRequiredHeaders(entry.getValue()), entry.getValue()));
 		}
 		apis.sort(Comparator.comparing(Api::operation));
 		return apis;
@@ -210,6 +215,18 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				? "00000000-0000-0000-0000-000000000001" : "1");
 	}
 
+	/**
+	 * 필수 헤더는 형식에 맞는 값으로 채움
+	 * 본문·커서 검사가 헤더 누락으로 같은 오류 코드를 내며 대신 통과하지 않게 하려는 것
+	 */
+	private static List<String> findRequiredHeaders(HandlerMethod handler) {
+		return Stream.of(handler.getMethodParameters())
+			.map(parameter -> parameter.getParameterAnnotation(RequestHeader.class))
+			.filter(header -> header != null && header.required())
+			.map(header -> !header.name().isEmpty() ? header.name() : header.value())
+			.toList();
+	}
+
 	private enum Access {
 		PUBLIC("로그인 없이 호출할 수 있다."),
 		SIGNED_IN("로그인이 필요하다."),
@@ -222,10 +239,13 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		}
 	}
 
-	private record Api(String operation, HttpMethod method, String uri, HandlerMethod handler) {
+	private record Api(String operation, HttpMethod method, String uri, List<String> requiredHeaders,
+		HandlerMethod handler) {
 
 		MockHttpServletRequestBuilder request() {
-			return MockMvcRequestBuilders.request(method, uri);
+			MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, uri);
+			requiredHeaders.forEach(header -> request.header(header, "documentation-0001"));
+			return request;
 		}
 	}
 }

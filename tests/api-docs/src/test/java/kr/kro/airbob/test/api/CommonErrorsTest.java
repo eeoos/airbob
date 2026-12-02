@@ -26,7 +26,7 @@ class CommonErrorsTest {
 			new ErrorRow(401, "M004", "인증이 필요합니다.", "세션 쿠키가 없거나 만료됨"),
 			new ErrorRow(400, "C001", "유효하지 않은 입력 값입니다.", "본문이 비었거나 JSON이 아님")));
 
-		assertThat(commonErrors()).startsWith("로그인이 필요하다.\n\n")
+		assertThat(readCommonErrors()).startsWith("로그인이 필요하다.\n\n")
 			.containsSubsequence("|===", "|400", "|`C001`", "|본문이 비었거나 JSON이 아님", "|401", "|`M004`", "|415",
 				"|`C011`", "|===");
 	}
@@ -36,10 +36,10 @@ class CommonErrorsTest {
 	void writesOnlyAccessSentenceWithoutErrors() throws IOException {
 		CommonErrors.write(snippets, OPERATION, "로그인 없이 호출할 수 있다.", List.of());
 
-		assertThat(commonErrors()).isEqualTo("로그인 없이 호출할 수 있다.\n");
+		assertThat(readCommonErrors()).isEqualTo("로그인 없이 호출할 수 있다.\n");
 	}
 
-	private String commonErrors() throws IOException {
+	private String readCommonErrors() throws IOException {
 		return Files.readString(snippets.resolve(OPERATION).resolve(CommonErrors.FILE_NAME));
 	}
 }

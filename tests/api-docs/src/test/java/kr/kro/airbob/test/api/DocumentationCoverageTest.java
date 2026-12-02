@@ -75,6 +75,19 @@ class DocumentationCoverageTest {
 	}
 
 	@Test
+	@DisplayName("성공 요청 스니펫(http-request) 없이 공통 오류나 오류 표만 include한 operation은 세지 않는다")
+	void ignoresOperationsWithoutSuccessRequestSnippet() throws IOException {
+		write("index.adoc", """
+			include::{snippets}/wishlist/create-wishlist/common-errors.adoc[]
+			include::{snippets}/wishlist/create-wishlist/error-codes.adoc[]
+			include::{snippets}/wishlist/delete-wishlist/http-request.adoc[]
+			""");
+
+		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
+			.containsExactly("wishlist/delete-wishlist");
+	}
+
+	@Test
 	@DisplayName("index.adoc에 연결하지 않은 문서의 operation은 세지 않는다")
 	void ignoresDocumentsNotIncludedFromIndex() throws IOException {
 		write("index.adoc", "= Airbob API\n");

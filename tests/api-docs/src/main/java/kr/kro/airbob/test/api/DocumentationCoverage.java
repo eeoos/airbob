@@ -26,7 +26,9 @@ public final class DocumentationCoverage {
 
 	// include::{snippets}/<컨트롤러>/<메서드>/<스니펫>.adoc[] 꼴만 operation, common/… 같은 공통 스니펫은 제외
 	private static final Pattern OPERATION_INCLUDE = Pattern.compile(
-		"include::\\{snippets}/([^/\\[\\s]+/[^/\\[\\s]+)/[^/\\[\\s]+\\.adoc\\[");
+		"include::\\{snippets}/([^/\\[\\s]+/[^/\\[\\s]+)/([^/\\[\\s]+)\\.adoc\\[");
+	// 성공 테스트(documentHandler)만 만드는 스니펫, 공통 오류·오류 표는 성공 문서 없이도 생겨 문서화 근거에서 제외
+	private static final String SUCCESS_SNIPPET = "http-request";
 	// ifdef::draft[] 같은 조건부 구문, 검사가 해석하지 않으므로 만나면 실패
 	private static final Pattern CONDITIONAL = Pattern.compile("(ifdef|ifndef|ifeval|endif)::");
 	// include::wishlist.adoc[]처럼 스니펫이 아닌 문서를 잇는 include
@@ -46,6 +48,7 @@ public final class DocumentationCoverage {
 
 	/**
 	 * asciidoctor가 실제로 처리하는 문서만 기준
+	 * operation은 성공 요청 스니펫(http-request.adoc)을 include해야 문서화로 인정
 	 * index.adoc에서 시작해 include한 문서를 따라가고, 주석 처리한 줄은 제외
 	 * asciidoctor처럼 줄 맨 앞의 include와 주석만 인정, 조건부 구문(ifdef 등)은 해석하지 않고 실패
 	 * 스니펫은 include로만 싣고, REST Docs의 operation 매크로는 줄 어디에 있든(표 셀, 소스 예제 포함) 세지 않고 실패
@@ -82,7 +85,9 @@ public final class DocumentationCoverage {
 			Matcher operation = OPERATION_INCLUDE.matcher(line);
 			Matcher include = DOCUMENT_INCLUDE.matcher(line);
 			if (operation.lookingAt()) {
-				operations.add(operation.group(1));
+				if (operation.group(2).equals(SUCCESS_SNIPPET)) {
+					operations.add(operation.group(1));
+				}
 			} else if (include.lookingAt()) {
 				readDocument(document.resolveSibling(include.group(1)).normalize(), operations, visited);
 			}

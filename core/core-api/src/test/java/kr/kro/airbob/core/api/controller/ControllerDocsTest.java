@@ -53,6 +53,12 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	 */
 	protected static final long MEMBER_ID = 10L;
 	protected static final Cookie SESSION = new Cookie("SESSION_ID", "documentation-session");
+	/**
+	 * 모든 커서 API의 기본·최대 페이지 크기
+	 * {@link #cursorParameters()} 설명의 근거, 공통 오류 검사가 핸들러 설정과 같은지 확인
+	 */
+	protected static final int CURSOR_DEFAULT_SIZE = 20;
+	protected static final int CURSOR_MAX_SIZE = 50;
 
 	@Autowired
 	protected MockMvc mockMvc;
@@ -100,7 +106,8 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 		return new ParameterDescriptor[] {
 			parameterWithName("cursor").optional()
 				.description("이전 응답의 page_info.next_cursor 값. 첫 페이지는 생략, 조회 조건을 바꾸면 처음부터"),
-			parameterWithName("size").optional().description("한 페이지의 최대 항목 수. 1~50, 기본 20")};
+			parameterWithName("size").optional()
+				.description("한 페이지의 최대 항목 수. 1~" + CURSOR_MAX_SIZE + ", 기본 " + CURSOR_DEFAULT_SIZE)};
 	}
 
 	/**

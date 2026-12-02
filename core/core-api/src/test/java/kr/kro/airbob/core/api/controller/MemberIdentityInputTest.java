@@ -16,10 +16,18 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
-import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.annotation.ModelAttributeMethodProcessor;
+import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import jakarta.validation.Valid;
+import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.test.api.RestDocsUtils;
 
 /**
@@ -30,15 +38,19 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 
 	/**
 	 * 쿼리로 받으면 안 되는 이름, _와 대소문자 차이는 무시
+	 * 세션 ID도 쿠키로만 받음
 	 */
-	private static final Set<String> IDENTITY_NAMES = Set.of("memberid", "hostid", "actormemberid");
+	private static final Set<String> IDENTITY_NAMES = Set.of("memberid", "hostid", "actormemberid", "sessionid");
 
 	@Autowired
 	private RequestMappingHandlerMapping handlerMapping;
 
+	@Autowired
+	private RequestMappingHandlerAdapter handlerAdapter;
+
 	@Test
 	@DisplayName("어떤 /api/v1 API도 회원 식별자를 쿼리 매개변수로 받지 않는다")
-	void noApiTakesMemberIdentityFromQuery() {
+	void findsNoMemberIdentityQueryInput() {
 		List<String> violations = new ArrayList<>();
 		handlerMapping.getHandlerMethods().forEach((mapping, handler) -> {
 			if (mapping.getPatternValues().stream().noneMatch(path -> path.startsWith("/api/v1/"))) {
@@ -54,22 +66,43 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 		assertThat(violations).isEmpty();
 	}
 
+	@Test
+	@DisplayName("MVC가 쿼리로 바인딩하는 매개변수의 이름만 모은다")
+	void collectsNamesOnlyFromParametersBoundToQuery() throws Exception {
+		assertThat(findQueryNames(parameterOf("implicitQuery", Long.class))).containsExactly("memberId");
+		assertThat(findQueryNames(parameterOf("explicitQuery", Long.class))).containsExactly("member_id");
+		assertThat(findQueryNames(parameterOf("validOnlyObject", QueryObject.class)))
+			.containsExactlyInAnyOrder("hostId", "keyword");
+		assertThat(findQueryNames(parameterOf("currentMember", Long.class))).isEmpty();
+		assertThat(findQueryNames(parameterOf("pathVariable", Long.class))).isEmpty();
+		assertThat(findQueryNames(parameterOf("sessionCookie", String.class))).isEmpty();
+	}
+
+	private static MethodParameter parameterOf(String methodName, Class<?> parameterType) throws Exception {
+		return new HandlerMethod(new QueryInputFixture(), methodName, parameterType).getMethodParameters()[0];
+	}
+
 	/**
-	 * {@code @RequestParam}의 이름과, 쿼리를 묶어 받는 객체(명시한 {@code @ModelAttribute} 또는 어노테이션 없는 앱 타입)의 바인딩 속성 이름
+	 * MVC가 이 매개변수에 고르는 인자 리졸버 기준의 쿼리 이름
+	 * 요청 매개변수 리졸버면 매개변수 이름, 모델 속성 리졸버면 바인딩 속성 이름
+	 * 어노테이션이 없어도 MVC가 쿼리로 바인딩하는 단순 타입과 객체 포함
 	 */
-	private static List<String> findQueryNames(MethodParameter parameter) {
+	private List<String> findQueryNames(MethodParameter parameter) {
 		parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
-		RequestParam requestParam = parameter.getParameterAnnotation(RequestParam.class);
-		if (requestParam != null) {
-			return List.of(!requestParam.name().isEmpty() ? requestParam.name()
-				: !requestParam.value().isEmpty() ? requestParam.value() : parameter.getParameterName());
+		HandlerMethodArgumentResolver resolver = handlerAdapter.getArgumentResolvers().stream()
+			.filter(candidate -> candidate.supportsParameter(parameter))
+			.findFirst()
+			.orElseThrow(() -> new IllegalStateException("No argument resolver for " + parameter));
+		if (resolver instanceof RequestParamMethodArgumentResolver) {
+			RequestParam requestParam = parameter.getParameterAnnotation(RequestParam.class);
+			String name = requestParam == null ? ""
+				: !requestParam.name().isEmpty() ? requestParam.name() : requestParam.value();
+			return List.of(name.isEmpty() ? parameter.getParameterName() : name);
 		}
-		Class<?> type = parameter.getParameterType();
-		boolean boundObject = parameter.hasParameterAnnotation(ModelAttribute.class)
-			|| (!parameter.hasParameterAnnotations() && type.getPackageName().startsWith("kr.kro.airbob"));
-		if (!boundObject) {
+		if (!(resolver instanceof ModelAttributeMethodProcessor)) {
 			return List.of();
 		}
+		Class<?> type = parameter.getParameterType();
 		if (type.isRecord()) {
 			return Stream.of(type.getRecordComponents()).map(RecordComponent::getName).toList();
 		}
@@ -77,5 +110,36 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 			.filter(property -> property.getWriteMethod() != null)
 			.map(PropertyDescriptor::getName)
 			.toList();
+	}
+
+	/**
+	 * 쿼리 이름 수집의 회귀 사례, 핸들러로 등록하지 않는 고정 메서드
+	 */
+	static class QueryInputFixture {
+
+		public void implicitQuery(Long memberId) {}
+
+		public void explicitQuery(
+			@RequestParam("member_id")
+			Long id) {}
+
+		public void validOnlyObject(
+			@Valid
+			QueryObject query) {}
+
+		public void currentMember(
+			@CurrentMemberId
+			Long memberId) {}
+
+		public void pathVariable(
+			@PathVariable
+			Long memberId) {}
+
+		public void sessionCookie(
+			@CookieValue("SESSION_ID")
+			String session) {}
+	}
+
+	record QueryObject(Long hostId, String keyword) {
 	}
 }
