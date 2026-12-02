@@ -20,7 +20,7 @@ public final class DocumentationCoverage {
 
 	private DocumentationCoverage() {}
 
-	public static List<String> problems(Set<String> handlers, Set<String> included, Set<String> pending) {
+	public static List<String> findProblems(Set<String> handlers, Set<String> included, Set<String> pending) {
 		List<String> problems = new ArrayList<>();
 		report(problems, "API without documentation or pending entry", handlers,
 			id -> !included.contains(id) && !pending.contains(id));
@@ -30,7 +30,7 @@ public final class DocumentationCoverage {
 		return problems;
 	}
 
-	public static Set<String> includedOperations(String adoc) {
+	public static Set<String> readIncludedOperations(String adoc) {
 		Set<String> operations = new LinkedHashSet<>();
 		Matcher matcher = OPERATION_INCLUDE.matcher(adoc);
 		while (matcher.find()) {

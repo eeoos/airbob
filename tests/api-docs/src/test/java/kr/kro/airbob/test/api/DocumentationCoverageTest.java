@@ -12,7 +12,7 @@ class DocumentationCoverageTest {
 	@Test
 	@DisplayName("문서에도 대기 목록에도 없는 API를 문제로 보고한다")
 	void reportsHandlerWithoutDocumentOrPending() {
-		assertThat(DocumentationCoverage.problems(Set.of("wishlist/create", "wishlist/delete"),
+		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create", "wishlist/delete"),
 			Set.of("wishlist/create"), Set.of()))
 			.singleElement().asString().contains("wishlist/delete");
 	}
@@ -20,7 +20,7 @@ class DocumentationCoverageTest {
 	@Test
 	@DisplayName("없는 API를 가리키는 문서를 문제로 보고한다")
 	void reportsDocumentOfMissingHandler() {
-		assertThat(DocumentationCoverage.problems(Set.of("wishlist/create"),
+		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create"),
 			Set.of("wishlist/create", "wishlist/rename"), Set.of()))
 			.singleElement().asString().contains("wishlist/rename");
 	}
@@ -28,7 +28,7 @@ class DocumentationCoverageTest {
 	@Test
 	@DisplayName("없는 API가 대기 목록에 있으면 문제로 보고한다")
 	void reportsPendingOfMissingHandler() {
-		assertThat(DocumentationCoverage.problems(Set.of("wishlist/create"),
+		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create"),
 			Set.of("wishlist/create"), Set.of("wishlist/rename")))
 			.singleElement().asString().contains("wishlist/rename");
 	}
@@ -36,7 +36,7 @@ class DocumentationCoverageTest {
 	@Test
 	@DisplayName("문서화했는데 대기 목록에 남은 API를 문제로 보고한다")
 	void reportsDocumentedHandlerLeftInPending() {
-		assertThat(DocumentationCoverage.problems(Set.of("wishlist/create"),
+		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create"),
 			Set.of("wishlist/create"), Set.of("wishlist/create")))
 			.singleElement().asString().contains("wishlist/create");
 	}
@@ -44,7 +44,7 @@ class DocumentationCoverageTest {
 	@Test
 	@DisplayName("모든 API가 문서나 대기 목록 한쪽에만 있으면 문제가 없다")
 	void reportsNothingWhenEveryHandlerIsDocumentedOrPending() {
-		assertThat(DocumentationCoverage.problems(Set.of("wishlist/create", "wishlist/delete"),
+		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create", "wishlist/delete"),
 			Set.of("wishlist/create"), Set.of("wishlist/delete"))).isEmpty();
 	}
 
@@ -57,6 +57,6 @@ class DocumentationCoverageTest {
 			include::{snippets}/common/error-code-catalog.adoc[]
 			""";
 
-		assertThat(DocumentationCoverage.includedOperations(adoc)).containsExactly("wishlist/create-wishlist");
+		assertThat(DocumentationCoverage.readIncludedOperations(adoc)).containsExactly("wishlist/create-wishlist");
 	}
 }

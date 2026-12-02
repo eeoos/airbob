@@ -14,13 +14,13 @@ class RestDocsUtilsTest {
 	void snippetIdJoinsControllerAndMethodInKebabCase() throws NoSuchMethodException {
 		HandlerMethod handler = new HandlerMethod(new WishlistAccommodationController(), "getMembership");
 
-		assertThat(RestDocsUtils.snippetId(handler)).isEqualTo("wishlist-accommodation/get-membership");
+		assertThat(RestDocsUtils.toSnippetId(handler)).isEqualTo("wishlist-accommodation/get-membership");
 	}
 
 	@Test
 	@DisplayName("핸들러 메서드가 아니면 스니펫 id를 만들지 않고 실패한다")
 	void snippetIdRejectsNonHandlerMethod() {
-		assertThatThrownBy(() -> RestDocsUtils.snippetId(null))
+		assertThatThrownBy(() -> RestDocsUtils.toSnippetId(null))
 			.isInstanceOf(IllegalStateException.class);
 	}
 

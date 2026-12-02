@@ -52,7 +52,7 @@ public final class DocumentedErrors {
 		ERRORS.computeIfAbsent(operation, key -> new ArrayList<>()).add(new Row(status, code, message, situation));
 	}
 
-	public static synchronized Set<String> operationsOf(Class<?> owner) {
+	public static synchronized Set<String> getOperations(Class<?> owner) {
 		return OWNERS.entrySet().stream()
 			.filter(entry -> entry.getValue() == owner)
 			.map(Map.Entry::getKey)
@@ -60,10 +60,10 @@ public final class DocumentedErrors {
 	}
 
 	public static synchronized void writeFor(Class<?> owner, Path snippets) throws IOException {
-		for (String operation : operationsOf(owner)) {
+		for (String operation : getOperations(owner)) {
 			Path file = snippets.resolve(operation).resolve(FILE_NAME);
 			Files.createDirectories(file.getParent());
-			Files.writeString(file, table(ERRORS.getOrDefault(operation, List.of())));
+			Files.writeString(file, toTable(ERRORS.getOrDefault(operation, List.of())));
 		}
 	}
 
@@ -73,7 +73,7 @@ public final class DocumentedErrors {
 		current = null;
 	}
 
-	private static String table(List<Row> rows) {
+	private static String toTable(List<Row> rows) {
 		if (rows.isEmpty()) {
 			return NO_ERROR;
 		}
@@ -83,12 +83,12 @@ public final class DocumentedErrors {
 			.sorted(Comparator.comparingInt(Row::status).thenComparing(Row::code))
 			.forEach(row -> table.append("\n|").append(row.status())
 				.append("\n|`").append(row.code()).append('`')
-				.append("\n|").append(cell(row.message()))
-				.append("\n|").append(cell(row.situation())).append('\n'));
+				.append("\n|").append(escapeCell(row.message()))
+				.append("\n|").append(escapeCell(row.situation())).append('\n'));
 		return table.append("|===\n").toString();
 	}
 
-	private static String cell(String text) {
+	private static String escapeCell(String text) {
 		return text.replace("|", "\\|");
 	}
 

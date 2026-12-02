@@ -67,7 +67,7 @@ class DocumentedErrorsTest {
 
 		DocumentedErrors.record(OPERATION, "W001", 404, "존재하지 않는 위시리스트입니다.", "없는 목록");
 
-		assertThat(DocumentedErrors.operationsOf(OwnerTest.class)).containsExactly(OPERATION);
+		assertThat(DocumentedErrors.getOperations(OwnerTest.class)).containsExactly(OPERATION);
 	}
 
 	@Test

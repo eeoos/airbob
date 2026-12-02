@@ -21,11 +21,11 @@ public final class RestDocsUtils {
 
 	/**
 	 * 요청을 처리한 컨트롤러 메서드의 스니펫 작성
-	 * id는 {@link #snippetId(Object)}의 결과
+	 * id는 {@link #toSnippetId(Object)}의 결과
 	 */
 	public static ResultHandler documentHandler(Snippet... snippets) {
 		return result -> {
-			String operation = snippetId(result.getHandler());
+			String operation = toSnippetId(result.getHandler());
 			DocumentedErrors.registerOperation(operation);
 			MockMvcRestDocumentation.document(operation, preprocessRequest(prettyPrint()),
 				preprocessResponse(prettyPrint()), snippets).handle(result);
@@ -35,15 +35,15 @@ public final class RestDocsUtils {
 	/**
 	 * {@code WishlistAccommodationController#getMembership}이면 {@code wishlist-accommodation/get-membership}
 	 */
-	public static String snippetId(Object handler) {
+	public static String toSnippetId(Object handler) {
 		if (!(handler instanceof HandlerMethod method)) {
 			throw new IllegalStateException("Only a controller handler method can be documented: " + handler);
 		}
 		String controller = method.getBeanType().getSimpleName().replaceFirst("Controller$", "");
-		return kebab(controller) + "/" + kebab(method.getMethod().getName());
+		return toKebabCase(controller) + "/" + toKebabCase(method.getMethod().getName());
 	}
 
-	private static String kebab(String camelCase) {
+	private static String toKebabCase(String camelCase) {
 		return camelCase.replaceAll("([a-z0-9])([A-Z])", "$1-$2").toLowerCase(Locale.ROOT);
 	}
 }

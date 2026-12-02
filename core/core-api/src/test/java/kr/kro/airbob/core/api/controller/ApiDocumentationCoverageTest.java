@@ -112,29 +112,29 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	@Test
 	@DisplayName("모든 /api/v1 API는 문서(operation 스니펫 include)나 대기 목록 중 한쪽에만 있다")
 	void everyApiIsDocumentedOrPending() throws IOException {
-		assertThat(DocumentationCoverage.problems(handlers(), includedOperations(), PENDING)).isEmpty();
+		assertThat(DocumentationCoverage.findProblems(findHandlers(), findIncludedOperations(), PENDING)).isEmpty();
 	}
 
-	private Set<String> handlers() {
+	private Set<String> findHandlers() {
 		Set<String> handlers = new TreeSet<>();
 		handlerMapping.getHandlerMethods().forEach((mapping, method) -> {
 			if (mapping.getPatternValues().stream().anyMatch(path -> path.startsWith("/api/v1/"))) {
-				handlers.add(RestDocsUtils.snippetId(method));
+				handlers.add(RestDocsUtils.toSnippetId(method));
 			}
 		});
 		return handlers;
 	}
 
-	private static Set<String> includedOperations() throws IOException {
+	private static Set<String> findIncludedOperations() throws IOException {
 		try (Stream<Path> files = Files.walk(DOCS)) {
 			String adoc = files.filter(file -> file.toString().endsWith(".adoc"))
-				.map(ApiDocumentationCoverageTest::read)
+				.map(ApiDocumentationCoverageTest::readFile)
 				.collect(Collectors.joining("\n"));
-			return DocumentationCoverage.includedOperations(adoc);
+			return DocumentationCoverage.readIncludedOperations(adoc);
 		}
 	}
 
-	private static String read(Path file) {
+	private static String readFile(Path file) {
 		try {
 			return Files.readString(file);
 		} catch (IOException exception) {

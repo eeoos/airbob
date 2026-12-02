@@ -25,7 +25,7 @@ public class DocumentedErrorsExtension implements BeforeAllCallback, AfterAllCal
 	@Override
 	public void afterAll(ExtensionContext context) throws IOException {
 		if (isTopLevel(context)) {
-			DocumentedErrors.writeFor(context.getRequiredTestClass(), snippetsDirectory());
+			DocumentedErrors.writeFor(context.getRequiredTestClass(), getSnippetsDirectory());
 		}
 	}
 
@@ -33,7 +33,7 @@ public class DocumentedErrorsExtension implements BeforeAllCallback, AfterAllCal
 	 * REST Docs와 같은 시스템 속성 사용
 	 * 없으면 REST Docs의 Gradle 기본값
 	 */
-	public static Path snippetsDirectory() {
+	public static Path getSnippetsDirectory() {
 		return Path.of(System.getProperty(OUTPUT_DIR, "build/generated-snippets"));
 	}
 

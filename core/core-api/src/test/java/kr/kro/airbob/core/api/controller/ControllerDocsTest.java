@@ -68,7 +68,7 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 			.andExpect(jsonPath("$.success").value(false))
 			.andExpect(jsonPath("$.error.code").value(errorCode.getCode()))
 			.andReturn();
-		DocumentedErrors.record(RestDocsUtils.snippetId(result.getHandler()), errorCode.getCode(),
+		DocumentedErrors.record(RestDocsUtils.toSnippetId(result.getHandler()), errorCode.getCode(),
 			errorCode.getStatus().value(), errorCode.getMessage(), situation);
 	}
 }
