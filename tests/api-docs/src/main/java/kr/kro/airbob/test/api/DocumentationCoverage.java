@@ -1,6 +1,10 @@
 package kr.kro.airbob.test.api;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -17,6 +21,8 @@ public final class DocumentationCoverage {
 	// include::{snippets}/<컨트롤러>/<메서드>/<스니펫>.adoc[] 꼴만 operation, common/… 같은 공통 스니펫은 제외
 	private static final Pattern OPERATION_INCLUDE = Pattern.compile(
 		"include::\\{snippets}/([^/\\[\\s]+/[^/\\[\\s]+)/[^/\\[\\s]+\\.adoc\\[");
+	// include::wishlist.adoc[]처럼 스니펫이 아닌 문서를 잇는 include
+	private static final Pattern DOCUMENT_INCLUDE = Pattern.compile("include::(?!\\{snippets})([^\\[\\s]+\\.adoc)\\[");
 
 	private DocumentationCoverage() {}
 
@@ -30,13 +36,38 @@ public final class DocumentationCoverage {
 		return problems;
 	}
 
-	public static Set<String> readIncludedOperations(String adoc) {
+	/**
+	 * asciidoctor가 실제로 처리하는 문서만 기준
+	 * index.adoc에서 시작해 include한 문서를 따라가고, 주석 처리한 줄은 제외
+	 */
+	public static Set<String> readIncludedOperations(Path index) throws IOException {
 		Set<String> operations = new LinkedHashSet<>();
-		Matcher matcher = OPERATION_INCLUDE.matcher(adoc);
-		while (matcher.find()) {
-			operations.add(matcher.group(1));
-		}
+		readDocument(index.toAbsolutePath().normalize(), operations, new HashSet<>());
 		return operations;
+	}
+
+	private static void readDocument(Path document, Set<String> operations, Set<Path> visited) throws IOException {
+		if (!visited.add(document)) {
+			return;
+		}
+		boolean inBlockComment = false;
+		for (String line : Files.readAllLines(document)) {
+			String trimmed = line.strip();
+			if (trimmed.matches("/{4,}")) {
+				inBlockComment = !inBlockComment;
+				continue;
+			}
+			if (inBlockComment || trimmed.startsWith("//")) {
+				continue;
+			}
+			Matcher operation = OPERATION_INCLUDE.matcher(trimmed);
+			Matcher include = DOCUMENT_INCLUDE.matcher(trimmed);
+			if (operation.lookingAt()) {
+				operations.add(operation.group(1));
+			} else if (include.lookingAt()) {
+				readDocument(document.resolveSibling(include.group(1)).normalize(), operations, visited);
+			}
+		}
 	}
 
 	private static void report(List<String> problems, String kind, Set<String> ids, Predicate<String> wrong) {

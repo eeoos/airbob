@@ -3,12 +3,9 @@ package kr.kro.airbob.core.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -112,7 +109,8 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	@Test
 	@DisplayName("모든 /api/v1 API는 문서(operation 스니펫 include)나 대기 목록 중 한쪽에만 있다")
 	void everyApiIsDocumentedOrPending() throws IOException {
-		assertThat(DocumentationCoverage.findProblems(findHandlers(), findIncludedOperations(), PENDING)).isEmpty();
+		assertThat(DocumentationCoverage.findProblems(findHandlers(),
+			DocumentationCoverage.readIncludedOperations(DOCS.resolve("index.adoc")), PENDING)).isEmpty();
 	}
 
 	private Set<String> findHandlers() {
@@ -123,22 +121,5 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 			}
 		});
 		return handlers;
-	}
-
-	private static Set<String> findIncludedOperations() throws IOException {
-		try (Stream<Path> files = Files.walk(DOCS)) {
-			String adoc = files.filter(file -> file.toString().endsWith(".adoc"))
-				.map(ApiDocumentationCoverageTest::readFile)
-				.collect(Collectors.joining("\n"));
-			return DocumentationCoverage.readIncludedOperations(adoc);
-		}
-	}
-
-	private static String readFile(Path file) {
-		try {
-			return Files.readString(file);
-		} catch (IOException exception) {
-			throw new IllegalStateException("Cannot read " + file, exception);
-		}
 	}
 }

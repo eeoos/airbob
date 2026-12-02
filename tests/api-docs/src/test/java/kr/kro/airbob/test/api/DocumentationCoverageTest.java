@@ -2,12 +2,19 @@ package kr.kro.airbob.test.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class DocumentationCoverageTest {
+
+	@TempDir
+	Path docs;
 
 	@Test
 	@DisplayName("문서에도 대기 목록에도 없는 API를 문제로 보고한다")
@@ -49,14 +56,44 @@ class DocumentationCoverageTest {
 	}
 
 	@Test
-	@DisplayName("adoc 원문에서 operation 스니펫을 가리키는 id만 뽑는다")
-	void readsOperationIdsFromIncludes() {
-		String adoc = """
+	@DisplayName("index.adoc과 거기서 include한 문서의 operation 스니펫 id만 뽑는다")
+	void readsOperationsFromIndexAndIncludedDocuments() throws IOException {
+		write("index.adoc", """
+			include::{snippets}/common/error-code-catalog.adoc[]
+			include::wishlist.adoc[]
+			""");
+		write("wishlist.adoc", """
 			include::{snippets}/wishlist/create-wishlist/http-request.adoc[]
 			include::{snippets}/wishlist/create-wishlist/error-codes.adoc[]
-			include::{snippets}/common/error-code-catalog.adoc[]
-			""";
+			""");
 
-		assertThat(DocumentationCoverage.readIncludedOperations(adoc)).containsExactly("wishlist/create-wishlist");
+		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
+			.containsExactly("wishlist/create-wishlist");
+	}
+
+	@Test
+	@DisplayName("index.adoc에 연결하지 않은 문서의 operation은 세지 않는다")
+	void ignoresDocumentsNotIncludedFromIndex() throws IOException {
+		write("index.adoc", "= Airbob API\n");
+		write("wishlist.adoc", "include::{snippets}/wishlist/create-wishlist/http-request.adoc[]\n");
+
+		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("주석 처리한 include는 세지 않는다")
+	void ignoresCommentedIncludes() throws IOException {
+		write("index.adoc", """
+			// include::{snippets}/auth/login/http-request.adoc[]
+			////
+			include::{snippets}/auth/logout/http-request.adoc[]
+			////
+			""");
+
+		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
+	}
+
+	private void write(String name, String content) throws IOException {
+		Files.writeString(docs.resolve(name), content);
 	}
 }
