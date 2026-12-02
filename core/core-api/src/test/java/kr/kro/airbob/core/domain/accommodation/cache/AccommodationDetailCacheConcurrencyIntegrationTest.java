@@ -25,6 +25,7 @@ import org.redisson.config.Config;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
@@ -43,7 +44,8 @@ class AccommodationDetailCacheConcurrencyIntegrationTest {
 	@Container
 	private static final GenericContainer<?> REDIS = new GenericContainer<>(
 		DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
+		.withExposedPorts(6379)
+		.waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1));
 
 	private static LettuceConnectionFactory connectionFactory;
 	private static AccommodationDetailRedisClient redisClient;

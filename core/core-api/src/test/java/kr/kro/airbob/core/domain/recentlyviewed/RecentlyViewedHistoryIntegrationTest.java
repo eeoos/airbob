@@ -28,6 +28,7 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -47,7 +48,8 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Container
 	private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.2-alpine")
-		.withExposedPorts(6379);
+		.withExposedPorts(6379)
+		.waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1));
 	private static LettuceConnectionFactory connections;
 	private static StringRedisTemplate redis;
 	private AccommodationRepository accommodations;

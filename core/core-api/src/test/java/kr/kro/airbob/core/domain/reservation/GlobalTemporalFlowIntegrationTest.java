@@ -53,6 +53,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
@@ -108,8 +109,9 @@ class GlobalTemporalFlowIntegrationTest {
 		.withCommand("--log-bin-trust-function-creators=1", "--skip-log-bin");
 
 	@Container
-	private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
-		.withExposedPorts(6379);
+	private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2-alpine"))
+		.withExposedPorts(6379)
+		.waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1));
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {

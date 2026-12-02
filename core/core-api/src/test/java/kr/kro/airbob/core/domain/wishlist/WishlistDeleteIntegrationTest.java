@@ -27,6 +27,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
@@ -58,7 +59,8 @@ class WishlistDeleteIntegrationTest {
 
 	@Container
 	private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
+		.withExposedPorts(6379)
+		.waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1));
 
 	@DynamicPropertySource
 	static void setProperties(DynamicPropertyRegistry registry) {
