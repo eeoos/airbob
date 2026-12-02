@@ -12,6 +12,7 @@ timeshape = "2026b.29"
 org-json = "20250107"
 json-schema-validator = "1.5.9"
 archunit = "1.5.1"
+asciidoctor-convert = "4.0.5"
 spotless = "8.11.0"
 # Pinned on purpose; upgrade it as docs/development/coding-convention.md ("기준") describes.
 eclipse-formatter = "4.41"
@@ -33,3 +34,4 @@ archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+asciidoctor-convert = { id = "org.asciidoctor.jvm.convert", version.ref = "asciidoctor-convert" }
