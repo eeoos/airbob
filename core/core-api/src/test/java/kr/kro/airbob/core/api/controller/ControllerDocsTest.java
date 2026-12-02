@@ -79,6 +79,8 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	 * 성공 응답 봉투의 {@code success}와 {@code data} 아래 필드
 	 * {@code data} 아래 필드는 {@code data.} 없이 기술
 	 * null이 될 수 있는 필드는 {@code optional()}과 {@code type()}으로 표시, 문서 표의 "null 가능" 열
+	 * {@code optional()}은 키가 빠진 응답도 통과시키므로 어느 테스트에서든 null 값을 {@code value(nullValue())}로 단언해 키 존재 확인
+	 * 키 자체가 생략되는 필드에는 {@code optional()} 미사용
 	 */
 	protected static ResponseFieldsSnippet successResponse(FieldDescriptor... data) {
 		return responseFields(fieldWithPath("success").description("성공 여부. 항상 true")).andWithPrefix("data.", data);

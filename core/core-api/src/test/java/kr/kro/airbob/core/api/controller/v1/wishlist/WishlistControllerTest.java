@@ -104,7 +104,8 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(),
 					requestFields(nameField()),
 					successResponse(
-						fieldWithPath("id").description("만든 위시리스트 ID(wishlistId). 이름 변경·삭제·숙소 추가·상세 조회에 사용"))));
+						fieldWithPath("id")
+							.description("만든 위시리스트 ID(wishlistId). 이름 변경·삭제·숙소 추가·위시리스트 숙소 조회·저장 여부 조회에 사용"))));
 		}
 
 		@ParameterizedTest(name = "{0}자")
@@ -276,7 +277,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 						fieldWithPath("wishlists[].created_at").optional().type(JsonFieldType.STRING)
 							.description("목록을 만든 UTC 시각. 과거 데이터는 null"),
 						fieldWithPath("wishlists[].wishlist_item_count")
-							.description("저장한 전체 숙소 수. 비공개 숙소도 포함해 상세 조회의 항목 수와 다를 수 있음"),
+							.description("저장한 전체 숙소 수. 비공개 숙소도 포함해 위시리스트 숙소 조회의 항목 수와 다를 수 있음"),
 						fieldWithPath("wishlists[].thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description("가장 최근에 추가한 대표 숙소의 현재 썸네일. 대표나 사진이 없으면 null, 숙소 공개 상태는 미확인"),
 						fieldWithPath("wishlists[].is_contained").optional().type(JsonFieldType.BOOLEAN)

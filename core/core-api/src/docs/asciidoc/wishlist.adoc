@@ -11,7 +11,7 @@
 
 |위시리스트 ID(`wishlistId`)
 |목록 하나
-|이름 변경, 삭제, 숙소 추가, 숙소 조회
+|이름 변경, 삭제, 숙소 추가, 위시리스트 숙소 조회, 저장 여부 조회
 
 |숙소 ID(쿼리 `accommodationId`, JSON 필드 `accommodation_id`)
 |숙소 자체
