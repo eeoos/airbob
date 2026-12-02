@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import org.junit.jupiter.api.DisplayName;
@@ -113,13 +115,20 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 			DocumentationCoverage.readIncludedOperations(DOCS.resolve("index.adoc")), PENDING)).isEmpty();
 	}
 
+	/**
+	 * /api/v1 핸들러의 스니펫 id
+	 * 오버로드처럼 서로 다른 핸들러가 같은 id를 만들면 하나만 문서화해도 통과하므로 실패 처리
+	 */
 	private Set<String> findHandlers() {
-		Set<String> handlers = new TreeSet<>();
+		Map<String, Set<String>> handlersById = new TreeMap<>();
 		handlerMapping.getHandlerMethods().forEach((mapping, method) -> {
 			if (mapping.getPatternValues().stream().anyMatch(path -> path.startsWith("/api/v1/"))) {
-				handlers.add(RestDocsUtils.toSnippetId(method));
+				handlersById.computeIfAbsent(RestDocsUtils.toSnippetId(method), id -> new TreeSet<>())
+					.add(method.toString());
 			}
 		});
-		return handlers;
+		assertThat(handlersById).as("snippet ids shared by different handlers")
+			.allSatisfy((id, handlers) -> assertThat(handlers).as(id).hasSize(1));
+		return handlersById.keySet();
 	}
 }
