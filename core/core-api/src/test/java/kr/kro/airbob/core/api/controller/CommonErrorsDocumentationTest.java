@@ -1,0 +1,231 @@
+package kr.kro.airbob.core.api.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.lang.annotation.Annotation;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import jakarta.servlet.http.Cookie;
+import kr.kro.airbob.core.api.security.SessionAuthFilter;
+import kr.kro.airbob.core.domain.member.MemberService;
+import kr.kro.airbob.core.domain.wishlist.WishlistService;
+import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
+import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.test.api.CommonErrors;
+import kr.kro.airbob.test.api.DocumentedErrorsExtension;
+import kr.kro.airbob.test.api.ErrorRow;
+import kr.kro.airbob.test.api.RestDocsUtils;
+
+/**
+ * 모든 /api/v1 API에 같은 규칙으로 걸리는 공통 오류의 일괄 검사
+ * 인증은 실제 세션 필터, 관리자 권한은 /api/v1/admin/** 경로, 요청 형식은 핸들러 매개변수의 어노테이션으로 판별
+ * API마다 실제 요청으로 상태와 코드를 단언한 뒤에만 common-errors.adoc에 기록
+ */
+class CommonErrorsDocumentationTest extends ControllerDocsTest {
+
+	private static final Cookie EXPIRED_SESSION = new Cookie("SESSION_ID", "expired-session");
+
+	@Autowired
+	private RequestMappingHandlerMapping handlerMapping;
+
+	@Autowired
+	private SessionAuthFilter sessionAuthFilter;
+
+	@Autowired
+	private MemberService memberService;
+
+	@Autowired
+	private WishlistService wishlistService;
+
+	@TestFactory
+	@DisplayName("모든 /api/v1 API의 인증·권한·본문·커서 공통 오류를 실제 요청으로 확인하고 API마다 표로 쓴다")
+	Stream<DynamicTest> documentsCommonErrorsOfEveryApi() {
+		return findApis().stream().map(api -> dynamicTest(api.operation(), () -> documentCommonErrors(api)));
+	}
+
+	@Test
+	@DisplayName("처리하지 못한 예외는 500(C003)으로 응답한다")
+	void answersUnhandledExceptionWithInternalServerError() throws Exception {
+		willThrow(new IllegalStateException("documentation")).given(wishlistService)
+			.getWishlists(any(), eq(MEMBER_ID), isNull());
+
+		mockMvc.perform(get("/api/v1/members/wishlists").cookie(SESSION))
+			.andExpect(status().isInternalServerError())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.error.code").value(ErrorCode.INTERNAL_SERVER_ERROR.getCode()));
+	}
+
+	private void documentCommonErrors(Api api) throws Exception {
+		List<ErrorRow> errors = new ArrayList<>();
+		Access access = findAccess(api);
+		if (access != Access.PUBLIC) {
+			expectError(api.request(), ErrorCode.UNAUTHORIZED_ACCESS);
+			expectError(api.request().cookie(EXPIRED_SESSION), ErrorCode.UNAUTHORIZED_ACCESS);
+			errors.add(toRow(ErrorCode.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
+		}
+		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(false);
+		if (access == Access.ADMIN) {
+			expectError(api.request().cookie(SESSION), ErrorCode.ADMIN_ACCESS_DENIED);
+			errors.add(toRow(ErrorCode.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
+			given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
+		}
+		if (hasParameter(api, RequestBody.class)) {
+			for (String body : List.of("", "{")) {
+				expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body),
+					ErrorCode.INVALID_INPUT_VALUE);
+			}
+			errors.add(toRow(ErrorCode.INVALID_INPUT_VALUE, "본문이 비었거나 JSON 형식이 아님"));
+			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
+				ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type이 application/json이 아님"));
+		}
+		CursorParam cursor = findCursorParam(api);
+		if (cursor != null) {
+			for (String size : List.of("0", String.valueOf(cursor.maxSize() + 1), "abc")) {
+				expectError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
+					ErrorCode.CURSOR_PAGE_SIZE_INVALID);
+			}
+			errors.add(toRow(ErrorCode.CURSOR_PAGE_SIZE_INVALID,
+				cursor.sizeParam() + "가 1~" + cursor.maxSize() + "의 정수가 아님"));
+			expectError(api.request().cookie(SESSION).param(cursor.cursorParam(), "not-a-cursor!"),
+				ErrorCode.CURSOR_DECODING_ERROR);
+			errors.add(toRow(ErrorCode.CURSOR_DECODING_ERROR, cursor.cursorParam() + "를 풀 수 없음"));
+		}
+		CommonErrors.write(DocumentedErrorsExtension.getSnippetsDirectory(), api.operation(), access.sentence,
+			errors);
+	}
+
+	/**
+	 * 실제 세션 필터가 세션 없는 요청을 통과시키면 공개 API
+	 */
+	private Access findAccess(Api api) throws Exception {
+		AtomicBoolean passed = new AtomicBoolean();
+		sessionAuthFilter.doFilter(new MockHttpServletRequest(api.method().name(), api.uri()),
+			new MockHttpServletResponse(), (request, response) -> passed.set(true));
+		if (passed.get()) {
+			return Access.PUBLIC;
+		}
+		return api.uri().startsWith("/api/v1/admin/") ? Access.ADMIN : Access.SIGNED_IN;
+	}
+
+	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode) throws Exception {
+		mockMvc.perform(request)
+			.andExpect(status().is(errorCode.getStatus().value()))
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.error.code").value(errorCode.getCode()));
+	}
+
+	private static ErrorRow toRow(ErrorCode errorCode, String situation) {
+		return new ErrorRow(errorCode.getStatus().value(), errorCode.getCode(), errorCode.getMessage(), situation);
+	}
+
+	private static boolean hasParameter(Api api, Class<? extends Annotation> annotation) {
+		return Stream.of(api.handler().getMethodParameters())
+			.anyMatch(parameter -> parameter.hasParameterAnnotation(annotation));
+	}
+
+	private static CursorParam findCursorParam(Api api) {
+		return Stream.of(api.handler().getMethodParameters())
+			.map(parameter -> parameter.getParameterAnnotation(CursorParam.class))
+			.filter(annotation -> annotation != null)
+			.findFirst()
+			.orElse(null);
+	}
+
+	/**
+	 * 핸들러마다 메서드와 경로가 하나씩이라는 전제
+	 */
+	private List<Api> findApis() {
+		List<Api> apis = new ArrayList<>();
+		for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMapping.getHandlerMethods().entrySet()) {
+			RequestMappingInfo mapping = entry.getKey();
+			if (mapping.getPatternValues().stream().noneMatch(path -> path.startsWith("/api/v1/"))) {
+				continue;
+			}
+			assertThat(mapping.getPatternValues()).as(mapping.toString()).hasSize(1);
+			assertThat(mapping.getMethodsCondition().getMethods()).as(mapping.toString()).hasSize(1);
+			RequestMethod method = mapping.getMethodsCondition().getMethods().iterator().next();
+			String uri = fillPathVariables(mapping.getPatternValues().iterator().next(), entry.getValue());
+			apis.add(new Api(RestDocsUtils.toSnippetId(entry.getValue()), method.asHttpMethod(), uri,
+				entry.getValue()));
+		}
+		apis.sort(Comparator.comparing(Api::operation));
+		return apis;
+	}
+
+	/**
+	 * 경로 변수를 핸들러 매개변수 타입으로 변환되는 값으로 채움
+	 * 요청 본문이나 커서보다 경로 변수 변환이 먼저 실패하지 않게 하려는 것
+	 */
+	private static String fillPathVariables(String pattern, HandlerMethod handler) {
+		Map<String, Class<?>> types = new HashMap<>();
+		for (MethodParameter parameter : handler.getMethodParameters()) {
+			PathVariable variable = parameter.getParameterAnnotation(PathVariable.class);
+			if (variable != null) {
+				parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+				String name = !variable.name().isEmpty() ? variable.name()
+					: !variable.value().isEmpty() ? variable.value() : parameter.getParameterName();
+				types.put(name, parameter.getParameterType());
+			}
+		}
+		return Pattern.compile("\\{([^}:]+)[^}]*}").matcher(pattern)
+			.replaceAll(variable -> UUID.class.equals(types.get(variable.group(1)))
+				? "00000000-0000-0000-0000-000000000001" : "1");
+	}
+
+	private enum Access {
+		PUBLIC("로그인 없이 호출할 수 있다."),
+		SIGNED_IN("로그인이 필요하다."),
+		ADMIN("활성 ADMIN 회원만 호출할 수 있다.");
+
+		private final String sentence;
+
+		Access(String sentence) {
+			this.sentence = sentence;
+		}
+	}
+
+	private record Api(String operation, HttpMethod method, String uri, HandlerMethod handler) {
+
+		MockHttpServletRequestBuilder request() {
+			return MockMvcRequestBuilders.request(method, uri);
+		}
+	}
+}
