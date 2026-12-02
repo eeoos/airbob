@@ -25,7 +25,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -62,8 +61,7 @@ class AuthSessionLifecycleIntegrationTest {
 
 	@Container
 	static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.2-alpine")
-		.withExposedPorts(6379)
-		.waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1));
+		.withExposedPorts(6379);
 
 	private static LettuceConnectionFactory connections;
 	private static RedisTemplate<String, Object> redis;
