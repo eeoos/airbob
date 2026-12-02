@@ -151,7 +151,8 @@ tasks.register('prepareGrowthBContractTestRuntime', Sync) {
 }
 
 // Tests read docker/, scripts/, infra/, monitoring/, and docs/ relative to the repository root.
-tasks.withType(Test).configureEach {
+// restDocsTest is the exception: it runs in this module (see below).
+tasks.withType(Test).matching { it.name != 'restDocsTest' }.configureEach {
 	workingDir = rootProject.projectDir
 }
 
@@ -177,9 +178,10 @@ def restDocsTest = tasks.register('restDocsTest', Test) {
 	useJUnitPlatform {
 		includeTags 'restdocs'
 	}
-	// Read by DocumentedErrorsExtension for the error tables. MockMvc snippets go to the same directory through
-	// ControllerDocsTest's @AutoConfigureRestDocs(outputDir); SnippetOutputDirectoryTest checks that the two agree.
-	systemProperty 'airbob.restdocs.snippets', snippetsDirectory.get().asFile.absolutePath
+	// In this module, Spring REST Docs' default output (build/generated-snippets) and DocumentedErrorsExtension's error
+	// tables both land in snippetsDirectory, as they do when an IDE runs the tests from the module directory.
+	// SnippetOutputDirectoryTest checks that the two agree.
+	workingDir = projectDir
 	outputs.dir snippetsDirectory
 	// ApiDocumentationCoverageTest reads the AsciiDoc sources, so editing only them must rerun this task.
 	inputs.dir(layout.projectDirectory.dir('src/docs/asciidoc'))

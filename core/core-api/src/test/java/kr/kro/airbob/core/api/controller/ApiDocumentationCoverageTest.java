@@ -22,9 +22,9 @@ import kr.kro.airbob.test.api.RestDocsUtils;
 class ApiDocumentationCoverageTest extends ControllerDocsTest {
 
 	/**
-	 * 테스트 작업 디렉터리(저장소 루트) 기준의 문서 원본 위치
+	 * 테스트 작업 디렉터리(core-api 모듈) 기준의 문서 원본 위치
 	 */
-	private static final Path DOCS = Path.of("core/core-api/src/docs/asciidoc");
+	private static final Path DOCS = Path.of("src/docs/asciidoc");
 
 	/**
 	 * 아직 REST Docs로 옮기지 않은 API

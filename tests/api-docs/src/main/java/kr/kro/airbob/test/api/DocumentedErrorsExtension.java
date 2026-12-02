@@ -13,8 +13,6 @@ import org.junit.jupiter.api.extension.ExtensionContext;
  */
 public class DocumentedErrorsExtension implements BeforeAllCallback, AfterAllCallback {
 
-	static final String SNIPPETS_PROPERTY = "airbob.restdocs.snippets";
-
 	@Override
 	public void beforeAll(ExtensionContext context) {
 		if (isTopLevel(context)) {
@@ -30,11 +28,11 @@ public class DocumentedErrorsExtension implements BeforeAllCallback, AfterAllCal
 	}
 
 	/**
-	 * Gradle restDocsTest가 넘기는 {@code airbob.restdocs.snippets} 디렉터리
-	 * MockMvc 스니펫의 출력 경로와 같아야 하므로, 문서 테스트 기반의 {@code @AutoConfigureRestDocs(outputDir)}도 같은 경로 지정
+	 * Spring REST Docs 기본 출력 경로와 같은 작업 디렉터리 기준 {@code build/generated-snippets}
+	 * MockMvc 스니펫과 오류 표가 같은 디렉터리에 생기도록 테스트를 모듈 디렉터리에서 실행하는 전제
 	 */
 	public static Path getSnippetsDirectory() {
-		return Path.of(System.getProperty(SNIPPETS_PROPERTY, "build/generated-snippets"));
+		return Path.of("build/generated-snippets");
 	}
 
 	private static boolean isTopLevel(ExtensionContext context) {
