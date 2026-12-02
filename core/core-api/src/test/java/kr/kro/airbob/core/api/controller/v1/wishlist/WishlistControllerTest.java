@@ -78,7 +78,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 			Arguments.of(new WishlistAccessDeniedException(), "다른 회원의 목록"));
 	}
 
-	private static String nameOf(String name) {
+	private static String toNameJson(String name) {
 		return "{\"name\":\"" + name + "\"}";
 	}
 
@@ -97,7 +97,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(post(WISHLISTS).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(nameOf("서울 여행")))
+				.content(toNameJson("서울 여행")))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.id").value(42))
@@ -115,7 +115,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(post(WISHLISTS).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(nameOf("가".repeat(length))))
+				.content(toNameJson("가".repeat(length))))
 				.andExpect(status().isCreated());
 		}
 
@@ -137,7 +137,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			documentError(mockMvc.perform(post(WISHLISTS).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(nameOf("서울 여행"))), ErrorCode.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님");
+				.content(toNameJson("서울 여행"))), ErrorCode.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님");
 		}
 	}
 
@@ -152,7 +152,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(patch(WISHLIST, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(nameOf("부산 여행")))
+				.content(toNameJson("부산 여행")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.id").value(42))
@@ -170,7 +170,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(patch(WISHLIST, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(nameOf("가".repeat(length))))
+				.content(toNameJson("가".repeat(length))))
 				.andExpect(status().isOk());
 		}
 
@@ -190,7 +190,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		void rejectsNonNumericWishlistId() throws Exception {
 			documentError(mockMvc.perform(patch(WISHLIST, "abc").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(nameOf("부산 여행"))), ErrorCode.INVALID_TYPE_VALUE, "wishlistId가 숫자가 아님");
+				.content(toNameJson("부산 여행"))), ErrorCode.INVALID_TYPE_VALUE, "wishlistId가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -203,7 +203,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			documentError(mockMvc.perform(patch(WISHLIST, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(nameOf("부산 여행"))), error.getErrorCode(), situation);
+				.content(toNameJson("부산 여행"))), error.getErrorCode(), situation);
 		}
 	}
 
@@ -251,7 +251,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("accommodationId를 주면 목록마다 그 숙소의 저장 여부와 연결 ID를 함께 응답한다")
 		void includesSelectionOfAccommodation() throws Exception {
-			String nextCursor = cursorOf(43L, LocalDateTime.parse("2027-01-09T02:00:00"));
+			String nextCursor = encodeCursor(43L, LocalDateTime.parse("2027-01-09T02:00:00"));
 			given(wishlistService.getWishlists(any(), eq(MEMBER_ID), eq(101L))).willReturn(new WishlistSummaryPage(
 				List.of(
 					new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00"), 2,
@@ -333,7 +333,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.willReturn(new WishlistSummaryPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION)
-				.param("cursor", cursorOf(43L, lastCreatedAt))
+				.param("cursor", encodeCursor(43L, lastCreatedAt))
 				.param("size", "50"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.wishlists").isArray())
@@ -376,7 +376,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 			then(wishlistService).shouldHaveNoInteractions();
 		}
 
-		private String cursorOf(long lastId, LocalDateTime lastCreatedAt) {
+		private String encodeCursor(long lastId, LocalDateTime lastCreatedAt) {
 			return new CursorEncoder(objectMapper).encode(new CursorData(lastId, lastCreatedAt));
 		}
 	}

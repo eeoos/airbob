@@ -75,7 +75,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			"{\"memo\":\"" + "나".repeat(1025) + "\"}");
 	}
 
-	private static String memoOf(String memo) {
+	private static String toMemoJson(String memo) {
 		return "{\"memo\":\"" + memo + "\"}";
 	}
 
@@ -251,7 +251,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(memoOf("역에서 가까운 숙소")))
+				.content(toMemoJson("역에서 가까운 숙소")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.id").value(501))
@@ -270,7 +270,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(memoOf("나".repeat(length))))
+				.content(toMemoJson("나".repeat(length))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.id").value(501));
 		}
@@ -291,7 +291,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void rejectsNonNumericItemId() throws Exception {
 			documentError(mockMvc.perform(patch(ITEMS, "abc").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(memoOf("메모"))), ErrorCode.INVALID_TYPE_VALUE, "경로의 숙소 연결 ID가 숫자가 아님");
+				.content(toMemoJson("메모"))), ErrorCode.INVALID_TYPE_VALUE, "경로의 숙소 연결 ID가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -304,7 +304,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			documentError(mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(memoOf("메모"))), ErrorCode.WISHLIST_ACCOMMODATION_ACCESS_DENIED, "숙소 연결이 없거나 삭제됐거나 다른 회원의 것");
+				.content(toMemoJson("메모"))), ErrorCode.WISHLIST_ACCOMMODATION_ACCESS_DENIED,
+				"숙소 연결이 없거나 삭제됐거나 다른 회원의 것");
 		}
 	}
 
@@ -360,7 +361,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@DisplayName("목록 이름과 저장한 공개 숙소의 현재 정보를 응답한다")
 		void returnsCurrentAccommodationsOfOwnWishlist() throws Exception {
 			LocalDateTime addedAt = LocalDateTime.parse("2027-01-10T02:00:00");
-			String nextCursor = cursorOf(501L, addedAt);
+			String nextCursor = encodeCursor(501L, addedAt);
 			given(wishlistService.getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID)))
 				.willReturn(new WishlistAccommodationPage("서울 여행",
 					List.of(
@@ -421,18 +422,21 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("리뷰·메모·썸네일·구가 없는 숙소는 0건·0점 리뷰 요약과 null 값으로 응답한다")
+		@DisplayName("리뷰·메모·썸네일·주소 값이 없는 숙소는 0건·0점 리뷰 요약과 null 값으로 응답한다")
 		void writesZeroReviewSummaryAndNullValues() throws Exception {
 			given(wishlistService.getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID)))
 				.willReturn(new WishlistAccommodationPage("서울 여행",
-					List.of(new WishlistAccommodationItem(501L, null, 101L, "서울 하우스", null, "대한민국", null, "서울", null,
-						null, null, LocalDateTime.parse("2027-01-10T02:00:00"))),
+					List.of(
+						new WishlistAccommodationItem(501L, null, 101L, "서울 하우스", null, null, null, null, null, null,
+							null, LocalDateTime.parse("2027-01-10T02:00:00"))),
 					new CursorResponse.PageInfo(false, null, 1)));
 
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].memo").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].accommodation.thumbnail_url").value(nullValue()))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.country").value(nullValue()))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.city").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.district").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.total_count").value(0))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.average_rating").value(0))
@@ -467,7 +471,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 					new WishlistAccommodationPage("서울 여행", List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION)
-				.param("cursor", cursorOf(500L, lastCreatedAt))
+				.param("cursor", encodeCursor(500L, lastCreatedAt))
 				.param("size", "50"))
 				.andExpect(status().isOk());
 
@@ -517,7 +521,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			then(wishlistService).shouldHaveNoInteractions();
 		}
 
-		private String cursorOf(long lastId, LocalDateTime lastCreatedAt) {
+		private String encodeCursor(long lastId, LocalDateTime lastCreatedAt) {
 			return new CursorEncoder(objectMapper).encode(new CursorData(lastId, lastCreatedAt));
 		}
 	}
