@@ -1,15 +1,18 @@
 package kr.kro.airbob.test.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.web.method.HandlerMethod;
 
 class DocumentationCoverageTest {
 
@@ -93,7 +96,66 @@ class DocumentationCoverageTest {
 		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
 	}
 
+	@Test
+	@DisplayName("줄 맨 앞이 아닌 include는 asciidoctor처럼 세지 않는다")
+	void ignoresIndentedIncludes() throws IOException {
+		write("index.adoc", "  include::{snippets}/auth/login/http-request.adoc[]\n");
+
+		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("조건부 구문이 있으면 해석하지 않고 실패한다")
+	void rejectsConditionalDirectives() throws IOException {
+		write("index.adoc", """
+			ifdef::draft[]
+			include::{snippets}/auth/login/http-request.adoc[]
+			endif::[]
+			""");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("ifdef::draft[]");
+	}
+
+	@Test
+	@DisplayName("매개변수 단순 이름이 같은 오버로드도 서로 다른 핸들러로 보고 같은 스니펫 id를 문제로 보고한다")
+	void reportsOverloadsSharingSnippetId() throws NoSuchMethodException {
+		SampleController controller = new SampleController();
+		HandlerMethod first = new HandlerMethod(controller, "create", First.Create.class);
+		HandlerMethod second = new HandlerMethod(controller, "create", Second.Create.class);
+
+		assertThat(DocumentationCoverage.findSharedSnippetIds(List.of(first, second)))
+			.singleElement().asString().contains("sample/create");
+	}
+
+	@Test
+	@DisplayName("같은 핸들러가 여러 번 나와도 스니펫 id 충돌로 보지 않는다")
+	void ignoresSameHandlerListedTwice() throws NoSuchMethodException {
+		SampleController controller = new SampleController();
+		HandlerMethod handler = new HandlerMethod(controller, "create", First.Create.class);
+
+		assertThat(DocumentationCoverage.findSharedSnippetIds(List.of(handler, handler))).isEmpty();
+	}
+
 	private void write(String name, String content) throws IOException {
 		Files.writeString(docs.resolve(name), content);
+	}
+
+	static class SampleController {
+
+		public void create(First.Create request) {}
+
+		public void create(Second.Create request) {}
+	}
+
+	static class First {
+
+		static class Create {}
+	}
+
+	static class Second {
+
+		static class Create {}
 	}
 }

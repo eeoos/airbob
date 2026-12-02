@@ -4,14 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import kr.kro.airbob.test.api.DocumentationCoverage;
@@ -117,18 +119,14 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 
 	/**
 	 * /api/v1 핸들러의 스니펫 id
-	 * 오버로드처럼 서로 다른 핸들러가 같은 id를 만들면 하나만 문서화해도 통과하므로 실패 처리
+	 * 서로 다른 핸들러가 같은 id를 만들면 하나만 문서화해도 통과하므로 실패 처리
 	 */
 	private Set<String> findHandlers() {
-		Map<String, Set<String>> handlersById = new TreeMap<>();
-		handlerMapping.getHandlerMethods().forEach((mapping, method) -> {
-			if (mapping.getPatternValues().stream().anyMatch(path -> path.startsWith("/api/v1/"))) {
-				handlersById.computeIfAbsent(RestDocsUtils.toSnippetId(method), id -> new TreeSet<>())
-					.add(method.toString());
-			}
-		});
-		assertThat(handlersById).as("snippet ids shared by different handlers")
-			.allSatisfy((id, handlers) -> assertThat(handlers).as(id).hasSize(1));
-		return handlersById.keySet();
+		List<HandlerMethod> handlers = handlerMapping.getHandlerMethods().entrySet().stream()
+			.filter(entry -> entry.getKey().getPatternValues().stream().anyMatch(path -> path.startsWith("/api/v1/")))
+			.map(Map.Entry::getValue)
+			.toList();
+		assertThat(DocumentationCoverage.findSharedSnippetIds(handlers)).isEmpty();
+		return handlers.stream().map(RestDocsUtils::toSnippetId).collect(Collectors.toCollection(TreeSet::new));
 	}
 }
