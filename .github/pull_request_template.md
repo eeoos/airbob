@@ -1,4 +1,4 @@
-<!-- 제목: <type>: <무엇을 하는지 한 문장>. 예: chore: 네이버 컨벤션 포매팅을 Spotless로 강제한다 -->
+<!-- 제목: 커밋 제목과 같은 형식. 규칙은 docs/development/coding-convention.md의 "커밋 메시지" 절 -->
 
 ## 요약
 
