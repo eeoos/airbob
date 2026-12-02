@@ -152,6 +152,21 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.createGroup(new NewCommonCodeGroup("example_group", "예시 그룹", null, null));
 		}
 
+		@Test
+		@DisplayName("is_active를 false로 보내면 비활성 그룹으로 넘긴다")
+		void passesExplicitInactiveGroup() throws Exception {
+			given(commonCodeAdminService.createGroup(any()))
+				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", null, false));
+
+			mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"예시 그룹\",\"is_active\":false}"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.data.active").value(false));
+
+			then(commonCodeAdminService).should()
+				.createGroup(new NewCommonCodeGroup("EXAMPLE_GROUP", "예시 그룹", null, false));
+		}
+
 		@ParameterizedTest
 		@MethodSource("invalidGroups")
 		@DisplayName("필수 값이 없거나 형식·길이가 맞지 않거나 본문이 null이면 400(C001)으로 거절한다")
@@ -224,6 +239,21 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.updateGroup("EXAMPLE_GROUP", new CommonCodeGroupPatch(null, null, null));
 		}
 
+		@Test
+		@DisplayName("새 이름과 명시한 description:null은 이름만 바꾸고 설명은 유지하는 수정으로 넘긴다")
+		void renamesGroupAndKeepsNullDescription() throws Exception {
+			given(commonCodeAdminService.updateGroup(eq("EXAMPLE_GROUP"), any()))
+				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "새 이름", "기존 설명", true));
+
+			mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"group_name\":\"새 이름\",\"description\":null}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.group_name").value("새 이름"));
+
+			then(commonCodeAdminService).should()
+				.updateGroup("EXAMPLE_GROUP", new CommonCodeGroupPatch("새 이름", null, null));
+		}
+
 		@ParameterizedTest
 		@MethodSource("invalidPatches")
 		@DisplayName("이름이 비었거나 공백뿐이거나 길이를 넘거나 본문이 null이면 400(C001)으로 거절한다")
@@ -276,6 +306,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(CODES, "empty_group").cookie(SESSION))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data").isArray())
 				.andExpect(jsonPath("$.data").isEmpty());
 		}
@@ -344,6 +375,20 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
 			then(commonCodeAdminService).should()
 				.create("AMENITY_TYPE", new NewCommonCode("wifi", "무선 인터넷", null, -1, false));
+		}
+
+		@Test
+		@DisplayName("생략한 설명·정렬 값·활성 여부는 null로 넘긴다")
+		void passesOmittedOptionalValuesAsNull() throws Exception {
+			given(commonCodeAdminService.create(eq("AMENITY_TYPE"), any()))
+				.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", null, 0, true));
+
+			mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"code\":\"WIFI\",\"name\":\"무선 인터넷\"}"))
+				.andExpect(status().isCreated());
+
+			then(commonCodeAdminService).should()
+				.create("AMENITY_TYPE", new NewCommonCode("WIFI", "무선 인터넷", null, null, null));
 		}
 
 		@ParameterizedTest

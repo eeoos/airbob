@@ -14,15 +14,11 @@ import static org.springframework.restdocs.request.RequestDocumentation.pathPara
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.stream.Stream;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -32,7 +28,6 @@ import kr.kro.airbob.core.domain.member.MemberAdminService;
 import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberRole;
 import kr.kro.airbob.core.domain.member.MemberRoleChangeNotAllowedException;
-import kr.kro.airbob.core.support.error.BaseException;
 import kr.kro.airbob.core.support.error.ErrorCode;
 
 @DisplayName("회원 관리 API")
@@ -51,12 +46,6 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 	@Nested
 	@DisplayName("회원 역할 변경")
 	class ChangeRoleTest {
-
-		static Stream<Arguments> roleChangeErrors() {
-			return Stream.of(
-				Arguments.of(new MemberNotFoundException(), "대상 회원이 없거나 탈퇴·휴면 상태"),
-				Arguments.of(new MemberRoleChangeNotAllowedException(), "자신을 MEMBER로 변경"));
-		}
 
 		private static String toRoleJson(String role, String reason) {
 			return "{\"role\":\"" + role + "\",\"reason\":\"" + reason + "\"}";
@@ -98,7 +87,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest
 		@ValueSource(strings = {"{}", "{\"role\":\"UNKNOWN\",\"reason\":\"역할 변경\"}",
-			"{\"role\":\"ADMIN\",\"reason\":\"   \"}", "{\"role\":\"ADMIN\"}"})
+			"{\"role\":\"ADMIN\",\"reason\":\"   \"}", "{\"role\":\"ADMIN\"}", "{\"reason\":\"운영 관리자 지정\"}"})
 		@DisplayName("역할이 없거나 알 수 없고, 사유가 없거나 공백뿐이면 400(C001)으로 거절한다")
 		void rejectsInvalidRoleOrReason(String body) throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -126,14 +115,25 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 			then(memberAdminService).shouldHaveNoInteractions();
 		}
 
-		@ParameterizedTest(name = "{1}")
-		@MethodSource("roleChangeErrors")
-		@DisplayName("대상이 없거나 비활성이면 404(M001), 자신을 MEMBER로 바꾸면 409(M007)로 응답한다")
-		void rejectsUnavailableChange(BaseException error, String situation) throws Exception {
-			willThrow(error).given(memberAdminService).changeRole(anyLong(), anyLong(), any(), any());
+		@Test
+		@DisplayName("대상 회원이 없거나 탈퇴·휴면 상태면 404(M001)로 응답한다")
+		void rejectsUnavailableTarget() throws Exception {
+			willThrow(new MemberNotFoundException()).given(memberAdminService)
+				.changeRole(MEMBER_ID, 20L, MemberRole.MEMBER, "관리자 권한 회수");
 
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), error.getErrorCode(), situation);
+				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorCode.MEMBER_NOT_FOUND, "대상 회원이 없거나 탈퇴·휴면 상태");
+		}
+
+		@Test
+		@DisplayName("자신을 MEMBER로 바꾸면 409(M007)로 응답한다")
+		void rejectsSelfDemotion() throws Exception {
+			willThrow(new MemberRoleChangeNotAllowedException()).given(memberAdminService)
+				.changeRole(MEMBER_ID, MEMBER_ID, MemberRole.MEMBER, "관리자 권한 회수");
+
+			documentError(mockMvc.perform(patch(ROLE, MEMBER_ID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorCode.MEMBER_ROLE_CHANGE_NOT_ALLOWED,
+				"자신을 MEMBER로 변경");
 		}
 	}
 }

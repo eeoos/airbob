@@ -74,8 +74,8 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 	static Stream<Arguments> wishlistErrors() {
 		return Stream.of(
-			Arguments.of(new WishlistNotFoundException(), "목록이 없거나 삭제됨"),
-			Arguments.of(new WishlistAccessDeniedException(), "다른 회원의 목록"));
+			Arguments.of(new WishlistNotFoundException(), ErrorCode.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
+			Arguments.of(new WishlistAccessDeniedException(), ErrorCode.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"));
 	}
 
 	private static String toNameJson(String name) {
@@ -196,15 +196,15 @@ class WishlistControllerTest extends ControllerDocsTest {
 			then(wishlistService).shouldHaveNoInteractions();
 		}
 
-		@ParameterizedTest(name = "{1}")
+		@ParameterizedTest(name = "{2}")
 		@MethodSource(WISHLIST_ERRORS)
 		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, String situation) throws Exception {
+		void rejectsUnavailableWishlist(BaseException error, ErrorCode expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).updateWishlist(42L, "부산 여행", MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(WISHLIST, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(toNameJson("부산 여행"))), error.getErrorCode(), situation);
+				.content(toNameJson("부산 여행"))), expected, situation);
 		}
 	}
 
@@ -235,13 +235,13 @@ class WishlistControllerTest extends ControllerDocsTest {
 			then(wishlistService).shouldHaveNoInteractions();
 		}
 
-		@ParameterizedTest(name = "{1}")
+		@ParameterizedTest(name = "{2}")
 		@MethodSource(WISHLIST_ERRORS)
 		@DisplayName("없거나 이미 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, String situation) throws Exception {
+		void rejectsUnavailableWishlist(BaseException error, ErrorCode expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).deleteWishlist(42L, MEMBER_ID);
 
-			documentError(mockMvc.perform(delete(WISHLIST, 42).cookie(SESSION)), error.getErrorCode(), situation);
+			documentError(mockMvc.perform(delete(WISHLIST, 42).cookie(SESSION)), expected, situation);
 		}
 	}
 

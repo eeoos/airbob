@@ -38,7 +38,7 @@ include::{snippets}/auth/login/error-codes.adoc[]
 `POST /api/v1/auth/logout`
 
 요청에 실린 세션 하나만 무효화한다. 다른 로그인 세션은 유지된다.
-브라우저 쿠키를 지우는 `Set-Cookie`는 보내지 않지만, 무효화한 세션으로 보낸 이후 요청은 401(`M004`)이다. 쿠키가 없거나 이미 무효화된 세션으로 로그아웃해도 401(`M004`)이다.
+브라우저 쿠키를 지우는 `Set-Cookie`는 보내지 않지만, 무효화한 세션으로 로그인이 필요한 API를 호출하면 401(`M004`)이다. 로그인이 필요 없는 API는 그대로 호출된다. 쿠키가 없거나 이미 무효화된 세션으로 로그아웃해도 401(`M004`)이다.
 
 .요청
 include::{snippets}/auth/logout/http-request.adoc[]

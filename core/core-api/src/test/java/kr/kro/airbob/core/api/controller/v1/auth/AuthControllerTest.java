@@ -59,8 +59,8 @@ class AuthControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> loginErrors() {
 			return Stream.of(
-				Arguments.of(new MemberNotFoundException(), "이메일에 해당하는 활성 회원이 없음"),
-				Arguments.of(new InvalidPasswordException(), "비밀번호가 틀림"));
+				Arguments.of(new MemberNotFoundException(), ErrorCode.MEMBER_NOT_FOUND, "이메일에 해당하는 활성 회원이 없음"),
+				Arguments.of(new InvalidPasswordException(), ErrorCode.INVALID_PASSWORD, "비밀번호가 틀림"));
 		}
 
 		@Test
@@ -111,16 +111,17 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.error.errors[0].value").value("[REDACTED]"));
 		}
 
-		@ParameterizedTest(name = "{1}")
+		@ParameterizedTest(name = "{2}")
 		@MethodSource("loginErrors")
 		@DisplayName("활성 회원이 없으면 404(M001), 비밀번호가 틀리면 401(M003)로 세션 없이 응답한다")
-		void rejectsUnknownMemberOrWrongPassword(BaseException error, String situation) throws Exception {
+		void rejectsUnknownMemberOrWrongPassword(BaseException error, ErrorCode expected, String situation)
+			throws Exception {
 			willThrow(error).given(authService).login("docs@example.invalid", "example-password");
 
 			ResultActions actions = mockMvc.perform(
 				post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(CREDENTIALS));
 
-			documentError(actions, error.getErrorCode(), situation);
+			documentError(actions, expected, situation);
 			actions.andExpect(cookie().doesNotExist("SESSION_ID"));
 		}
 	}
@@ -174,6 +175,8 @@ class AuthControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ME).cookie(SESSION))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data.id").value(MEMBER_ID))
 				.andExpect(jsonPath("$.data.email").value(nullValue()))
 				.andExpect(jsonPath("$.data.nickname").value(nullValue()));
 		}
