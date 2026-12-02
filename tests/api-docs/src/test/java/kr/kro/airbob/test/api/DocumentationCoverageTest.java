@@ -97,6 +97,19 @@ class DocumentationCoverageTest {
 	}
 
 	@Test
+	@DisplayName("블록 주석 안의 들여쓴 ////는 주석을 닫지 않는다")
+	void keepsBlockCommentOpenAtIndentedDelimiter() throws IOException {
+		write("index.adoc", """
+			////
+			  ////
+			include::{snippets}/auth/me/http-request.adoc[]
+			////
+			""");
+
+		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
+	}
+
+	@Test
 	@DisplayName("줄 맨 앞이 아닌 include는 asciidoctor처럼 세지 않는다")
 	void ignoresIndentedIncludes() throws IOException {
 		write("index.adoc", "  include::{snippets}/auth/login/http-request.adoc[]\n");
