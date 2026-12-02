@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConf
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.autoconfigure.validation.ValidationAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
@@ -31,7 +32,9 @@ import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
  * 컨트롤러 문서 테스트의 Spring 컨텍스트
  * {@code @RestController}와 웹 계층(직렬화, 예외 처리, 세션 필터, 관리자 인터셉터, 인자 리졸버)만 기동
  * DB·Redis·Kafka·Elasticsearch는 제외, 서비스는 {@link MockedServices}의 목
+ * 앱 전체를 띄우는 테스트의 컴포넌트 스캔에 잡히지 않도록 {@code @TestComponent}, 문서 테스트는 {@code classes}로 명시해 로드
  */
+@TestComponent
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(basePackages = "kr.kro.airbob.core.api.controller.v1", useDefaultFilters = false, includeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = RestController.class), excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*\\$.*"))
 @ImportAutoConfiguration({PropertyPlaceholderAutoConfiguration.class, WebMvcAutoConfiguration.class,
