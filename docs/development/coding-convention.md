@@ -119,7 +119,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
   - JodaTime 금지: 의존성이 없다.
   - 옛 날짜·시간 클래스 금지: JDBC에 값을 넘기는 `java.sql.Timestamp`·`Date` 사용이 정당하다.
   - 사용 중단 API 금지: 라이브러리 클래스를 가져오지 않아 JDK API의 사용 중단 표시를 볼 수 없다.
-- **실행.** `./gradlew :core:core-api:test --tests 'kr.kro.airbob.architecture*'`로 몇 초 안에 끝난다. Stop 훅은 core-api의 main이나 test, 클라이언트 모듈의 main 코드가 바뀌면 이 테스트를 실행한다.
+- **실행.** `./gradlew :core:core-api:test --tests 'kr.kro.airbob.architecture*'`로 몇 초 안에 끝난다. Stop 훅은 core-api의 main이나 test, 클라이언트 모듈이나 `tests/*` 모듈의 main 코드가 바뀌면 이 테스트를 실행한다.
 
 ## 이름
 
@@ -131,7 +131,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 
 | 장치 | 보는 코드 |
 |---|---|
-| ArchUnit `NamingRulesTest` | 모든 모듈의 main(core-api와 클라이언트 모듈) |
+| ArchUnit `NamingRulesTest` | 모든 모듈의 main(core-api, 클라이언트 모듈, core-api 테스트가 의존하는 `tests/api-docs`) |
 | ArchUnit `TestNamingRulesTest` | core-api의 test. 클라이언트 모듈의 테스트는 보지 않는다 |
 | Spotless 정규식 | 모든 모듈의 main과 test에서 `void` 메서드 선언 |
 

@@ -1,0 +1,49 @@
+= Airbob API
+:doctype: book
+:icons: font
+:source-highlighter: highlightjs
+:toc: left
+:toclevels: 3
+:sectlinks:
+
+이 문서는 컨트롤러 테스트(Spring REST Docs)가 실제 요청과 응답으로 만든다.
+예약·결제처럼 여러 API를 잇는 흐름은 저장소의 `docs/api` 가이드에 있다.
+
+[[overview]]
+== 공통 규칙
+
+* 요청 경로는 `/api/v1`로 시작한다.
+* 요청·응답 JSON 필드 이름은 `snake_case`다. 쿼리와 경로 변수 이름은 각 API에 적힌 이름 그대로 쓴다.
+* JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다.
+
+[[overview-authentication]]
+=== 인증과 권한
+
+`POST /api/v1/auth/login`에 성공하면 `SESSION_ID` 쿠키가 발급된다.
+로그인이 필요한 API는 이 쿠키로 회원을 확인하고, 유효한 세션이 없으면 401(`M004`)로 응답한다.
+`/api/v1/admin/**`는 활성 ADMIN 회원만 호출할 수 있으며, 그렇지 않으면 403(`M006`)으로 응답한다.
+
+[[overview-response]]
+=== 응답 형식
+
+성공하면 `success`가 `true`이고, 응답할 값이 있으면 `data`에 담는다. 값이 없으면 `data`를 생략한다.
+
+[source,json]
+----
+{"success": true, "data": {"id": 42}}
+----
+
+실패하면 `success`가 `false`이고 `error`에 오류 코드를 담는다.
+`errors`는 입력 검증 오류일 때 필드별 사유를 담고, 그 밖에는 빈 배열이다. 비밀번호 같은 민감한 필드의 값은 `[REDACTED]`로 가린다.
+
+[source,json]
+----
+{"success": false, "error": {"message": "유효하지 않은 입력 값입니다.", "status": 400, "code": "C001", "errors": [{"field": "name", "value": "", "reason": "이름은 필수입니다."}]}}
+----
+
+[[overview-error-codes]]
+=== 오류 코드
+
+각 API의 오류 표에는 그 API에서 테스트가 실제로 확인한 오류만 싣는다. 아래는 전체 오류 코드다.
+
+include::{snippets}/common/error-code-catalog.adoc[]

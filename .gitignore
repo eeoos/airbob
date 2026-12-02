@@ -88,9 +88,6 @@ jacoco.exec
 .gradle/
 __pycache__/
 
-# Generated AsciiDoc files
-**/src/docs/asciidoc/
-
 # Local implementation planning artifacts
 /docs/plans/
 /docs/superpowers/

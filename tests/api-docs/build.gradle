@@ -1,0 +1,9 @@
+// Generic Spring REST Docs support shared by the controller documentation tests in core-api
+// (template: team-dodn/spring-boot-java-template tests/api-docs). No application code here.
+dependencies {
+	api 'org.springframework.restdocs:spring-restdocs-mockmvc'
+	compileOnly 'org.junit.jupiter:junit-jupiter-api'
+
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

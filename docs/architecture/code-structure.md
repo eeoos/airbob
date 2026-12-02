@@ -16,6 +16,7 @@ airbob은 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 | `clients/client-slack` | Slack incoming webhook 전송(`SlackWebhookClient`). 2xx만 성공으로 보고, 실패는 URL·cause를 숨긴 `SlackWebhookException`으로 알린다 |
 | `clients/client-toss-payments` | Toss Payments 승인·취소·조회 전송(`TossPaymentsClient`), 응답 DTO, Basic 인증, 타임아웃. 4xx/5xx는 상태와 provider 코드만 담은 `TossPaymentsApiException`, 전송 실패는 cause 체인을 유지한 `RestClientException`으로 알린다 |
 | `clients/client-google-geocoding` | Google Geocoding 주소 조회 전송(`GoogleGeocodingClient`)과 응답 DTO(`GoogleGeocodeResponse`). 응답 `status`는 해석하지 않고 그대로 돌려주며, 전송 실패와 4xx/5xx는 Spring `RestClientException`으로 알린다 |
+| `tests/api-docs` | REST Docs 문서 테스트의 범용 도우미(스니펫 id, 테스트가 확인한 오류 표, 문서화 누락 검사). core-api 테스트만 의존하고 앱 코드가 없어 실행 JAR에 들어가지 않는다 |
 | `clients/client-aws-s3` | S3 버킷 하나에 대한 객체 업로드·삭제(`S3StorageClient`). spring-cloud-aws `S3Template`을 감싸며 키 이름과 공개 URL은 정하지 않는다. 실패는 `S3Exception`이나 AWS SDK 런타임 예외로 알린다 |
 
 core-api의 `application.yaml`이 `spring.config.import`로 `monitoring.yml`과 `logging.yml`을 불러온다.
@@ -181,6 +182,8 @@ PR 17j 기준으로 core-api의 애플리케이션 코드는 모두 템플릿 �
   - OCI Flyway container는 이 디렉터리를 마운트한다.
   - 마이그레이션을 다른 모듈 JAR로 옮기면 위 두 경로가 함께 바뀐다. 따라서 storage 분리 단계에서 따로 다룬다.
 - **테스트 작업 디렉터리**: 저장소 루트(`workingDir = rootDir`). 테스트가 `docker/`, `scripts/`, `infra/`, `monitoring/`을 상대경로로 읽기 때문이다.
+  - 예외: REST Docs 문서 테스트(`restDocsTest`, `@Tag("restdocs")`)는 core-api 모듈 디렉터리에서 실행한다. 스니펫과 오류 표가 모듈의 `build/generated-snippets`에 함께 생기고, 누락 검사가 `src/docs/asciidoc`을 읽기 때문이다.
+  - IDE에서 문서 테스트를 직접 실행할 때도 작업 디렉터리를 `core/core-api`로 둔다.
 
 ## 구조
 
@@ -191,10 +194,11 @@ airbob/
 ├─ core/core-api        유일한 실행 모듈 (Presentation, Business, Implement, JPA 엔티티)
 ├─ support/monitoring   actuator, prometheus 의존성과 monitoring.yml
 ├─ support/logging      logging.yml
+├─ tests/api-docs       REST Docs 문서 테스트 도우미 (core-api 테스트만 의존)
 └─ clients/client-slack, clients/client-toss-payments, clients/client-google-geocoding, clients/client-aws-s3   외부 연동 전송 계층만 담당
 ```
 
-앞으로 생길 수 있는 모듈(REST Docs 전환의 `tests/api-docs`, 엔티티 분리의 `core/core-enum`·`storage/db-core`)은 [이전 기록의 PR 로드맵](migration-history.md#pr-로드맵)에 있다.
+앞으로 생길 수 있는 모듈(엔티티 분리의 `core/core-enum`·`storage/db-core`)은 [이전 기록의 PR 로드맵](migration-history.md#pr-로드맵)에 있다.
 
 - 외부 시스템의 응답을 어떻게 해석하는지는 core-api가 맡는다. 예를 들어 결제 결과 분류와 운영 알림 재시도 의미가 여기에 해당한다. client 모듈은 HTTP 요청과 응답 매핑만 맡는다.
 - JPA 엔티티는 상태 전이 로직을 가진 도메인 모델이다. 그래서 당분간 core-api에 둔다.
@@ -278,7 +282,7 @@ Business의 입력과 출력, 도메인 레코드를 두는 기준이다. wishli
 
 규칙은 `core/core-api/src/test/java/kr/kro/airbob/architecture`의 ArchUnit 테스트가 강제한다.
 `./gradlew :core:core-api:test --tests 'kr.kro.airbob.architecture*'`로 몇 초 안에 실행된다.
-Stop 훅도 core-api의 main이나 test, 클라이언트 모듈의 main 코드가 바뀌면 이 테스트를 함께 실행한다.
+Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨벤션의 코드 규칙](../development/coding-convention.md#코드-규칙)에 있다.
 코드 규칙(`CodingRulesTest`)은 [코딩 컨벤션의 코드 규칙](../development/coding-convention.md#코드-규칙)에, 이름 규칙(`NamingRulesTest`, `TestNamingRulesTest`)은 [코딩 컨벤션의 이름](../development/coding-convention.md#이름)에 있다.
 
 - **`LayeredArchitectureTest`(엄격)**: 애플리케이션 코드(`kr.kro.airbob.core..`)에 규칙 1~4와 이름 규칙을 적용한다.
