@@ -1,5 +1,6 @@
 plugins {
 	id 'org.springframework.boot'
+	id 'org.asciidoctor.jvm.convert'
 }
 
 configurations {
@@ -7,6 +8,8 @@ configurations {
 		extendsFrom annotationProcessor
 	}
 	// Resolve only the library used by the offline Python/Java credential contract.
+	// Spring REST Docs' Asciidoctor extension: sets {snippets} and adds the operation macro.
+	asciidoctorExt
 	growthBContractTestRuntime {
 		canBeConsumed = false
 		canBeResolved = true
@@ -119,6 +122,9 @@ dependencies {
 	// 테스트
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation libs.json.schema.validator
+	// Controller documentation tests (Spring REST Docs) and the Asciidoctor extension for their snippets
+	testImplementation project(':tests:api-docs')
+	asciidoctorExt 'org.springframework.restdocs:spring-restdocs-asciidoctor'
 	// Layer and dependency rules (src/test/java/kr/kro/airbob/architecture)
 	testImplementation libs.archunit.junit5
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -152,6 +158,47 @@ tasks.withType(Test).configureEach {
 tasks.named('test') {
 	// The same tests run in isolation through the OpenAPI tasks below.
 	exclude '**/apidocs/**'
+	// REST Docs tests run in restDocsTest, which also writes their snippets.
+	useJUnitPlatform {
+		excludeTags 'restdocs'
+	}
+}
+
+// Spring REST Docs: controller documentation tests write snippets, and asciidoctor turns
+// src/docs/asciidoc/index.adoc into HTML (build/docs/asciidoc). check runs both, so the build fails when a
+// documentation test fails or index.adoc includes a snippet that no test wrote.
+def snippetsDirectory = layout.buildDirectory.dir('generated-snippets')
+
+def restDocsTest = tasks.register('restDocsTest', Test) {
+	group = 'verification'
+	description = 'Run the controller documentation tests (@Tag("restdocs")) and write REST Docs snippets.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'restdocs'
+	}
+	// Read by Spring REST Docs and DocumentedErrorsExtension; the test working directory is the repository root.
+	systemProperty 'org.springframework.restdocs.outputDir', snippetsDirectory.get().asFile.absolutePath
+	outputs.dir snippetsDirectory
+	// Snippets of renamed or removed operations must not survive from an earlier run.
+	doFirst {
+		delete snippetsDirectory
+	}
+}
+
+tasks.named('asciidoctor') {
+	dependsOn restDocsTest
+	configurations 'asciidoctorExt'
+	inputs.dir snippetsDirectory
+	// index.adoc is the only document; other .adoc files are pulled in with include::.
+	sources {
+		include 'index.adoc'
+	}
+	baseDirFollowsSourceFile()
+}
+
+asciidoctorj {
+	fatalWarnings missingIncludes()
 }
 
 tasks.named('bootJar') {
@@ -199,5 +246,5 @@ tasks.register('verifyOpenApi') {
 }
 
 tasks.named('check') {
-	dependsOn tasks.named('verifyOpenApi')
+	dependsOn tasks.named('verifyOpenApi'), restDocsTest, tasks.named('asciidoctor')
 }
