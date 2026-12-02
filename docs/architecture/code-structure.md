@@ -181,6 +181,8 @@ PR 17j 기준으로 core-api의 애플리케이션 코드는 모두 템플릿 �
   - OCI Flyway container는 이 디렉터리를 마운트한다.
   - 마이그레이션을 다른 모듈 JAR로 옮기면 위 두 경로가 함께 바뀐다. 따라서 storage 분리 단계에서 따로 다룬다.
 - **테스트 작업 디렉터리**: 저장소 루트(`workingDir = rootDir`). 테스트가 `docker/`, `scripts/`, `infra/`, `monitoring/`을 상대경로로 읽기 때문이다.
+  - 예외: REST Docs 문서 테스트(`restDocsTest`, `@Tag("restdocs")`)는 core-api 모듈 디렉터리에서 실행한다. 스니펫과 오류 표가 모듈의 `build/generated-snippets`에 함께 생기고, 누락 검사가 `src/docs/asciidoc`을 읽기 때문이다.
+  - IDE에서 문서 테스트를 직접 실행할 때도 작업 디렉터리를 `core/core-api`로 둔다.
 
 ## 구조
 
