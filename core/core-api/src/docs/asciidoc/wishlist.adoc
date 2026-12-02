@@ -1,0 +1,268 @@
+[[wishlist]]
+== 위시리스트
+
+모든 위시리스트 API는 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다.
+
+위시리스트 API는 두 가지 ID를 쓴다.
+
+[cols="2,2,3"]
+|===
+|ID |가리키는 것 |쓰는 API
+
+|위시리스트 ID(`wishlistId`)
+|목록 하나
+|이름 변경, 삭제, 숙소 추가, 숙소 조회
+
+|숙소 연결 ID(`wishlistAccommodationId`)
+|목록에 저장한 숙소 하나
+|메모 변경, 숙소 삭제
+|===
+
+`/api/v1/members/wishlists/accommodations/{id}`의 `id`는 GET·POST에서 위시리스트 ID이고, PATCH·DELETE에서 숙소 연결 ID다.
+
+[[wishlist-create-wishlist]]
+=== 위시리스트 생성
+
+`POST /api/v1/members/wishlists`
+
+현재 회원의 빈 위시리스트를 만든다. 같은 이름의 목록도 만들 수 있다. 성공하면 201이고, 응답의 `id`는 위시리스트 ID다.
+
+.요청
+include::{snippets}/wishlist/create-wishlist/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist/create-wishlist/request-cookies.adoc[]
+
+.요청 필드
+include::{snippets}/wishlist/create-wishlist/request-fields.adoc[]
+
+.응답
+include::{snippets}/wishlist/create-wishlist/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist/create-wishlist/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist/create-wishlist/error-codes.adoc[]
+
+[[wishlist-update-wishlist]]
+=== 위시리스트 이름 변경
+
+`PATCH /api/v1/members/wishlists/{wishlistId}`
+
+본인의 활성 위시리스트 이름을 바꾼다. 이름 규칙은 생성과 같다.
+
+.요청
+include::{snippets}/wishlist/update-wishlist/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist/update-wishlist/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/wishlist/update-wishlist/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/wishlist/update-wishlist/request-fields.adoc[]
+
+.응답
+include::{snippets}/wishlist/update-wishlist/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist/update-wishlist/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist/update-wishlist/error-codes.adoc[]
+
+[[wishlist-delete-wishlist]]
+=== 위시리스트 삭제
+
+`DELETE /api/v1/members/wishlists/{wishlistId}`
+
+본인의 활성 위시리스트를 삭제 상태로 바꾸고, 저장한 숙소 연결과 메모를 모두 지운다. 숙소 자체는 지우지 않는다. 이미 삭제한 목록을 다시 삭제하면 404(`W001`)다.
+
+.요청
+include::{snippets}/wishlist/delete-wishlist/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist/delete-wishlist/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/wishlist/delete-wishlist/path-parameters.adoc[]
+
+.응답
+include::{snippets}/wishlist/delete-wishlist/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist/delete-wishlist/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist/delete-wishlist/error-codes.adoc[]
+
+[[wishlist-get-wishlists]]
+=== 내 위시리스트 목록 조회
+
+`GET /api/v1/members/wishlists`
+
+본인의 활성 위시리스트를 생성 시각·목록 ID 내림차순으로 조회한다.
+`accommodationId`는 목록을 거르는 조건이 아니다. 각 목록이 그 숙소를 저장했는지와 숙소 연결 ID를 함께 받을 때 쓴다.
+숙소 수, 대표 사진, 저장 여부에는 비공개 숙소도 포함된다. 그래서 공개 숙소만 보여 주는 위시리스트 숙소 조회와 개수가 다를 수 있다.
+
+.요청
+include::{snippets}/wishlist/get-wishlists/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist/get-wishlists/request-cookies.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/wishlist/get-wishlists/query-parameters.adoc[]
+
+.응답
+include::{snippets}/wishlist/get-wishlists/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist/get-wishlists/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist/get-wishlists/error-codes.adoc[]
+
+[[wishlist-accommodation-get-membership]]
+=== 숙소 저장 여부 조회
+
+`GET /api/v1/members/wishlists/membership`
+
+숙소가 내 활성 위시리스트 중 어디에라도 저장됐는지 확인한다. `wishlistId`를 주면 그 목록에 있는지도 함께 확인한다.
+없는 숙소나 목록도 오류 대신 저장되지 않은 상태로 응답하며, 404로 응답하지 않는다. 숙소의 공개 상태는 확인하지 않는다.
+
+.요청
+include::{snippets}/wishlist-accommodation/get-membership/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist-accommodation/get-membership/request-cookies.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/wishlist-accommodation/get-membership/query-parameters.adoc[]
+
+.응답
+include::{snippets}/wishlist-accommodation/get-membership/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist-accommodation/get-membership/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist-accommodation/get-membership/error-codes.adoc[]
+
+[[wishlist-accommodation-create-wishlist-accommodation]]
+=== 위시리스트에 숙소 추가
+
+`POST /api/v1/members/wishlists/accommodations/{id}`
+
+경로의 `id`는 위시리스트 ID다. 본인의 활성 목록에 현재 공개된 숙소를 추가하고, 그 숙소를 목록의 대표 숙소로 정한다.
+같은 목록에 이미 저장한 숙소는 동시 요청이어도 409(`W004`)로 거절한다. 다른 목록에는 같은 숙소를 저장할 수 있다.
+성공은 200이다. 응답의 `id`는 숙소 ID나 목록 ID가 아닌 숙소 연결 ID이고, 메모는 처음에 null이다.
+
+.요청
+include::{snippets}/wishlist-accommodation/create-wishlist-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist-accommodation/create-wishlist-accommodation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/wishlist-accommodation/create-wishlist-accommodation/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/wishlist-accommodation/create-wishlist-accommodation/request-fields.adoc[]
+
+.응답
+include::{snippets}/wishlist-accommodation/create-wishlist-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist-accommodation/create-wishlist-accommodation/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist-accommodation/create-wishlist-accommodation/error-codes.adoc[]
+
+[[wishlist-accommodation-update-wishlist-accommodation]]
+=== 저장한 숙소 메모 변경
+
+`PATCH /api/v1/members/wishlists/accommodations/{id}`
+
+경로의 `id`는 숙소 연결 ID다. 본인 목록에 저장한 숙소의 메모를 바꾼다. null이나 빈 문자열로 메모를 지울 수는 없다.
+저장한 뒤 숙소가 비공개가 되어도 바꿀 수 있다. 없거나 다른 회원의 숙소 연결이면 403(`W005`)이다.
+
+.요청
+include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/request-fields.adoc[]
+
+.응답
+include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/error-codes.adoc[]
+
+[[wishlist-accommodation-delete-wishlist-accommodation]]
+=== 위시리스트에서 숙소 삭제
+
+`DELETE /api/v1/members/wishlists/accommodations/{id}`
+
+경로의 `id`는 숙소 연결 ID다. 본인 목록에서 숙소 연결과 메모를 지운다. 저장한 뒤 숙소가 비공개가 되어도 지울 수 있다.
+대표 숙소를 지우면 남은 항목 중 추가 시각·연결 ID가 가장 큰 숙소가 대표가 된다.
+없거나 이미 삭제됐거나 다른 회원의 숙소 연결이면 403(`W005`)이다.
+
+.요청
+include::{snippets}/wishlist-accommodation/delete-wishlist-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist-accommodation/delete-wishlist-accommodation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/wishlist-accommodation/delete-wishlist-accommodation/path-parameters.adoc[]
+
+.응답
+include::{snippets}/wishlist-accommodation/delete-wishlist-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist-accommodation/delete-wishlist-accommodation/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist-accommodation/delete-wishlist-accommodation/error-codes.adoc[]
+
+[[wishlist-accommodation-get-wishlist-accommodations]]
+=== 위시리스트 숙소 조회
+
+`GET /api/v1/members/wishlists/accommodations/{id}`
+
+경로의 `id`는 위시리스트 ID다. 본인 목록에 저장한 숙소 중 현재 공개된 숙소를 추가 시각·연결 ID 내림차순으로 조회한다.
+비공개 숙소와 주소가 없는 과거 숙소는 빠진다. 공개 숙소가 없어도 `wishlist_name`과 빈 배열을 응답한다.
+숙소, 주소, 리뷰 요약은 저장 당시가 아닌 현재 값이다.
+
+.요청
+include::{snippets}/wishlist-accommodation/get-wishlist-accommodations/http-request.adoc[]
+
+.쿠키
+include::{snippets}/wishlist-accommodation/get-wishlist-accommodations/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/wishlist-accommodation/get-wishlist-accommodations/path-parameters.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/wishlist-accommodation/get-wishlist-accommodations/query-parameters.adoc[]
+
+.응답
+include::{snippets}/wishlist-accommodation/get-wishlist-accommodations/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/wishlist-accommodation/get-wishlist-accommodations/response-fields.adoc[]
+
+.오류
+include::{snippets}/wishlist-accommodation/get-wishlist-accommodations/error-codes.adoc[]
