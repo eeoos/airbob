@@ -70,7 +70,7 @@ class AccommodationAmenityDeleteIntegrationTest {
 	private static final String INACTIVE_AMENITY_CODE = "INACTIVE_TEST_AMENITY";
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbob_amenity_delete_test");
 
 	@Container

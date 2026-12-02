@@ -19,7 +19,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class MessagingOrchestrationMigrationIntegrationTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_messaging_orchestration")
 		.withUsername("airbob")
 		.withPassword("airbob");

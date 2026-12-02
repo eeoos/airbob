@@ -23,7 +23,7 @@ class MysqlOutboxCleanupRepositoryIntegrationTest {
 	private static final Instant MARKER_UPDATED_AT = Instant.parse("2025-01-01T00:00:00Z");
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbob_outbox_cleanup")
 		.withUsername("test")
 		.withPassword("test")

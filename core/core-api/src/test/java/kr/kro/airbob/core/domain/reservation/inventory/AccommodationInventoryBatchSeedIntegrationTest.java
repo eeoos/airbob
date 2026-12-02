@@ -57,7 +57,7 @@ class AccommodationInventoryBatchSeedIntegrationTest {
 	private static final List<Long> IDS = LongStream.rangeClosed(1, HOSTS).boxed().toList();
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_inventory_batch")
 		.withUsername("airbob")
 		.withPassword("airbob");

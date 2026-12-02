@@ -90,7 +90,7 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest {
 	private static final long BLOCK_ASSERTION_MILLIS = 500L;
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_payment_confirmation_inventory_boundary")
 		.withCommand("--log-bin-trust-function-creators=1");
 

@@ -106,7 +106,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	private static final String FAILURE_TRIGGER = "reservation_attempt_reject_payment_operation";
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_reservation_hold_payment_attempt")
 		.withCommand("--log-bin-trust-function-creators=1");
 

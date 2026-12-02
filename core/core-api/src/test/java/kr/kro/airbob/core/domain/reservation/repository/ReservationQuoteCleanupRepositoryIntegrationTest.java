@@ -59,7 +59,7 @@ class ReservationQuoteCleanupRepositoryIntegrationTest {
 	private static final Instant RETENTION_CUTOFF = NOW.minusSeconds(30L * 24 * 60 * 60);
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_reservation_quote_cleanup");
 
 	@DynamicPropertySource

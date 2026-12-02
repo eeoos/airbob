@@ -72,7 +72,7 @@ class RecentlyViewedQueryIntegrationTest {
 	private static final String OTHER_KEY = "recently_viewed:8";
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_recently_viewed_query");
 	@Container
 	private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.2-alpine")

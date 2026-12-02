@@ -70,7 +70,7 @@ class ExpiredReservationCleanupIntegrationTest {
 	private static final long CONFIRMED_ID = 102;
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_cleanup_history");
 
 	@DynamicPropertySource

@@ -60,7 +60,7 @@ class ReviewSummaryAtomicUpdateTest {
 	private S3Template s3Template;
 
 	@Container
-	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_test");
 
 	@Container

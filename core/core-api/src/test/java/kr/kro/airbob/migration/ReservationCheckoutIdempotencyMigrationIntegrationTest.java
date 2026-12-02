@@ -24,7 +24,7 @@ class ReservationCheckoutIdempotencyMigrationIntegrationTest {
 	private static final String TABLE = "reservation_checkout_request";
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_reservation_checkout_idempotency")
 		.withUsername("airbob")
 		.withPassword("airbob");

@@ -50,7 +50,7 @@ import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 class AccommodationImageRepositoryQueryTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_accommodation_image_query");
 
 	@DynamicPropertySource

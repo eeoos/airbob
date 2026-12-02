@@ -37,7 +37,7 @@ class CouponQueryRepositoryTest {
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 8, 20, 9, 30);
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_coupon_query");
 
 	@DynamicPropertySource
