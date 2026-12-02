@@ -16,6 +16,7 @@ airbob은 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 | `clients/client-slack` | Slack incoming webhook 전송(`SlackWebhookClient`). 2xx만 성공으로 보고, 실패는 URL·cause를 숨긴 `SlackWebhookException`으로 알린다 |
 | `clients/client-toss-payments` | Toss Payments 승인·취소·조회 전송(`TossPaymentsClient`), 응답 DTO, Basic 인증, 타임아웃. 4xx/5xx는 상태와 provider 코드만 담은 `TossPaymentsApiException`, 전송 실패는 cause 체인을 유지한 `RestClientException`으로 알린다 |
 | `clients/client-google-geocoding` | Google Geocoding 주소 조회 전송(`GoogleGeocodingClient`)과 응답 DTO(`GoogleGeocodeResponse`). 응답 `status`는 해석하지 않고 그대로 돌려주며, 전송 실패와 4xx/5xx는 Spring `RestClientException`으로 알린다 |
+| `tests/api-docs` | REST Docs 문서 테스트의 범용 도우미(스니펫 id, 테스트가 확인한 오류 표, 문서화 누락 검사). core-api 테스트만 의존하고 앱 코드가 없어 실행 JAR에 들어가지 않는다 |
 | `clients/client-aws-s3` | S3 버킷 하나에 대한 객체 업로드·삭제(`S3StorageClient`). spring-cloud-aws `S3Template`을 감싸며 키 이름과 공개 URL은 정하지 않는다. 실패는 `S3Exception`이나 AWS SDK 런타임 예외로 알린다 |
 
 core-api의 `application.yaml`이 `spring.config.import`로 `monitoring.yml`과 `logging.yml`을 불러온다.
@@ -193,10 +194,11 @@ airbob/
 ├─ core/core-api        유일한 실행 모듈 (Presentation, Business, Implement, JPA 엔티티)
 ├─ support/monitoring   actuator, prometheus 의존성과 monitoring.yml
 ├─ support/logging      logging.yml
+├─ tests/api-docs       REST Docs 문서 테스트 도우미 (core-api 테스트만 의존)
 └─ clients/client-slack, clients/client-toss-payments, clients/client-google-geocoding, clients/client-aws-s3   외부 연동 전송 계층만 담당
 ```
 
-앞으로 생길 수 있는 모듈(REST Docs 전환의 `tests/api-docs`, 엔티티 분리의 `core/core-enum`·`storage/db-core`)은 [이전 기록의 PR 로드맵](migration-history.md#pr-로드맵)에 있다.
+앞으로 생길 수 있는 모듈(엔티티 분리의 `core/core-enum`·`storage/db-core`)은 [이전 기록의 PR 로드맵](migration-history.md#pr-로드맵)에 있다.
 
 - 외부 시스템의 응답을 어떻게 해석하는지는 core-api가 맡는다. 예를 들어 결제 결과 분류와 운영 알림 재시도 의미가 여기에 해당한다. client 모듈은 HTTP 요청과 응답 매핑만 맡는다.
 - JPA 엔티티는 상태 전이 로직을 가진 도메인 모델이다. 그래서 당분간 core-api에 둔다.
