@@ -21,7 +21,7 @@ class RestDocsUtilsTest {
 	@DisplayName("핸들러 메서드가 아니면 스니펫 id를 만들지 않고 실패한다")
 	void snippetIdRejectsNonHandlerMethod() {
 		assertThatThrownBy(() -> RestDocsUtils.toSnippetId(null))
-			.isInstanceOf(IllegalStateException.class);
+			.isInstanceOf(IllegalArgumentException.class);
 	}
 
 	static class WishlistAccommodationController {

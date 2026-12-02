@@ -37,7 +37,7 @@ public final class RestDocsUtils {
 	 */
 	public static String toSnippetId(Object handler) {
 		if (!(handler instanceof HandlerMethod method)) {
-			throw new IllegalStateException("Only a controller handler method can be documented: " + handler);
+			throw new IllegalArgumentException("Only a controller handler method can be documented: " + handler);
 		}
 		String controller = method.getBeanType().getSimpleName().replaceFirst("Controller$", "");
 		return toKebabCase(controller) + "/" + toKebabCase(method.getMethod().getName());
