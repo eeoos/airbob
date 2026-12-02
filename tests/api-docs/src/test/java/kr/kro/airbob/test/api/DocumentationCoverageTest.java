@@ -2,11 +2,14 @@ package kr.kro.airbob.test.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +26,7 @@ class DocumentationCoverageTest {
 	@DisplayName("문서에도 대기 목록에도 없는 API를 문제로 보고한다")
 	void reportsHandlerWithoutDocumentOrPending() {
 		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create", "wishlist/delete"),
-			Set.of("wishlist/create"), Set.of()))
+			documented("wishlist/create"), Set.of()))
 			.singleElement().asString().contains("wishlist/delete");
 	}
 
@@ -31,7 +34,7 @@ class DocumentationCoverageTest {
 	@DisplayName("없는 API를 가리키는 문서를 문제로 보고한다")
 	void reportsDocumentOfMissingHandler() {
 		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create"),
-			Set.of("wishlist/create", "wishlist/rename"), Set.of()))
+			documented("wishlist/create", "wishlist/rename"), Set.of()))
 			.singleElement().asString().contains("wishlist/rename");
 	}
 
@@ -39,7 +42,7 @@ class DocumentationCoverageTest {
 	@DisplayName("없는 API가 대기 목록에 있으면 문제로 보고한다")
 	void reportsPendingOfMissingHandler() {
 		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create"),
-			Set.of("wishlist/create"), Set.of("wishlist/rename")))
+			documented("wishlist/create"), Set.of("wishlist/rename")))
 			.singleElement().asString().contains("wishlist/rename");
 	}
 
@@ -47,7 +50,7 @@ class DocumentationCoverageTest {
 	@DisplayName("문서화했는데 대기 목록에 남은 API를 문제로 보고한다")
 	void reportsDocumentedHandlerLeftInPending() {
 		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create"),
-			Set.of("wishlist/create"), Set.of("wishlist/create")))
+			documented("wishlist/create"), Set.of("wishlist/create")))
 			.singleElement().asString().contains("wishlist/create");
 	}
 
@@ -55,7 +58,7 @@ class DocumentationCoverageTest {
 	@DisplayName("모든 API가 문서나 대기 목록 한쪽에만 있으면 문제가 없다")
 	void reportsNothingWhenEveryHandlerIsDocumentedOrPending() {
 		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create", "wishlist/delete"),
-			Set.of("wishlist/create"), Set.of("wishlist/delete"))).isEmpty();
+			documented("wishlist/create"), Set.of("wishlist/delete"))).isEmpty();
 	}
 
 	@Test
@@ -70,21 +73,52 @@ class DocumentationCoverageTest {
 			include::{snippets}/wishlist/create-wishlist/error-codes.adoc[]
 			""");
 
-		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
-			.containsExactly("wishlist/create-wishlist");
+		assertThat(DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.containsExactly(entry("wishlist/create-wishlist", Set.of("error-codes", "http-request")));
 	}
 
 	@Test
-	@DisplayName("성공 요청 스니펫(http-request) 없이 공통 오류나 오류 표만 include한 operation은 세지 않는다")
-	void ignoresOperationsWithoutSuccessRequestSnippet() throws IOException {
+	@DisplayName("성공 요청 스니펫(http-request) 없이 공통 오류나 오류 표만 include한 API는 문서화로 세지 않는다")
+	void ignoresOperationsWithoutSuccessRequestSnippet() {
+		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create"),
+			Map.of("wishlist/create", Set.of("common-errors", "error-codes")), Set.of()))
+			.singleElement().asString().contains("without documentation").contains("wishlist/create");
+	}
+
+	@Test
+	@DisplayName("성공 요청 스니펫이 아닌 include가 가리키는 없는 API도 문제로 보고한다")
+	void reportsMissingHandlerOfAnySnippetInclude() {
+		Map<String, Set<String>> included = new HashMap<>(documented("wishlist/create"));
+		included.put("wishlist/rename", Set.of("error-codes"));
+
+		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create"), included, Set.of()))
+			.singleElement().asString().contains("wishlist/rename");
+	}
+
+	@Test
+	@DisplayName("문서화한 API에 공통 오류나 API별 오류 표 include가 없으면 문제로 보고한다")
+	void reportsDocumentedHandlerWithoutErrorTables() {
+		assertThat(DocumentationCoverage.findProblems(Set.of("wishlist/create", "wishlist/delete"),
+			Map.of("wishlist/create", Set.of("http-request", "error-codes"),
+				"wishlist/delete", Set.of("http-request", "common-errors")),
+			Set.of()))
+			.containsExactlyInAnyOrder(
+				"Documented API without common-errors include: wishlist/create",
+				"Documented API without error-codes include: wishlist/delete");
+	}
+
+	@Test
+	@DisplayName("include한 스니펫 이름을 operation마다 모은다")
+	void collectsIncludedSnippetNamesPerOperation() throws IOException {
 		write("index.adoc", """
+			include::{snippets}/wishlist/create-wishlist/http-request.adoc[]
 			include::{snippets}/wishlist/create-wishlist/common-errors.adoc[]
-			include::{snippets}/wishlist/create-wishlist/error-codes.adoc[]
-			include::{snippets}/wishlist/delete-wishlist/http-request.adoc[]
+			include::{snippets}/wishlist/delete-wishlist/error-codes.adoc[]
 			""");
 
-		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
-			.containsExactly("wishlist/delete-wishlist");
+		assertThat(DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.containsExactly(entry("wishlist/create-wishlist", Set.of("common-errors", "http-request")),
+				entry("wishlist/delete-wishlist", Set.of("error-codes")));
 	}
 
 	@Test
@@ -93,7 +127,7 @@ class DocumentationCoverageTest {
 		write("index.adoc", "= Airbob API\n");
 		write("wishlist.adoc", "include::{snippets}/wishlist/create-wishlist/http-request.adoc[]\n");
 
-		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
+		assertThat(DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc"))).isEmpty();
 	}
 
 	@Test
@@ -106,7 +140,7 @@ class DocumentationCoverageTest {
 			////
 			""");
 
-		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
+		assertThat(DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc"))).isEmpty();
 	}
 
 	@Test
@@ -119,7 +153,7 @@ class DocumentationCoverageTest {
 			////
 			""");
 
-		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
+		assertThat(DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc"))).isEmpty();
 	}
 
 	@Test
@@ -127,7 +161,7 @@ class DocumentationCoverageTest {
 	void ignoresIndentedIncludes() throws IOException {
 		write("index.adoc", "  include::{snippets}/auth/login/http-request.adoc[]\n");
 
-		assertThat(DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc"))).isEmpty();
+		assertThat(DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc"))).isEmpty();
 	}
 
 	@Test
@@ -139,7 +173,7 @@ class DocumentationCoverageTest {
 			endif::[]
 			""");
 
-		assertThatThrownBy(() -> DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("ifdef::draft[]");
 	}
@@ -149,7 +183,7 @@ class DocumentationCoverageTest {
 	void rejectsOperationMacro() throws IOException {
 		write("index.adoc", "operation::wishlist/create-wishlist[snippets='http-request,http-response']\n");
 
-		assertThatThrownBy(() -> DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("operation::wishlist/create-wishlist");
 	}
@@ -163,7 +197,7 @@ class DocumentationCoverageTest {
 			|===
 			""");
 
-		assertThatThrownBy(() -> DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("operation::wishlist/create-wishlist");
 	}
@@ -186,6 +220,17 @@ class DocumentationCoverageTest {
 		HandlerMethod handler = new HandlerMethod(controller, "create", First.Create.class);
 
 		assertThat(DocumentationCoverage.findSharedSnippetIds(List.of(handler, handler))).isEmpty();
+	}
+
+	/**
+	 * 성공 요청 스니펫과 두 오류 표를 모두 include한 문서화 상태
+	 */
+	private static Map<String, Set<String>> documented(String... operations) {
+		Map<String, Set<String>> included = new HashMap<>();
+		for (String operation : operations) {
+			included.put(operation, Set.of("http-request", "common-errors", "error-codes"));
+		}
+		return included;
 	}
 
 	private void write(String name, String content) throws IOException {

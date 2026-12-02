@@ -3,10 +3,10 @@ package kr.kro.airbob.core.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.beans.PropertyDescriptor;
-import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.annotation.ModelAttributeMethodProcessor;
+import org.springframework.web.method.annotation.RequestParamMapMethodArgumentResolver;
 import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
@@ -41,6 +42,10 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 	 * 세션 ID도 쿠키로만 받음
 	 */
 	private static final Set<String> IDENTITY_NAMES = Set.of("memberid", "hostid", "actormemberid", "sessionid");
+	/**
+	 * 모든 쿼리를 맵으로 받는 매개변수의 이름, 회원 식별자도 받을 수 있어 위반으로 판정
+	 */
+	private static final String ANY_QUERY_NAME = "*";
 
 	@Autowired
 	private RequestMappingHandlerMapping handlerMapping;
@@ -78,10 +83,14 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 		assertThat(findQueryNames(findParameter("acceptSessionCookie", String.class))).isEmpty();
 		assertThat(findQueryNames(findParameter("acceptSessionQuery", String.class)))
 			.singleElement().matches(MemberIdentityInputTest::isIdentityName);
+		assertThat(findQueryNames(findParameter("acceptConstructorObject", ConstructorQuery.class)))
+			.containsExactlyInAnyOrder("memberId", "keyword");
+		assertThat(findQueryNames(findParameter("acceptQueryMap", Map.class)))
+			.singleElement().matches(MemberIdentityInputTest::isIdentityName);
 	}
 
 	private static boolean isIdentityName(String name) {
-		return IDENTITY_NAMES.contains(name.replace("_", "").toLowerCase(Locale.ROOT));
+		return name.equals(ANY_QUERY_NAME) || IDENTITY_NAMES.contains(name.replace("_", "").toLowerCase(Locale.ROOT));
 	}
 
 	private static MethodParameter findParameter(String methodName, Class<?> parameterType) throws Exception {
@@ -90,7 +99,8 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 
 	/**
 	 * MVC가 이 매개변수에 고르는 인자 리졸버 기준의 쿼리 이름
-	 * 요청 매개변수 리졸버면 매개변수 이름, 모델 속성 리졸버면 바인딩 속성 이름
+	 * 요청 매개변수 리졸버면 매개변수 이름, 쿼리 맵 리졸버면 {@link #ANY_QUERY_NAME}
+	 * 모델 속성 리졸버면 바인딩 생성자 매개변수 이름과 setter 속성 이름(레코드 포함)
 	 * 어노테이션이 없어도 MVC가 쿼리로 바인딩하는 단순 타입과 객체 포함
 	 */
 	private List<String> findQueryNames(MethodParameter parameter) {
@@ -99,6 +109,9 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 			.filter(candidate -> candidate.supportsParameter(parameter))
 			.findFirst()
 			.orElseThrow(() -> new IllegalStateException("No argument resolver for " + parameter));
+		if (resolver instanceof RequestParamMapMethodArgumentResolver) {
+			return List.of(ANY_QUERY_NAME);
+		}
 		if (resolver instanceof RequestParamMethodArgumentResolver) {
 			RequestParam requestParam = parameter.getParameterAnnotation(RequestParam.class);
 			String name = requestParam == null ? ""
@@ -109,13 +122,12 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 			return List.of();
 		}
 		Class<?> type = parameter.getParameterType();
-		if (type.isRecord()) {
-			return Stream.of(type.getRecordComponents()).map(RecordComponent::getName).toList();
-		}
-		return Stream.of(BeanUtils.getPropertyDescriptors(type))
+		Stream<String> constructorNames = Stream.of(
+			BeanUtils.getParameterNames(BeanUtils.getResolvableConstructor(type)));
+		Stream<String> setterNames = Stream.of(BeanUtils.getPropertyDescriptors(type))
 			.filter(property -> property.getWriteMethod() != null)
-			.map(PropertyDescriptor::getName)
-			.toList();
+			.map(PropertyDescriptor::getName);
+		return Stream.concat(constructorNames, setterNames).distinct().toList();
 	}
 
 	/**
@@ -148,8 +160,28 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 		public void acceptSessionQuery(
 			@RequestParam("SESSION_ID")
 			String session) {}
+
+		public void acceptConstructorObject(ConstructorQuery query) {}
+
+		public void acceptQueryMap(
+			@RequestParam
+			Map<String, String> query) {}
 	}
 
 	record QueryObject(Long hostId, String keyword) {
+	}
+
+	/**
+	 * setter 없이 생성자로만 바인딩하는 쿼리 객체
+	 */
+	static class ConstructorQuery {
+
+		private final Long memberId;
+		private final String keyword;
+
+		ConstructorQuery(Long memberId, String keyword) {
+			this.memberId = memberId;
+			this.keyword = keyword;
+		}
 	}
 }

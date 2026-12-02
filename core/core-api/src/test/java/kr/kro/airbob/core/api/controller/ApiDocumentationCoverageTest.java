@@ -105,7 +105,7 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	@DisplayName("모든 /api/v1 API는 문서(성공 요청 스니펫 include)나 대기 목록 중 한쪽에만 있다")
 	void everyApiIsDocumentedOrPending() throws IOException {
 		assertThat(DocumentationCoverage.findProblems(findHandlers(),
-			DocumentationCoverage.readIncludedOperations(DOCS.resolve("index.adoc")), PENDING)).isEmpty();
+			DocumentationCoverage.readIncludedSnippets(DOCS.resolve("index.adoc")), PENDING)).isEmpty();
 	}
 
 	/**

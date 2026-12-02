@@ -17,6 +17,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -102,7 +104,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	private void documentCommonErrors(Api api) throws Exception {
 		List<ErrorRow> errors = new ArrayList<>();
 		Access access = findAccess(api);
-		if (access != Access.PUBLIC) {
+		if (access == Access.PUBLIC) {
+			// 필터 밖(인자 리졸버·인터셉터)에서 로그인을 요구하지 않는지 실제 요청으로 확인
+			assertThat(mockMvc.perform(api.request()).andReturn().getResponse().getStatus())
+				.isNotEqualTo(ErrorCode.UNAUTHORIZED_ACCESS.getStatus().value());
+		} else {
 			expectError(api.request(), ErrorCode.UNAUTHORIZED_ACCESS);
 			expectError(api.request().cookie(EXPIRED_SESSION), ErrorCode.UNAUTHORIZED_ACCESS);
 			errors.add(toRow(ErrorCode.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
@@ -123,8 +129,9 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
 			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 `text/plain`으로 보냄"));
 		}
-		CursorParam cursor = findCursorParam(api);
-		if (cursor != null) {
+		Optional<CursorParam> cursorParam = findCursorParam(api);
+		if (cursorParam.isPresent()) {
+			CursorParam cursor = cursorParam.get();
 			assertThat(List.of(cursor.sizeParam(), cursor.cursorParam(), cursor.defaultSize(), cursor.maxSize()))
 				.as("cursorParameters() 설명과 같은 커서 설정")
 				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
@@ -185,12 +192,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			.anyMatch(parameter -> parameter.hasParameterAnnotation(annotation));
 	}
 
-	private static CursorParam findCursorParam(Api api) {
+	private static Optional<CursorParam> findCursorParam(Api api) {
 		return Stream.of(api.handler().getMethodParameters())
 			.map(parameter -> parameter.getParameterAnnotation(CursorParam.class))
-			.filter(annotation -> annotation != null)
-			.findFirst()
-			.orElse(null);
+			.filter(Objects::nonNull)
+			.findFirst();
 	}
 
 	/**
