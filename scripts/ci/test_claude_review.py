@@ -100,6 +100,15 @@ class RequestTests(unittest.TestCase):
         system, _, _ = claude_review.build_request(self.reader, rule, feature, criteria=base)
         self.assertNotIn(CONVENTION, system)
 
+    def test_the_paths_that_enforce_or_copy_the_convention(self):
+        for path, sent in (('build.gradle', True), ('config/formatter/naver-eclipse-formatter.xml', True),
+                           ('.claude/hooks/test-before-stop.sh', True), ('.claude/rules/java-conventions.md', True),
+                           ('core/core-api/src/test/java/kr/kro/airbob/architecture/CodingRulesTest.java', True),
+                           ('scripts/ci/test_commit_messages.py', True), ('core/core-api/build.gradle', False),
+                           ('gradle/libs.versions.toml', False), ('.claude/settings.json', False)):
+            with self.subTest(path):
+                self.assertEqual(claude_review.touches_convention([path]), sent)
+
     def test_criteria_and_rules_come_from_the_criteria_commit(self):
         # Neither the PR head nor a base branch the PR stacks on can weaken what the PR is reviewed against.
         self.repo.write(CONVENTION, '# 원래 규칙\n')
