@@ -49,7 +49,7 @@ import kr.kro.airbob.core.support.persistence.history.ChangeType;
 class ReservationHistoryBatchWriterIntegrationTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbob_reservation_history_writer");
 
 	@DynamicPropertySource

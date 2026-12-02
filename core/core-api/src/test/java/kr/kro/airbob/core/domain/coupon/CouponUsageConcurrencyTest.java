@@ -16,12 +16,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
@@ -30,12 +28,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
-import kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
  * 같은 회원이 같은 쿠폰을 동시에 여러 예약에 사용하려 해도 단 1회만 사용 처리되어야 한다.
@@ -45,6 +42,7 @@ import kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@MockElasticsearchAndS3
 class CouponUsageConcurrencyTest {
 
 	private static final int THREAD_COUNT = 20;
@@ -60,17 +58,8 @@ class CouponUsageConcurrencyTest {
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
-	@MockitoBean
-	private ElasticsearchClient elasticsearchClient;
-	@MockitoBean
-	private ElasticsearchOperations elasticsearchOperations;
-	@MockitoBean
-	private AccommodationSearchRepository accommodationSearchRepository;
-	@MockitoBean
-	private io.awspring.cloud.s3.S3Template s3Template;
-
 	@Container
-	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_test");
 
 	@Container

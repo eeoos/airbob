@@ -76,7 +76,7 @@ class HostAccommodationListQueryIntegrationTest {
 	private static final LocalDateTime CREATED_AT = LocalDateTime.parse("2026-09-07T01:02:03.123456");
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_host_accommodation_list");
 
 	@DynamicPropertySource

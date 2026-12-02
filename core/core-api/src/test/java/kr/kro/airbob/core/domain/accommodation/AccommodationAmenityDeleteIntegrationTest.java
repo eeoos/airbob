@@ -21,7 +21,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -38,8 +37,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import io.awspring.cloud.s3.S3Template;
 import jakarta.persistence.EntityManager;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequest;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequest;
@@ -48,7 +45,6 @@ import kr.kro.airbob.core.api.controller.v1.accommodation.request.PolicyRequest;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodeResult;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodingGateway;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationAmenityRepository;
-import kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.monitoring.QueryCountContext;
@@ -56,6 +52,7 @@ import kr.kro.airbob.core.support.monitoring.QueryCountContextHolder;
 import kr.kro.airbob.core.support.monitoring.QueryCountSnapshot;
 import kr.kro.airbob.core.support.monitoring.SqlQueryType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
 @SpringBootTest(properties = {
@@ -66,11 +63,12 @@ import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("편의시설 벌크 삭제 및 숙소 수정 MySQL 통합 테스트")
+@MockElasticsearchAndS3
 class AccommodationAmenityDeleteIntegrationTest {
 	private static final String INACTIVE_AMENITY_CODE = "INACTIVE_TEST_AMENITY";
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbob_amenity_delete_test");
 
 	@Container
@@ -98,14 +96,6 @@ class AccommodationAmenityDeleteIntegrationTest {
 	@MockitoSpyBean
 	private AccommodationAmenityRepository accommodationAmenityRepository;
 
-	@MockitoBean
-	private ElasticsearchClient elasticsearchClient;
-	@MockitoBean
-	private ElasticsearchOperations elasticsearchOperations;
-	@MockitoBean
-	private AccommodationSearchRepository accommodationSearchRepository;
-	@MockitoBean
-	private S3Template s3Template;
 	@MockitoBean
 	private GeocodingGateway geocodingService;
 

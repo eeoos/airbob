@@ -34,7 +34,7 @@ class MysqlPaymentOperationExecutionFenceIntegrationTest {
 	private static final UUID OPERATION_UID = UUID.fromString("93ccb18f-b0ea-4078-9a56-8df428328461");
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_payment_execution_fence");
 
 	private MysqlPaymentOperationExecutionFence fence;

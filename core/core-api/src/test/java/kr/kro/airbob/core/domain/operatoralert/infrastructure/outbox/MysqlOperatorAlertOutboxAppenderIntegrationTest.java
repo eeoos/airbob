@@ -54,7 +54,7 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 	private static final UUID OCCURRENCE_UID = UUID.fromString("55eacfc3-cce9-470b-88f1-4df081320322");
 
 	@Container
-	static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbob_operator_alert")
 		.withUsername("airbob")
 		.withPassword("airbob")

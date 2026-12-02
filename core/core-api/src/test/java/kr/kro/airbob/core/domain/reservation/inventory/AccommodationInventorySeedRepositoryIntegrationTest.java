@@ -29,7 +29,7 @@ class AccommodationInventorySeedRepositoryIntegrationTest {
 	private static final Instant HOLD_EXPIRES_AT = Instant.parse("2026-08-25T03:15:00.123456Z");
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_inventory_seed")
 		.withUsername("airbob")
 		.withPassword("airbob");

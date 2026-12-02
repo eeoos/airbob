@@ -15,7 +15,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -23,7 +22,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.MySQLContainer;
@@ -31,15 +29,13 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import io.awspring.cloud.s3.S3Template;
 import jakarta.persistence.EntityManager;
-import kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.monitoring.QueryCountContext;
 import kr.kro.airbob.core.support.monitoring.QueryCountContextHolder;
 import kr.kro.airbob.core.support.monitoring.SqlQueryType;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
 @SpringBootTest(properties = {
@@ -50,10 +46,11 @@ import kr.kro.airbob.core.support.monitoring.SqlQueryType;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("위시리스트 벌크 삭제 MySQL 통합 테스트")
+@MockElasticsearchAndS3
 class WishlistDeleteIntegrationTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbob_wishlist_delete_test");
 
 	@Container
@@ -77,15 +74,6 @@ class WishlistDeleteIntegrationTest {
 	private TransactionTemplate transactionTemplate;
 	@Autowired
 	private EntityManager entityManager;
-
-	@MockitoBean
-	private ElasticsearchClient elasticsearchClient;
-	@MockitoBean
-	private ElasticsearchOperations elasticsearchOperations;
-	@MockitoBean
-	private AccommodationSearchRepository accommodationSearchRepository;
-	@MockitoBean
-	private S3Template s3Template;
 
 	private long ownerId;
 

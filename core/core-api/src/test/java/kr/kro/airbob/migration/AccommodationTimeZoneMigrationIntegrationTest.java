@@ -23,7 +23,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class AccommodationTimeZoneMigrationIntegrationTest {
 
 	@Container
-	private final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0.33")
+	private final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_accommodation_time_zone")
 		.withUsername("airbob")
 		.withPassword("airbob");

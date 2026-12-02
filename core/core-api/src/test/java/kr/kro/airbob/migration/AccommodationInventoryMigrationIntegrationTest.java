@@ -27,7 +27,7 @@ class AccommodationInventoryMigrationIntegrationTest {
 	private static final String TABLE = "accommodation_inventory_day";
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_inventory_migration")
 		.withUsername("airbob")
 		.withPassword("airbob");

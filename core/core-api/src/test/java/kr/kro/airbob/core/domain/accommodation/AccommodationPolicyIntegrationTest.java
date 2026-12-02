@@ -59,7 +59,7 @@ import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPubl
 class AccommodationPolicyIntegrationTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_accommodation_policy");
 
 	@DynamicPropertySource

@@ -160,7 +160,7 @@ class PaymentOperationFlowIntegrationTest {
 		Duration.ofSeconds(80));
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_payment_operation_flow")
 		.withCommand("--log-bin-trust-function-creators=1");
 

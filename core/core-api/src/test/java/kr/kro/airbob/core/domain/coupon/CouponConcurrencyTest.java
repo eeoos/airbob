@@ -27,7 +27,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.MySQLContainer;
@@ -39,6 +38,7 @@ import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
 // The default retry budget (250 ms) bounds production latency, and a slow CI runner can spend it in the first
@@ -48,6 +48,7 @@ import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 	"coupon.issue.retry-budget-ms=5000"})
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@MockElasticsearchAndS3
 class CouponConcurrencyTest {
 	@Container
 	static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11");
@@ -66,14 +67,6 @@ class CouponConcurrencyTest {
 		registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
 	}
 
-	@MockitoBean
-	co.elastic.clients.elasticsearch.ElasticsearchClient elasticsearchClient;
-	@MockitoBean
-	org.springframework.data.elasticsearch.core.ElasticsearchOperations elasticsearchOperations;
-	@MockitoBean
-	kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository accommodationSearchRepository;
-	@MockitoBean
-	io.awspring.cloud.s3.S3Template s3Template;
 	@Autowired
 	CouponSkipLockedIssueService skip;
 	@Autowired

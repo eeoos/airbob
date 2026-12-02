@@ -79,7 +79,7 @@ class PaymentOperationRecoveryServiceIntegrationTest {
 	private static final UUID ACCOMMODATION_UID = UUID.fromString("e2bf35c4-9ef4-4583-a3ae-b9f014177348");
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_payment_recovery")
 		.withCommand("--log-bin-trust-function-creators=1");
 

@@ -21,7 +21,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class ManualPaymentResolutionMigrationIntegrationTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_manual_payment_resolution")
 		.withUsername("airbob")
 		.withPassword("airbob");

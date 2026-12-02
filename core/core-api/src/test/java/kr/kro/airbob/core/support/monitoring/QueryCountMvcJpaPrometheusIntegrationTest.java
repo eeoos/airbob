@@ -62,7 +62,7 @@ class QueryCountMvcJpaPrometheusIntegrationTest {
 	private static final String ROUTE_TEMPLATE = "/monitoring-test/members/{memberId}";
 
 	@Container
-	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbob_query_monitoring_test");
 
 	@DynamicPropertySource

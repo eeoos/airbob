@@ -67,7 +67,7 @@ class PaymentOperationReadQueryIntegrationTest {
 	private static final long OWNER_ID = 10L;
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_payment_operation_read");
 
 	@DynamicPropertySource

@@ -26,7 +26,7 @@ class CouponPeriodMigrationIntegrationTest {
 	private static final LocalDateTime LEGACY_END = LocalDateTime.of(2026, 8, 18, 0, 0);
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.33")
+	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
 		.withDatabaseName("airbobdb_coupon_period")
 		.withUsername("airbob")
 		.withPassword("airbob");
