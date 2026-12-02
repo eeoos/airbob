@@ -37,14 +37,15 @@ class DocumentedErrorsTest {
 	}
 
 	@Test
-	@DisplayName("오류를 기록하지 않은 operation에는 이 API만의 오류가 없다고 쓴다")
+	@DisplayName("오류를 기록하지 않은 operation에는 테스트로 확인한 오류 코드가 없다고만 쓴다")
 	void writesNoErrorSentenceWhenNothingRecorded() throws IOException {
 		DocumentedErrors.begin(OwnerTest.class);
 		DocumentedErrors.registerOperation(OPERATION);
 
 		DocumentedErrors.writeFor(OwnerTest.class, snippets);
 
-		assertThat(errorTable()).contains("이 API만의 오류는 없다").doesNotContain("|===");
+		assertThat(errorTable()).contains("테스트로 확인한 이 API의 오류 코드가 없다")
+			.doesNotContain("|===", "공통 오류");
 	}
 
 	@Test

@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 public final class DocumentedErrors {
 
 	static final String FILE_NAME = "error-codes.adoc";
-	private static final String NO_ERROR = "이 API만의 오류는 없다. 인증, 요청 본문, 커서 같은 공통 오류는 \"공통 오류\" 절을 본다.\n";
+	private static final String NO_ERROR = "테스트로 확인한 이 API의 오류 코드가 없다.\n";
 
 	private static final Map<String, Class<?>> OWNERS = new LinkedHashMap<>();
 	private static final Map<String, List<Row>> ERRORS = new LinkedHashMap<>();
