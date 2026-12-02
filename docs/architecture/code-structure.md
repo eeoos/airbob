@@ -304,8 +304,8 @@ Stop 훅도 core-api의 main이나 test, 클라이언트 모듈의 main 코드�
 - **엔티티를 core-api의 도메인 모델로 유지한다.** 템플릿은 엔티티를 storage 모듈에 두고 별도 도메인 모델로 변환한다. airbob은 엔티티의 상태 전이 로직, 도메인 간 연관관계, `FOR UPDATE NOWAIT` 쿼리가 많아서 이 분리를 선택 단계로 미룬다.
 - **버전은 `gradle/libs.versions.toml`로 관리한다.** `gradle.properties`는 git에 올리지 않는 로컬 JDK 설정 파일이기 때문이다.
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지한다.**
-- **spring-javaformat, Spring Boot 4/Java 25 업그레이드, 테스트 태그 체계는 이 계획에 포함하지 않는다.**
-- **API 응답 포맷(`ApiResponse`)과 OpenAPI 스냅샷은 구조 변경 중에 바꾸지 않는다.**
+- **spring-javaformat, Spring Boot 4/Java 25 업그레이드, 테스트 태그 체계는 템플릿 구조 이전([이전 기록](migration-history.md))에 넣지 않았다.**
+- **API 응답 포맷(`ApiResponse`)과 OpenAPI 스냅샷은 구조를 옮기는 동안 바꾸지 않았다.**
 - **예외는 `ErrorCode` enum과 도메인별 예외 클래스를 유지한다.** `ErrorCode`가 이미 HTTP 상태·코드·메시지를 한곳에 두어 템플릿의 `ErrorType` 역할을 한다.
   남은 차이는 `BaseException`을 상속한 도메인 예외 클래스(85개)를 `CoreException(ErrorType)` 하나로 합치는지뿐이다.
   합치면 테스트의 예외 타입 단언을 대량으로 바꿔야 하고 구체적인 예외 타입으로 분류하기 어려워지는 데 비해 얻는 것이 적어 보류한다.

@@ -163,7 +163,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 예외(`Exception`의 하위 클래스) | `*Exception`. 익명 클래스는 뺀다. `Error`의 하위 클래스는 대상이 아니다 | ArchUnit |
 | `request`·`response` 패키지의 최상위 클래스 | `*Request`, `*Response` | ArchUnit |
 | 통합 이벤트(`IntegrationEvent` 구현) | `<주어><과거분사>V<버전>`(`AccommodationSearchRefreshRequestedV1`) | 버전 접미사는 ArchUnit, 과거분사는 리뷰 |
-| 도메인 입출력 레코드 | 생성은 `NewXxx`, 부분 수정은 `XxxPatch`(입력 필드가 `null`이면 저장된 값을 유지하는 수정)([코드 구조](../architecture/code-structure.md#business-입출력과-도메인-레코드)) | 리뷰 |
+| 도메인 입출력 레코드 | 생성은 `NewXxx`, 부분 수정은 `XxxPatch`(입력 필드가 `null`이면 저장된 값을 유지하는 수정). 입력 record를 만드는 경우는 [코드 구조](../architecture/code-structure.md#business-입출력과-도메인-레코드)에 있다 | 리뷰 |
 
 - **Reader 동사를 결과로 나누는 이유.** 이름만 보고 값이 없을 때를 안다. `read`는 예외를 던지고, `find`는 빈 `Optional`을 돌려준다. Spring Data의 `findById`와도 맞는다. Service와 Controller는 조회 동사를 `get` 하나로 둔다. 호출하는 쪽이 Reader의 구분을 알 필요가 없어서다.
 - **Reader 검사 범위.** public 메서드와, 다른 main 클래스가 부르는 메서드를 본다. 그래서 package-private이어도 Service가 부르면 대상이다. 테스트에서만 부르는 메서드는 Reader의 조회 어휘가 아니어서 뺀다. 예: 검색 쿼리를 만드는 `AccommodationDocumentReader.buildQuery`, 테스트용 팩토리 `CommonCodeReader.withTicker`.
