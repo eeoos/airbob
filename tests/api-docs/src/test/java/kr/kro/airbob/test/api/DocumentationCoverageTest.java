@@ -132,6 +132,16 @@ class DocumentationCoverageTest {
 	}
 
 	@Test
+	@DisplayName("operation 매크로를 쓰면 세지 않고 include를 쓰라며 실패한다")
+	void rejectsOperationMacro() throws IOException {
+		write("index.adoc", "operation::wishlist/create-wishlist[snippets='http-request,http-response']\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedOperations(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("operation::wishlist/create-wishlist");
+	}
+
+	@Test
 	@DisplayName("매개변수 단순 이름이 같은 오버로드도 서로 다른 핸들러로 보고 같은 스니펫 id를 문제로 보고한다")
 	void reportsOverloadsSharingSnippetId() throws NoSuchMethodException {
 		SampleController controller = new SampleController();

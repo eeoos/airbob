@@ -7,9 +7,9 @@ configurations {
 	compileOnly {
 		extendsFrom annotationProcessor
 	}
-	// Resolve only the library used by the offline Python/Java credential contract.
-	// Spring REST Docs' Asciidoctor extension: sets {snippets} and adds the operation macro.
+	// Spring REST Docs' Asciidoctor extension: sets {snippets} for index.adoc.
 	asciidoctorExt
+	// Resolve only the library used by the offline Python/Java credential contract.
 	growthBContractTestRuntime {
 		canBeConsumed = false
 		canBeResolved = true
