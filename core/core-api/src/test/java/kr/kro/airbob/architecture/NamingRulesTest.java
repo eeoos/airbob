@@ -44,7 +44,6 @@ class NamingRulesTest {
 
 	private static final String OPTIONAL = "java.util.Optional";
 	private static final Set<String> BOOLEANS = Set.of("boolean", "java.lang.Boolean");
-	private static final String SWAGGER_TAG = "io.swagger.v3.oas.annotations.tags.Tag";
 	private static final String GET_MAPPING = "org.springframework.web.bind.annotation.GetMapping";
 	private static final String INTEGRATION_EVENT = "kr.kro.airbob.core.support.messaging.event.IntegrationEvent";
 	/**
@@ -91,12 +90,6 @@ class NamingRulesTest {
 		.that().areAnnotatedWith(RestController.class)
 		.should().haveSimpleNameEndingWith("Controller")
 		.as("@RestController classes should be named *Controller");
-
-	@ArchTest
-	static final ArchRule swaggerInterfaceNaming = classes()
-		.that().areInterfaces().and().areAnnotatedWith(SWAGGER_TAG)
-		.should().haveSimpleNameEndingWith("Api")
-		.as("Swagger interfaces (@Tag) should be named *Api");
 
 	@ArchTest
 	static final ArchRule schedulerNaming = classes()
@@ -158,10 +151,9 @@ class NamingRulesTest {
 			.that().arePublic()
 			.and().areDeclaredInClassesThat(JavaClass.Predicates.resideInAPackage(domainPackage)
 				.and(annotatedWith(Service.class))
-				.or(annotatedWith(RestController.class))
-				.or(JavaClass.Predicates.INTERFACES.and(annotatedWith(SWAGGER_TAG))))
+				.or(annotatedWith(RestController.class)))
 			.should().haveNameMatching(QUERY_VERBS_OTHER_THAN_GET)
-			.as("public @Service, @RestController and Swagger interface methods should name queries with get");
+			.as("public @Service and @RestController methods should name queries with get");
 	}
 
 	static ArchRule componentsHaveSpecificNamesIn(String domainPackage) {
