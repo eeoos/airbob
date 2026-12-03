@@ -7,7 +7,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.clearInvocations;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpMethod;
@@ -37,6 +40,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -67,6 +71,7 @@ import kr.kro.airbob.core.support.cursor.exception.CursorDecodingException;
 import kr.kro.airbob.core.support.cursor.exception.CursorPageSizeException;
 import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
 import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 import kr.kro.airbob.test.api.CommonErrors;
 import kr.kro.airbob.test.api.DocumentedErrorsExtension;
 import kr.kro.airbob.test.api.ErrorRow;
@@ -96,6 +101,9 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	@Autowired
 	private WishlistService wishlistService;
 
+	@Autowired
+	private ApplicationContext context;
+
 	@TestFactory
 	@DisplayName("모든 /api/v1 API의 인증·권한·본문·커서 공통 오류를 실제 요청으로 확인하고 API마다 표로 쓴다")
 	Stream<DynamicTest> documentsCommonErrorsOfEveryApi() {
@@ -114,6 +122,17 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			.andExpect(jsonPath("$.error.code").value(is(ErrorCode.INTERNAL_SERVER_ERROR.getCode())));
 	}
 
+	/**
+	 * 인증·권한 거절 때 불리면 안 되는 서비스 목
+	 * 관리자 확인에 쓰는 MemberService와 요청마다 쿼리 수를 기록하는 QueryCountMetricRecorder 제외
+	 */
+	private Object[] guardedServices() {
+		return Stream.of(MockedServices.class.getAnnotation(MockitoBean.class).types())
+			.filter(type -> type != MemberService.class && type != QueryCountMetricRecorder.class)
+			.map(context::getBean)
+			.toArray();
+	}
+
 	private void documentCommonErrors(Api api) throws Exception {
 		List<ErrorRow> errors = new ArrayList<>();
 		Access access = findAccess(api);
@@ -130,6 +149,8 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			assertThat(mockMvc.perform(api.request()).andReturn().getResponse().getStatus())
 				.isNotEqualTo(ErrorCode.UNAUTHORIZED_ACCESS.getStatus().value());
 		} else {
+			// 거절한 요청이 서비스까지 가지 않았는지 보려고 앞선 호출 기록 삭제
+			clearInvocations(guardedServices());
 			expectError(api.request(), ErrorCode.UNAUTHORIZED_ACCESS);
 			expectError(api.request().cookie(EXPIRED_SESSION), ErrorCode.UNAUTHORIZED_ACCESS);
 			errors.add(toRow(ErrorCode.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
@@ -139,6 +160,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			expectError(api.request().cookie(SESSION), ErrorCode.ADMIN_ACCESS_DENIED, AdminAccessDeniedException.class);
 			errors.add(toRow(ErrorCode.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
 			given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
+		}
+		if (access != Access.PUBLIC) {
+			for (Object service : guardedServices()) {
+				then(service).shouldHaveNoInteractions();
+			}
 		}
 		if (hasParameter(api, RequestBody.class)) {
 			for (String body : List.of("", "{")) {

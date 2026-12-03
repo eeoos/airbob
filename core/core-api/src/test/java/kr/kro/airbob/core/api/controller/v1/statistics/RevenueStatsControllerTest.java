@@ -84,15 +84,15 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 		@DisplayName("기간의 사전 집계를 날짜 오름차순으로 응답하고 집계 행이 없는 날짜는 생략한다")
 		void returnsDailyRevenue() throws Exception {
 			LocalDate from = LocalDate.parse("2027-01-01");
-			LocalDate to = LocalDate.parse("2027-01-03");
+			LocalDate to = LocalDate.parse("2027-01-31");
 			given(revenueStatsService.getDailyRevenue(from, to)).willReturn(List.of(
 				new DailyRevenueTotal(from, 150000L, 20000L, 130000L, 2L, 1L),
-				new DailyRevenueTotal(to, 0L, 50L, -50L, 0L, 2L)));
+				new DailyRevenueTotal(LocalDate.parse("2027-01-03"), 0L, 50L, -50L, 0L, 2L)));
 
-			mockMvc.perform(get(REVENUE).cookie(SESSION).param("from", "2027-01-01").param("to", "2027-01-03"))
+			mockMvc.perform(get(REVENUE).cookie(SESSION).param("from", "2027-01-01").param("to", "2027-01-31"))
 				.andExpect(status().isOk())
 				.andExpect(content().json("""
-					{"success":true,"data":{"from":"2027-01-01","to":"2027-01-03","source":"stats","items":[
+					{"success":true,"data":{"from":"2027-01-01","to":"2027-01-31","source":"stats","items":[
 					  {"date":"2027-01-01","gross_amount":150000,"refund_amount":20000,"net_amount":130000,
 					   "payment_count":2,"refund_count":1},
 					  {"date":"2027-01-03","gross_amount":0,"refund_amount":50,"net_amount":-50,
@@ -107,12 +107,13 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 						fieldWithPath("items[].gross_amount").description(
 							"그날 생성된 CONFIRM 원장 행의 amount 합계. 금액이 null인 행은 0으로 계산"),
 						fieldWithPath("items[].refund_amount").description(
-							"CANCEL·PARTIAL_CANCEL 원장 행의 cancel_amount 합계. 취소 시각의 UTC 날짜, 없으면 원장 생성일 기준"),
+							"CANCEL·PARTIAL_CANCEL 원장 행의 cancel_amount 합계. 취소 시각의 UTC 날짜, 없으면 원장 생성일 기준. 금액이 null인 행은 0으로 계산"),
 						fieldWithPath("items[].net_amount").description(
-							"gross_amount - refund_amount. 수수료 차감 전이며 환불만 있으면 음수"),
-						fieldWithPath("items[].payment_count").description("집계한 CONFIRM 원장 행 수. 예약·회원 수가 아님"),
+							"gross_amount - refund_amount. 수수료 차감 전이며 환불 합계가 승인 합계보다 크면 음수"),
+						fieldWithPath("items[].payment_count")
+							.description("집계한 CONFIRM 원장 행 수. 예약·회원 수가 아니며 금액이 0이거나 null인 행도 1건"),
 						fieldWithPath("items[].refund_count").description(
-							"집계한 CANCEL·PARTIAL_CANCEL 원장 행 수. 같은 예약의 여러 환불도 각각 계산"))));
+							"집계한 CANCEL·PARTIAL_CANCEL 원장 행 수. 같은 예약의 여러 환불도 각각 계산하고 금액이 null인 행도 1건"))));
 		}
 
 		@Test

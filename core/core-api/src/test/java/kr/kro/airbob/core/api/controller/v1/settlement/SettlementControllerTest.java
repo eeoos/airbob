@@ -86,23 +86,31 @@ class SettlementControllerTest extends ControllerDocsTest {
 			COMMISSION_RATE, -2L, -48L, SettlementStatus.PENDING, null);
 	}
 
+	// 세 응답 DTO가 같은 설명을 쓰므로, 응답에서 추론하지 않고 타입을 적어 DTO마다 직렬화 타입 확인
 	private static FieldDescriptor[] settlementFields(boolean includesHostId) {
 		List<FieldDescriptor> fields = new ArrayList<>();
-		fields.add(fieldWithPath("settlement_id").description("정산 ID. 상세 조회·지급 처리 경로의 settlementId"));
+		fields.add(fieldWithPath("settlement_id").type(JsonFieldType.NUMBER)
+			.description("정산 ID. 상세 조회·지급 처리 경로의 settlementId"));
 		if (includesHostId) {
-			fields.add(fieldWithPath("host_id").description("정산 대상 회원 ID"));
+			fields.add(fieldWithPath("host_id").type(JsonFieldType.NUMBER).description("정산 대상 회원 ID"));
 		}
 		fields.addAll(List.of(
-			fieldWithPath("settlement_month").description("정산 월의 1일(YYYY-MM-01). 월 집계는 UTC 날짜 기준"),
-			fieldWithPath("gross_amount").description("그 달에 생성된 CONFIRM 원장의 amount 합계. 숙박일이 아닌 원장 생성일 기준"),
-			fieldWithPath("refund_amount").description(
+			fieldWithPath("settlement_month").type(JsonFieldType.STRING)
+				.description("정산 월의 1일(YYYY-MM-01). 월 집계는 UTC 날짜 기준"),
+			fieldWithPath("gross_amount").type(JsonFieldType.NUMBER)
+				.description("그 달에 생성된 CONFIRM 원장의 amount 합계. 숙박일이 아닌 원장 생성일 기준"),
+			fieldWithPath("refund_amount").type(JsonFieldType.NUMBER).description(
 				"그 달의 CANCEL·PARTIAL_CANCEL 원장의 cancel_amount 합계. 취소 시각의 날짜, 없으면 원장 생성일 기준"),
-			fieldWithPath("net_amount").description("gross_amount - refund_amount. 다른 달 매출의 환불로 음수일 수 있음"),
-			fieldWithPath("commission_rate").description("정산에 저장한 수수료율. 0.03은 3%. PENDING은 재집계 때 현재 설정으로 갱신"),
-			fieldWithPath("commission_amount").description("net_amount × commission_rate를 정수로 HALF_UP 반올림. 음수일 수 있음"),
-			fieldWithPath("payout_amount").description(
+			fieldWithPath("net_amount").type(JsonFieldType.NUMBER)
+				.description("gross_amount - refund_amount. 다른 달 매출의 환불로 음수일 수 있음"),
+			fieldWithPath("commission_rate").type(JsonFieldType.NUMBER)
+				.description("정산에 저장한 수수료율. 0.03은 3%. PENDING은 재집계 때 현재 설정으로 갱신"),
+			fieldWithPath("commission_amount").type(JsonFieldType.NUMBER)
+				.description("net_amount × commission_rate를 정수로 HALF_UP 반올림. 음수일 수 있음"),
+			fieldWithPath("payout_amount").type(JsonFieldType.NUMBER).description(
 				"net_amount - commission_amount. 음수일 수 있고, 실제 송금을 증명하는 값이 아님"),
-			fieldWithPath("status").description("PENDING(지급 처리 전) 또는 PAID(지급 완료 상태를 기록함. 외부 송금 결과와 별개)"),
+			fieldWithPath("status").type(JsonFieldType.STRING)
+				.description("PENDING(지급 처리 전) 또는 PAID(지급 완료 상태를 기록함. 외부 송금 결과와 별개)"),
 			fieldWithPath("settled_at").optional().type(JsonFieldType.STRING)
 				.description("지급 완료 상태를 기록한 UTC 시각. 지급 전에는 null")));
 		return fields.toArray(FieldDescriptor[]::new);
@@ -319,13 +327,16 @@ class SettlementControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.items[1].accommodation_name").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(), settlementIdParameter(),
 					successResponse(Stream.concat(Stream.of(settlementFields(true)), Stream.of(
-						fieldWithPath("items[].accommodation_id").description("숙소 ID. items는 숙소 ID 오름차순"),
+						fieldWithPath("items[].accommodation_id").type(JsonFieldType.NUMBER)
+							.description("숙소 ID. items는 숙소 ID 오름차순"),
 						fieldWithPath("items[].accommodation_name").optional().type(JsonFieldType.STRING)
 							.description("숙소의 현재 이름. 과거 데이터는 null일 수 있음"),
-						fieldWithPath("items[].gross_amount").description("이 숙소의 CONFIRM 원장 amount 합계. 원장 값이 없으면 0"),
-						fieldWithPath("items[].refund_amount").description(
+						fieldWithPath("items[].gross_amount").type(JsonFieldType.NUMBER)
+							.description("이 숙소의 CONFIRM 원장 amount 합계. 원장 값이 없으면 0"),
+						fieldWithPath("items[].refund_amount").type(JsonFieldType.NUMBER).description(
 							"이 숙소의 CANCEL·PARTIAL_CANCEL 원장 cancel_amount 합계. 원장 값이 없으면 0"),
-						fieldWithPath("items[].net_amount").description("gross_amount - refund_amount. 원장 값이 없으면 0")))
+						fieldWithPath("items[].net_amount").type(JsonFieldType.NUMBER)
+							.description("gross_amount - refund_amount. 원장 값이 없으면 0")))
 						.toArray(FieldDescriptor[]::new))));
 
 			then(settlementService).should().getSettlementDetail(102L, MEMBER_ID);
@@ -406,8 +417,10 @@ class SettlementControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data[0].host_id").value(is((int)MEMBER_ID)))
 				.andExpect(jsonPath("$.data[0].settlement_month").value(is("2027-01-01")))
 				.andExpect(jsonPath("$.data[0].payout_amount").value(is(126100)))
+				.andExpect(jsonPath("$.data[0].status").value(is("PENDING")))
 				.andExpect(jsonPath("$.data[0].settled_at").value(nullValue()))
 				.andExpect(jsonPath("$.data[1].host_id").value(is(11)))
+				.andExpect(jsonPath("$.data[1].status").value(is("PENDING")))
 				.andExpect(jsonPath("$.data[1].net_amount").value(is(-50)))
 				.andExpect(jsonPath("$.data[1].commission_amount").value(is(-2)))
 				.andExpect(jsonPath("$.data[1].payout_amount").value(is(-48)))
@@ -534,9 +547,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				Arguments.of("시작 월이 종료 월보다 늦음",
 					post(BACKFILL).queryParam("from", "2027-02").queryParam("to", "2027-01")),
-				Arguments.of("시작 월 형식 오류", post(BACKFILL).queryParam("from", "2027-1").queryParam("to", "2027-02")),
 				Arguments.of("종료 월 형식 오류", post(BACKFILL).queryParam("from", "2027-01").queryParam("to", "2027-13")),
-				Arguments.of("시작 연도 1000 미만", post(BACKFILL).queryParam("from", "0999-12").queryParam("to", "2027-02")),
 				Arguments.of("시작 월 누락", post(BACKFILL).queryParam("to", "2027-02")),
 				Arguments.of("종료 월 누락", post(BACKFILL).queryParam("from", "2027-01")));
 		}
@@ -570,6 +581,17 @@ class SettlementControllerTest extends ControllerDocsTest {
 			then(settlementService).should().backfill(YearMonth.of(2027, 1), YearMonth.of(2027, 1));
 		}
 
+		@ParameterizedTest(name = "from=[{0}]")
+		@MethodSource("kr.kro.airbob.core.api.controller.v1.settlement.SettlementControllerTest#malformedMonths")
+		@DisplayName("시작 월이 YYYY-MM 형식이 아니거나 연도 범위 밖이면 서비스 호출 없이 400(C001)으로 거절한다")
+		void rejectsMalformedFromMonth(String from) throws Exception {
+			documentError(mockMvc.perform(post(BACKFILL).cookie(SESSION).queryParam("from", from)
+				.queryParam("to", "2027-02")), ErrorCode.INVALID_INPUT_VALUE,
+				"from·to 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖, from이 to보다 늦음");
+
+			then(settlementService).shouldHaveNoInteractions();
+		}
+
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidRanges")
 		@DisplayName("월이 없거나 형식이 틀렸거나 구간이 뒤집혔으면 서비스 호출 없이 400(C001)으로 거절한다")
@@ -589,7 +611,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				error(new SettlementNotFoundException(), ErrorCode.SETTLEMENT_NOT_FOUND, "정산이 없음"),
 				error(new SettlementAlreadyPaidException(), ErrorCode.SETTLEMENT_ALREADY_PAID,
-					"이미 PAID. 동시 요청 중 하나만 성공하고 나머지도 이 오류"),
+					"이미 PAID. 같은 정산의 지급 요청이 겹치면 하나만 성공하고 나머지도 이 오류"),
 				error(new SettlementMonthNotClosedException(), ErrorCode.SETTLEMENT_MONTH_NOT_CLOSED,
 					"정산 월이 UTC 기준 현재 월이거나 그 뒤"));
 		}
