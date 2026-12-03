@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.payment;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
@@ -161,8 +162,9 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.user_failure_code").value(userFailureCode == null
 					? nullValue() : is(userFailureCode)))
 				.andExpect(header().string("Cache-Control", "no-store"))
-				.andExpect(jsonPath("$.data.length()").value(is(10)))
-				.andExpect(jsonPath("$.data.payment_key").doesNotExist());
+				.andExpect(jsonPath("$.data.keys()").value(containsInAnyOrder("operation_id", "order_id", "status",
+					"failure_code", "updated_at", "next_action", "retry_after_seconds", "user_message", "server_time",
+					"user_failure_code")));
 		}
 
 		@Test

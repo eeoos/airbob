@@ -298,7 +298,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("expected_version").description(
 							"수동 확인 목록의 version. 0 이상, 다르면 409(P006)이므로 목록을 다시 조회. 지금은 소수를 보내면 소수점 아래를 버림"),
 						fieldWithPath("reason_code").description(
-							"미결제를 확인한 증거의 분류. PROVIDER_PAYMENT_NOT_FOUND·PROVIDER_DASHBOARD_VERIFIED_NOT_PAID·SETTLEMENT_REPORT_VERIFIED_NOT_PAID. 지금은 숫자를 보내면 선언 순서로 받음(0 → PROVIDER_PAYMENT_NOT_FOUND)"),
+							"미결제를 확인한 증거의 분류. PROVIDER_PAYMENT_NOT_FOUND·PROVIDER_DASHBOARD_VERIFIED_NOT_PAID·SETTLEMENT_REPORT_VERIFIED_NOT_PAID. 지금은 JSON 정수 0·1·2도 위 순서대로 받음(0 → PROVIDER_PAYMENT_NOT_FOUND), 그 밖의 숫자는 400(C001)"),
 						fieldWithPath("evidence_reference").description(
 							"내부 사건·조사 문서 참조. 영문자·숫자와 _ - / : . ,만, 공백 없이 1~256자. 결제 키·개인정보·결제사 응답은 넣지 않음")),
 					successResponse(

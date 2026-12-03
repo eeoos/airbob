@@ -99,8 +99,8 @@ class PaymentControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				error(new InvalidInputException("mismatch"), ErrorCode.INVALID_INPUT_VALUE,
-					"주문 ID가 UUID가 아님, 금액이나 주문 ID 문자열이 예약과 다름"),
-				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND, "주문 ID(UUID)의 예약이 없음"),
+					"주문 ID를 UUID로 해석할 수 없음, 본인 예약의 UID 문자열이나 금액과 다름"),
+				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND, "주문 ID를 해석한 UUID의 예약이 없음"),
 				error(new PaymentAccessDeniedException(), ErrorCode.PAYMENT_ACCESS_DENIED, "다른 게스트의 예약"),
 				error(new InvalidReservationPaymentAttemptException(), ErrorCode.RESERVATION_PAYMENT_ATTEMPT_INVALID,
 					"발급된 결제 시도 ID와 다름"),
@@ -128,7 +128,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 						fieldWithPath("payment_key").description(
 							"결제창에서 받은 결제 키. 최대 200자, 누락되거나 trim() 뒤 비면 불가. 지금은 전각 공백 같은 유니코드 공백만 있는 키도 400으로 막지 않고 접수함"),
 						fieldWithPath("order_id").description(
-							"결제 시도 발급 응답의 order_id(예약 UID) 문자열 그대로. UUID가 아니면 400(C001), 그 UUID의 예약이 없으면 404(R001), 예약과 다르면 400(C001)"),
+							"결제 시도 발급 응답의 order_id(예약 UID) 문자열 그대로. UUID로 해석할 수 없으면 400(C001), 해석한 UUID의 예약이 없으면 404(R001), 본인 예약의 UID 문자열이나 금액과 다르면 400(C001)"),
 						fieldWithPath("amount").description(
 							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647, 예약과 다르면 400(C001). 지금은 소수를 보내면 소수점 아래를 버림"),
 						fieldWithPath("payment_attempt_id").description("결제 시도 발급 응답의 payment_attempt_id")),
