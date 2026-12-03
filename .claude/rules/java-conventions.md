@@ -18,13 +18,13 @@ review checks.
 - Capitalize only the first letter of an abbreviation, two-letter ones included: `userId`, `ioError`, not
   `userID`. Do not copy an enum constant into a method name (`returnsCardDescription`, not `CARD_description`).
 - Name classes with nouns and interfaces with nouns or adjectives. Start methods with a verb or a
-  preposition (`toCondition`, `withTicker`). The exception is a test helper that builds and returns test data, a
-  fixture or a REST Docs descriptor: name it with a noun for what it returns (`sessionCookie`, `pageInfoFields`,
-  `accommodation(...)`). This includes argument factories that JUnit selects through `@MethodSource`: test
-  `rejectsInvalidUpdates` uses `@MethodSource("invalidUpdates")` to reach factory `invalidUpdates`. When the
-  annotation omits the name, JUnit looks for a factory with the test method's own name, so the factory keeps it.
-  Test methods and helpers that act (send a request, assert, set up state, such as `signInAsAdmin` and
-  `documentError`) still start with a verb.
+  preposition (`toCondition`, `withTicker`). In test code, a helper that builds and returns a value (test data, a
+  fixture, or a REST Docs descriptor or snippet) may instead be named with a noun for what it returns
+  (`sessionCookie`, `pageInfoFields`, `accommodation(...)`); a verb name such as `createValidRequest` is also fine.
+  The same applies to argument factories that JUnit selects through `@MethodSource`: test `rejectsInvalidUpdates`
+  uses `@MethodSource("invalidUpdates")` to reach factory `invalidUpdates`. When the annotation omits the name,
+  JUnit looks for a factory with the test method's own name, so the factory keeps it. A static factory declared on
+  its own return type follows the `from`/`of` rule under Design.
 - Use one-letter names only for short-lived variables such as loop indexes and lambda parameters.
 - Spring Data derived queries have no `_`: `existsByWishlistMemberIdAndAccommodationId`.
 - Pair Writer verbs by meaning: `create`/`delete` the entity itself, `add`/`remove` an item in another
