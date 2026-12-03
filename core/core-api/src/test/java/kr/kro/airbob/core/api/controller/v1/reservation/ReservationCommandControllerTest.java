@@ -639,7 +639,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				error(new InvalidInputException("예약 UID 형식이 올바르지 않습니다."), ErrorCode.INVALID_INPUT_VALUE,
-					"예약 UID를 해석할 수 없음, 결제 잔액과 다른 금액(부분 취소), 0원 예약에 금액을 보냄"),
+					"예약 UID를 해석할 수 없음, 유료 예약의 새 취소에서 전액 결제가 유지되지 않았거나 결제 잔액과 다른 금액(부분 취소)을 보냄, 0원 예약에 금액을 보냄"),
 				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND, "예약이 없음"),
 				error(new PaymentAccessDeniedException(), ErrorCode.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
 				error(new PaymentNotFoundException(), ErrorCode.PAYMENT_NOT_FOUND,
@@ -671,7 +671,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없으면 400(C001)"),
 					requestFields(
 						fieldWithPath("cancel_reason")
-							.description("취소 사유. 공백만은 불가, 1~200자. 전각 공백 같은 유니코드 공백만 있는 사유는 지금 검증을 통과해 서비스로 넘어감"),
+							.description(
+								"취소 사유. 1~200자, 누락되거나 trim() 뒤 비면 불가. 전각 공백 같은 유니코드 공백만 있는 사유는 지금 검증을 통과해 서비스로 넘어감"),
 						fieldWithPath("cancel_amount").optional().type(JsonFieldType.NUMBER).description(
 							"취소 금액. 생략·null이면 전액, 보내면 1 이상이고 현재 결제 잔액 전액이어야 함(부분 취소 미지원), 0원 예약은 생략·null. 지금은 빈 문자열을 생략과 같이, 소수는 소수점 아래를 버려 받음")),
 					responseHeaders(headerWithName("Location").optional()
@@ -701,15 +702,17 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("coercedAmounts")
-		@DisplayName("보낸 금액은 그대로, 소수는 소수점 아래를 버리고, 빈 문자열은 생략과 같이 null로 넘긴다")
+		@DisplayName("유료 취소에 보낸 금액은 그대로, 소수는 소수점 아래를 버리고, 빈 문자열은 생략과 같이 null로 넘긴다")
 		void passesAmountAsCoerced(String amount, Long expected) throws Exception {
+			UUID operationUid = UUID.fromString("00000000-0000-0000-0000-000000000040");
 			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
 				new PaymentCancellation("여행 일정 변경", expected), MEMBER_ID))
-				.willReturn(PaymentOperationReceipt.completedWithoutOperation());
+				.willReturn(new PaymentOperationReceipt(operationUid, PaymentOperationStatus.QUEUED, false));
 
 			mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"cancel_reason\":\"여행 일정 변경\",\"cancel_amount\":" + amount + "}"))
-				.andExpect(status().isAccepted());
+				.andExpect(status().isAccepted())
+				.andExpect(header().string("Location", "/api/v1/payment-operations/" + operationUid));
 
 			then(paymentCancellationCommandService).should()
 				.requestCancellation(RESERVATION_UID, new PaymentCancellation("여행 일정 변경", expected), MEMBER_ID);
@@ -748,11 +751,11 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidCancels")
-		@DisplayName("사유가 없거나 공백·길이가 맞지 않거나 금액이 1 미만이면 서비스 호출 없이 400(C001)으로 거절한다")
+		@DisplayName("사유가 없거나 앞뒤 공백을 빼면 비었거나 200자를 넘거나 금액이 1 미만이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidCancel(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
-				"사유 누락·공백만·200자 초과, 금액 1 미만, 요청 본문이 JSON null");
+				"사유 누락·trim() 뒤 빈 사유·200자 초과, 금액 1 미만, 요청 본문이 JSON null");
 
 			then(paymentCancellationCommandService).shouldHaveNoInteractions();
 		}
