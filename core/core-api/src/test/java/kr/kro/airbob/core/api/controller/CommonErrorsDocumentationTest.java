@@ -148,12 +148,12 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			errors.add(toRow(ErrorCode.INVALID_INPUT_VALUE, "본문이 비었거나 JSON 형식이 아님"));
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
 				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
-			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 `text/plain`으로 보냄"));
+			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 ``text/plain``으로 보냄"));
 		}
 		if (hasMultipartArgument(api)) {
 			expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"),
 				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
-			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type이 `multipart/form-data`가 아님(JSON 등)"));
+			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type이 ``multipart/form-data``가 아님(JSON 등)"));
 		}
 		Optional<CursorParam> cursorParam = findCursorParam(api);
 		if (cursorParam.isPresent()) {
