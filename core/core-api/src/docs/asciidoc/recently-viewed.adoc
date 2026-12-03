@@ -1,0 +1,93 @@
+[[recently-viewed]]
+== 최근 본 숙소
+
+모든 최근 본 숙소 API는 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다(쿼리로 보내도 무시한다).
+경로의 ``accommodationId``는 숙소 ID다. 별도의 기록 ID나 위시리스트 연결 ID가 아니다.
+
+* 회원별로 최대 100개를 보관하고, 넘으면 오래된 기록부터 지운다.
+* 기록할 때마다 목록 전체의 만료가 7일 뒤로 늘어난다. 항목마다 따로 만료되지 않으며, 조회와 삭제는 만료를 늘리지 않는다.
+* 숙소 상세 조회만으로는 기록되지 않는다. 화면에서 최근 본 숙소로 남길 때 기록 API를 따로 부른다.
+
+[[recently-viewed-add-recently-viewed]]
+=== 최근 본 숙소 기록
+
+`POST /api/v1/members/recently-viewed/{accommodationId}`
+
+세션 회원의 기록에 숙소를 서버 현재 시각으로 남긴다. 요청 본문은 없다. 같은 숙소를 다시 기록하면 중복 항목 없이 시각만 갱신한다.
+숙소의 존재·공개 여부는 확인하지 않으므로 200이 목록 노출을 보장하지 않는다. 조회할 때 표시할 수 없는 기록을 정리한다.
+
+.요청
+include::{snippets}/recently-viewed/add-recently-viewed/http-request.adoc[]
+
+.쿠키
+include::{snippets}/recently-viewed/add-recently-viewed/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/recently-viewed/add-recently-viewed/path-parameters.adoc[]
+
+.응답
+include::{snippets}/recently-viewed/add-recently-viewed/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/recently-viewed/add-recently-viewed/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/recently-viewed/add-recently-viewed/common-errors.adoc[]
+
+.오류
+include::{snippets}/recently-viewed/add-recently-viewed/error-codes.adoc[]
+
+[[recently-viewed-remove-recently-viewed]]
+=== 최근 본 숙소 삭제
+
+`DELETE /api/v1/members/recently-viewed/{accommodationId}`
+
+세션 회원의 기록에서 숙소를 지운다. 숙소 자체, 다른 회원의 기록, 위시리스트는 바꾸지 않는다. 기록이 없거나 이미 지웠어도 200이다.
+
+.요청
+include::{snippets}/recently-viewed/remove-recently-viewed/http-request.adoc[]
+
+.쿠키
+include::{snippets}/recently-viewed/remove-recently-viewed/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/recently-viewed/remove-recently-viewed/path-parameters.adoc[]
+
+.응답
+include::{snippets}/recently-viewed/remove-recently-viewed/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/recently-viewed/remove-recently-viewed/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/recently-viewed/remove-recently-viewed/common-errors.adoc[]
+
+.오류
+include::{snippets}/recently-viewed/remove-recently-viewed/error-codes.adoc[]
+
+[[recently-viewed-get-recently-viewed]]
+=== 최근 본 숙소 조회
+
+`GET /api/v1/members/recently-viewed`
+
+세션 회원이 기록한 숙소 중 지금 공개된 숙소를 최근 기록 시각 내림차순으로 응답한다. 같은 밀리초면 숙소 ID **문자열** 내림차순이다(예: ``9``, ``31``, ``10`` 순).
+페이지·커서 매개변수는 없고 표시할 수 있는 기록 전체를 응답한다. 없는 숙소와 공개 상태가 아닌 숙소는 응답에서 빼고 기록에서도 지우며, 다시 공개돼도 되살리지 않는다.
+숙소·주소·리뷰·찜 상태는 기록 당시의 사본이 아니라 조회 시점의 현재 값이다. 표시할 기록이 없으면 ``accommodations``는 ``[]``, ``total_count``는 0이다.
+
+.요청
+include::{snippets}/recently-viewed/get-recently-viewed/http-request.adoc[]
+
+.쿠키
+include::{snippets}/recently-viewed/get-recently-viewed/request-cookies.adoc[]
+
+.응답
+include::{snippets}/recently-viewed/get-recently-viewed/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/recently-viewed/get-recently-viewed/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/recently-viewed/get-recently-viewed/common-errors.adoc[]
+
+.오류
+include::{snippets}/recently-viewed/get-recently-viewed/error-codes.adoc[]

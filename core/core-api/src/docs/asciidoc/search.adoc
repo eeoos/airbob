@@ -1,0 +1,47 @@
+[[search]]
+== 숙소 검색
+
+[[accommodation-search-get-search-results]]
+=== 숙소 검색
+
+`GET /api/v1/search/accommodations`
+
+로그인 없이 목적지·지도 범위·가격·날짜·인원으로 숙소를 검색한다. 요청 본문은 없고 쿼리 이름은 camelCase, 응답 필드는 snake_case다.
+유효한 세션 쿠키가 있으면 본인의 활성 위시리스트 저장 여부를 ``is_in_wishlist``에 담는다. 세션이 없거나 만료됐어도 검색은 되고 ``is_in_wishlist``는 모두 ``false``다.
+
+검색 조건은 다음과 같다.
+
+* 공백이 아닌 ``destination``을 보내거나 지도 좌표 4개를 모두 보내야 검색한다. 좌표는 4개를 함께 보내거나 모두 생략하며 일부만 보내면 400이다. 목적지와 좌표가 모두 없으면 다른 조건이 있어도 200과 빈 목록이다. 둘을 함께 보내면 두 조건을 모두 만족하는 숙소를 찾는다.
+* 날짜를 보내면 각 숙소 현지의 오늘부터 3개월 뒤까지의 예약 가능 기간 안에서, ``[checkIn, checkOut)``와 겹치는 예약이 검색 색인에 없는 숙소만 찾는다. 과거 날짜나 기간 밖 날짜를 400으로 거절하지는 않는다.
+* 지도 경도는 날짜 변경선을 지날 수 있다. 예를 들어 왼쪽 경도 170, 오른쪽 경도 -170은 날짜 변경선 양쪽의 좁은 영역이다.
+* ``amenityTypes``와 ``accommodationTypes``는 지금 지원하지 않아 입력해도 무시하며, 오류로 거절하지도 않는다.
+
+페이지와 정렬은 다음과 같다.
+
+* ``size``는 입력과 관계없이 18이고, 접근할 수 있는 페이지는 0~14(최대 270개)다. ``page``는 음수나 32비트 정수로 해석할 수 없는 값이면 0, 14를 넘으면 14로 보정한다.
+* 검색 엔진의 기본 관련도 순서이며 ``sort``는 적용하지 않는다. 점수가 같은 숙소끼리의 순서는 보장하지 않는다.
+* 다음 페이지를 요청할 수 있는지는 ``has_next``로 판단한다. 14페이지에서는 더 많은 결과가 있어도 ``has_next``가 ``false``다.
+* ``total_elements``는 검색 엔진의 기본 집계 한도(10,000건)를 넘으면 하한값일 수 있고, ``total_pages``는 15를 넘을 수 있다.
+
+결과의 이름·사진·가격·주소·리뷰 집계는 검색 색인의 값이다. 색인은 비동기로 갱신되므로 검색 결과는 예약 가능 확정이 아니며, 예약 체크아웃에서 현재 숙소·가격·재고를 다시 확인한다.
+
+.요청
+include::{snippets}/accommodation-search/get-search-results/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-search/get-search-results/request-cookies.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/accommodation-search/get-search-results/query-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation-search/get-search-results/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-search/get-search-results/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-search/get-search-results/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-search/get-search-results/error-codes.adoc[]
