@@ -124,19 +124,22 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 	class GetRecentlyViewedTest {
 
 		@Test
-		@DisplayName("세션 회원이 기록한 공개 숙소를 현재 값과 UTC 기록 시각으로 응답한다")
+		@DisplayName("세션 회원이 기록한 공개 숙소를 받은 순서대로 현재 값과 UTC 기록 시각으로 응답하고 과거 숙소의 빈 값은 null과 0건·0점으로 응답한다")
 		void returnsRecentlyViewedAccommodations() throws Exception {
 			given(recentlyViewedService.getRecentlyViewed(MEMBER_ID)).willReturn(List.of(
 				new RecentlyViewedAccommodation(Instant.parse("2027-01-10T02:00:00.123Z"),
 					new RecentlyViewedAccommodationProjection(101L, "서울 하우스",
 						"https://cdn.example.com/accommodation-301.png", "대한민국", "서울특별시", "서울", "종로구", 2,
 						new BigDecimal("4.50")),
-					true)));
+					true),
+				new RecentlyViewedAccommodation(Instant.parse("2027-01-09T00:00:00Z"),
+					new RecentlyViewedAccommodationProjection(102L, null, null, null, null, null, null, null, null),
+					false)));
 
 			mockMvc.perform(get(RECENTLY_VIEWED).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data.total_count").value(is(1)))
+				.andExpect(jsonPath("$.data.total_count").value(is(2)))
 				.andExpect(jsonPath("$.data.accommodations[0].viewed_at").value(is("2027-01-10T02:00:00.123Z")))
 				.andExpect(jsonPath("$.data.accommodations[0].accommodation_id").value(is(101)))
 				.andExpect(jsonPath("$.data.accommodations[0].review_summary.total_count").value(is(2)))
@@ -144,6 +147,19 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.accommodations[0].review_summary.average_rating")
 					.value(comparesEqualTo(new BigDecimal("4.5")), BigDecimal.class))
 				.andExpect(jsonPath("$.data.accommodations[0].is_in_wishlist").value(is(true)))
+				.andExpect(jsonPath("$.data.accommodations[1].accommodation_id").value(is(102)))
+				.andExpect(jsonPath("$.data.accommodations[1].viewed_at").value(is("2027-01-09T00:00:00Z")))
+				.andExpect(jsonPath("$.data.accommodations[1].accommodation_name").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].thumbnail_url").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].address_summary.country").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].address_summary.state").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].address_summary.city").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].address_summary.district").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].review_summary.total_count").value(is(0)))
+				.andExpect(jsonPath("$.data.accommodations[1].review_summary.average_rating").isNumber())
+				.andExpect(jsonPath("$.data.accommodations[1].review_summary.average_rating")
+					.value(comparesEqualTo(BigDecimal.ZERO), BigDecimal.class))
+				.andExpect(jsonPath("$.data.accommodations[1].is_in_wishlist").value(is(false)))
 				.andDo(documentHandler(sessionCookie(),
 					successResponse(
 						fieldWithPath("accommodations[].viewed_at")
@@ -167,30 +183,6 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 						fieldWithPath("accommodations[].is_in_wishlist")
 							.description("본인의 활성 위시리스트 중 하나라도 이 숙소를 포함하는지 여부"),
 						fieldWithPath("total_count").description("이번 accommodations 배열의 길이. 정리된 기록은 세지 않음, 최대 100"))));
-		}
-
-		@Test
-		@DisplayName("이름·사진·주소가 없는 과거 숙소는 null로, 리뷰가 없으면 0건·0점으로 응답한다")
-		void writesMissingValuesAsNull() throws Exception {
-			given(recentlyViewedService.getRecentlyViewed(MEMBER_ID)).willReturn(List.of(
-				new RecentlyViewedAccommodation(Instant.parse("2027-01-09T00:00:00Z"),
-					new RecentlyViewedAccommodationProjection(102L, null, null, null, null, null, null, null, null),
-					false)));
-
-			mockMvc.perform(get(RECENTLY_VIEWED).cookie(SESSION))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.accommodations[0].viewed_at").value(is("2027-01-09T00:00:00Z")))
-				.andExpect(jsonPath("$.data.accommodations[0].accommodation_name").value(nullValue()))
-				.andExpect(jsonPath("$.data.accommodations[0].thumbnail_url").value(nullValue()))
-				.andExpect(jsonPath("$.data.accommodations[0].address_summary.country").value(nullValue()))
-				.andExpect(jsonPath("$.data.accommodations[0].address_summary.state").value(nullValue()))
-				.andExpect(jsonPath("$.data.accommodations[0].address_summary.city").value(nullValue()))
-				.andExpect(jsonPath("$.data.accommodations[0].address_summary.district").value(nullValue()))
-				.andExpect(jsonPath("$.data.accommodations[0].review_summary.total_count").value(is(0)))
-				.andExpect(jsonPath("$.data.accommodations[0].review_summary.average_rating").isNumber())
-				.andExpect(jsonPath("$.data.accommodations[0].review_summary.average_rating")
-					.value(comparesEqualTo(BigDecimal.ZERO), BigDecimal.class))
-				.andExpect(jsonPath("$.data.accommodations[0].is_in_wishlist").value(is(false)));
 		}
 
 		@Test

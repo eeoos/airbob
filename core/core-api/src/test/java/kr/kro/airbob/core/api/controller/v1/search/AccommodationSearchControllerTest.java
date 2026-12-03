@@ -95,7 +95,10 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 
 		mockMvc.perform(get(SEARCH).cookie(SESSION).param("destination", "서울").param("checkIn", "2027-01-10")
 			.param("checkOut", "2027-01-12").param("minPrice", "100000").param("maxPrice", "200000")
-			.param("adultOccupancy", "2").param("childOccupancy", "1").param("page", "0"))
+			.param("adultOccupancy", "2").param("childOccupancy", "1").param("infantOccupancy", "1")
+			.param("petOccupancy", "0").param("amenityTypes", "WIFI").param("accommodationTypes", "APARTMENT")
+			.param("topLeftLat", "37.7").param("topLeftLng", "126.8").param("bottomRightLat", "37.4")
+			.param("bottomRightLng", "127.2").param("page", "0").param("size", "18"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.success").value(is(true)))
 			.andExpect(jsonPath("$.data.stay_search_result_listing[0].id").value(is(101)))
@@ -139,7 +142,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 					parameterWithName("bottomRightLat").optional().description("지도 우하단 위도. -90~90, topLeftLat 이하"),
 					parameterWithName("bottomRightLng").optional().description("지도 우하단 경도. -180~180, 유한한 숫자"),
 					parameterWithName("page").optional()
-						.description("0부터 시작하는 페이지. 기본 0, 음수나 정수가 아닌 값은 0, 14를 넘으면 14"),
+						.description("0부터 시작하는 페이지. 기본 0, 음수나 32비트 정수로 해석할 수 없는 값은 0, 14를 넘으면 14"),
 					parameterWithName("size").optional().description("입력과 관계없이 18")),
 				successResponse(
 					fieldWithPath("stay_search_result_listing[].id").description("숙소 ID"),
@@ -185,7 +188,8 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 
 		then(accommodationSearchService).should().getSearchResults(
 			new AccommodationSearchCondition("서울", 100000, 200000, LocalDate.parse("2027-01-10"),
-				LocalDate.parse("2027-01-12"), 2, 1, null, null, null, null, null),
+				LocalDate.parse("2027-01-12"), 2, 1, 1, 0, List.of("WIFI"), List.of("APARTMENT"),
+				new AccommodationSearchCondition.MapArea(37.7, 126.8, 37.4, 127.2)),
 			PageRequest.of(0, PAGE_SIZE), MEMBER_ID);
 	}
 
@@ -210,11 +214,11 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 	}
 
 	@Test
-	@DisplayName("유효한 세션이면 세션 회원으로, 세션이 없거나 만료됐으면 회원 없이 검색한다")
+	@DisplayName("유효한 세션이면 쿼리의 memberId와 관계없이 세션 회원으로, 세션이 없거나 만료됐으면 회원 없이 검색한다")
 	void passesSessionMemberOrNull() throws Exception {
 		given(accommodationSearchService.getSearchResults(any(), any(), any())).willReturn(emptyPage());
 
-		mockMvc.perform(get(SEARCH).cookie(SESSION)).andExpect(status().isOk());
+		mockMvc.perform(get(SEARCH).cookie(SESSION).param("memberId", "999")).andExpect(status().isOk());
 		mockMvc.perform(get(SEARCH)).andExpect(status().isOk());
 		mockMvc.perform(get(SEARCH).cookie(new Cookie("SESSION_ID", "expired-session"))).andExpect(status().isOk());
 
@@ -223,7 +227,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 	}
 
 	@ParameterizedTest(name = "page={0}, size={1} → page {2}")
-	@CsvSource({"-1, 0, 0", "invalid, invalid, 0", "15, 100, 14", "2147483647, 1, 14", "2, 18, 2"})
+	@CsvSource({"-1, 0, 0", "invalid, invalid, 0", "15, 100, 14", "2147483647, 1, 14", "2147483648, 1, 0", "2, 18, 2"})
 	@DisplayName("page는 0~14로 보정하고 size는 18로 고정한다")
 	void normalizesPageAndFixesSize(String page, String size, int expectedPage) throws Exception {
 		given(accommodationSearchService.getSearchResults(any(), any(), any())).willReturn(emptyPage());
