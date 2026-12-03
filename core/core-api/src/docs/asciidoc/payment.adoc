@@ -1,0 +1,219 @@
+[[payment]]
+== 결제
+
+모든 결제 API는 로그인이 필요하다. 유료 예약은 <<reservation-command-begin-payment-attempt,결제 시도 토큰 발급>> 뒤 결제창 결과로 결제 확인을 요청하고, 결제 작업 상태를 조회해 결과를 확인한다.
+결제 작업(승인·취소)의 상태와 저장된 결제 기록의 상태는 다르다. 시각은 UTC(``Z``)다.
+관리 API(``/api/v1/admin/payment-operations/**``)는 활성 ADMIN 회원만 호출할 수 있다. 수동 확인 목록의 ``operation_uid``를 경로 ``operationId``에, ``version``을 본문 ``expected_version``에 쓴다.
+
+[[payment-confirm-payment]]
+=== 결제 확인 요청
+
+`POST /api/v1/payments/confirm`
+
+예약 게스트가 결제 시도 발급 응답의 ``payment_attempt_id``와 결제창에서 받은 ``payment_key``·``order_id``·``amount``를 보낸다. ``order_id``와 ``amount``는 서버가 준 값을 그대로 쓴다. 0원 예약에는 부르지 않는다.
+최초 요청은 보유 기한이 남은 ``PAYMENT_PENDING`` 예약만 접수한다. 202는 처리 접수일 뿐 결제 완료가 아니므로, 응답의 ``status_url``(같은 API 서버의 상대 경로)로 <<payment-operation-get,결제 작업 상태>>를 조회한다. 결제 키나 성공 리다이렉트만으로 예약 완료를 확정하지 않는다.
+같은 예약·시도 ID·결제 키·금액으로 다시 보내면 기존 작업의 현재 상태를 돌려준다. 이미 쓴 시도나 보유 기한이 지난 뒤에도 된다.
+
+.요청
+include::{snippets}/payment/confirm-payment/http-request.adoc[]
+
+.쿠키
+include::{snippets}/payment/confirm-payment/request-cookies.adoc[]
+
+.요청 필드
+include::{snippets}/payment/confirm-payment/request-fields.adoc[]
+
+.응답
+include::{snippets}/payment/confirm-payment/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/payment/confirm-payment/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/payment/confirm-payment/common-errors.adoc[]
+
+.오류
+include::{snippets}/payment/confirm-payment/error-codes.adoc[]
+
+[[payment-operation-get]]
+=== 결제 작업 상태 조회
+
+`GET /api/v1/payment-operations/{operationId}`
+
+작업을 요청한 회원 본인의 승인·취소 결과를 조회한다. ``operationId``는 결제 확인 응답의 ``operation_id``나 예약 취소 응답 ``Location``의 UUID다. 응답은 캐시하지 않는다.
+``status``보다 ``next_action``을 우선한다. 같은 상태여도 현재 예약 상태와 체크인 시각에 따라 다음 행동이 달라진다. 실패한 승인은 예약이 ``EXPIRED``이고 체크인 전일 때만 ``START_NEW_CHECKOUT``이고 그 밖은 ``NONE``이다. 실패한 취소는 예약이 ``CANCELLATION_FAILED``일 때 체크인 전에는 ``RETRY_CANCELLATION``, 체크인 시각부터는 ``CONTACT_SUPPORT``다.
+``REQUIRES_REVIEW``에도 ``retry_after_seconds``가 30이지만 승인·취소 요청을 자동으로 다시 보내지 않는다.
+
+.요청
+include::{snippets}/payment-operation/get/http-request.adoc[]
+
+.쿠키
+include::{snippets}/payment-operation/get/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/payment-operation/get/path-parameters.adoc[]
+
+.응답
+include::{snippets}/payment-operation/get/http-response.adoc[]
+
+.응답 헤더
+include::{snippets}/payment-operation/get/response-headers.adoc[]
+
+.응답 필드
+include::{snippets}/payment-operation/get/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/payment-operation/get/common-errors.adoc[]
+
+.오류
+include::{snippets}/payment-operation/get/error-codes.adoc[]
+
+[[payment-get-payment-by-payment-key]]
+=== 결제 키로 결제 조회
+
+`GET /api/v1/payments/{paymentKey}`
+
+예약 게스트 본인의 저장된 결제와 성공한 취소 이력을 조회한다. 호스트·관리자 역할만으로 다른 게스트의 결제를 볼 수 없다.
+이 응답의 ``status``는 저장된 결제 상태(``DONE``·``CANCELED`` 등)로, 결제 작업 상태와 다르다. 처리 중인 승인·취소는 <<payment-operation-get,결제 작업 상태 조회>>로 본다. 지금 취소 API는 전액 취소만 받지만 과거 부분 취소 원장도 읽는다.
+
+.요청
+include::{snippets}/payment/get-payment-by-payment-key/http-request.adoc[]
+
+.쿠키
+include::{snippets}/payment/get-payment-by-payment-key/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/payment/get-payment-by-payment-key/path-parameters.adoc[]
+
+.응답
+include::{snippets}/payment/get-payment-by-payment-key/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/payment/get-payment-by-payment-key/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/payment/get-payment-by-payment-key/common-errors.adoc[]
+
+.오류
+include::{snippets}/payment/get-payment-by-payment-key/error-codes.adoc[]
+
+[[payment-get-payment-by-order-id]]
+=== 주문 ID로 결제 조회
+
+`GET /api/v1/payments/orders/{orderId}`
+
+결제 키 조회와 같은 응답을 ``order_id``(예약 UID)로 조회한다. 문자열 그대로 찾으므로 형식이 틀린 주문 ID도 일치하는 기록이 없으면 404(`P001`)다. 주문 ID는 결제 시도 ID·작업 ID와 다르다.
+
+.요청
+include::{snippets}/payment/get-payment-by-order-id/http-request.adoc[]
+
+.쿠키
+include::{snippets}/payment/get-payment-by-order-id/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/payment/get-payment-by-order-id/path-parameters.adoc[]
+
+.응답
+include::{snippets}/payment/get-payment-by-order-id/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/payment/get-payment-by-order-id/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/payment/get-payment-by-order-id/common-errors.adoc[]
+
+.오류
+include::{snippets}/payment/get-payment-by-order-id/error-codes.adoc[]
+
+[[payment-operation-admin-get-manual-review-queue]]
+=== 수동 확인 결제 조회
+
+`GET /api/v1/admin/payment-operations/manual-review`
+
+수동 확인이 필요한 작업을 ``review_required_at``·내부 ID 오름차순으로 조회한다. 다음 페이지 커서는 없으므로 앞선 작업을 처리한 뒤 다시 조회한다. 대사 중인 작업은 목록에서 빠지고, 다시 수동 확인이 필요해지면 다시 나온다.
+목록의 ``available_actions``와 ``version``을 쓰되, 처리 요청 때 상태와 버전을 다시 검증한다.
+
+.요청
+include::{snippets}/payment-operation-admin/get-manual-review-queue/http-request.adoc[]
+
+.쿠키
+include::{snippets}/payment-operation-admin/get-manual-review-queue/request-cookies.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/payment-operation-admin/get-manual-review-queue/query-parameters.adoc[]
+
+.응답
+include::{snippets}/payment-operation-admin/get-manual-review-queue/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/payment-operation-admin/get-manual-review-queue/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/payment-operation-admin/get-manual-review-queue/common-errors.adoc[]
+
+.오류
+include::{snippets}/payment-operation-admin/get-manual-review-queue/error-codes.adoc[]
+
+[[payment-operation-admin-request-reconciliation]]
+=== 결제 대사 요청
+
+`POST /api/v1/admin/payment-operations/{operationId}/reconciliation`
+
+수동 확인 상태이며 대사 중이 아닌 작업에 결제사 현재 상태 조회를 접수한다. 승인·취소 명령을 다시 보내지 않는다. 202의 ``status``가 ``QUEUED``이면 조회가 접수된 것이고, 결과가 불명확하면 수동 확인 목록에 다시 나온다.
+
+.요청
+include::{snippets}/payment-operation-admin/request-reconciliation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/payment-operation-admin/request-reconciliation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/payment-operation-admin/request-reconciliation/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/payment-operation-admin/request-reconciliation/request-fields.adoc[]
+
+.응답
+include::{snippets}/payment-operation-admin/request-reconciliation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/payment-operation-admin/request-reconciliation/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/payment-operation-admin/request-reconciliation/common-errors.adoc[]
+
+.오류
+include::{snippets}/payment-operation-admin/request-reconciliation/error-codes.adoc[]
+
+[[payment-operation-admin-mark-not-paid]]
+=== 미결제 확정
+
+`POST /api/v1/admin/payment-operations/{operationId}/mark-not-paid`
+
+``available_actions``에 ``MARK_NOT_PAID``가 있는 CONFIRM 작업만 처리한다. 결제사 조회로 결제 미존재가 확인된 수동 확인 작업이 대상이며 CANCEL 작업에는 쓸 수 없다.
+응답은 202지만 미결제 확정은 응답 전에 반영된다. 관리자 상태는 ``DECLINED``, 회원 상태는 ``FAILED``가 되고, 예약은 ``EXPIRED``로 바뀌며 재고·쿠폰이 복구된다.
+503(`P007`)이면 작업을 시작하지 못한 것이므로 상태와 버전을 다시 확인한 뒤 재시도한다. 형식이 틀린 증거 값은 오류 응답과 로그에 남기지 않는다.
+
+.요청
+include::{snippets}/payment-operation-admin/mark-not-paid/http-request.adoc[]
+
+.쿠키
+include::{snippets}/payment-operation-admin/mark-not-paid/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/payment-operation-admin/mark-not-paid/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/payment-operation-admin/mark-not-paid/request-fields.adoc[]
+
+.응답
+include::{snippets}/payment-operation-admin/mark-not-paid/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/payment-operation-admin/mark-not-paid/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/payment-operation-admin/mark-not-paid/common-errors.adoc[]
+
+.오류
+include::{snippets}/payment-operation-admin/mark-not-paid/error-codes.adoc[]
