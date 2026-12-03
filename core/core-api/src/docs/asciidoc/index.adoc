@@ -71,3 +71,5 @@ include::review.adoc[]
 include::wishlist.adoc[]
 
 include::coupon.adoc[]
+
+include::reservation.adoc[]

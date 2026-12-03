@@ -1,0 +1,171 @@
+[[reservation]]
+== 예약
+
+모든 예약 API는 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다.
+예약은 견적 생성 → 체크아웃 → 결제 시도 토큰 발급 → 결제 확인 순서로 진행한다. 결제하지 않고 그만둘 때는 보유를 해제하고, 결제된 예약은 취소를 요청한다.
+경로의 ``reservationUid``는 체크아웃 응답의 ``reservation_uid``다. 날짜는 숙소 현지 날짜, 시각은 UTC(``Z``)다.
+
+[[reservation-command-create-quote]]
+=== 예약 견적 생성
+
+`POST /api/v1/reservation-quotes`
+
+가격·쿠폰·숙박 조건을 견적으로 저장한다. 숙소 현지 오늘부터 3개월 범위에서 고르고, 마지막 경계 날짜는 체크아웃일로만 쓸 수 있다. 당일 예약은 숙소 체크인 시각 전까지만 된다. 예시 날짜는 실행 시 예약 가능한 날짜로 바꾼다.
+현재 재고를 조회하지만 잠그거나 확보하지 않고, 쿠폰도 사용 처리하지 않는다. 성공하면 201이고 ``Location`` 헤더는 없다. 응답의 ``quote_uid``를 체크아웃에 보낸다.
+견적에는 시간 만료가 없지만 보관 기간이 지나면 삭제되어 체크아웃에서 404(`R017`)가 된다. 체크아웃에서 가격·할인·숙소·재고를 다시 확인한다.
+
+.요청
+include::{snippets}/reservation-command/create-quote/http-request.adoc[]
+
+.쿠키
+include::{snippets}/reservation-command/create-quote/request-cookies.adoc[]
+
+.요청 필드
+include::{snippets}/reservation-command/create-quote/request-fields.adoc[]
+
+.응답
+include::{snippets}/reservation-command/create-quote/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/reservation-command/create-quote/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/reservation-command/create-quote/common-errors.adoc[]
+
+.오류
+include::{snippets}/reservation-command/create-quote/error-codes.adoc[]
+
+[[reservation-command-checkout]]
+=== 견적으로 예약 생성
+
+`POST /api/v1/reservations`
+
+견적 UID와 ``Idempotency-Key`` 헤더로 예약을 만든다. 숙소·날짜·인원·쿠폰은 견적의 값을 쓰며 다시 받지 않는다.
+같은 회원이 같은 키와 같은 요청을 다시 보내면 기존 예약의 **현재 상태**를 돌려주고, 새 예약이나 새 보유 시간을 만들지 않는다. 결과를 모를 때는 키와 요청을 그대로 보존해 다시 보낸다. 하나의 견적은 한 번만 체크아웃에 쓸 수 있다.
+유료 예약은 ``PAYMENT_PENDING``으로 만들고 기본 15분간 날짜 재고를 확보한다. 실제 기한은 ``hold_expires_at``을 따른다. 0원 예약은 ``CONFIRMED``로 확정되고 ``payment_required``가 ``false``이므로 결제 단계를 건너뛴다.
+503(`R025`)이면 ``Retry-After: 1`` 뒤 같은 키와 같은 요청으로 다시 보낸다. 응답에는 멱등 키를 싣지 않는다.
+
+.요청
+include::{snippets}/reservation-command/checkout/http-request.adoc[]
+
+.쿠키
+include::{snippets}/reservation-command/checkout/request-cookies.adoc[]
+
+.요청 헤더
+include::{snippets}/reservation-command/checkout/request-headers.adoc[]
+
+.요청 필드
+include::{snippets}/reservation-command/checkout/request-fields.adoc[]
+
+.응답
+include::{snippets}/reservation-command/checkout/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/reservation-command/checkout/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/reservation-command/checkout/common-errors.adoc[]
+
+.오류
+include::{snippets}/reservation-command/checkout/error-codes.adoc[]
+
+[[reservation-command-begin-payment-attempt]]
+=== 결제 시도 토큰 발급
+
+`POST /api/v1/reservations/{reservationUid}/payment-attempts`
+
+본인의 유료 결제 대기 예약에서 결제창 진입에 필요한 ``payment_attempt_id``를 발급한다. 요청 본문은 없다. 응답의 주문·금액·통화를 쓰고, 결제 확인 요청에 시도 ID를 그대로 보낸다.
+최초 발급에는 보유 시간이 기본 90초 이상 남아 있어야 한다. 이미 발급한 미사용 시도는 보유 만료 전까지 같은 ID로 다시 받으며, 이때는 90초 미만이어도 된다. 다시 받아도 보유 기한은 늘지 않는다.
+``payment_allowed``가 ``true``여도 최초 발급의 최소 잔여 시간을 보장하지 않으므로, 새 토큰을 반복해 받는 방식으로 재시도하지 않는다.
+
+.요청
+include::{snippets}/reservation-command/begin-payment-attempt/http-request.adoc[]
+
+.쿠키
+include::{snippets}/reservation-command/begin-payment-attempt/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/reservation-command/begin-payment-attempt/path-parameters.adoc[]
+
+.응답
+include::{snippets}/reservation-command/begin-payment-attempt/http-response.adoc[]
+
+.응답 헤더
+include::{snippets}/reservation-command/begin-payment-attempt/response-headers.adoc[]
+
+.응답 필드
+include::{snippets}/reservation-command/begin-payment-attempt/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/reservation-command/begin-payment-attempt/common-errors.adoc[]
+
+.오류
+include::{snippets}/reservation-command/begin-payment-attempt/error-codes.adoc[]
+
+[[reservation-command-release-hold]]
+=== 예약 보유 해제
+
+`DELETE /api/v1/reservations/{reservationUid}/hold`
+
+결제 대기 예약에서 벗어날 때 부른다. 요청 본문은 없다. 저장된 ``PAYMENT_PENDING``을 ``EXPIRED``로 바꾸고 이 예약의 임시 확보와 사용 쿠폰을 푼다. 결제 시도 ID를 받았어도 결제 확인 처리 전이면 된다.
+이미 ``EXPIRED``이면 200과 ``released_now: false``다. 만료 시각이 지났어도 아직 ``PAYMENT_PENDING``이면 이번 요청이 상태를 바꾸므로 ``released_now: true``다. 결제된 예약은 <<reservation-command-cancel-reservation>>을 쓴다.
+
+.요청
+include::{snippets}/reservation-command/release-hold/http-request.adoc[]
+
+.쿠키
+include::{snippets}/reservation-command/release-hold/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/reservation-command/release-hold/path-parameters.adoc[]
+
+.응답
+include::{snippets}/reservation-command/release-hold/http-response.adoc[]
+
+.응답 헤더
+include::{snippets}/reservation-command/release-hold/response-headers.adoc[]
+
+.응답 필드
+include::{snippets}/reservation-command/release-hold/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/reservation-command/release-hold/common-errors.adoc[]
+
+.오류
+include::{snippets}/reservation-command/release-hold/error-codes.adoc[]
+
+[[reservation-command-cancel-reservation]]
+=== 예약 취소 요청
+
+`POST /api/v1/reservations/{reservationUid}`
+
+본인 예약을 취소한다. 유료 예약은 전액 취소만 받는다. 새 취소는 체크인 시각 전까지만 되고, 유료 예약은 ``CONFIRMED``나 ``CANCELLATION_FAILED``에서 접수한다.
+이미 취소 중이거나 취소된 예약에 같은 사유·금액으로 다시 요청하면 기존 작업을 돌려준다. 이 재요청은 체크인 시각 뒤에도 된다. 0원 예약은 즉시 취소되고 반복 요청도 성공한다.
+응답은 모두 202와 data 없는 본문이다. 유료 취소는 ``Location`` 헤더의 작업 조회 URL로 결과를 확인하고, 0원 취소는 ``Location`` 없이 끝나므로 예약 상세로 확인한다. 취소 처리 중·실패·수동 확인 상태를 취소 완료로 표시하지 않는다.
+
+.요청
+include::{snippets}/reservation-command/cancel-reservation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/reservation-command/cancel-reservation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/reservation-command/cancel-reservation/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/reservation-command/cancel-reservation/request-fields.adoc[]
+
+.응답
+include::{snippets}/reservation-command/cancel-reservation/http-response.adoc[]
+
+.응답 헤더
+include::{snippets}/reservation-command/cancel-reservation/response-headers.adoc[]
+
+.응답 필드
+include::{snippets}/reservation-command/cancel-reservation/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/reservation-command/cancel-reservation/common-errors.adoc[]
+
+.오류
+include::{snippets}/reservation-command/cancel-reservation/error-codes.adoc[]
