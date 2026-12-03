@@ -104,7 +104,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 			fieldWithPath("net_amount").type(JsonFieldType.NUMBER)
 				.description("gross_amount - refund_amount. 다른 달 매출의 환불로 음수일 수 있음"),
 			fieldWithPath("commission_rate").type(JsonFieldType.NUMBER)
-				.description("정산에 저장한 수수료율. 0.03은 3%. PENDING은 재집계 때 현재 설정으로 갱신"),
+				.description("정산에 저장한 수수료율. 0.03은 3%. 이번 월 집계에 나온 호스트의 PENDING만 재집계 때 현재 설정으로 갱신"),
 			fieldWithPath("commission_amount").type(JsonFieldType.NUMBER)
 				.description("net_amount × commission_rate를 정수로 HALF_UP 반올림. 음수일 수 있음"),
 			fieldWithPath("payout_amount").type(JsonFieldType.NUMBER).description(
@@ -548,6 +548,8 @@ class SettlementControllerTest extends ControllerDocsTest {
 				Arguments.of("시작 월이 종료 월보다 늦음",
 					post(BACKFILL).queryParam("from", "2027-02").queryParam("to", "2027-01")),
 				Arguments.of("종료 월 형식 오류", post(BACKFILL).queryParam("from", "2027-01").queryParam("to", "2027-13")),
+				Arguments.of("종료 연도 9999 초과",
+					post(BACKFILL).queryParam("from", "2027-01").queryParam("to", "+10000-01")),
 				Arguments.of("시작 월 누락", post(BACKFILL).queryParam("to", "2027-02")),
 				Arguments.of("종료 월 누락", post(BACKFILL).queryParam("from", "2027-01")));
 		}

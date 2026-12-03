@@ -124,7 +124,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 
 	/**
 	 * 인증·권한 거절 때 불리면 안 되는 서비스 목
-	 * 관리자 확인에 쓰는 MemberService와 요청마다 쿼리 수를 기록하는 QueryCountMetricRecorder 제외
+	 * 관리자 확인 호출을 따로 확인하는 MemberService와 요청마다 쿼리 수를 기록하는 QueryCountMetricRecorder 제외
 	 */
 	private Object[] guardedServices() {
 		return Stream.of(MockedServices.class.getAnnotation(MockitoBean.class).types())
@@ -151,6 +151,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		} else {
 			// 거절한 요청이 서비스까지 가지 않았는지 보려고 앞선 호출 기록 삭제
 			clearInvocations(guardedServices());
+			clearInvocations(memberService);
 			expectError(api.request(), ErrorCode.UNAUTHORIZED_ACCESS);
 			expectError(api.request().cookie(EXPIRED_SESSION), ErrorCode.UNAUTHORIZED_ACCESS);
 			errors.add(toRow(ErrorCode.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
@@ -165,6 +166,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			for (Object service : guardedServices()) {
 				then(service).shouldHaveNoInteractions();
 			}
+			// 관리자 API의 403은 권한 확인 한 번만 허용
+			if (access == Access.ADMIN) {
+				then(memberService).should().isActiveAdmin(MEMBER_ID);
+			}
+			then(memberService).shouldHaveNoMoreInteractions();
 		}
 		if (hasParameter(api, RequestBody.class)) {
 			for (String body : List.of("", "{")) {
