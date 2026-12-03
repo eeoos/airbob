@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.wishlist;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -99,8 +100,8 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(toNameJson("서울 여행")))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.id").value(42))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is(42)))
 				.andDo(documentHandler(sessionCookie(),
 					requestFields(nameField()),
 					successResponse(
@@ -155,8 +156,8 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(toNameJson("부산 여행")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.id").value(42))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is(42)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("wishlistId").description("이름을 바꿀 위시리스트 ID")),
 					requestFields(nameField()),
@@ -217,7 +218,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		void deletesOwnWishlist() throws Exception {
 			mockMvc.perform(delete(WISHLIST, 42).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data").doesNotExist())
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("wishlistId").description("삭제할 위시리스트 ID")),
@@ -262,10 +263,10 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION).param("accommodationId", "101").param("size", "2"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.wishlists[0].is_contained").value(true))
-				.andExpect(jsonPath("$.data.wishlists[0].wishlist_accommodation_id").value(501))
-				.andExpect(jsonPath("$.data.wishlists[1].is_contained").value(false))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.wishlists[0].is_contained").value(is(true)))
+				.andExpect(jsonPath("$.data.wishlists[0].wishlist_accommodation_id").value(is(501)))
+				.andExpect(jsonPath("$.data.wishlists[1].is_contained").value(is(false)))
 				.andExpect(jsonPath("$.data.wishlists[1].wishlist_accommodation_id").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlists[1].thumbnail_image_url").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(),
@@ -303,7 +304,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.wishlists[0].is_contained").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlists[0].wishlist_accommodation_id").value(nullValue()))
-				.andExpect(jsonPath("$.data.page_info.has_next").value(false))
+				.andExpect(jsonPath("$.data.page_info.has_next").value(is(false)))
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));
 
 			then(wishlistService).should().getWishlists(
@@ -322,7 +323,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.wishlists[0].created_at").value("2027-01-10T02:00:00.123456Z"))
+				.andExpect(jsonPath("$.data.wishlists[0].created_at").value(is("2027-01-10T02:00:00.123456Z")))
 				.andExpect(jsonPath("$.data.wishlists[1].created_at").value(nullValue()));
 		}
 

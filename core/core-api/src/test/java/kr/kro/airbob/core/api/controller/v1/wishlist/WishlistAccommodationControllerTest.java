@@ -1,7 +1,9 @@
 package kr.kro.airbob.core.api.controller.v1.wishlist;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.comparesEqualTo;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -96,10 +98,10 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).param("accommodationId", "101").param("wishlistId", "42"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(true))
-				.andExpect(jsonPath("$.data.target_wishlist_contains").value(false))
-				.andExpect(jsonPath("$.data.target_wishlist_found").value(true))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(is(true)))
+				.andExpect(jsonPath("$.data.target_wishlist_contains").value(is(false)))
+				.andExpect(jsonPath("$.data.target_wishlist_found").value(is(true)))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(
 						parameterWithName("accommodationId").description("저장 여부를 확인할 숙소 ID. 숙소의 존재와 공개 상태는 미확인"),
@@ -120,10 +122,10 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).param("accommodationId", "101").param("wishlistId", "42"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(membership.inAnyWishlist()))
+				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(is(membership.inAnyWishlist())))
 				.andExpect(
 					jsonPath("$.data.target_wishlist_contains").value(equalTo(membership.targetWishlistContains())))
-				.andExpect(jsonPath("$.data.target_wishlist_found").value(membership.targetWishlistFound()));
+				.andExpect(jsonPath("$.data.target_wishlist_found").value(is(membership.targetWishlistFound())));
 		}
 
 		@Test
@@ -134,9 +136,9 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).param("accommodationId", "101"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(true))
+				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(is(true)))
 				.andExpect(jsonPath("$.data.target_wishlist_contains").value(nullValue()))
-				.andExpect(jsonPath("$.data.target_wishlist_found").value(false));
+				.andExpect(jsonPath("$.data.target_wishlist_found").value(is(false)));
 		}
 
 		@Test
@@ -199,8 +201,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"accommodation_id\":101}"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.id").value(501))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is(501)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("숙소를 추가할 위시리스트 ID")),
 					requestFields(fieldWithPath("accommodation_id").description("추가할 공개 숙소 ID. 양수")),
@@ -256,8 +258,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(toMemoJson("역에서 가까운 숙소")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.id").value(501))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is(501)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("메모를 바꿀 숙소 연결 ID(wishlistAccommodationId)")),
 					requestFields(fieldWithPath("memo")
@@ -275,7 +277,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(toMemoJson("나".repeat(length))))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.id").value(501));
+				.andExpect(jsonPath("$.data.id").value(is(501)));
 		}
 
 		@ParameterizedTest
@@ -321,7 +323,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void deletesOwnItem() throws Exception {
 			mockMvc.perform(delete(ITEMS, 501).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data").doesNotExist())
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("삭제할 숙소 연결 ID(wishlistAccommodationId)")),
@@ -374,10 +376,10 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION).param("size", "1"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.wishlist_name").value("서울 여행"))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.wishlist_name").value(is("서울 여행")))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.state").value(nullValue()))
-				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(true))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(is(true)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("조회할 위시리스트 ID")),
 					queryParameters(cursorParameters()),
@@ -418,10 +420,10 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.wishlist_name").value("서울 여행"))
+				.andExpect(jsonPath("$.data.wishlist_name").value(is("서울 여행")))
 				.andExpect(jsonPath("$.data.wishlist_accommodations").isArray())
 				.andExpect(jsonPath("$.data.wishlist_accommodations").isEmpty())
-				.andExpect(jsonPath("$.data.page_info.current_size").value(0));
+				.andExpect(jsonPath("$.data.page_info.current_size").value(is(0)));
 		}
 
 		@Test
@@ -441,9 +443,11 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.country").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.city").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.district").value(nullValue()))
-				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.total_count").value(0))
-				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.average_rating").value(0))
-				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(true));
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.total_count").value(is(0)))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.average_rating").isNumber())
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.average_rating")
+					.value(comparesEqualTo(BigDecimal.ZERO), BigDecimal.class))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(is(true)));
 		}
 
 		@Test
@@ -461,7 +465,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(
-					jsonPath("$.data.wishlist_accommodations[0].created_at").value("2027-01-10T02:00:00.123456Z"))
+					jsonPath("$.data.wishlist_accommodations[0].created_at").value(is("2027-01-10T02:00:00.123456Z")))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[1].created_at").value(nullValue()));
 		}
 

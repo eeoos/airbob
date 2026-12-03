@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.auth;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -70,7 +71,7 @@ class AuthControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(CREDENTIALS))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data").doesNotExist())
 				.andExpect(cookie().value("SESSION_ID", "issued-session"))
 				.andExpect(cookie().httpOnly("SESSION_ID", true))
@@ -107,8 +108,8 @@ class AuthControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"docs@example.invalid\",\"password\":\"   \"}"))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.errors[0].field").value("password"))
-				.andExpect(jsonPath("$.error.errors[0].value").value("[REDACTED]"));
+				.andExpect(jsonPath("$.error.errors[0].field").value(is("password")))
+				.andExpect(jsonPath("$.error.errors[0].value").value(is("[REDACTED]")));
 		}
 
 		@ParameterizedTest(name = "{2}")
@@ -135,7 +136,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		void invalidatesRequestedSession() throws Exception {
 			mockMvc.perform(post(LOGOUT).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data").doesNotExist())
 				.andExpect(header().doesNotExist("Set-Cookie"))
 				.andDo(documentHandler(sessionCookie(), emptySuccessResponse()));
@@ -156,10 +157,10 @@ class AuthControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ME).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.id").value(MEMBER_ID))
-				.andExpect(jsonPath("$.data.email").value("docs@example.invalid"))
-				.andExpect(jsonPath("$.data.nickname").value("여행자"))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is((int)MEMBER_ID)))
+				.andExpect(jsonPath("$.data.email").value(is("docs@example.invalid")))
+				.andExpect(jsonPath("$.data.nickname").value(is("여행자")))
 				.andExpect(jsonPath("$.data.thumbnail_image_url").doesNotExist())
 				.andDo(documentHandler(sessionCookie(),
 					successResponse(
@@ -177,8 +178,8 @@ class AuthControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ME).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.id").value(MEMBER_ID))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is((int)MEMBER_ID)))
 				.andExpect(jsonPath("$.data.email").value(nullValue()))
 				.andExpect(jsonPath("$.data.nickname").value(nullValue()));
 		}

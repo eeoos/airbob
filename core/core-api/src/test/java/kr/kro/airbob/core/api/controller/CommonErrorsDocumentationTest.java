@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -108,8 +109,8 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 
 		mockMvc.perform(get("/api/v1/members/wishlists").cookie(SESSION))
 			.andExpect(status().isInternalServerError())
-			.andExpect(jsonPath("$.success").value(false))
-			.andExpect(jsonPath("$.error.code").value(ErrorCode.INTERNAL_SERVER_ERROR.getCode()));
+			.andExpect(jsonPath("$.success").value(is(false)))
+			.andExpect(jsonPath("$.error.code").value(is(ErrorCode.INTERNAL_SERVER_ERROR.getCode())));
 	}
 
 	private void documentCommonErrors(Api api) throws Exception {
@@ -188,15 +189,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	private MvcResult expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode) throws Exception {
 		return mockMvc.perform(request)
 			.andExpect(status().is(errorCode.getStatus().value()))
-			.andExpect(jsonPath("$.success").value(false))
-			.andExpect(jsonPath("$.error.code").value(errorCode.getCode()))
+			.andExpect(jsonPath("$.success").value(is(false)))
+			.andExpect(jsonPath("$.error.code").value(is(errorCode.getCode())))
 			.andReturn();
 	}
 
-	/**
-	 * 상태와 코드에 더해 MVC가 처리한 원인 예외의 타입까지 단언
-	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등)으로 대신 통과하지 않게 하려는 것
-	 */
 	/**
 	 * 쿠키 없는 요청에서 MVC 쿠키 리졸버가 세션 쿠키 누락으로 실패하는 인자
 	 * defaultValue·@Nullable·이름 생략 같은 필수 여부 판정은 Spring에 맡김
@@ -224,6 +221,10 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		return required;
 	}
 
+	/**
+	 * 상태와 코드에 더해 MVC가 처리한 원인 예외의 타입까지 단언
+	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등)으로 대신 통과하지 않게 하려는 것
+	 */
 	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode,
 		Class<? extends Exception> cause) throws Exception {
 		assertThat(expectError(request, errorCode).getResolvedException()).isInstanceOf(cause);

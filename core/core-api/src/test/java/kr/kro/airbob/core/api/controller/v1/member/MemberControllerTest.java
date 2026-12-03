@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller.v1.member;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -73,7 +74,7 @@ class MemberControllerTest extends ControllerDocsTest {
 				{"nickname":"여행자","email":"docs@example.invalid","password":"example-password",\
 				"thumbnail_image_url":"https://example.invalid/profile.jpg"}"""))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data").doesNotExist())
 				.andExpect(header().doesNotExist("Set-Cookie"))
 				.andDo(documentHandler(

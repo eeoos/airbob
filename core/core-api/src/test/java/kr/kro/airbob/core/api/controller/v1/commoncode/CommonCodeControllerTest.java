@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.commoncode;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
@@ -45,9 +46,9 @@ class CommonCodeControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(CODES, "amenity_type"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data[0].code").value("WIFI"))
-				.andExpect(jsonPath("$.data[0].sort_order").value(-1))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data[0].code").value(is("WIFI")))
+				.andExpect(jsonPath("$.data[0].sort_order").value(is(-1)))
 				.andExpect(jsonPath("$.data[0].description").doesNotExist())
 				.andExpect(jsonPath("$.data[0].active").doesNotExist())
 				.andDo(documentHandler(
@@ -66,7 +67,7 @@ class CommonCodeControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(CODES, "inactive_group").cookie(new Cookie("SESSION_ID", "expired-session")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data").isArray())
 				.andExpect(jsonPath("$.data").isEmpty());
 		}
