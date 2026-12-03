@@ -195,10 +195,6 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	}
 
 	/**
-	 * 상태와 코드에 더해 MVC가 처리한 원인 예외의 타입까지 단언
-	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등)으로 대신 통과하지 않게 하려는 것
-	 */
-	/**
 	 * 쿠키 없는 요청에서 MVC 쿠키 리졸버가 세션 쿠키 누락으로 실패하는 인자
 	 * defaultValue·@Nullable·이름 생략 같은 필수 여부 판정은 Spring에 맡김
 	 */
@@ -225,6 +221,10 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		return required;
 	}
 
+	/**
+	 * 상태와 코드에 더해 MVC가 처리한 원인 예외의 타입까지 단언
+	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등)으로 대신 통과하지 않게 하려는 것
+	 */
 	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode,
 		Class<? extends Exception> cause) throws Exception {
 		assertThat(expectError(request, errorCode).getResolvedException()).isInstanceOf(cause);

@@ -44,6 +44,8 @@ import kr.kro.airbob.test.api.RestDocsUtils;
  * 서비스 목은 {@code @Autowired}로 주입
  * 응답 값 단언은 {@code jsonPath(...).value(is(...))}처럼 Matcher로 작성
  * 리터럴을 넘기는 {@code value(true)}·{@code value(10)}은 {@code [true]}·{@code "10"}처럼 JSON 타입이 바뀐 값도 통과
+ * 소수 필드는 {@code isNumber()} 확인 뒤 {@code value(comparesEqualTo(...), BigDecimal.class)}로 값만 비교
+ * {@code is(0)}은 같은 값인 {@code 0.00}을 거부
  */
 @SpringBootTest(classes = ControllerTestApplication.class)
 @ActiveProfiles("test")
