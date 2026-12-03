@@ -144,7 +144,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 패키지는 소문자, 클래스는 대문자로 시작하는 카멜 표기, 메서드·변수는 소문자로 시작하는 카멜 표기, 상수는 대문자와 `_`(2.4·2.5·2.9·2.11·2.12) | `PaymentStatus`, `readActive`, `MAX_PAGE_NUMBER` | 대문자로 시작하는 `void` 메서드 이름은 Spotless. 그 밖은 리뷰(도입할 때 위반 0) |
 | 테스트 메서드에는 `_`를 쓸 수 있다. Spring Data 파생 쿼리에는 쓰지 않는다(2.9) | `existsByWishlistMemberIdAndAccommodationId` | 리뷰 |
 | 클래스는 명사, 인터페이스는 명사나 형용사로 짓는다(2.6·2.7) | | 리뷰 |
-| 메서드는 동사나 전치사로 시작한다(2.10). 예외는 테스트에서 JUnit이 `@MethodSource`로 고르는 인자 제공 메서드다. 이름을 지정해 연결할 때는 돌려주는 데이터를 명사로 짓는다. 이름을 생략하면 JUnit이 테스트 메서드와 같은 이름의 제공 메서드를 찾으므로 그 이름을 그대로 쓴다 | `readActive`, `toCondition`, `withTicker`. 테스트 `rejectsInvalidUpdates`는 `@MethodSource("invalidUpdates")`로 제공 메서드 `invalidUpdates`와 연결 | 역할별 동사는 아래 표. 그 밖은 리뷰 |
+| 메서드는 동사나 전치사로 시작한다(2.10). 예외는 테스트 코드에서 테스트 데이터·픽스처·REST Docs 서술자를 만들어 돌려주는 도우미로, 돌려주는 것을 명사로 짓는다. JUnit이 `@MethodSource`로 고르는 인자 제공 메서드도 여기에 든다. 단 `@MethodSource`의 이름을 생략하면 JUnit이 테스트 메서드와 같은 이름의 제공 메서드를 찾으므로 그 이름을 그대로 쓴다. 테스트 메서드와 동작하는 도우미(요청 보내기, 단언, 상태 준비)는 동사로 시작한다 | `readActive`, `toCondition`, `withTicker`. 값을 돌려주는 테스트 도우미는 `invalidUpdates`(`@MethodSource("invalidUpdates")`로 연결), `sessionCookie`, `pageInfoFields`, `accommodation(...)`. 동작하는 도우미는 `signInAsAdmin`, `documentError` | 역할별 동사는 아래 표. 그 밖은 리뷰 |
 | 1글자 이름은 반복문 변수나 람다 파라미터처럼 잠깐 쓰는 변수에만 쓴다(2.13) | | 리뷰 |
 | 테스트 클래스는 `Test`로 끝난다(2.8). 테스트 메서드(물려받은 것 포함)를 가진 구체 클래스, ArchUnit의 `@AnalyzeClasses` 클래스, `@Nested` 클래스를 감싸는 클래스가 대상이다. 테스트 메서드가 있으면 JUnit이 실행하지 않는 `private` 클래스나 `@Nested` 없는 내부 클래스도 대상이다. 추상 클래스와 인터페이스는 테스트 메서드가 있어도 그 때문에 대상이 되지는 않지만, `@Nested` 클래스를 감싸면 대상이다. 정적 중첩 테스트 클래스를 담기만 한 클래스는 대상이 아니다 | `ReservationTest`, `StatusTransitionTest` | ArchUnit `TestNamingRulesTest` |
 
@@ -167,7 +167,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 
 - **Reader 동사를 결과로 나누는 이유.** 이름만 보고 값이 없을 때를 안다. `read`는 예외를 던지고, `find`는 빈 `Optional`을 돌려준다. Spring Data의 `findById`와도 맞는다. Service와 Controller는 조회 동사를 `get` 하나로 둔다. 호출하는 쪽이 Reader의 구분을 알 필요가 없어서다.
 - **Reader 검사 범위.** public 메서드와, 다른 main 클래스가 부르는 메서드를 본다. 그래서 package-private이어도 Service가 부르면 대상이다. 테스트에서만 부르는 메서드는 Reader의 조회 어휘가 아니어서 뺀다. 예: 검색 쿼리를 만드는 `AccommodationDocumentReader.buildQuery`, 테스트용 팩토리 `CommonCodeReader.withTicker`.
-- **인자 제공 메서드를 명사로 짓는 이유.** 동작이 아니라 테스트에 넣을 데이터를 가리키는 이름이다. JUnit 사용자 가이드의 예(`stringProvider`)도 그렇다. 2026-12-03에 경계를 적을 때 저장소의 제공 메서드 선언 31개가 모두 데이터를 나타내는 명사구였다. 규칙 문구에 경계가 없어 리뷰마다 판정이 갈렸다(R4a Codex 재리뷰).
+- **테스트 값 도우미를 명사로 짓는 이유.** 동작이 아니라 테스트에 넣을 값을 가리키는 이름이다. JUnit 사용자 가이드의 예(`stringProvider`)도 그렇다. 2026-12-03에 경계를 적을 때 저장소의 제공 메서드 선언 31개가 모두 명사구였고, REST Docs 기반 클래스의 서술자 도우미(`sessionCookie`, `successResponse` 등)와 픽스처 도우미(`accommodation(...)`)도 명사였다. 처음에는 제공 메서드만 예외로 적었다가, 같은 날 #245 Claude 리뷰에서 픽스처·서술자 도우미가 다시 걸려 범위를 넓혔다. 규칙 문구에 경계가 없으면 리뷰마다 판정이 갈린다(R4a Codex 재리뷰).
 - **테스트 메서드 이름을 Spotless로 막는 이유.** [코드 규칙](#코드-규칙)의 단언 제한과 같다. 모든 모듈에 적용되고, API 문서 테스트만 바뀐 PR에서도 돈다.
   - 정규식은 `void` 메서드 선언만 본다. 값을 돌려주는 `@TestFactory` 메서드는 리뷰가 본다(도입할 때 0개).
   - 한글은 유니코드 한글 문자 전체(`\p{IsHangul}`)로 판별해 분해된 자모도 잡는다.
