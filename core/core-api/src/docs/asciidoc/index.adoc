@@ -60,4 +60,6 @@ include::member.adoc[]
 
 include::common-code.adoc[]
 
+include::accommodation.adoc[]
+
 include::wishlist.adoc[]

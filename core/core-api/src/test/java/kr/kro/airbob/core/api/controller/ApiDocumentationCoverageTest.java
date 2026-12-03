@@ -31,18 +31,7 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	 * 도메인 PR마다 감소, 모두 옮기면 삭제
 	 */
 	private static final Set<String> PENDING = Set.of(
-		"accommodation-host/delete-accommodation",
-		"accommodation-host/delete-accommodation-image",
-		"accommodation-host/get-host-accommodation-detail",
-		"accommodation-host/get-host-accommodations",
-		"accommodation-host/publish-accommodation",
-		"accommodation-host/register-accommodation",
-		"accommodation-host/unpublish-accommodation",
-		"accommodation-host/update-accommodation",
-		"accommodation-host/upload-accommodation-images",
 		"accommodation-search/get-search-results",
-		"accommodation/get-accommodation",
-		"accommodation/get-accommodation-availability",
 		"coupon-admin/change-quantity",
 		"coupon-admin/create-coupon",
 		"coupon-admin/delete-coupon",

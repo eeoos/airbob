@@ -56,7 +56,6 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
-import kr.kro.airbob.core.domain.image.StoredImage;
 
 @SpringBootTest(classes = AccommodationUploadHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -87,31 +86,6 @@ class AccommodationUploadHttpTest {
 		given(redis.opsForValue()).willReturn(values);
 		given(values.get("SESSION:upload-contract-session")).willReturn(10L);
 		given(redis.hasKey("MEMBER_SESSION_ACTIVE:10")).willReturn(true);
-	}
-
-	@Test
-	void repeatedImagePartsBindToRealController() throws Exception {
-		given(imageService.uploadImages(eq(101L), anyList(), eq(10L)))
-			.willReturn(List.of(new StoredImage(1L, "https://example.invalid/image.png")));
-		var response = upload(2, 3);
-		assertThat(response.statusCode()).isEqualTo(201);
-		assertThat(mapper.readTree(response.body()).at("/data/uploaded_images/0/id").asLong()).isEqualTo(1L);
-		then(imageService).should().uploadImages(eq(101L), argThat(files -> files.size() == 2), eq(10L));
-	}
-
-	@Test
-	void missingImagePartIsBadRequest() throws Exception {
-		assertError(upload(), 400, "C001");
-	}
-
-	@Test
-	void jsonBodyIsRejectedAsUnsupportedMediaType() throws Exception {
-		var request = HttpRequest
-			.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/accommodations/101/images"))
-			.timeout(Duration.ofSeconds(5)).header("Cookie", "SESSION_ID=upload-contract-session")
-			.header("Content-Type", "application/json").POST(BodyPublishers.ofString("{}"))
-			.build();
-		assertError(client.send(request, HttpResponse.BodyHandlers.ofString()), 415, "C011");
 	}
 
 	@Test

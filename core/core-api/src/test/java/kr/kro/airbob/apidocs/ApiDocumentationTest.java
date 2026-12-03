@@ -97,19 +97,11 @@ import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
-import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.AccommodationImageService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
-import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetail;
-import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
-import kr.kro.airbob.core.domain.accommodation.HostAccommodationPage;
-import kr.kro.airbob.core.domain.accommodation.HostAccommodationProjection;
-import kr.kro.airbob.core.domain.accommodation.PublicAccommodationDetail;
-import kr.kro.airbob.core.domain.accommodation.PublishingFieldRequiredException;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
-import kr.kro.airbob.core.domain.accommodation.port.AccommodationAvailability;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
@@ -137,7 +129,6 @@ import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.image.EmptyImageFileException;
 import kr.kro.airbob.core.domain.image.ImageFileSizeExceededException;
 import kr.kro.airbob.core.domain.image.ImageUploadException;
-import kr.kro.airbob.core.domain.image.InsufficientImageCountException;
 import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.member.Member;
@@ -219,13 +210,11 @@ import kr.kro.airbob.core.domain.settlement.SettlementSummary;
 import kr.kro.airbob.core.domain.statistics.DailyRevenueTotal;
 import kr.kro.airbob.core.domain.statistics.RevenueStatsService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
-import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.resolver.CouponCampaignCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.ReviewCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
-import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.BaseException;
 import kr.kro.airbob.core.support.error.InvalidInputException;
 import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
@@ -440,20 +429,6 @@ class ApiDocumentationTest {
 	}
 
 	@Test
-	void draftAccommodationPreservesNullableAddressAndPolicyFields() throws Exception {
-		HostAccommodationDetail draft = new HostAccommodationDetail(
-			new HostAccommodationDetailProjection(101L, null, null, null,
-				null, null, null, null, null, null, null, null, null, null, null, null, null, null, null),
-			List.of(), List.of());
-		given(context.getBean(AccommodationQueryService.class).getHostAccommodationDetail(101L, 10L)).willReturn(draft);
-		String body = mvc.perform(get("/api/v1/profile/host/accommodations/101").cookie(SESSION))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(specification("client"), "/api/v1/profile/host/accommodations/{accommodationId}", "get", "200",
-			body);
-		assertThat(mapper.readTree(body).at("/data/address/city").isNull()).isTrue();
-	}
-
-	@Test
 	void uploadsAndSearchDescribeBrowserInputs() throws Exception {
 		JsonNode spec = specification("client");
 		for (String path : List.of("/api/v1/accommodations/{accommodationId}/images",
@@ -467,197 +442,6 @@ class ApiDocumentationTest {
 		assertThat(search.path("parameters").findValuesAsText("name"))
 			.contains("destination", "topLeftLat", "minPrice", "checkIn", "page", "size")
 			.doesNotContain("mapBounds", "searchRequest", "pageable", "valid", "validDateRange", "totalGuests", "sort");
-	}
-
-	@Test
-	void accommodationPatchContractAcceptsNullFieldsAndLocalTimes() throws Exception {
-		JsonNode spec = specification("client");
-		JsonNode schema = spec.at("/components/schemas/AccommodationRequestUpdate");
-		ObjectNode omitted = mapper.createObjectNode();
-		schema.path("properties").fieldNames().forEachRemaining(omitted::putNull);
-		validateInstance(spec, schema, omitted);
-		for (String invalid : List.of("{\"base_price\":0}", "{\"amenity_infos\":[{\"name\":\"WIFI\",\"count\":-1}]}",
-			"{\"occupancy_policy_info\":{\"max_occupancy\":0,\"infant_occupancy\":0,\"pet_occupancy\":0}}",
-			"{\"occupancy_policy_info\":{\"max_occupancy\":1,\"infant_occupancy\":-1,\"pet_occupancy\":0}}",
-			"{\"occupancy_policy_info\":{\"max_occupancy\":1,\"infant_occupancy\":0,\"pet_occupancy\":-1}}")) {
-			ObjectNode root = ((ObjectNode)schema).deepCopy();
-			root.set("components", spec.path("components"));
-			assertThat(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(root)
-				.validate(mapper.readTree(invalid))).as(invalid).isNotEmpty();
-		}
-		String path = "/api/v1/accommodations/{accommodationId}";
-		String unchanged = mvc
-			.perform(
-				patch(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(omitted.toString()))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "patch", "200", unchanged);
-		String times = """
-			{"name":"가상 숙소","description":"첫째 줄\\n둘째 줄","currency":"KRW","check_in_time":"15:00","check_out_time":"11:00:00"}
-			""";
-		validateInstance(spec, schema, mapper.readTree(times));
-		mvc.perform(patch(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(times))
-			.andExpect(status().isOk());
-		then(context.getBean(AccommodationCommandService.class)).should().updateAccommodation(eq(101L),
-			argThat(update -> java.time.LocalTime.of(15, 0).equals(update.patch().checkInTime())
-				&& java.time.LocalTime.of(11, 0).equals(update.patch().checkOutTime())),
-			eq(10L));
-	}
-
-	@Test
-	void accommodationAvailabilityHasOnlyIdAndReturnsExclusiveDateBoundaries() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/accommodations/{accommodationId}/availability";
-		JsonNode operation = spec.path("paths").path(path).path("get");
-		assertThat(operation.path("parameters").findValuesAsText("name")).containsExactly("accommodationId");
-		assertThat(operation.has("requestBody")).isFalse();
-		assertThat(operation.path("security").isEmpty()).isTrue();
-		given(context.getBean(AccommodationQueryService.class).getAccommodationAvailability(101L))
-			.willReturn(new AccommodationAvailability(LocalDate.parse("2027-01-01"), LocalDate.parse("2027-04-01"),
-				List.of(new AccommodationAvailability.DateRange(LocalDate.parse("2027-01-10"),
-					LocalDate.parse("2027-01-12")))));
-		String body = mvc.perform(get(path, 101)).andExpect(status().isOk()).andReturn().getResponse()
-			.getContentAsString();
-		validateResponse(spec, path, "get", "200", body);
-		assertThat(mapper.readTree(body).at("/data/unavailable_ranges/0/end_date_exclusive").asText())
-			.isEqualTo("2027-01-12");
-		assertThat(mapper.readTree(body).at("/data/booking_window_end_exclusive").asText()).isEqualTo("2027-04-01");
-	}
-
-	@Test
-	void accommodationDetailPreservesNullableFieldsAndOptionalAuthentication() throws Exception {
-		var detail = new PublicAccommodationDetail(new AccommodationDetailSnapshot(101L, "가상 숙소", "숙소 설명", "APARTMENT",
-			100000L, null, LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul",
-			new AccommodationDetailSnapshot.AddressSummary("대한민국", null, "서울", null),
-			new AccommodationDetailSnapshot.Coordinate(37.5, 127.0),
-			new AccommodationDetailSnapshot.Host(10L, null, null),
-			new AccommodationDetailSnapshot.Policy(4, 1, 0), List.of(), List.of(),
-			new AccommodationDetailSnapshot.ReviewSummary(0, BigDecimal.ZERO)), false);
-		var service = context.getBean(AccommodationQueryService.class);
-		given(service.getAccommodation(101L, null)).willReturn(detail);
-		String body = mvc.perform(get("/api/v1/accommodations/101")).andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(specification("client"), "/api/v1/accommodations/{accommodationId}", "get", "200", body);
-		assertThat(mapper.readTree(body).at("/data/currency").isNull()).isTrue();
-		assertThat(mapper.readTree(body).at("/data/host/nickname").isNull()).isTrue();
-		assertThat(mapper.readTree(body).at("/data/is_in_wishlist").asBoolean()).isFalse();
-		then(service).should().getAccommodation(101L, null);
-
-		given(service.getAccommodation(101L, 10L)).willReturn(detail);
-		String authenticated = mvc.perform(get("/api/v1/accommodations/101").cookie(SESSION))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(specification("client"), "/api/v1/accommodations/{accommodationId}", "get", "200",
-			authenticated);
-		then(service).should().getAccommodation(101L, 10L);
-	}
-
-	@Test
-	void accommodationHostListDocumentsDraftNullsAndOnlyUserSuppliedFilters() throws Exception {
-		var draft = new HostAccommodationProjection(101L, null, null, AccommodationStatus.DRAFT, null,
-			null, null, null, null, null);
-		given(context.getBean(AccommodationQueryService.class).getMyAccommodations(eq(10L), any(),
-			eq(AccommodationStatus.DRAFT)))
-			.willReturn(new HostAccommodationPage(List.of(draft), new CursorResponse.PageInfo(false, null, 1)));
-		String path = "/api/v1/profile/host/accommodations";
-		String body = mvc.perform(get(path).cookie(SESSION).param("status", "DRAFT")).andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
-		JsonNode spec = specification("client");
-		validateResponse(spec, path, "get", "200", body);
-		assertThat(spec.path("paths").path(path).path("get").path("parameters").findValuesAsText("name"))
-			.containsExactlyInAnyOrder("status", "cursor", "size");
-		then(context.getBean(AccommodationQueryService.class)).should().getMyAccommodations(eq(10L),
-			argThat(request -> request.size() == 20 && request.lastId() == null && request.lastCreatedAt() == null),
-			eq(AccommodationStatus.DRAFT));
-		String invalid = mvc.perform(get(path).cookie(SESSION).param("status", "UNKNOWN"))
-			.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "get", "400", "C004", invalid);
-	}
-
-	@Test
-	void accommodationHostListBindsCursorAndRejectsInvalidInputs() throws Exception {
-		String path = "/api/v1/profile/host/accommodations";
-		JsonNode spec = specification("client");
-		var service = context.getBean(AccommodationQueryService.class);
-		given(service.getMyAccommodations(eq(10L), any(), eq(AccommodationStatus.DRAFT)))
-			.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
-		LocalDateTime createdAt = LocalDateTime.parse("2027-01-01T12:30:00");
-		String cursor = new CursorEncoder(mapper).encode(new CursorData(80L, createdAt));
-		String body = mvc
-			.perform(get(path).cookie(SESSION).param("cursor", cursor).param("size", "7").param("status", "DRAFT"))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "get", "200", body);
-		then(service).should().getMyAccommodations(eq(10L),
-			argThat(
-				request -> request.size() == 7 && request.lastId() == 80L && createdAt.equals(request.lastCreatedAt())),
-			eq(AccommodationStatus.DRAFT));
-
-		String malformed = mvc.perform(get(path).cookie(SESSION).param("cursor", "%%%"))
-			.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "get", "400", "C010", malformed);
-		String oversized = mvc.perform(get(path).cookie(SESSION).param("size", "51"))
-			.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "get", "400", "C006", oversized);
-		String anonymous = mvc.perform(get(path)).andExpect(status().isUnauthorized())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "get", "401", "M004", anonymous);
-		then(service).shouldHaveNoMoreInteractions();
-	}
-
-	@Test
-	void accommodationCreationAndPublishingDocumentActualInputsAndErrors() throws Exception {
-		JsonNode spec = specification("client");
-		AccommodationCommandService service = context.getBean(AccommodationCommandService.class);
-		given(service.createAccommodation(10L)).willReturn(101L);
-		String created = mvc.perform(post("/api/v1/accommodations").cookie(SESSION)).andExpect(status().isCreated())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, "/api/v1/accommodations", "post", "201", created);
-		assertThat(spec.path("paths").path("/api/v1/accommodations").path("post").has("requestBody")).isFalse();
-		String publishPath = "/api/v1/accommodations/{accommodationId}/publish";
-		assertThat(spec.path("paths").path(publishPath).path("patch").has("requestBody")).isFalse();
-		willThrow(new PublishingFieldRequiredException("addressInfo", "주소 정보가 누락되었습니다."))
-			.given(service).publishAccommodation(101L, 10L);
-		String missingFields = mvc.perform(patch(publishPath, 101).cookie(SESSION)).andExpect(status().isBadRequest())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, publishPath, "patch", "400", "A009", missingFields);
-		assertThat(mapper.readTree(missingFields).at("/error/errors/0/field").asText()).isEqualTo("addressInfo");
-		assertThat(mapper.readTree(missingFields).at("/error/errors/0/reason").asText()).isEqualTo("주소 정보가 누락되었습니다.");
-		willThrow(new InsufficientImageCountException("이미지가 최소 1장 필요합니다."))
-			.given(service).publishAccommodation(101L, 10L);
-		String noImages = mvc.perform(patch(publishPath, 101).cookie(SESSION)).andExpect(status().isBadRequest())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, publishPath, "patch", "400", "A006", noImages);
-		willThrow(new AccommodationNotFoundException()).given(service).updateAccommodation(eq(101L), any(), eq(10L));
-		String inaccessible = mvc.perform(patch("/api/v1/accommodations/101").cookie(SESSION)
-			.contentType(MediaType.APPLICATION_JSON).content("{}"))
-			.andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, "/api/v1/accommodations/{accommodationId}", "patch", "404", "A001", inaccessible);
-	}
-
-	@Test
-	void accommodationMultipartResponsesIncludeFileIdsAndParserErrors() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/accommodations/{accommodationId}/images";
-		AccommodationImageService service = context.getBean(AccommodationImageService.class);
-		var missing = mvc.perform(multipart(path, 101).cookie(SESSION)).andExpect(status().isBadRequest()).andReturn()
-			.getResponse();
-		assertDocumentedError(spec, path, "post", "400", "C001", missing.getContentAsString());
-		var unsupported = mvc
-			.perform(post(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"))
-			.andExpect(status().isUnsupportedMediaType()).andReturn().getResponse();
-		assertDocumentedError(spec, path, "post", "415", "C011", unsupported.getContentAsString());
-		then(service).shouldHaveNoInteractions();
-		given(service.uploadImages(eq(101L), anyList(), eq(10L)))
-			.willReturn(List.of(new StoredImage(301L, "https://example.invalid/room.png")));
-		var file = new MockMultipartFile("images", "room.png", "image/png", new byte[] {1});
-		String uploaded = mvc.perform(multipart(path, 101).file(file).cookie(SESSION)).andExpect(status().isCreated())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "post", "201", uploaded);
-		assertThat(mapper.readTree(uploaded).at("/data/uploaded_images/0/id").asLong()).isEqualTo(301L);
-		willThrow(new org.springframework.web.multipart.MaxUploadSizeExceededException(10 * 1024 * 1024))
-			.given(service).uploadImages(eq(101L), anyList(), eq(10L));
-		String oversized = mvc.perform(multipart(path, 101).file(file).cookie(SESSION))
-			.andExpect(status().isPayloadTooLarge())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "413", "I009", oversized);
 	}
 
 	@Test
