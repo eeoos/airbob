@@ -464,6 +464,30 @@ class AccommodationCommandServiceTest {
 	}
 
 	@Test
+	@DisplayName("같은 편의시설의 개수 합계가 int 범위를 넘으면 C001 400으로 전체 수정을 거부한다")
+	void rejectAmenityCountOverflowBeforeMutation() {
+		Accommodation accommodation = mock(Accommodation.class);
+		AccommodationUpdate update = new AccommodationUpdate(
+			new AccommodationPatch("바뀌면 안 됨", null, null, null, null, null, null), null,
+			List.of(new NewAmenity("wifi", Integer.MAX_VALUE), new NewAmenity("WIFI", 1)), null);
+
+		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(1L, 2L, AccommodationStatus.DELETED))
+			.willReturn(Optional.of(accommodation));
+
+		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, update, 2L))
+			.isInstanceOfSatisfying(BaseException.class, exception -> {
+				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorCode().getCode()).isEqualTo("C001");
+			});
+
+		then(accommodation).should(never()).updateAccommodation(any());
+		then(accommodationAmenityRepository).shouldHaveNoInteractions();
+		then(accommodationHistoryRepository).shouldHaveNoInteractions();
+		then(cacheInvalidationPublisher).shouldHaveNoInteractions();
+		then(searchRefreshPublisher).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("숙소 공통 코드 식별자는 JVM Locale과 무관하게 ASCII 대문자로 정규화한다")
 	void normalizeCommonCodeIdentifiersWithRootLocale() {
 		Locale previousLocale = Locale.getDefault();
