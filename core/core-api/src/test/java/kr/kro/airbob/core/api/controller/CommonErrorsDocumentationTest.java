@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -108,8 +109,8 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 
 		mockMvc.perform(get("/api/v1/members/wishlists").cookie(SESSION))
 			.andExpect(status().isInternalServerError())
-			.andExpect(jsonPath("$.success").value(false))
-			.andExpect(jsonPath("$.error.code").value(ErrorCode.INTERNAL_SERVER_ERROR.getCode()));
+			.andExpect(jsonPath("$.success").value(is(false)))
+			.andExpect(jsonPath("$.error.code").value(is(ErrorCode.INTERNAL_SERVER_ERROR.getCode())));
 	}
 
 	private void documentCommonErrors(Api api) throws Exception {
@@ -188,8 +189,8 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	private MvcResult expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode) throws Exception {
 		return mockMvc.perform(request)
 			.andExpect(status().is(errorCode.getStatus().value()))
-			.andExpect(jsonPath("$.success").value(false))
-			.andExpect(jsonPath("$.error.code").value(errorCode.getCode()))
+			.andExpect(jsonPath("$.success").value(is(false)))
+			.andExpect(jsonPath("$.error.code").value(is(errorCode.getCode())))
 			.andReturn();
 	}
 

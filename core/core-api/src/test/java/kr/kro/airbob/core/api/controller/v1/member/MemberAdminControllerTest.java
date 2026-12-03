@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.member;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
@@ -60,9 +61,9 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(toRoleJson("ADMIN", "운영 관리자 지정")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.member_id").value(20))
-				.andExpect(jsonPath("$.data.role").value("ADMIN"))
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.member_id").value(is(20)))
+				.andExpect(jsonPath("$.data.role").value(is("ADMIN")))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("memberId").description("역할을 바꿀 대상 회원 ID. 요청자는 세션으로 정함")),
 					requestFields(

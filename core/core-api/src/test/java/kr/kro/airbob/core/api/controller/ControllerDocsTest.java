@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.api.controller;
 
+import static org.hamcrest.Matchers.is;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.springframework.restdocs.cookies.CookieDocumentation.cookieWithName;
@@ -41,6 +42,8 @@ import kr.kro.airbob.test.api.RestDocsUtils;
  * 그래서 하위 클래스에는 {@code @MockitoBean}·{@code @Import}·{@code @TestPropertySource} 추가 금지
  * (추가 시 컨텍스트가 하나 더 생겨 테스트 지연)
  * 서비스 목은 {@code @Autowired}로 주입
+ * 응답 값 단언은 {@code jsonPath(...).value(is(...))}처럼 Matcher로 작성
+ * 리터럴을 넘기는 {@code value(true)}·{@code value(10)}은 {@code [true]}·{@code "10"}처럼 JSON 타입이 바뀐 값도 통과
  */
 @SpringBootTest(classes = ControllerTestApplication.class)
 @ActiveProfiles("test")
@@ -148,8 +151,8 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	protected void documentError(ResultActions actions, ErrorCode errorCode, String situation) throws Exception {
 		MvcResult result = actions
 			.andExpect(status().is(errorCode.getStatus().value()))
-			.andExpect(jsonPath("$.success").value(false))
-			.andExpect(jsonPath("$.error.code").value(errorCode.getCode()))
+			.andExpect(jsonPath("$.success").value(is(false)))
+			.andExpect(jsonPath("$.error.code").value(is(errorCode.getCode())))
 			.andReturn();
 		DocumentedErrors.record(RestDocsUtils.toSnippetId(result.getHandler()), errorCode.getCode(),
 			errorCode.getStatus().value(), errorCode.getMessage(), situation);
