@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.FieldDescriptor;
@@ -138,14 +139,15 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 					successResponse(groupFields())));
 		}
 
-		@Test
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {"{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\"}",
+			"{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\",\"is_active\":null}"})
 		@DisplayName("그룹 코드의 앞뒤 공백을 지우고 생략·null인 선택 값은 null로 넘기며 응답은 정규화한 코드와 활성 상태다")
-		void trimsGroupCodeAndPassesOmittedValuesAsNull() throws Exception {
+		void trimsGroupCodeAndPassesOmittedValuesAsNull(String body) throws Exception {
 			given(commonCodeAdminService.createGroup(any()))
 				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", null, true));
 
-			mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\",\"is_active\":null}"))
+			mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.data.group_code").value("EXAMPLE_GROUP"))
 				.andExpect(jsonPath("$.data.active").value(true));
