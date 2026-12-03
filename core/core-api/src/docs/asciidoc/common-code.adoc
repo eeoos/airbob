@@ -1,0 +1,212 @@
+[[common-code]]
+== 공통 코드
+
+공통 코드는 화면의 선택 목록에 쓰는 식별자와 표시명이다. 대표 그룹은 `AMENITY_TYPE`(편의시설), `ACCOMMODATION_TYPE`(숙소 유형)이고, 관리자가 그룹을 더 만들 수 있다. 업무 API에는 표시명 `name`이 아닌 `code`를 보낸다.
+목록 API는 페이지 구분 없이 전체를 응답한다. 생성 응답에는 `Location` 헤더가 없으므로 응답의 `group_code`나 `code`를 다음 요청에 쓴다.
+
+[[common-code-get-common-codes]]
+=== 활성 공통 코드 조회
+
+`GET /api/v1/common-codes/{group}`
+
+로그인 없이 그룹의 활성 코드를 `sort_order` 오름차순(같으면 `code` 오름차순)으로 조회한다. 그룹과 코드가 모두 활성인 것만 응답한다.
+비활성 그룹이거나 활성 코드가 없으면 빈 배열이고, 없는 그룹은 404(`CC001`)이다.
+결과와 그룹 없음 상태는 서버 인스턴스마다 1분간 캐시하므로, 관리자가 바꾼 직후에는 이전 결과가 잠시 보일 수 있다.
+
+.요청
+include::{snippets}/common-code/get-common-codes/http-request.adoc[]
+
+.경로 매개변수
+include::{snippets}/common-code/get-common-codes/path-parameters.adoc[]
+
+.응답
+include::{snippets}/common-code/get-common-codes/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/common-code/get-common-codes/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/common-code/get-common-codes/common-errors.adoc[]
+
+.오류
+include::{snippets}/common-code/get-common-codes/error-codes.adoc[]
+
+[[common-code-admin-get-groups]]
+=== 공통 코드 그룹 조회
+
+`GET /api/v1/admin/common-code-groups`
+
+활성·비활성 그룹 전체를 `group_code` 오름차순으로 조회한다. 캐시하지 않는다. `active`는 그룹 자체의 활성 여부다.
+
+.요청
+include::{snippets}/common-code-admin/get-groups/http-request.adoc[]
+
+.쿠키
+include::{snippets}/common-code-admin/get-groups/request-cookies.adoc[]
+
+.응답
+include::{snippets}/common-code-admin/get-groups/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/common-code-admin/get-groups/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/common-code-admin/get-groups/common-errors.adoc[]
+
+.오류
+include::{snippets}/common-code-admin/get-groups/error-codes.adoc[]
+
+[[common-code-admin-create-group]]
+=== 공통 코드 그룹 생성
+
+`POST /api/v1/admin/common-code-groups`
+
+그룹을 만든다. 그룹 코드는 앞뒤 공백을 지우고 대문자로 저장한다. 같은 그룹은 동시 요청이어도 409(`CC004`)로 거절한다.
+공개 조회에 캐시된 그룹 없음 상태는 최대 1분 남을 수 있다.
+
+.요청
+include::{snippets}/common-code-admin/create-group/http-request.adoc[]
+
+.쿠키
+include::{snippets}/common-code-admin/create-group/request-cookies.adoc[]
+
+.요청 필드
+include::{snippets}/common-code-admin/create-group/request-fields.adoc[]
+
+.응답
+include::{snippets}/common-code-admin/create-group/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/common-code-admin/create-group/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/common-code-admin/create-group/common-errors.adoc[]
+
+.오류
+include::{snippets}/common-code-admin/create-group/error-codes.adoc[]
+
+[[common-code-admin-update-group]]
+=== 공통 코드 그룹 수정
+
+`PATCH /api/v1/admin/common-code-groups/{groupCode}`
+
+그룹 이름, 설명, 활성 상태를 부분 수정한다. 그룹 코드는 바꾸지 않는다.
+생략하거나 null인 필드는 그대로 두고, 설명을 빈 문자열로 보내면 비운다. 빈 객체도 받는다.
+`is_active`를 false로 바꾸면 공개 목록에서 그룹 전체를 숨기지만 하위 코드의 `active`는 그대로다. 공개 조회 반영에는 최대 1분이 걸린다.
+
+.요청
+include::{snippets}/common-code-admin/update-group/http-request.adoc[]
+
+.쿠키
+include::{snippets}/common-code-admin/update-group/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/common-code-admin/update-group/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/common-code-admin/update-group/request-fields.adoc[]
+
+.응답
+include::{snippets}/common-code-admin/update-group/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/common-code-admin/update-group/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/common-code-admin/update-group/common-errors.adoc[]
+
+.오류
+include::{snippets}/common-code-admin/update-group/error-codes.adoc[]
+
+[[common-code-admin-get-all]]
+=== 공통 코드 전체 조회
+
+`GET /api/v1/admin/common-codes/{group}`
+
+그룹의 활성 여부와 관계없이 활성·비활성 코드 전체를 `sort_order` 오름차순(같으면 `code` 오름차순)으로 조회한다. 캐시하지 않는다.
+코드가 없는 그룹은 빈 배열, 없는 그룹은 404(`CC001`)이다.
+
+.요청
+include::{snippets}/common-code-admin/get-all/http-request.adoc[]
+
+.쿠키
+include::{snippets}/common-code-admin/get-all/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/common-code-admin/get-all/path-parameters.adoc[]
+
+.응답
+include::{snippets}/common-code-admin/get-all/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/common-code-admin/get-all/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/common-code-admin/get-all/common-errors.adoc[]
+
+.오류
+include::{snippets}/common-code-admin/get-all/error-codes.adoc[]
+
+[[common-code-admin-create]]
+=== 공통 코드 생성
+
+`POST /api/v1/admin/common-codes/{group}`
+
+기존 그룹에 코드를 만든다. 비활성 그룹에도 만들 수 있다. 코드는 앞뒤 공백을 지우고 대문자로 저장하며 같은 그룹 안에서 고유하다.
+같은 코드는 동시 요청이어도 409(`CC003`)로 거절한다. 공개 조회 반영에는 최대 1분이 걸린다.
+
+.요청
+include::{snippets}/common-code-admin/create/http-request.adoc[]
+
+.쿠키
+include::{snippets}/common-code-admin/create/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/common-code-admin/create/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/common-code-admin/create/request-fields.adoc[]
+
+.응답
+include::{snippets}/common-code-admin/create/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/common-code-admin/create/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/common-code-admin/create/common-errors.adoc[]
+
+.오류
+include::{snippets}/common-code-admin/create/error-codes.adoc[]
+
+[[common-code-admin-update]]
+=== 공통 코드 수정
+
+`PATCH /api/v1/admin/common-codes/{group}/{code}`
+
+이름, 설명, 정렬 값, 활성 상태를 부분 수정한다. 그룹과 코드는 바꾸지 않는다.
+생략·null 필드는 그대로 두고, 설명의 빈 문자열은 비운다. 빈 객체도 받는다. 그룹이나 코드가 없으면 404(`CC002`)이다. 공개 조회 반영에는 최대 1분이 걸린다.
+
+.요청
+include::{snippets}/common-code-admin/update/http-request.adoc[]
+
+.쿠키
+include::{snippets}/common-code-admin/update/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/common-code-admin/update/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/common-code-admin/update/request-fields.adoc[]
+
+.응답
+include::{snippets}/common-code-admin/update/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/common-code-admin/update/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/common-code-admin/update/common-errors.adoc[]
+
+.오류
+include::{snippets}/common-code-admin/update/error-codes.adoc[]

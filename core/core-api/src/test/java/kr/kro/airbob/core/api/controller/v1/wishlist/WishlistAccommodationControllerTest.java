@@ -182,10 +182,12 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> creationErrors() {
 			return Stream.of(
-				Arguments.of(new WishlistNotFoundException(), "목록이 없거나 삭제됨"),
-				Arguments.of(new WishlistAccessDeniedException(), "다른 회원의 목록"),
-				Arguments.of(new WishlistAccommodationDuplicateException(), "같은 목록에 이미 저장한 숙소(동시 요청 포함)"),
-				Arguments.of(new AccommodationNotFoundException(), "숙소가 없거나 공개 상태가 아님"));
+				Arguments.of(new WishlistNotFoundException(), ErrorCode.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
+				Arguments.of(new WishlistAccessDeniedException(), ErrorCode.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"),
+				Arguments.of(new WishlistAccommodationDuplicateException(), ErrorCode.WISHLIST_ACCOMMODATION_DUPLICATE,
+					"같은 목록에 이미 저장한 숙소(동시 요청 포함)"),
+				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+					"숙소가 없거나 공개 상태가 아님"));
 		}
 
 		@Test
@@ -228,15 +230,16 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			then(wishlistService).shouldHaveNoInteractions();
 		}
 
-		@ParameterizedTest(name = "{1}")
+		@ParameterizedTest(name = "{2}")
 		@MethodSource("creationErrors")
 		@DisplayName("목록·숙소를 쓸 수 없거나 이미 저장했으면 서비스 예외의 상태와 코드로 응답한다")
-		void rejectsUnavailableWishlistOrAccommodation(BaseException error, String situation) throws Exception {
+		void rejectsUnavailableWishlistOrAccommodation(BaseException error, ErrorCode expected, String situation)
+			throws Exception {
 			willThrow(error).given(wishlistService).createWishlistAccommodation(42L, 101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(post(ITEMS, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"accommodation_id\":101}")), error.getErrorCode(), situation);
+				.content("{\"accommodation_id\":101}")), expected, situation);
 		}
 	}
 
@@ -353,8 +356,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> wishlistErrors() {
 			return Stream.of(
-				Arguments.of(new WishlistNotFoundException(), "목록이 없거나 삭제됨"),
-				Arguments.of(new WishlistAccessDeniedException(), "다른 회원의 목록"));
+				Arguments.of(new WishlistNotFoundException(), ErrorCode.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
+				Arguments.of(new WishlistAccessDeniedException(), ErrorCode.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"));
 		}
 
 		@Test
@@ -490,13 +493,13 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			then(wishlistService).shouldHaveNoInteractions();
 		}
 
-		@ParameterizedTest(name = "{1}")
+		@ParameterizedTest(name = "{2}")
 		@MethodSource("wishlistErrors")
 		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, String situation) throws Exception {
+		void rejectsUnavailableWishlist(BaseException error, ErrorCode expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID));
 
-			documentError(mockMvc.perform(get(ITEMS, 42).cookie(SESSION)), error.getErrorCode(), situation);
+			documentError(mockMvc.perform(get(ITEMS, 42).cookie(SESSION)), expected, situation);
 		}
 
 		private String encodeCursor(long lastId, LocalDateTime lastCreatedAt) {

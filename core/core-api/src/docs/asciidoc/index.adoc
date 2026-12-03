@@ -54,4 +54,10 @@
 
 include::{snippets}/common/error-code-catalog.adoc[]
 
+include::auth.adoc[]
+
+include::member.adoc[]
+
+include::common-code.adoc[]
+
 include::wishlist.adoc[]

@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import jakarta.servlet.http.Cookie;
+import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.error.ErrorCode;
 import kr.kro.airbob.test.api.DocumentedErrors;
 import kr.kro.airbob.test.api.RestDocsTest;
@@ -66,12 +67,22 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	@MockitoBean
 	private RedisTemplate<String, Object> redis;
 
+	@Autowired
+	private MemberService memberService;
+
 	@BeforeEach
 	void signIn() {
 		ValueOperations<String, Object> values = mock(ValueOperations.class);
 		given(redis.opsForValue()).willReturn(values);
 		given(values.get("SESSION:documentation-session")).willReturn(MEMBER_ID);
 		given(redis.hasKey("MEMBER_SESSION_ACTIVE:" + MEMBER_ID)).willReturn(true);
+	}
+
+	/**
+	 * {@link #SESSION} 회원을 활성 ADMIN으로 만드는 준비, 관리자 API 테스트의 {@code @BeforeEach}에서 호출
+	 */
+	protected void signInAsAdmin() {
+		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
 	}
 
 	/**
@@ -90,6 +101,14 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	 */
 	protected static ResponseFieldsSnippet successResponse(FieldDescriptor... data) {
 		return responseFields(fieldWithPath("success").description("성공 여부. 항상 true")).andWithPrefix("data.", data);
+	}
+
+	/**
+	 * {@code data}가 배열인 성공 응답
+	 * 원소 필드는 {@code data[].} 없이 기술, 예시 응답의 배열은 비어 있지 않아야 함
+	 */
+	protected static ResponseFieldsSnippet successListResponse(FieldDescriptor... item) {
+		return responseFields(fieldWithPath("success").description("성공 여부. 항상 true")).andWithPrefix("data[].", item);
 	}
 
 	/**
