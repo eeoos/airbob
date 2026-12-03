@@ -30,16 +30,7 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	 * 아직 REST Docs로 옮기지 않은 API
 	 * 도메인 PR마다 감소, 모두 옮기면 삭제
 	 */
-	private static final Set<String> PENDING = Set.of(
-		"revenue-stats/get-daily-revenue",
-		"revenue-stats/recompute",
-		"settlement/backfill",
-		"settlement/generate",
-		"settlement/get-host-settlement-detail",
-		"settlement/get-host-settlements",
-		"settlement/get-host-summary",
-		"settlement/get-settlements",
-		"settlement/pay");
+	private static final Set<String> PENDING = Set.of();
 
 	@Autowired
 	private RequestMappingHandlerMapping handlerMapping;
