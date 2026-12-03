@@ -62,4 +62,8 @@ include::common-code.adoc[]
 
 include::accommodation.adoc[]
 
+include::search.adoc[]
+
+include::recently-viewed.adoc[]
+
 include::wishlist.adoc[]

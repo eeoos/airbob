@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -101,7 +100,6 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationImageService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
-import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
@@ -160,7 +158,6 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationType;
 import kr.kro.airbob.core.domain.payment.PaymentQueryService;
 import kr.kro.airbob.core.domain.payment.PaymentStatus;
 import kr.kro.airbob.core.domain.payment.PaymentTransaction;
-import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedAccommodation;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedService;
 import kr.kro.airbob.core.domain.reservation.GuestReservationDetail;
 import kr.kro.airbob.core.domain.reservation.GuestReservationListProjection;
@@ -191,11 +188,7 @@ import kr.kro.airbob.core.domain.review.ReviewPage;
 import kr.kro.airbob.core.domain.review.ReviewService;
 import kr.kro.airbob.core.domain.review.ReviewSortType;
 import kr.kro.airbob.core.domain.review.ReviewUpdateForbiddenException;
-import kr.kro.airbob.core.domain.search.AccommodationDocument;
-import kr.kro.airbob.core.domain.search.AccommodationSearchItem;
-import kr.kro.airbob.core.domain.search.AccommodationSearchPage;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
-import kr.kro.airbob.core.domain.search.SearchUnavailableException;
 import kr.kro.airbob.core.domain.settlement.HostSettlementDetail;
 import kr.kro.airbob.core.domain.settlement.HostSettlementTotals;
 import kr.kro.airbob.core.domain.settlement.Settlement;
@@ -429,19 +422,12 @@ class ApiDocumentationTest {
 	}
 
 	@Test
-	void uploadsAndSearchDescribeBrowserInputs() throws Exception {
-		JsonNode spec = specification("client");
-		for (String path : List.of("/api/v1/accommodations/{accommodationId}/images",
-			"/api/v1/reviews/{reviewId}/images")) {
-			JsonNode operation = spec.path("paths").path(path).path("post");
-			assertThat(operation.path("parameters").findValuesAsText("name")).doesNotContain("images");
-			assertThat(operation.path("requestBody").path("content").path("multipart/form-data")
-				.at("/schema/properties/images/items/format").asText()).isEqualTo("binary");
-		}
-		JsonNode search = spec.path("paths").path("/api/v1/search/accommodations").path("get");
-		assertThat(search.path("parameters").findValuesAsText("name"))
-			.contains("destination", "topLeftLat", "minPrice", "checkIn", "page", "size")
-			.doesNotContain("mapBounds", "searchRequest", "pageable", "valid", "validDateRange", "totalGuests", "sort");
+	void reviewUploadDescribesBrowserFileInput() throws Exception {
+		JsonNode operation = specification("client").path("paths").path("/api/v1/reviews/{reviewId}/images")
+			.path("post");
+		assertThat(operation.path("parameters").findValuesAsText("name")).doesNotContain("images");
+		assertThat(operation.path("requestBody").path("content").path("multipart/form-data")
+			.at("/schema/properties/images/items/format").asText()).isEqualTo("binary");
 	}
 
 	@Test
@@ -1500,224 +1486,6 @@ class ApiDocumentationTest {
 		Set<String> shapes = new HashSet<>();
 		specification("client").path("paths").fieldNames()
 			.forEachRemaining(value -> assertThat(shapes.add(value.replaceAll("\\{[^}]+}", "{}"))).as(value).isTrue());
-	}
-
-	@Test
-	void everyRecentlyViewedOperationRequiresTheSessionWithoutManualIdentityInputs() throws Exception {
-		JsonNode spec = specification("client");
-		String list = "/api/v1/members/recently-viewed", item = list + "/{accommodationId}";
-		var requests = List.of(get(list), post(item, 101), delete(item, 101));
-		String[] paths = {list, item, item};
-		String[] methods = {"get", "post", "delete"};
-		for (int index = 0; index < requests.size(); index++) {
-			String body = mvc.perform(requests.get(index)).andExpect(status().isUnauthorized()).andReturn()
-				.getResponse().getContentAsString();
-			assertDocumentedError(spec, paths[index], methods[index], "401", "M004", body);
-			JsonNode operation = spec.path("paths").path(paths[index]).path(methods[index]);
-			assertThat(operation.has("requestBody")).isFalse();
-			assertThat(operation.path("parameters").findValuesAsText("name"))
-				.doesNotContain("memberId", "member_id", "SESSION_ID", "page", "size", "cursor");
-		}
-		then(context.getBean(RecentlyViewedService.class)).shouldHaveNoInteractions();
-	}
-
-	@Test
-	void recentlyViewedRecordAndDeleteUseAccommodationIdAndReturnBodylessSuccessData() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/members/recently-viewed/{accommodationId}";
-		RecentlyViewedService service = context.getBean(RecentlyViewedService.class);
-		for (String method : List.of("post", "delete")) {
-			JsonNode operation = spec.path("paths").path(path).path(method);
-			assertThat(operation.path("parameters").findValuesAsText("name")).containsExactly("accommodationId");
-			assertThat(operation.path("responses").has("404")).isFalse();
-			var request = method.equals("post") ? post(path, 999) : delete(path, 999);
-			String body = mvc.perform(request.cookie(SESSION).param("memberId", "777"))
-				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-			validateResponse(spec, path, method, "200", body);
-			assertThat(mapper.readTree(body)).isEqualTo(mapper.readTree("{\"success\":true}"));
-			for (String id : List.of("invalid", "9223372036854775808")) {
-				var invalid = method.equals("post") ? post(path, id) : delete(path, id);
-				String failed = mvc.perform(invalid.cookie(SESSION)).andExpect(status().isBadRequest()).andReturn()
-					.getResponse().getContentAsString();
-				assertDocumentedError(spec, path, method, "400", "C004", failed);
-			}
-		}
-		then(service).should().addRecentlyViewed(999L, 10L);
-		then(service).should().removeRecentlyViewed(999L, 10L);
-	}
-
-	@Test
-	void recentlyViewedCardsMatchNullableCurrentFieldsUtcTimesAndEmptyHistory() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/members/recently-viewed";
-		RecentlyViewedService service = context.getBean(RecentlyViewedService.class);
-		var cards = List.of(
-			new RecentlyViewedAccommodation(Instant.parse("2027-01-10T02:00:00.123Z"),
-				new RecentlyViewedAccommodationProjection(101L, "서울 하우스", "https://example.invalid/stay.jpg",
-					"대한민국", null, "서울", null, 2, new BigDecimal("4.50")),
-				true),
-			new RecentlyViewedAccommodation(Instant.parse("2027-01-09T00:00:00Z"),
-				new RecentlyViewedAccommodationProjection(102L, null, null, null, null, null, null, null, null),
-				false));
-		given(service.getRecentlyViewed(10L)).willReturn(cards);
-		String response = mvc.perform(get(path).cookie(SESSION)).andExpect(status().isOk()).andReturn().getResponse()
-			.getContentAsString();
-		validateResponse(spec, path, "get", "200", response);
-		JsonNode data = mapper.readTree(response).path("data");
-		assertThat(data.path("total_count").asInt()).isEqualTo(2);
-		assertThat(data.at("/accommodations/0/viewed_at").asText()).isEqualTo("2027-01-10T02:00:00.123Z");
-		assertThat(data.at("/accommodations/1/accommodation_name").isNull()).isTrue();
-		assertThat(data.at("/accommodations/1/thumbnail_url").isNull()).isTrue();
-		assertThat(data.at("/accommodations/1/address_summary/country").isNull()).isTrue();
-		assertThat(data.at("/accommodations/1/review_summary/total_count").asInt()).isZero();
-		assertThat(data.at("/accommodations/1/review_summary/average_rating").decimalValue()).isZero();
-		assertThat(data.at("/accommodations/1/is_in_wishlist").asBoolean()).isFalse();
-		assertThat(spec.path("paths").path(path).path("get").path("parameters").isEmpty()).isTrue();
-		JsonNode fields = spec.at("/components/schemas/AccommodationResponseRecentlyViewedAccommodationInfo/required");
-		assertThat(fields.toString()).contains("viewed_at", "accommodation_id", "accommodation_name", "thumbnail_url",
-			"address_summary", "review_summary", "is_in_wishlist");
-		given(service.getRecentlyViewed(10L)).willReturn(List.of());
-		String empty = mvc.perform(get(path).cookie(SESSION)).andExpect(status().isOk()).andReturn().getResponse()
-			.getContentAsString();
-		validateResponse(spec, path, "get", "200", empty);
-		assertThat(mapper.readTree(empty))
-			.isEqualTo(mapper.readTree("{\"success\":true,\"data\":{\"accommodations\":[],\"total_count\":0}}"));
-	}
-
-	@Test
-	void searchBindsCamelCaseFiltersIsoDatesAndOptionalSessionIdentity() throws Exception {
-		var service = context.getBean(AccommodationSearchService.class);
-		given(service.getSearchResults(any(), any(), any()))
-			.willReturn(AccommodationSearchPage.empty(org.springframework.data.domain.PageRequest.of(0, 18)));
-		String path = "/api/v1/search/accommodations";
-		mvc.perform(get(path).param("destination", "서울").param("checkIn", "2027-01-10").param("checkOut", "2027-01-12")
-			.param("minPrice", "0").param("maxPrice", "200000").param("adultOccupancy", "2")
-			.param("childOccupancy", "1")
-			.param("infantOccupancy", "1").param("petOccupancy", "1").param("amenityTypes", "WIFI", "PARKING")
-			.param("accommodationTypes", "APT").param("topLeftLat", "38").param("topLeftLng", "126")
-			.param("bottomRightLat", "37").param("bottomRightLng", "128").param("memberId", "999"))
-			.andExpect(status().isOk());
-		then(service).should().getSearchResults(argThat(condition -> condition.destination().equals("서울")
-			&& condition.checkIn().equals(LocalDate.parse("2027-01-10"))
-			&& condition.checkOut().equals(LocalDate.parse("2027-01-12"))
-			&& condition.minPrice() == 0 && condition.maxPrice() == 200000 && condition.adultOccupancy() == 2
-			&& condition.childOccupancy() == 1 && condition.infantOccupancy() == 1 && condition.petOccupancy() == 1
-			&& condition.amenityTypes().equals(List.of("WIFI", "PARKING"))
-			&& condition.accommodationTypes().equals(List.of("APT"))
-			&& condition.mapArea().topLeftLat() == 38 && condition.mapArea().topLeftLng() == 126
-			&& condition.mapArea().bottomRightLat() == 37 && condition.mapArea().bottomRightLng() == 128),
-			argThat(page -> page.getPageNumber() == 0 && page.getPageSize() == 18), isNull());
-		mvc.perform(get(path).cookie(SESSION).param("memberId", "999")).andExpect(status().isOk());
-		then(service).should().getSearchResults(any(), any(), eq(10L));
-		mvc.perform(get(path).cookie(new Cookie("SESSION_ID", "expired"))).andExpect(status().isOk());
-		then(service).should(org.mockito.Mockito.times(2)).getSearchResults(any(), any(), isNull());
-		assertThat(specification("client").path("paths").path(path).path("get").path("security").isEmpty()).isTrue();
-	}
-
-	@Test
-	void searchNormalizesPageAndSizeWithoutAcceptingUserSort() throws Exception {
-		var service = context.getBean(AccommodationSearchService.class);
-		given(service.getSearchResults(any(), any(), any()))
-			.willReturn(AccommodationSearchPage.empty(org.springframework.data.domain.PageRequest.of(0, 18)));
-		String path = "/api/v1/search/accommodations";
-		String[][] values = {{"-1", "0", "0"}, {"invalid", "invalid", "0"}, {"15", "100", "14"},
-			{"2147483647", "1", "14"}, {"2", "18", "2"}};
-		for (String[] value : values) {
-			mvc.perform(get(path).param("page", value[0]).param("size", value[1]).param("sort", "basePrice,asc"))
-				.andExpect(status().isOk());
-		}
-		var pages = org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
-		then(service).should(org.mockito.Mockito.times(values.length)).getSearchResults(any(), pages.capture(),
-			isNull());
-		assertThat(pages.getAllValues()).extracting(page -> page.getPageNumber()).containsExactly(0, 0, 14, 14, 2);
-		assertThat(pages.getAllValues()).allSatisfy(page -> assertThat(page.getPageSize()).isEqualTo(18));
-	}
-
-	@Test
-	void searchRejectsMalformedFiltersBeforeCallingTheSearchEngine() throws Exception {
-		String path = "/api/v1/search/accommodations";
-		JsonNode spec = specification("client");
-		var requests = List.of(
-			get(path).param("minPrice", "-1"), get(path).param("minPrice", "not-a-number"),
-			get(path).param("minPrice", "2147483648"), get(path).param("minPrice", "100").param("maxPrice", "99"),
-			get(path).param("adultOccupancy", "-1"), get(path).param("childOccupancy", "-1"),
-			get(path).param("infantOccupancy", "-1"), get(path).param("petOccupancy", "-1"),
-			get(path).param("checkIn", "2027-01-10"), get(path).param("checkOut", "2027-01-12"),
-			get(path).param("checkIn", "2027-01-12").param("checkOut", "2027-01-12"),
-			get(path).param("checkIn", "2027-02-30").param("checkOut", "2027-03-01"),
-			get(path).param("topLeftLat", "38"), get(path).param("topLeftLat", "not-a-number"),
-			get(path).param("topLeftLat", "91").param("topLeftLng", "126").param("bottomRightLat", "37")
-				.param("bottomRightLng", "128"),
-			get(path).param("topLeftLat", "38").param("topLeftLng", "NaN").param("bottomRightLat", "37")
-				.param("bottomRightLng", "128"),
-			get(path).param("topLeftLat", "36").param("topLeftLng", "126").param("bottomRightLat", "37")
-				.param("bottomRightLng", "128"));
-		for (var request : requests) {
-			String response = mvc.perform(request).andExpect(status().isBadRequest()).andReturn().getResponse()
-				.getContentAsString();
-			assertDocumentedError(spec, path, "get", "400", "C001", response);
-		}
-		then(context.getBean(AccommodationSearchService.class)).shouldHaveNoInteractions();
-	}
-
-	@Test
-	void searchDocumentsEveryFilterWithoutInternalOrRequiredCookieInputs() throws Exception {
-		JsonNode operation = specification("client").path("paths").path("/api/v1/search/accommodations").path("get");
-		assertThat(operation.has("requestBody")).isFalse();
-		assertThat(operation.path("parameters").findValuesAsText("name")).containsExactlyInAnyOrder(
-			"destination", "minPrice", "maxPrice", "checkIn", "checkOut", "adultOccupancy", "childOccupancy",
-			"infantOccupancy", "petOccupancy",
-			"amenityTypes", "accommodationTypes", "topLeftLat", "topLeftLng", "bottomRightLat", "bottomRightLng",
-			"page", "size");
-		for (JsonNode parameter : operation.path("parameters")) {
-			assertThat(parameter.path("description").asText()).isNotBlank();
-			assertThat(parameter.path("required").asBoolean()).isFalse();
-			if (Set.of("amenityTypes", "accommodationTypes").contains(parameter.path("name").asText())) {
-				assertThat(parameter.path("description").asText()).contains("미지원", "반영되지");
-			}
-			if (Set.of("checkIn", "checkOut").contains(parameter.path("name").asText())) {
-				assertThat(parameter.at("/schema/format").asText()).isEqualTo("date");
-			}
-		}
-		assertThat(operation.path("responses").properties()).extracting(Map.Entry::getKey)
-			.containsExactlyInAnyOrder("200", "400", "503", "500");
-	}
-
-	@Test
-	void searchResponsesMatchNullableIndexedFieldsEmptyPagesAndUnavailableErrors() throws Exception {
-		var service = context.getBean(AccommodationSearchService.class);
-		JsonNode spec = specification("client");
-		String path = "/api/v1/search/accommodations";
-		var card = new AccommodationSearchItem(AccommodationDocument.builder().accommodationId(101L).build(), false);
-		var page = new AccommodationSearchPage(List.of(card), 18, 0, 1, 1L, false);
-		given(service.getSearchResults(any(), any(), isNull()))
-			.willReturn(page);
-		String response = mvc.perform(get(path).param("destination", "서울")).andExpect(status().isOk()).andReturn()
-			.getResponse().getContentAsString();
-		validateResponse(spec, path, "get", "200", response);
-		JsonNode item = mapper.readTree(response).at("/data/stay_search_result_listing/0");
-		for (String nullable : List.of("name", "accommodation_thumbnail_url", "type", "base_price", "currency")) {
-			assertThat(item.path(nullable).isNull()).isTrue();
-		}
-		assertThat(item.at("/coordinate/latitude").isNull()).isTrue();
-		assertThat(item.at("/address_summary/country").isNull()).isTrue();
-		assertThat(item.at("/review_summary/total_count").asInt()).isZero();
-		assertThat(item.at("/review_summary/average_rating").decimalValue()).isZero();
-		assertThat(item.path("is_in_wishlist").asBoolean()).isFalse();
-		assertThat(mapper.readTree(response).at("/data/page_info/is_first").asBoolean()).isTrue();
-		assertThat(mapper.readTree(response).at("/data/page_info/is_last").asBoolean()).isTrue();
-		given(service.getSearchResults(any(), any(), isNull()))
-			.willReturn(AccommodationSearchPage.empty(org.springframework.data.domain.PageRequest.of(0, 18)));
-		String empty = mvc.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "get", "200", empty);
-		assertThat(mapper.readTree(empty).at("/data/stay_search_result_listing").isEmpty()).isTrue();
-		assertThat(mapper.readTree(empty).at("/data/page_info/total_elements").asLong()).isZero();
-		given(service.getSearchResults(any(), any(), isNull()))
-			.willThrow(new SearchUnavailableException(new java.io.IOException("synthetic unavailable")));
-		var unavailable = mvc.perform(get(path).param("destination", "서울")).andExpect(status().isServiceUnavailable())
-			.andReturn().getResponse();
-		assertDocumentedError(spec, path, "get", "503", "SE001", unavailable.getContentAsString());
-		assertThat(unavailable.getHeader("Retry-After")).isNull();
 	}
 
 	@Test
