@@ -549,6 +549,10 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 	@DisplayName("숙소 이미지 삭제")
 	class DeleteAccommodationImageTest {
 
+		static Stream<Arguments> nonNumericIdPairs() {
+			return Stream.of(Arguments.of("abc", "301"), Arguments.of("101", "abc"));
+		}
+
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
@@ -582,7 +586,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}/{1}")
-		@MethodSource("kr.kro.airbob.core.api.controller.v1.accommodation.AccommodationHostControllerTest#nonNumericIdPairs")
+		@MethodSource("nonNumericIdPairs")
 		@DisplayName("숙소 ID나 이미지 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericIds(String accommodationId, String imageId) throws Exception {
 			documentError(mockMvc.perform(delete(IMAGE, accommodationId, imageId).cookie(SESSION)),
@@ -590,10 +594,6 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 			then(accommodationImageService).shouldHaveNoInteractions();
 		}
-	}
-
-	static Stream<Arguments> nonNumericIdPairs() {
-		return Stream.of(Arguments.of("abc", "301"), Arguments.of("101", "abc"));
 	}
 
 	@Nested
