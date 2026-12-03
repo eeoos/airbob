@@ -487,7 +487,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorCode.UPLOAD_SIZE_EXCEEDED,
 					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
 				Arguments.of(new ImageUploadException("room.png"), ErrorCode.IMAGE_UPLOAD_FAILED,
-					"업로드할 파일을 읽지 못함(I/O 오류)"));
+					"업로드할 파일의 입력 스트림을 열지 못함"));
 		}
 
 		@Test
@@ -632,7 +632,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(parameterWithName("status").optional()
 						.description(
-							"숙소 상태 필터. DRAFT·PUBLISHED·UNPUBLISHED·DELETED(대소문자 구분, 앞뒤 공백 무시), 생략하거나 빈 값이면 삭제되지 않은 모든 상태, DELETED는 빈 목록"))
+							"숙소 상태 필터. DRAFT·PUBLISHED·UNPUBLISHED·DELETED(대소문자 구분, 앞뒤의 일반 공백은 무시), 생략하거나 빈 값이면 삭제되지 않은 모든 상태, DELETED는 빈 목록"))
 						.and(cursorParameters()),
 					successResponse(
 						fieldWithPath("accommodations[].id").description("숙소 ID"),
@@ -716,7 +716,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "\"{0}\"")
 		@MethodSource("lenientStatuses")
-		@DisplayName("빈 status는 생략과 같이 null로, 앞뒤 공백이 있는 status는 공백을 지워 넘긴다")
+		@DisplayName("빈 status는 생략과 같이 null로, 앞뒤에 일반 공백이 있는 status는 공백을 지워 넘긴다")
 		void passesBlankStatusAsNullAndTrimsStatus(String status, AccommodationStatus expected) throws Exception {
 			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(expected)))
 				.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));

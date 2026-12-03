@@ -29,6 +29,7 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.embedded.EmbeddedWebServerFactoryCustomizerAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.MultipartAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
@@ -96,8 +97,8 @@ class AccommodationUploadHttpTest {
 	}
 
 	@Test
-	@DisplayName("한 요청의 multipart 파트는 50개까지 받고 51개부터는 서버 파트 수 한도에 걸려 500(C003)으로 응답한다")
-	void partsOverFiftyAreAnsweredAsInternalError() throws Exception {
+	@DisplayName("크기 한도 안에서 한 요청의 multipart 파트는 50개까지 받고 51개부터는 앱의 파트 수 한도에 걸려 500(C003)으로 응답한다")
+	void answersRequestsOverFiftyPartsWithInternalError() throws Exception {
 		int[] fiftyOne = new int[51];
 		Arrays.fill(fiftyOne, 1);
 		assertError(upload(fiftyOne), 500, "C003");
@@ -159,7 +160,7 @@ class AccommodationUploadHttpTest {
 
 	@Configuration(proxyBeanMethods = false)
 	@ImportAutoConfiguration({PropertyPlaceholderAutoConfiguration.class,
-		ServletWebServerFactoryAutoConfiguration.class,
+		ServletWebServerFactoryAutoConfiguration.class, EmbeddedWebServerFactoryCustomizerAutoConfiguration.class,
 		DispatcherServletAutoConfiguration.class, WebMvcAutoConfiguration.class, MultipartAutoConfiguration.class,
 		JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
 	@Import({AccommodationHostController.class, GlobalExceptionHandler.class, SessionAuthFilter.class,
