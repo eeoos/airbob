@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -73,7 +74,7 @@ import kr.kro.airbob.test.api.RestDocsUtils;
 
 /**
  * 모든 /api/v1 API에 같은 규칙으로 걸리는 공통 오류의 일괄 검사
- * 인증은 실제 세션 필터, 관리자 권한은 /api/v1/admin/** 경로, 요청 형식은 핸들러 매개변수의 어노테이션으로 판별
+ * 인증은 실제 세션 필터, 관리자 권한은 /api/v1/admin/** 경로, 요청 형식은 핸들러 매개변수의 어노테이션과 consumes로 판별
  * API마다 실제 요청으로 상태와 코드를 단언한 뒤에만 common-errors.adoc에 기록
  */
 class CommonErrorsDocumentationTest extends ControllerDocsTest {
@@ -148,6 +149,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
 				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
 			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 `text/plain`으로 보냄"));
+		}
+		if (api.consumes().contains(MediaType.MULTIPART_FORM_DATA)) {
+			expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"),
+				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
+			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type이 `multipart/form-data`가 아님(JSON 등)"));
 		}
 		Optional<CursorParam> cursorParam = findCursorParam(api);
 		if (cursorParam.isPresent()) {
@@ -261,7 +267,8 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			RequestMethod method = mapping.getMethodsCondition().getMethods().iterator().next();
 			String uri = fillPathVariables(mapping.getPatternValues().iterator().next(), entry.getValue());
 			apis.add(new Api(RestDocsUtils.toSnippetId(entry.getValue()), method.asHttpMethod(), uri,
-				findRequiredHeaders(entry.getValue()), entry.getValue()));
+				findRequiredHeaders(entry.getValue()), mapping.getConsumesCondition().getConsumableMediaTypes(),
+				entry.getValue()));
 		}
 		apis.sort(Comparator.comparing(Api::operation));
 		return apis;
@@ -317,7 +324,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	}
 
 	private record Api(String operation, HttpMethod method, String uri, List<String> requiredHeaders,
-		HandlerMethod handler) {
+		Set<MediaType> consumes, HandlerMethod handler) {
 
 		MockHttpServletRequestBuilder request() {
 			MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, uri);
