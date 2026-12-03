@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.wishlist;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.comparesEqualTo;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -443,7 +444,9 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.city").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.district").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.total_count").value(is(0)))
-				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.average_rating").value(is(0)))
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.average_rating").isNumber())
+				.andExpect(jsonPath("$.data.wishlist_accommodations[0].review_summary.average_rating")
+					.value(comparesEqualTo(BigDecimal.ZERO), BigDecimal.class))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(is(true)));
 		}
 
