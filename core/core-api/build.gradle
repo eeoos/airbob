@@ -216,6 +216,11 @@ asciidoctorj {
 tasks.named('bootJar') {
 	archiveFileName = 'airbob.jar'
 	destinationDirectory = rootBuildDirectory.dir('libs')
+	// The API documentation HTML, served at /docs/index.html. Taking the task's output also runs asciidoctor
+	// (and so restDocsTest) first; hooking it into processResources instead would form a cycle.
+	from(tasks.named('asciidoctor')) {
+		into 'BOOT-INF/classes/static/docs'
+	}
 }
 
 // Generate with real MVC controllers and mocked services, without application infrastructure.

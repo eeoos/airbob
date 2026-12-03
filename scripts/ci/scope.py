@@ -15,7 +15,8 @@ BUILD_FILES = {'build.gradle', 'settings.gradle', 'gradlew', 'gradlew.bat', 'gra
 MODULE = r'(?:core|storage|clients|support|tests)/[^/]+/'
 MODULE_BUILD_FILE = re.compile(MODULE + r'build\.gradle$')
 # Main code of these groups ships in the application JAR; tests/* modules are test-only.
-SHIPPED_MAIN = re.compile(r'(?:core|storage|clients|support)/[^/]+/src/main/')
+# src/docs is the AsciiDoc source of the API documentation that bootJar packages under static/docs.
+SHIPPED_MAIN = re.compile(r'(?:core|storage|clients|support)/[^/]+/src/(?:main|docs)/')
 MODULE_MAIN_RESOURCES = re.compile(MODULE + r'src/main/resources/')
 MODULE_SOURCES = re.compile(MODULE + r'src/')
 API_DOCS_PREFIXES = ('docs/api/', 'core/core-api/src/test/java/kr/kro/airbob/apidocs/',

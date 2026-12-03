@@ -35,9 +35,15 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(scope.classify(['core/core-api/src/test/java/example/ServiceTest.java']),
             dict(app=True, infrastructure=False, data=False, oci=False, api_docs=False))
 
-    def test_rest_docs_source_runs_the_build_without_deploying(self):
-        # The app build's check runs the REST Docs tests and asciidoctor; the HTML does not ship yet.
+    def test_rest_docs_source_ships_but_documentation_tests_wait_for_the_next_deployment(self):
+        # bootJar packages the asciidoctor HTML under static/docs, so the AsciiDoc source deploys like main code.
         self.assertEqual(scope.classify(['core/core-api/src/docs/asciidoc/index.adoc']),
+            dict(app=True, infrastructure=False, data=False, oci=True, api_docs=False))
+        # Documentation tests change only the published wording; it ships with the next deployment (user decision).
+        self.assertEqual(scope.classify([
+            'core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/settlement/SettlementControllerTest.java',
+            'core/core-api/src/test/resources/org/springframework/restdocs/templates/asciidoctor/response-fields.snippet',
+            'tests/api-docs/src/main/java/kr/kro/airbob/test/api/RestDocsUtils.java']),
             dict(app=True, infrastructure=False, data=False, oci=False, api_docs=False))
 
     def test_shipped_modules_deploy_but_test_support_modules_do_not(self):
