@@ -46,7 +46,7 @@ include::{snippets}/accommodation/get-accommodation/error-codes.adoc[]
 
 로그인 없이 게시된 숙소의 예약 달력을 조회한다. 날짜 입력은 없고, 숙소 현지 오늘부터 3개월 뒤까지의 구간을 응답한다.
 `..._inclusive`는 포함, `..._exclusive`는 제외하는 숙박 날짜 경계다. `unavailable_ranges`는 점유 중이거나 아직 만료되지 않은 임시 확보 구간이다.
-조회가 재고를 확보하지는 않으며, 실제 예약 가능 여부는 체크아웃에서 다시 확인한다.
+조회가 재고를 확보하지는 않으며, 실제 예약 가능 여부는 체크아웃에서 다시 확인한다. 조회 기간의 날짜 재고를 준비하는 중이면 503(`R026`)이므로 잠시 뒤 다시 조회한다.
 
 .요청
 include::{snippets}/accommodation/get-accommodation-availability/http-request.adoc[]
@@ -97,9 +97,9 @@ include::{snippets}/accommodation-host/register-accommodation/error-codes.adoc[]
 
 `PATCH /api/v1/accommodations/{accommodationId}`
 
-삭제되지 않은 본인 숙소를 부분 수정한다. 모든 필드가 선택이고, 생략하거나 `null`인 필드는 기존 값을 유지한다. `null`로 값을 지울 수는 없다.
+삭제되지 않은 본인 숙소를 부분 수정한다. 모든 최상위 필드가 선택이고, 생략하거나 `null`인 최상위 필드는 기존 값을 유지한다. `null`로 값을 지울 수는 없다.
 
-* `address_info`와 `occupancy_policy_info`는 객체 전체를 바꾼다. 보내면 그 안의 필수 항목을 모두 채운다.
+* `address_info`와 `occupancy_policy_info`는 객체 전체를 바꾼다. 보내면 그 안의 필수 항목을 모두 채운다. 주소의 선택 항목(`state`, `district`, `detail`)을 생략하거나 `null`로 보내면 비워지므로, 유지할 값도 함께 보낸다.
 * 주소를 보내면 서버가 좌표와 시간대를 계산한다. 예시 주소는 가상 주소이므로 실제 숙소 주소로 바꿔 보낸다.
 * `amenity_infos`는 목록 전체를 바꾼다. `[]`는 모두 삭제하고, 같은 코드는 대소문자를 맞춰 개수를 합치며, 개수 0인 항목은 저장하지 않는다.
 * 미래 재고를 점유한 예약이 있으면 체크인·체크아웃 시간과 시간대를 바꿀 수 없다(400, `C001`).
@@ -228,6 +228,8 @@ include::{snippets}/accommodation-host/delete-accommodation/error-codes.adoc[]
 
 삭제되지 않은 본인 숙소에 `multipart/form-data`로 이미지를 추가한다. 여러 장은 같은 이름 `images`의 파트를 반복해 보낸다.
 파일당 최대 10MiB, 요청 전체 최대 20MiB이고 넘으면 413(`I009`)이다. 큰 요청은 웹 서버가 응답 전에 연결을 끊을 수도 있으므로 보내기 전에 크기를 확인한다.
+한 요청의 파트는 최대 50개다. 51개부터는 서버의 파트 수 한도에 걸려 지금은 500(`C003`)으로 응답하므로, 더 많으면 나눠 보낸다.
+이미지 저장소로 보내다 실패해도 500(`C003`)이다. `I001`은 업로드할 파일을 읽지 못했을 때다.
 성공하면 201이고 `Location` 헤더는 없다. 응답에는 이번에 추가한 이미지만 들어가며, 숙소의 대표 이미지는 가장 작은 이미지 ID의 사진이다.
 
 .요청

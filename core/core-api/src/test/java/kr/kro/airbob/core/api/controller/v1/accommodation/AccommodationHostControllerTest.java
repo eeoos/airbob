@@ -152,6 +152,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of("전각 공백만 있는 이름", "{\"name\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
 				Arguments.of("51자 이름", "{\"name\":\"" + "이".repeat(51) + "\"}"),
 				Arguments.of("공백만 있는 설명", "{\"description\":\" \\n \\t \"}"),
+				Arguments.of("유니코드 공백만 있는 설명", "{\"description\":\"\u00A0\u2003\"}"),
 				Arguments.of("5001자 설명", "{\"description\":\"" + "설".repeat(5001) + "\"}"),
 				Arguments.of("0원 기본 요금", "{\"base_price\":0}"),
 				Arguments.of("음수 기본 요금", "{\"base_price\":-1}"),
@@ -205,7 +206,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		void updatesAllFields() throws Exception {
 			mockMvc
 				.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
-					{"name":"도심 속 작은 숙소","description":"대중교통으로 이동하기 편리한 숙소입니다.","base_price":100000,
+					{"name":"도심 속 작은 숙소","description":"대중교통으로 이동하기 편리한 숙소입니다.\\n역에서 걸어서 5분입니다.","base_price":100000,
 					"currency":"KRW","type":"APARTMENT","check_in_time":"15:00","check_out_time":"11:00:00",
 					"address_info":{"postal_code":"03000","country":"대한민국","state":"서울특별시","city":"서울",
 					"district":"종로구","street":"가상로 123","detail":"101호"},
@@ -230,7 +231,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("check_out_time").optional().type(JsonFieldType.STRING)
 							.description("숙소 현지 체크아웃 시간. HH:mm 또는 HH:mm:ss, 체크인 시간보다 늦으면 안 됨"),
 						fieldWithPath("address_info").optional().type(JsonFieldType.OBJECT)
-							.description("주소 전체 교체. 좌표와 시간대는 서버가 이 주소로 계산"),
+							.description(
+								"주소 전체 교체. 생략하거나 null인 선택 항목(state·district·detail)은 비워지므로 유지할 값도 함께 보냄, 좌표와 시간대는 서버가 이 주소로 계산"),
 						fieldWithPath("address_info.postal_code").description("우편번호. 1~12자, address_info를 보내면 필수"),
 						fieldWithPath("address_info.country").description("국가. 최대 255자, address_info를 보내면 필수"),
 						fieldWithPath("address_info.state").optional().type(JsonFieldType.STRING)
@@ -259,7 +261,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 					emptySuccessResponse()));
 
 			then(accommodationCommandService).should().updateAccommodation(101L, new AccommodationUpdate(
-				new AccommodationPatch("도심 속 작은 숙소", "대중교통으로 이동하기 편리한 숙소입니다.", 100000L, "KRW", "APARTMENT",
+				new AccommodationPatch("도심 속 작은 숙소", "대중교통으로 이동하기 편리한 숙소입니다.\n역에서 걸어서 5분입니다.", 100000L,
+					"KRW", "APARTMENT",
 					LocalTime.of(15, 0), LocalTime.of(11, 0)),
 				new NewAddress("03000", "대한민국", "서울특별시", "서울", "종로구", "가상로 123", "101호"),
 				List.of(new NewAmenity("WIFI", 1), new NewAmenity("parking", 2)),
@@ -299,7 +302,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 					.content(body)),
 				ErrorCode.INVALID_INPUT_VALUE,
-				"이름·설명·유형·주소 길이와 공백만, 요금 1 미만, KRW 아닌 통화, 시간 형식, 주소·인원 정책 하위 필수값 누락과 범위, 편의시설 null 원소·이름·개수 누락·음수, 본문 null, 필드 타입 불일치");
+				"이름·설명이 공백만(유니코드 공백 포함), 이름 50자·설명 5000자·유형 50자·우편번호 12자·주소 항목 255자 초과, 요금 1 미만, KRW 아닌 통화, 시간 형식, 주소·인원 정책 하위 필수값 누락과 범위, 편의시설 null 원소·이름·개수 누락·음수, 본문 null, 필드 타입 불일치");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
 		}
@@ -484,7 +487,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorCode.UPLOAD_SIZE_EXCEEDED,
 					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
 				Arguments.of(new ImageUploadException("room.png"), ErrorCode.IMAGE_UPLOAD_FAILED,
-					"이미지 저장소 업로드 실패"));
+					"업로드할 파일을 읽지 못함(I/O 오류)"));
 		}
 
 		@Test
@@ -601,13 +604,14 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@DisplayName("본인 숙소를 최신순으로 응답하고 초안의 빈 값은 null로 응답한다")
 		void returnsOwnAccommodations() throws Exception {
 			LocalDateTime createdAt = LocalDateTime.parse("2027-01-01T03:00:00");
-			String nextCursor = encodeCursor(100L, LocalDateTime.parse("2026-12-31T09:00:00"));
+			LocalDateTime draftCreatedAt = LocalDateTime.parse("2026-12-31T09:00:00");
+			String nextCursor = encodeCursor(100L, draftCreatedAt);
 			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(null)))
 				.willReturn(new HostAccommodationPage(List.of(
 					new HostAccommodationProjection(101L, "서울 하우스", "https://cdn.example.com/accommodation-301.png",
 						AccommodationStatus.PUBLISHED, "APARTMENT", "대한민국", "서울특별시", "서울", "종로구", createdAt),
 					new HostAccommodationProjection(100L, null, null, AccommodationStatus.DRAFT, null, null, null, null,
-						null, null)),
+						null, draftCreatedAt)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("size", "2"))
@@ -623,12 +627,12 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.accommodations[1].address_summary.state").value(nullValue()))
 				.andExpect(jsonPath("$.data.accommodations[1].address_summary.city").value(nullValue()))
 				.andExpect(jsonPath("$.data.accommodations[1].address_summary.district").value(nullValue()))
-				.andExpect(jsonPath("$.data.accommodations[1].created_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].created_at").value(is("2026-12-31T09:00:00Z")))
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(parameterWithName("status").optional()
 						.description(
-							"숙소 상태 필터. DRAFT·PUBLISHED·UNPUBLISHED·DELETED, 생략하면 삭제되지 않은 모든 상태, DELETED는 빈 목록"))
+							"숙소 상태 필터. DRAFT·PUBLISHED·UNPUBLISHED·DELETED(대소문자 구분, 앞뒤 공백 무시), 생략하거나 빈 값이면 삭제되지 않은 모든 상태, DELETED는 빈 목록"))
 						.and(cursorParameters()),
 					successResponse(
 						fieldWithPath("accommodations[].id").description("숙소 ID"),
@@ -689,12 +693,46 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				argThat(request -> request.size() == CURSOR_DEFAULT_SIZE), eq(null));
 		}
 
+		@Test
+		@DisplayName("과거 데이터라 생성 시각이 없는 숙소는 마지막 페이지에서 created_at을 null로 응답한다")
+		void writesMissingCreatedAtAsNull() throws Exception {
+			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(null)))
+				.willReturn(new HostAccommodationPage(List.of(
+					new HostAccommodationProjection(90L, "옛 숙소", null, AccommodationStatus.PUBLISHED, "APARTMENT",
+						"대한민국",
+						null, "서울", null, null)),
+					new CursorResponse.PageInfo(false, null, 1)));
+
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.accommodations[0].created_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.page_info.has_next").value(is(false)))
+				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));
+		}
+
+		static Stream<Arguments> lenientStatuses() {
+			return Stream.of(Arguments.of("", null), Arguments.of(" DRAFT ", AccommodationStatus.DRAFT));
+		}
+
+		@ParameterizedTest(name = "\"{0}\"")
+		@MethodSource("lenientStatuses")
+		@DisplayName("빈 status는 생략과 같이 null로, 앞뒤 공백이 있는 status는 공백을 지워 넘긴다")
+		void passesBlankStatusAsNullAndTrimsStatus(String status, AccommodationStatus expected) throws Exception {
+			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(expected)))
+				.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status))
+				.andExpect(status().isOk());
+
+			then(accommodationQueryService).should().getMyAccommodations(eq(MEMBER_ID), any(), eq(expected));
+		}
+
 		@ParameterizedTest
 		@ValueSource(strings = {"UNKNOWN", "draft"})
-		@DisplayName("status가 숙소 상태 이름과 정확히 같지 않으면 400(C004)으로 거절한다")
+		@DisplayName("status가 숙소 상태 이름으로 변환되지 않으면 400(C004)으로 거절한다")
 		void rejectsUnknownStatus(String status) throws Exception {
 			documentError(mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status)),
-				ErrorCode.INVALID_TYPE_VALUE, "status가 DRAFT·PUBLISHED·UNPUBLISHED·DELETED 중 하나가 아님(대소문자 구분)");
+				ErrorCode.INVALID_TYPE_VALUE, "status가 DRAFT·PUBLISHED·UNPUBLISHED·DELETED 중 하나로 변환되지 않음(대소문자 구분)");
 
 			then(accommodationQueryService).shouldHaveNoInteractions();
 		}

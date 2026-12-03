@@ -464,6 +464,33 @@ class AccommodationCommandServiceTest {
 	}
 
 	@Test
+	@DisplayName("모든 항목이 null인 수정은 숙소의 기존 값과 주소·인원 정책·편의시설을 바꾸지 않는다")
+	void keepExistingValuesForAllNullUpdate() {
+		Accommodation accommodation = Accommodation.builder().id(1L).accommodationUid(UUID.randomUUID())
+			.name("기존 숙소").description("기존 설명").basePrice(100000L).currency("KRW").type("APARTMENT")
+			.status(AccommodationStatus.DRAFT).timeZoneId("Asia/Seoul")
+			.checkInTime(LocalTime.of(15, 0)).checkOutTime(LocalTime.of(11, 0)).build();
+		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(1L, 2L, AccommodationStatus.DELETED))
+			.willReturn(Optional.of(accommodation));
+
+		accommodationCommandService.updateAccommodation(1L, new AccommodationUpdate(
+			new AccommodationPatch(null, null, null, null, null, null, null), null, null, null), 2L);
+
+		assertThat(accommodation.getName()).isEqualTo("기존 숙소");
+		assertThat(accommodation.getDescription()).isEqualTo("기존 설명");
+		assertThat(accommodation.getBasePrice()).isEqualTo(100000L);
+		assertThat(accommodation.getCurrency()).isEqualTo("KRW");
+		assertThat(accommodation.getType()).isEqualTo("APARTMENT");
+		assertThat(accommodation.getTimeZoneId()).isEqualTo("Asia/Seoul");
+		assertThat(accommodation.getCheckInTime()).isEqualTo(LocalTime.of(15, 0));
+		assertThat(accommodation.getCheckOutTime()).isEqualTo(LocalTime.of(11, 0));
+		then(addressRepository).shouldHaveNoInteractions();
+		then(occupancyPolicyRepository).shouldHaveNoInteractions();
+		then(accommodationAmenityRepository).shouldHaveNoInteractions();
+		then(geocodingService).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("같은 편의시설의 개수 합계가 int 범위를 넘으면 C001 400으로 전체 수정을 거부한다")
 	void rejectAmenityCountOverflowBeforeMutation() {
 		Accommodation accommodation = mock(Accommodation.class);

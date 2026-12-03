@@ -35,6 +35,7 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.accommodation.PublicAccommodationDetail;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationAvailability;
 import kr.kro.airbob.core.domain.image.StoredImage;
+import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
 import kr.kro.airbob.core.support.error.ErrorCode;
 
 @DisplayName("숙소 공개 조회 API")
@@ -263,6 +264,16 @@ class AccommodationControllerTest extends ControllerDocsTest {
 
 			documentError(mockMvc.perform(get(AVAILABILITY, 101)), ErrorCode.ACCOMMODATION_NOT_FOUND,
 				"숙소가 없거나 게시 상태가 아님");
+		}
+
+		@Test
+		@DisplayName("조회 기간의 날짜 재고가 아직 준비되지 않았으면 503(R026)으로 응답한다")
+		void rejectsWhenInventoryIsNotReady() throws Exception {
+			willThrow(new ReservationInventoryNotReadyException()).given(accommodationQueryService)
+				.getAccommodationAvailability(101L);
+
+			documentError(mockMvc.perform(get(AVAILABILITY, 101)), ErrorCode.RESERVATION_INVENTORY_NOT_READY,
+				"조회 기간의 날짜 재고를 아직 준비하지 못함, 잠시 뒤 다시 조회");
 		}
 	}
 }

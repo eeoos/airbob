@@ -18,9 +18,11 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -91,6 +93,18 @@ class AccommodationUploadHttpTest {
 	@Test
 	void fileOverTenMiBIsRejectedByServletMultipartLimit() throws Exception {
 		assertError(upload(10 * MIB + 1), 413, "I009");
+	}
+
+	@Test
+	@DisplayName("한 요청의 multipart 파트는 50개까지 받고 51개부터는 서버 파트 수 한도에 걸려 500(C003)으로 응답한다")
+	void partsOverFiftyAreAnsweredAsInternalError() throws Exception {
+		int[] fiftyOne = new int[51];
+		Arrays.fill(fiftyOne, 1);
+		assertError(upload(fiftyOne), 500, "C003");
+
+		int[] fifty = new int[50];
+		Arrays.fill(fifty, 1);
+		assertThat(upload(fifty).statusCode()).isEqualTo(201);
 	}
 
 	@Test
