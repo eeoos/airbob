@@ -157,6 +157,8 @@ tasks.withType(Test).matching { it.name != 'restDocsTest' }.configureEach {
 }
 
 tasks.named('test') {
+	// Full local builds ran out of the default 512 MiB test JVM heap while ArchUnit imported kr.kro.airbob classes.
+	maxHeapSize = '1g'
 	// The same tests run in isolation through the OpenAPI tasks below.
 	exclude '**/apidocs/**'
 	// REST Docs tests run in restDocsTest, which also writes their snippets.
