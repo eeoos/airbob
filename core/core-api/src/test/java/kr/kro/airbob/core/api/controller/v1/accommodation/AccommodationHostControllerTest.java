@@ -507,7 +507,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					requestParts(partWithName("images").description(
-						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB")),
+						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 파트는 최대 50개")),
 					successResponse(
 						fieldWithPath("uploaded_images[].id").description("이번에 추가한 이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
 						fieldWithPath("uploaded_images[].image_url").description("이미지 주소"))));

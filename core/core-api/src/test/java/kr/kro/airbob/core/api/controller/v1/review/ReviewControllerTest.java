@@ -113,6 +113,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of("0점", "{\"rating\":0,\"content\":\"본문\"}"),
 				Arguments.of("6점", "{\"rating\":6,\"content\":\"본문\"}"),
 				Arguments.of("숫자가 아닌 평점", "{\"rating\":\"abc\",\"content\":\"본문\"}"),
+				Arguments.of("소수 문자열 평점", "{\"rating\":\"5.9\",\"content\":\"본문\"}"),
 				Arguments.of("공백만 있는 본문", "{\"rating\":5,\"content\":\"  \"}"),
 				Arguments.of("1025자 본문", "{\"rating\":5,\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("2자로 세는 이모지 513개", "{\"rating\":5,\"content\":\"" + EMOJI.repeat(513) + "\"}"),
@@ -145,7 +146,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 					pathParameters(parameterWithName("accommodationId").description("리뷰를 작성할 숙소 ID")),
 					requestFields(
 						fieldWithPath("rating")
-							.description("평점. 1~5의 정수. 지금은 소수를 보내면 소수점 아래를 버린 값(5.9 → 5), 숫자 문자열(\"4\")은 그 숫자로 받음"),
+							.description(
+								"평점. 1~5의 정수. 지금은 소수를 보내면 소수점 아래를 버린 값(5.9 → 5), 정수 문자열(\"5\")은 그 정수로 받음, 소수 문자열(\"5.9\")은 거절"),
 						fieldWithPath("content").description(contentDescription())),
 					successResponse(fieldWithPath("id").description("만든 리뷰 ID. 수정·삭제·이미지 API의 reviewId에 사용"))));
 		}
@@ -166,7 +168,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{0}")
 		@ValueSource(strings = {"5.9", "\"5\""})
-		@DisplayName("소수 평점은 소수점 아래를 버리고, 숫자 문자열 평점은 그 숫자로 넘긴다")
+		@DisplayName("소수 평점은 소수점 아래를 버리고, 정수 문자열 평점은 그 정수로 넘긴다")
 		void passesFractionalAndStringRatingAsInteger(String rating) throws Exception {
 			given(reviewService.createReview(101L, 5, "본문", MEMBER_ID)).willReturn(201L);
 
@@ -194,7 +196,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidReview(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
-				"평점 누락·null·1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음, 본문 누락·공백만·1024자 초과, 본문 null");
+				"평점 누락·null·1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 본문 누락·공백만·1024자 초과, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -235,6 +237,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of("1025자 본문", "{\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("0점", "{\"content\":\"본문\",\"rating\":0}"),
 				Arguments.of("6점", "{\"content\":\"본문\",\"rating\":6}"),
+				Arguments.of("숫자가 아닌 평점", "{\"content\":\"본문\",\"rating\":\"abc\"}"),
+				Arguments.of("소수 문자열 평점", "{\"content\":\"본문\",\"rating\":\"5.9\"}"),
 				Arguments.of("null 본문", "null"));
 		}
 
@@ -260,13 +264,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 						fieldWithPath("content").description(contentDescription() + ". 평점만 바꿀 때도 기존 본문을 보냄"),
 						fieldWithPath("rating").optional().type(JsonFieldType.NUMBER)
 							.description(
-								"바꿀 평점. 1~5의 정수, 생략하거나 null이면 유지. 지금은 소수를 보내면 소수점 아래를 버린 값(5.9 → 5), 숫자 문자열(\"4\")은 그 숫자로 받음")),
+								"바꿀 평점. 1~5의 정수, 생략하거나 null이면 유지. 지금은 소수를 보내면 소수점 아래를 버린 값(5.9 → 5), 정수 문자열(\"5\")은 그 정수로 받음, 소수 문자열(\"5.9\")은 거절")),
 					successResponse(fieldWithPath("id").description("수정한 리뷰 ID"))));
 		}
 
 		@ParameterizedTest(name = "{0}")
 		@ValueSource(strings = {"5.9", "\"5\""})
-		@DisplayName("소수 평점은 소수점 아래를 버리고, 숫자 문자열 평점은 그 숫자로 넘긴다")
+		@DisplayName("소수 평점은 소수점 아래를 버리고, 정수 문자열 평점은 그 정수로 넘긴다")
 		void passesFractionalAndStringRatingAsInteger(String rating) throws Exception {
 			given(reviewService.updateReviewContent(201L, "수정 본문", 5, MEMBER_ID)).willReturn(201L);
 
@@ -275,6 +279,20 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(status().isOk());
 
 			then(reviewService).should().updateReviewContent(201L, "수정 본문", 5, MEMBER_ID);
+		}
+
+		@Test
+		@DisplayName("유니코드 공백만 있는 본문, 1024자 본문, 2자로 세는 이모지 512개 본문도 수정 요청으로 넘긴다")
+		void acceptsBoundaryContent() throws Exception {
+			for (String content : List.of(IDEOGRAPHIC_SPACE, "가".repeat(1024), EMOJI.repeat(512))) {
+				given(reviewService.updateReviewContent(201L, content, null, MEMBER_ID)).willReturn(201L);
+
+				mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(objectMapper.createObjectNode().put("content", content).toString()))
+					.andExpect(status().isOk());
+
+				then(reviewService).should().updateReviewContent(201L, content, null, MEMBER_ID);
+			}
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -296,7 +314,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidUpdate(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
-				"본문 누락·null·빈 값·공백만·1024자 초과, 평점 1~5 밖(소수는 소수점 아래를 버린 뒤 판단), 본문 null");
+				"본문 누락·null·빈 값·공백만·1024자 초과, 평점 1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
