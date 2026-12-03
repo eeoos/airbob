@@ -23,6 +23,9 @@ paths:
   must not trigger an OCI deployment or be copied to its deployment directory.
 - API-documentation-only CI must validate contracts without requesting OCI deployment. Required
   `CI result` includes documentation job outcomes; app builds already validate contracts via `check`.
+- `bootJar` packages the REST Docs HTML as `/docs/index.html` and fails without it. Its AsciiDoc source
+  (`core/core-api/src/docs/`) deploys like main code; a change to only REST Docs tests, snippet templates,
+  or `tests/*` modules (build files included) does not deploy, and its documentation ships with the next deployment.
 - `scripts/ci/contracts.py` runs in the `scope` job and fails CI when an archived `load-test/` file no
   longer matches `load-test/archive-source.json` or an applied Flyway migration is edited or deleted.
 - `scripts/ci/commit_messages.py` runs in the `scope` job on pull requests only and fails CI when a

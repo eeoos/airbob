@@ -39,6 +39,9 @@ class ScopeTests(unittest.TestCase):
         # bootJar packages the asciidoctor HTML under static/docs, so the AsciiDoc source deploys like main code.
         self.assertEqual(scope.classify(['core/core-api/src/docs/asciidoc/index.adoc']),
             dict(app=True, infrastructure=False, data=False, oci=True, api_docs=False))
+        # Only core-api packages documentation into the JAR.
+        self.assertEqual(scope.classify(['support/logging/src/docs/asciidoc/index.adoc']),
+            dict(app=True, infrastructure=False, data=False, oci=False, api_docs=False))
         # Documentation tests change only the published wording; it ships with the next deployment (user decision).
         self.assertEqual(scope.classify([
             'core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/settlement/SettlementControllerTest.java',
@@ -53,6 +56,9 @@ class ScopeTests(unittest.TestCase):
                 self.assertTrue(scope.classify([path])['oci'])
         self.assertEqual(scope.classify(['tests/api-docs/src/main/java/example/RestDocsTest.java']),
             dict(app=True, infrastructure=False, data=False, oci=False, api_docs=False))
+        # A test support module's build file runs every check like any build file, but nothing of it ships.
+        self.assertEqual(scope.classify(['tests/api-docs/build.gradle']),
+            dict(app=True, infrastructure=True, data=True, oci=False, api_docs=False))
 
     def test_shared_schema_configuration_and_workflow_inputs_run_all_checks(self):
         for path in ['core/core-api/src/main/resources/db/migration/V32__example.sql',
