@@ -157,8 +157,7 @@ tasks.withType(Test).matching { it.name != 'restDocsTest' }.configureEach {
 }
 
 tasks.named('test') {
-	// ArchUnit imports every class on the test classpath, including the growing REST Docs tests, in the same JVM
-	// that caches Spring test contexts; the Gradle default heap (512 MB) ran out locally.
+	// Full local builds ran out of the default 512 MiB test JVM heap while ArchUnit imported kr.kro.airbob classes.
 	maxHeapSize = '1g'
 	// The same tests run in isolation through the OpenAPI tasks below.
 	exclude '**/apidocs/**'
