@@ -31,14 +31,6 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	 * 도메인 PR마다 감소, 모두 옮기면 삭제
 	 */
 	private static final Set<String> PENDING = Set.of(
-		"coupon-admin/change-quantity",
-		"coupon-admin/create-coupon",
-		"coupon-admin/delete-coupon",
-		"coupon-admin/prepare-stock",
-		"coupon-admin/update-coupon",
-		"coupon/get-coupon-campaigns",
-		"coupon/get-my-coupons",
-		"coupon/issue-coupon",
 		"payment-operation-admin/get-manual-review-queue",
 		"payment-operation-admin/mark-not-paid",
 		"payment-operation-admin/request-reconciliation",

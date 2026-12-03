@@ -1,118 +1,421 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
+import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
+import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
+import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
+import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.restdocs.payload.JsonFieldType;
+import org.springframework.restdocs.request.PathParametersSnippet;
 
+import kr.kro.airbob.core.api.controller.ControllerDocsTest;
+import kr.kro.airbob.core.domain.coupon.CouponAlreadyPreparedException;
+import kr.kro.airbob.core.domain.coupon.CouponConfigurationLockedException;
+import kr.kro.airbob.core.domain.coupon.CouponInvalidConfigurationException;
+import kr.kro.airbob.core.domain.coupon.CouponNotFoundException;
 import kr.kro.airbob.core.domain.coupon.CouponPatch;
 import kr.kro.airbob.core.domain.coupon.CouponService;
+import kr.kro.airbob.core.domain.coupon.CouponStockPreparationNotAllowedException;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
+import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.NewCoupon;
+import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.ErrorCode;
 
-@ExtendWith(MockitoExtension.class)
-class CouponAdminControllerTest {
+@DisplayName("쿠폰 관리 API")
+class CouponAdminControllerTest extends ControllerDocsTest {
 
-	@Mock
+	private static final String COUPONS = "/api/v1/admin/coupons";
+	private static final String COUPON = COUPONS + "/{couponId}";
+	private static final String QUANTITY = COUPON + "/quantity";
+	private static final String PREPARE = COUPON + "/stock/prepare";
+	private static final String TIME = "오프셋이 있는 ISO 8601(Z, +09:00 등). UTC로 바꾸고 마이크로초로 반올림해 검증·저장, UTC 1000~9999년";
+	private static final String UNCHANGED = "생략하거나 null이면 유지";
+
+	@Autowired
 	private CouponService couponService;
-	@Mock
-	private CouponStockPreparationService preparationService;
-
-	private MockMvc mockMvc;
+	@Autowired
+	private CouponStockPreparationService couponStockPreparationService;
 
 	@BeforeEach
-	void setUp() {
-		mockMvc = MockMvcBuilders.standaloneSetup(
-			new CouponAdminController(couponService, preparationService))
-			.setMessageConverters(new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
-				new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()
-					.setPropertyNamingStrategy(com.fasterxml.jackson.databind.PropertyNamingStrategies.SNAKE_CASE)))
-			.build();
+	void useAdminSession() {
+		signInAsAdmin();
 	}
 
-	@Test
-	@DisplayName("관리자는 MySQL 쿠폰 재고를 발급 시작 전에 준비한다")
-	void preparesCouponStock() throws Exception {
-		mockMvc.perform(post("/api/v1/admin/coupons/1/stock/prepare"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.success").value(true));
-
-		then(preparationService).should().prepare(1L);
+	private static PathParametersSnippet couponIdParameter() {
+		return pathParameters(parameterWithName("couponId").description("캠페인 ID. 생성 응답의 data.id나 캠페인 목록의 id"));
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"{}", "{\"total_quantity\":null}", "{\"total_quantity\":0}", "{\"total_quantity\":-1}"})
-	void rejectsMissingOrNonpositiveQuantity(String body) throws Exception {
-		mockMvc.perform(patch("/api/v1/admin/coupons/1/quantity")
-			.contentType("application/json").content(body)).andExpect(status().isBadRequest());
-		then(couponService).shouldHaveNoInteractions();
+	static Stream<Arguments> unparsableTimesAndTypes() {
+		return Stream.of(
+			Arguments.of("오프셋 없는 시각", "{\"issue_end_at\":\"2027-01-01T00:30:00\"}"),
+			Arguments.of("날짜만 있는 시각", "{\"issue_end_at\":\"2027-01-01\"}"),
+			Arguments.of("없는 할인 종류", "{\"discount_type\":\"UNKNOWN\"}"),
+			Arguments.of("32비트를 넘는 수량", "{\"total_quantity\":2147483648}"),
+			Arguments.of("숫자가 아닌 할인 값", "{\"discount_value\":\"abc\"}"),
+			Arguments.of("null 본문", "null"));
 	}
 
-	@Test
-	void acceptsPositiveTargetQuantity() throws Exception {
-		mockMvc.perform(patch("/api/v1/admin/coupons/1/quantity")
-			.contentType("application/json").content("{\"total_quantity\":100}"))
-			.andExpect(status().isOk());
-		then(couponService).should().changeQuantity(1L, 100);
+	@Nested
+	@DisplayName("쿠폰 생성")
+	class CreateCouponTest {
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(Arguments.of(new CouponInvalidConfigurationException(),
+				ErrorCode.COUPON_INVALID_CONFIGURATION,
+				"필수 값 누락, 이름 공백만·255자 초과, 설명 255자 초과, 수량·할인 값이 양수가 아님, 정률 1~100 밖, 기간 순서 위반, 발급 시작이 현재 이후가 아님"));
+		}
+
+		@Test
+		@DisplayName("오프셋이 있는 시각을 UTC로 바꿔 캠페인을 만들고 201과 캠페인 ID를 Location 헤더 없이 응답한다")
+		void createsCoupon() throws Exception {
+			given(couponService.createCoupon(any())).willReturn(101L);
+
+			mockMvc
+				.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(
+					"""
+						{"name":"겨울 여행 할인","description":"숙박 예약 할인 쿠폰","discount_type":"PERCENTAGE","discount_value":10,
+						"min_payment_price":10000,"max_discount_amount":5000,"issue_start_at":"2027-01-01T09:00:00.123456+09:00",
+						"issue_end_at":"2027-01-31T00:00:00Z","usable_from":"2027-01-01T00:00:00Z","usable_until":"2027-02-28T00:00:00Z",
+						"is_active":true,"total_quantity":100}"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is(101)))
+				.andExpect(header().doesNotExist("Location"))
+				.andDo(documentHandler(sessionCookie(),
+					requestFields(
+						fieldWithPath("name").description("쿠폰 이름. 공백만은 불가, 최대 255자"),
+						fieldWithPath("description").optional().type(JsonFieldType.STRING)
+							.description("쿠폰 안내. 최대 255자, 생략·null이면 없음"),
+						fieldWithPath("discount_type").description("할인 종류. FIXED_AMOUNT(정액)·PERCENTAGE(정률)"),
+						fieldWithPath("discount_value").description("할인 값. 정액은 원 단위 양수, 정률은 1~100"),
+						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
+							.description("할인 전 숙박 금액의 하한. 생략·null·0이면 하한 없음"),
+						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
+							.description("정률 할인액 상한. 생략·null이면 상한 없음, 0이면 할인액도 0, 정액에는 적용하지 않음"),
+						fieldWithPath("issue_start_at").description("발급 시작(포함). 현재보다 미래, 발급 종료보다 이전. " + TIME),
+						fieldWithPath("issue_end_at").description("발급 종료(제외). " + TIME),
+						fieldWithPath("usable_from").description("사용 시작(포함). 사용 종료보다 이전. " + TIME),
+						fieldWithPath("usable_until").description("사용 종료(제외). 발급 종료와 같거나 이후. " + TIME),
+						fieldWithPath("is_active").description("캠페인 활성 여부. 재고 준비·발급·사용에는 true가 필요"),
+						fieldWithPath("total_quantity").description("전체 수량. 양수, 무제한(null)은 만들 수 없음")),
+					successResponse(fieldWithPath("id").description("만든 캠페인 ID. 재고 준비·수정·삭제 경로의 couponId에 사용"))));
+
+			then(couponService).should().createCoupon(new NewCoupon("겨울 여행 할인", "숙박 예약 할인 쿠폰",
+				DiscountType.PERCENTAGE, 10, 10000, 5000, Instant.parse("2027-01-01T00:00:00.123456Z"),
+				Instant.parse("2027-01-31T00:00:00Z"), Instant.parse("2027-01-01T00:00:00Z"),
+				Instant.parse("2027-02-28T00:00:00Z"), true, 100));
+		}
+
+		@Test
+		@DisplayName("선택 값을 생략하면 null로, 빈 본문도 그대로 넘겨 설정 검증을 서비스에 맡긴다")
+		void passesOmittedValuesToService() throws Exception {
+			given(couponService.createCoupon(any())).willReturn(101L);
+
+			mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"))
+				.andExpect(status().isCreated());
+
+			then(couponService).should().createCoupon(
+				new NewCoupon(null, null, null, null, null, null, null, null, null, null, null, null));
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("kr.kro.airbob.core.api.controller.v1.coupon.CouponAdminControllerTest#unparsableTimesAndTypes")
+		@DisplayName("시각·할인 종류·숫자를 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
+		void rejectsUnparsableBody(String label, String body) throws Exception {
+			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				"오프셋 없는 시각, 없는 할인 종류, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
+
+			then(couponService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 설정을 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(couponService).createCoupon(any());
+
+			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{}")), expected, situation);
+		}
 	}
 
-	@Test
-	void acceptsExplicitOffsetsAsInstantsBeforeCallingTheService() throws Exception {
-		given(couponService.createCoupon(any())).willReturn(101L);
-		mockMvc.perform(post("/api/v1/admin/coupons").contentType("application/json").content("""
-			{"name":"new year","discount_type":"FIXED_AMOUNT","discount_value":1000,
-			 "issue_start_at":"2027-01-01T00:30:00.123456+09:00","issue_end_at":"2027-01-01T01:30:00.123456+09:00",
-			 "usable_from":"2027-01-01T00:30:00.123456+09:00","usable_until":"2027-02-01T00:30:00.123456+09:00",
-			 "is_active":true,"total_quantity":100}
-			""")).andExpect(status().isCreated()).andExpect(jsonPath("$.data.id").value(101));
-		var command = ArgumentCaptor.forClass(NewCoupon.class);
-		then(couponService).should().createCoupon(command.capture());
-		assertThat(command.getValue().issueStartAt()).isEqualTo(Instant.parse("2026-12-31T15:30:00.123456Z"));
-		assertThat(command.getValue().issueEndAt()).isEqualTo(Instant.parse("2026-12-31T16:30:00.123456Z"));
-		assertThat(command.getValue().usableFrom()).isEqualTo(Instant.parse("2026-12-31T15:30:00.123456Z"));
-		assertThat(command.getValue().usableUntil()).isEqualTo(Instant.parse("2027-01-31T15:30:00.123456Z"));
-		assertThat(command.getValue().totalQuantity()).isEqualTo(100);
+	@Nested
+	@DisplayName("쿠폰 설정 수정")
+	class UpdateCouponTest {
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CouponInvalidConfigurationException(), ErrorCode.COUPON_INVALID_CONFIGURATION,
+					"병합한 최종 설정이 생성 규칙에 맞지 않음, 명시한 issue_start_at이 현재 이후가 아님"),
+				Arguments.of(new CouponConfigurationLockedException(), ErrorCode.COUPON_CONFIGURATION_LOCKED,
+					"발급 시작 뒤나 발급 내역이 있는데 발급 시작·종료, 활성 여부, 전체 수량을 다른 값으로 바꿈"));
+		}
+
+		@Test
+		@DisplayName("보낸 항목만 바꾸도록 시각을 UTC로 바꿔 넘기고 data 없이 응답한다")
+		void updatesCoupon() throws Exception {
+			mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
+				{"description":"쿠폰 안내 수정","issue_end_at":"2027-02-01T00:00:00+09:00","total_quantity":200}"""))
+				.andExpect(status().isOk())
+				.andExpect(content().json("{\"success\":true}", true))
+				.andDo(documentHandler(sessionCookie(), couponIdParameter(),
+					requestFields(
+						fieldWithPath("name").optional().type(JsonFieldType.STRING)
+							.description("쿠폰 이름. 보내면 공백만은 불가, 최대 255자. " + UNCHANGED),
+						fieldWithPath("description").optional().type(JsonFieldType.STRING)
+							.description("쿠폰 안내. 최대 255자, 빈 문자열이면 안내를 비움. " + UNCHANGED),
+						fieldWithPath("discount_type").optional().type(JsonFieldType.STRING)
+							.description("할인 종류. 발급 시작 뒤에도 바꿀 수 있음. " + UNCHANGED),
+						fieldWithPath("discount_value").optional().type(JsonFieldType.NUMBER)
+							.description("할인 값. 병합한 할인 종류 기준으로 정액은 양수, 정률은 1~100. " + UNCHANGED),
+						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
+							.description("할인 전 숙박 금액의 하한. 0이면 하한 없음. " + UNCHANGED),
+						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
+							.description("정률 할인액 상한. 0이면 할인액도 0, null로 상한을 없앨 수 없음. " + UNCHANGED),
+						fieldWithPath("issue_start_at").optional().type(JsonFieldType.STRING)
+							.description("발급 시작. 보내면 같은 값이어도 현재보다 미래여야 하므로 발급 시작 뒤에는 생략. " + TIME),
+						fieldWithPath("issue_end_at").optional().type(JsonFieldType.STRING)
+							.description("발급 종료. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + TIME),
+						fieldWithPath("usable_from").optional().type(JsonFieldType.STRING)
+							.description("사용 시작. 발급 시작 뒤에도 바꿀 수 있음. " + TIME),
+						fieldWithPath("usable_until").optional().type(JsonFieldType.STRING)
+							.description("사용 종료. 발급 종료와 같거나 이후. " + TIME),
+						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
+							.description("활성 여부. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
+						fieldWithPath("total_quantity").optional().type(JsonFieldType.NUMBER)
+							.description("목표 전체 수량. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만, 준비된 재고도 함께 조정. "
+								+ UNCHANGED)),
+					emptySuccessResponse()));
+
+			then(couponService).should().updateCoupon(new CouponPatch(null, "쿠폰 안내 수정", null, null, null, null, null,
+				Instant.parse("2027-01-31T15:00:00Z"), null, null, null, 200), 101L);
+		}
+
+		@Test
+		@DisplayName("명시한 null은 생략과 같이 null로 넘기고 빈 설명은 빈 문자열로 넘긴다")
+		void passesExplicitNullsAndEmptyDescription() throws Exception {
+			mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
+				{"name":null,"description":"","discount_type":null,"discount_value":null,"min_payment_price":null,
+				"max_discount_amount":null,"issue_start_at":null,"issue_end_at":null,"usable_from":null,
+				"usable_until":null,"is_active":null,"total_quantity":null}"""))
+				.andExpect(status().isOk());
+
+			then(couponService).should().updateCoupon(
+				new CouponPatch(null, "", null, null, null, null, null, null, null, null, null, null), 101L);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("kr.kro.airbob.core.api.controller.v1.coupon.CouponAdminControllerTest#unparsableTimesAndTypes")
+		@DisplayName("시각·할인 종류·숫자를 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
+		void rejectsUnparsableBody(String label, String body) throws Exception {
+			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				"오프셋 없는 시각, 없는 할인 종류, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
+
+			then(couponService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(couponService).updateCoupon(any(), eq(101L));
+
+			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"total_quantity\":200}")), expected, situation);
+		}
+
+		@Test
+		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(patch(COUPON, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{}")), ErrorCode.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
+
+			then(couponService).shouldHaveNoInteractions();
+		}
 	}
 
-	@Test
-	void acceptsUtcUpdateDatesAndPreservesNullFields() throws Exception {
-		mockMvc.perform(patch("/api/v1/admin/coupons/1").contentType("application/json").content("""
-			{"issue_end_at":"2026-12-31T15:30:00.123456Z","total_quantity":200}
-			""")).andExpect(status().isOk());
-		var command = ArgumentCaptor.forClass(CouponPatch.class);
-		then(couponService).should().updateCoupon(command.capture(), eq(1L));
-		assertThat(command.getValue().issueEndAt()).isEqualTo(Instant.parse("2026-12-31T15:30:00.123456Z"));
-		assertThat(command.getValue().issueStartAt()).isNull();
-		assertThat(command.getValue().usableFrom()).isNull();
-		assertThat(command.getValue().usableUntil()).isNull();
-		assertThat(command.getValue().totalQuantity()).isEqualTo(200);
+	@Nested
+	@DisplayName("쿠폰 수량 변경")
+	class ChangeQuantityTest {
+
+		static Stream<Arguments> invalidQuantities() {
+			return Stream.of(
+				Arguments.of("수량 누락", "{}"),
+				Arguments.of("null 수량", "{\"total_quantity\":null}"),
+				Arguments.of("0개", "{\"total_quantity\":0}"),
+				Arguments.of("음수", "{\"total_quantity\":-1}"),
+				Arguments.of("32비트를 넘는 수량", "{\"total_quantity\":2147483648}"),
+				Arguments.of("숫자가 아닌 수량", "{\"total_quantity\":\"abc\"}"),
+				Arguments.of("null 본문", "null"));
+		}
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CouponInvalidConfigurationException(), ErrorCode.COUPON_INVALID_CONFIGURATION,
+					"수량을 바꾼 최종 설정이 생성 규칙에 맞지 않음"),
+				Arguments.of(new CouponConfigurationLockedException(), ErrorCode.COUPON_CONFIGURATION_LOCKED,
+					"발급 시작 뒤이거나 발급 내역이 있음(같은 수량을 보내도 확인)"));
+		}
+
+		@Test
+		@DisplayName("목표 전체 수량을 넘기고 data 없이 응답한다")
+		void changesQuantity() throws Exception {
+			mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"total_quantity\":100}"))
+				.andExpect(status().isOk())
+				.andExpect(content().json("{\"success\":true}", true))
+				.andDo(documentHandler(sessionCookie(), couponIdParameter(),
+					requestFields(fieldWithPath("total_quantity")
+						.description("목표 전체 수량. 1 이상, 기존 수량에 더할 값이 아님. 준비된 캠페인은 재고도 맞춰 추가·삭제")),
+					emptySuccessResponse()));
+
+			then(couponService).should().changeQuantity(101L, 100);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("invalidQuantities")
+		@DisplayName("수량이 없거나 양수가 아니거나 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
+		void rejectsInvalidQuantity(String label, String body) throws Exception {
+			documentError(mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body)), ErrorCode.INVALID_INPUT_VALUE, "수량 누락·null·0 이하, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
+
+			then(couponService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(couponService).changeQuantity(101L, 100);
+
+			documentError(mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"total_quantity\":100}")), expected, situation);
+		}
+
+		@Test
+		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(patch(QUANTITY, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"total_quantity\":100}")), ErrorCode.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
+
+			then(couponService).shouldHaveNoInteractions();
+		}
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"2027-01-01T00:30:00", "2027-01-01"})
-	void rejectsAmbiguousTimesWithoutAnOffset(String value) throws Exception {
-		mockMvc.perform(patch("/api/v1/admin/coupons/1").contentType("application/json")
-			.content("{\"issue_end_at\":\"" + value + "\"}"))
-			.andExpect(status().isBadRequest());
-		then(couponService).shouldHaveNoInteractions();
+	@Nested
+	@DisplayName("쿠폰 삭제")
+	class DeleteCouponTest {
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없거나 이미 삭제함"),
+				Arguments.of(new CouponConfigurationLockedException(), ErrorCode.COUPON_CONFIGURATION_LOCKED,
+					"발급 시작 뒤이거나 발급 내역이 있음"));
+		}
+
+		@Test
+		@DisplayName("캠페인과 준비된 미발급 재고를 지우고 data 없이 응답한다")
+		void deletesCoupon() throws Exception {
+			mockMvc.perform(delete(COUPON, 101).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(content().json("{\"success\":true}", true))
+				.andDo(documentHandler(sessionCookie(), couponIdParameter(), emptySuccessResponse()));
+
+			then(couponService).should().deleteCoupon(101L);
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(couponService).deleteCoupon(101L);
+
+			documentError(mockMvc.perform(delete(COUPON, 101).cookie(SESSION)), expected, situation);
+		}
+
+		@Test
+		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(delete(COUPON, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+				"경로의 캠페인 ID가 숫자가 아님");
+
+			then(couponService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("쿠폰 재고 준비")
+	class PrepareStockTest {
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CouponAlreadyPreparedException(), ErrorCode.COUPON_ALREADY_PREPARED,
+					"이미 준비함. 다시 불러도 소비된 재고를 채우지 않음"),
+				Arguments.of(new CouponStockPreparationNotAllowedException(),
+					ErrorCode.COUPON_STOCK_PREPARATION_NOT_ALLOWED, "미준비 상태인데 비활성, 발급 시작 시각 도달, 발급 내역 있음"),
+				Arguments.of(new CouponInvalidConfigurationException(), ErrorCode.COUPON_INVALID_CONFIGURATION,
+					"전체 수량 등 설정이 준비할 수 없는 값"));
+		}
+
+		@Test
+		@DisplayName("본문 없이 전체 수량만큼 재고를 준비하고 data 없이 응답한다")
+		void preparesStock() throws Exception {
+			mockMvc.perform(post(PREPARE, 101).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(content().json("{\"success\":true}", true))
+				.andDo(documentHandler(sessionCookie(), couponIdParameter(), emptySuccessResponse()));
+
+			then(couponStockPreparationService).should().prepare(101L);
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(couponStockPreparationService).prepare(101L);
+
+			documentError(mockMvc.perform(post(PREPARE, 101).cookie(SESSION)), expected, situation);
+		}
+
+		@Test
+		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(post(PREPARE, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+				"경로의 캠페인 ID가 숫자가 아님");
+
+			then(couponStockPreparationService).shouldHaveNoInteractions();
+		}
 	}
 }
