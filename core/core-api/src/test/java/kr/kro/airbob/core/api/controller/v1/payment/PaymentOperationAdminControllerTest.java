@@ -224,7 +224,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidReconciliation(String body) throws Exception {
 			documentError(mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
-				"expected_version 누락·음수, 요청 본문이 JSON null");
+				"expected_version 누락, 소수점 아래를 버린 뒤에도 음수인 버전, 요청 본문이 JSON null");
 
 			then(commandService).shouldHaveNoInteractions();
 		}
@@ -347,7 +347,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidMark(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
-				"필드 누락, 음수 버전, 정의되지 않은 사유, 증거가 비었거나 허용하지 않는 문자·공백이 있거나 256자 초과, 요청 본문이 JSON null");
+				"필드 누락, 소수점 아래를 버린 뒤에도 음수인 버전, 정의되지 않은 사유, 증거가 비었거나 허용하지 않는 문자·공백이 있거나 256자 초과, 요청 본문이 JSON null");
 
 			then(commandService).shouldHaveNoInteractions();
 		}
