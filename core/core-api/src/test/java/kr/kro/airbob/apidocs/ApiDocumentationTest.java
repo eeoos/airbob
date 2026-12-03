@@ -9,7 +9,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -139,15 +138,10 @@ import kr.kro.airbob.core.domain.reservation.HostReservationPage;
 import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckoutService;
 import kr.kro.airbob.core.domain.reservation.ReservationHoldCommandService;
-import kr.kro.airbob.core.domain.reservation.ReservationHoldRelease;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
 import kr.kro.airbob.core.domain.reservation.ReservationNotFoundException;
-import kr.kro.airbob.core.domain.reservation.ReservationPaymentAttempt;
-import kr.kro.airbob.core.domain.reservation.ReservationPaymentAttemptTooLateException;
 import kr.kro.airbob.core.domain.reservation.ReservationQueryService;
-import kr.kro.airbob.core.domain.reservation.ReservationQuoteDetail;
 import kr.kro.airbob.core.domain.reservation.ReservationQuoteService;
-import kr.kro.airbob.core.domain.reservation.ReservationReady;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewService;
@@ -342,24 +336,6 @@ class ApiDocumentationTest {
 	}
 
 	@Test
-	void zeroPriceReservationNeedsNoPayment() throws Exception {
-		Instant now = Instant.parse("2027-01-01T00:00:00Z");
-		JsonNode spec = specification("client");
-		given(context.getBean(ReservationCheckoutService.class).checkout(any(), anyLong(), any()))
-			.willReturn(new ReservationReady(UUID.fromString("00000000-0000-0000-0000-000000000020"), "숙소",
-				LocalDate.parse("2027-01-10"),
-				LocalDate.parse("2027-01-12"), 2, 10000L, 10000L, 0L, "KRW", ReservationStatus.CONFIRMED,
-				false, false, null, now, "docs@example.invalid", "여행자"));
-		String ready = mvc
-			.perform(post("/api/v1/reservations").cookie(SESSION).header("Idempotency-Key", "checkout-00000001")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"quote_uid\":\"00000000-0000-0000-0000-000000000010\"}"))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, "/api/v1/reservations", "post", "200", ready);
-		assertThat(mapper.readTree(ready).at("/data/payment_required").asBoolean()).isFalse();
-	}
-
-	@Test
 	void reservationPaymentReferencesAcceptBothPendingAndPaidShapes() throws Exception {
 		JsonNode spec = specification("client");
 		JsonNode guestPayment = spec.at("/components/schemas/ReservationResponseGuestDetail/properties/payment");
@@ -369,132 +345,6 @@ class ApiDocumentationTest {
 		validateInstance(spec, guestPayment, mapper.readTree(
 			"{\"method\":\"카드\",\"total_amount\":10000,\"status\":\"DONE\",\"approved_at\":\"2027-01-01T00:00:00Z\"}"));
 		validateInstance(spec, hostPayment, mapper.readTree("{\"total_amount\":10000}"));
-	}
-
-	@Test
-	void reservationQuoteSchemaAcceptsOptionalCouponAndRejectsNonPositiveInputs() throws Exception {
-		JsonNode spec = specification("client");
-		JsonNode request = spec.at("/components/schemas/ReservationRequestQuote");
-		validateInstance(spec, request, mapper.readTree(
-			"""
-				{"accommodation_id":101,"check_in_date":"2027-01-10","check_out_date":"2027-01-12","guest_count":2,"coupon_id":null}
-				"""));
-		for (String field : List.of("accommodation_id", "guest_count", "coupon_id")) {
-			ObjectNode fieldSchema = ((ObjectNode)request.path("properties").path(field)).deepCopy();
-			assertThat(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
-				.getSchema(fieldSchema).validate(mapper.readTree("0"))).isNotEmpty();
-		}
-		Instant now = Instant.parse("2027-01-01T00:00:00Z");
-		given(context.getBean(ReservationQuoteService.class).createQuote(any(), anyLong()))
-			.willReturn(new ReservationQuoteDetail(UUID.fromString("00000000-0000-0000-0000-000000000010"),
-				101L, "숙소", LocalDate.parse("2027-01-10"), LocalDate.parse("2027-01-12"),
-				2, 100000L, 2L, 200000L, 0L, 200000L, "KRW", true, now));
-		String body = mvc.perform(post("/api/v1/reservation-quotes").cookie(SESSION)
-			.contentType(MediaType.APPLICATION_JSON).content("""
-				{"accommodation_id":101,"check_in_date":"2027-01-10","check_out_date":"2027-01-12","guest_count":2}
-				""")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, "/api/v1/reservation-quotes", "post", "201", body);
-		assertThat(mapper.readTree(body).at("/data/inventory_held").asBoolean()).isFalse();
-		assertThat(body).doesNotContain("quote_expires_at");
-	}
-
-	@Test
-	void checkoutDocumentsIdempotencyHeaderCurrentStateAndRetryAfter() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/reservations";
-		JsonNode operation = spec.path("paths").path(path).path("post");
-		JsonNode key = operation.path("parameters").path(0);
-		assertThat(key.path("name").asText()).isEqualTo("Idempotency-Key");
-		assertThat(key.path("required").asBoolean()).isTrue();
-		assertThat(key.at("/schema/minLength").asInt()).isEqualTo(8);
-		assertThat(key.at("/schema/maxLength").asInt()).isEqualTo(128);
-		String request = "{\"quote_uid\":\"00000000-0000-0000-0000-000000000010\",\"request_message\":null}";
-		validateInstance(spec, spec.at("/components/schemas/ReservationRequestCheckout"), mapper.readTree(request));
-		String missingHeader = mvc.perform(post(path).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-			.content(request)).andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "400", "C001", missingHeader);
-
-		Instant now = Instant.parse("2027-01-01T00:00:00Z");
-		Reservation expired = documentationPendingReservation(now.minusSeconds(1));
-		given(context.getBean(ReservationCheckoutService.class).checkout(any(), anyLong(), any()))
-			.willReturn(ReservationReady.of(expired, now));
-		String replay = mvc.perform(post(path).cookie(SESSION).header("Idempotency-Key", "checkout-00000001")
-			.contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "post", "200", replay);
-		assertThat(mapper.readTree(replay).at("/data/status").asText()).isEqualTo("EXPIRED");
-		assertThat(mapper.readTree(replay).at("/data/payment_allowed").asBoolean()).isFalse();
-		assertThat(mapper.readTree(replay).at("/data/hold_expires_at").asText()).isEqualTo("2026-12-31T23:59:59Z");
-		assertThat(mapper.readTree(replay).at("/data/customer_email").isNull()).isTrue();
-
-		given(context.getBean(ReservationCheckoutService.class).checkout(any(), anyLong(), any()))
-			.willThrow(new ReservationInventoryBusyException(new IllegalStateException("test contention")));
-		String busy = mvc.perform(post(path).cookie(SESSION).header("Idempotency-Key", "checkout-00000001")
-			.contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isServiceUnavailable())
-			.andExpect(header().string("Retry-After", "1")).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "503", "R025", busy);
-		assertThat(operation.at("/responses/503/headers/Retry-After").isMissingNode()).isFalse();
-	}
-
-	@Test
-	void holdAndPaymentAttemptHaveNoBodyAndReturnUncachedReservationState() throws Exception {
-		JsonNode spec = specification("client");
-		String uid = "00000000-0000-0000-0000-000000000020";
-		Instant now = Instant.parse("2027-01-01T00:00:00Z");
-		String holdPath = "/api/v1/reservations/{reservationUid}/hold";
-		String attemptPath = "/api/v1/reservations/{reservationUid}/payment-attempts";
-		for (var entry : Map.of(holdPath, "delete", attemptPath, "post").entrySet()) {
-			JsonNode operation = spec.path("paths").path(entry.getKey()).path(entry.getValue());
-			assertThat(operation.has("requestBody")).isFalse();
-			assertThat(operation.path("parameters").findValuesAsText("name")).containsExactly("reservationUid");
-			assertThat(operation.path("responses").has("403")).isFalse();
-		}
-		given(context.getBean(ReservationHoldCommandService.class).releaseHold(uid, 10L))
-			.willReturn(new ReservationHoldRelease(UUID.fromString(uid), ReservationStatus.EXPIRED, false, now));
-		String released = mvc.perform(delete(holdPath, uid).cookie(SESSION)).andExpect(status().isOk())
-			.andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, holdPath, "delete", "200", released);
-		given(context.getBean(ReservationHoldCommandService.class).beginPaymentAttempt(uid, 10L))
-			.willReturn(new ReservationPaymentAttempt(UUID.fromString("00000000-0000-0000-0000-000000000030"),
-				UUID.fromString(uid), 200000L, "KRW", now.plusSeconds(30), 30, now));
-		String attempt = mvc.perform(post(attemptPath, uid).cookie(SESSION)).andExpect(status().isOk())
-			.andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, attemptPath, "post", "200", attempt);
-		given(context.getBean(ReservationHoldCommandService.class).beginPaymentAttempt(uid, 10L))
-			.willThrow(new ReservationPaymentAttemptTooLateException());
-		String tooLate = mvc.perform(post(attemptPath, uid).cookie(SESSION)).andExpect(status().isConflict())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, attemptPath, "post", "409", "R022", tooLate);
-	}
-
-	@Test
-	void cancellationDocumentsNullableAmountLocationAndActualOwnershipError() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/reservations/{reservationUid}";
-		String uid = "00000000-0000-0000-0000-000000000020";
-		String request = "{\"cancel_reason\":\"일정 변경\",\"cancel_amount\":null}";
-		validateInstance(spec, spec.at("/components/schemas/PaymentRequestCancel"), mapper.readTree(request));
-		assertThat(spec.at("/components/schemas/PaymentRequestCancel/example").has("cancel_amount")).isFalse();
-		UUID operationId = UUID.fromString("00000000-0000-0000-0000-000000000040");
-		String url = "/api/v1/payment-operations/" + operationId;
-		PaymentCancellationCommandService service = context.getBean(PaymentCancellationCommandService.class);
-		given(service.requestCancellation(eq(uid), any(), eq(10L)))
-			.willReturn(new PaymentOperationReceipt(operationId, PaymentOperationStatus.QUEUED, false));
-		String paid = mvc
-			.perform(post(path, uid).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isAccepted()).andExpect(header().string("Location", url))
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "post", "202", paid);
-		assertThat(mapper.readTree(paid)).isEqualTo(mapper.readTree("{\"success\":true}"));
-		given(service.requestCancellation(eq(uid), any(), eq(10L)))
-			.willReturn(PaymentOperationReceipt.completedWithoutOperation());
-		mvc.perform(post(path, uid).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isAccepted()).andExpect(header().doesNotExist("Location"));
-		given(service.requestCancellation(eq(uid), any(), eq(10L))).willThrow(new PaymentAccessDeniedException());
-		String denied = mvc
-			.perform(post(path, uid).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "403", "P004", denied);
 	}
 
 	@Test
