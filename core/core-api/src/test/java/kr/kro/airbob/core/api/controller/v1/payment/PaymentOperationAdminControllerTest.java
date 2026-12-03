@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -261,6 +262,8 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				Arguments.of("사유 누락",
 					MARK_NOT_PAID_BODY.replace("\"reason_code\":\"PROVIDER_PAYMENT_NOT_FOUND\",", "")),
 				Arguments.of("정의되지 않은 사유", MARK_NOT_PAID_BODY.replace("PROVIDER_PAYMENT_NOT_FOUND", "ADMIN_DECIDED")),
+				Arguments.of("범위 밖 숫자 사유", MARK_NOT_PAID_BODY.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "3")),
+				Arguments.of("정수가 아닌 숫자 사유", MARK_NOT_PAID_BODY.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "0.0")),
 				Arguments.of("증거 누락", MARK_NOT_PAID_BODY.replace(",\"evidence_reference\":\"incident/ABC-123\"", "")),
 				Arguments.of("빈 증거", MARK_NOT_PAID_BODY.replace("incident/ABC-123", "")),
 				Arguments.of("공백이 든 증거", MARK_NOT_PAID_BODY.replace("incident/ABC-123", "incident ABC")),
@@ -311,20 +314,23 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				PaymentOperationResolutionReason.PROVIDER_PAYMENT_NOT_FOUND, "incident/ABC-123");
 		}
 
-		@Test
+		@ParameterizedTest(name = "{0} → {1}")
+		@CsvSource({
+			"0, PROVIDER_PAYMENT_NOT_FOUND",
+			"1, PROVIDER_DASHBOARD_VERIFIED_NOT_PAID",
+			"2, SETTLEMENT_REPORT_VERIFIED_NOT_PAID"})
 		@DisplayName("소수 기대 버전은 소수점 아래를 버리고 숫자 사유는 선언 순서의 사유로 넘긴다")
-		void coercesFractionalVersionAndNumericReason() throws Exception {
-			given(commandService.markNotPaid(OPERATION_UID, MEMBER_ID, 7L,
-				PaymentOperationResolutionReason.PROVIDER_PAYMENT_NOT_FOUND, "incident/ABC-123"))
+		void coercesFractionalVersionAndNumericReason(String numericReason, PaymentOperationResolutionReason reason)
+			throws Exception {
+			given(commandService.markNotPaid(OPERATION_UID, MEMBER_ID, 7L, reason, "incident/ABC-123"))
 				.willReturn(new PaymentOperationManualReviewResult(OPERATION_UID, PaymentOperationStatus.DECLINED, 8L));
 
 			mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(MARK_NOT_PAID_BODY.replace("\"expected_version\":7", "\"expected_version\":7.9")
-					.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "0")))
+					.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", numericReason)))
 				.andExpect(status().isAccepted());
 
-			then(commandService).should().markNotPaid(OPERATION_UID, MEMBER_ID, 7L,
-				PaymentOperationResolutionReason.PROVIDER_PAYMENT_NOT_FOUND, "incident/ABC-123");
+			then(commandService).should().markNotPaid(OPERATION_UID, MEMBER_ID, 7L, reason, "incident/ABC-123");
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -347,7 +353,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidMark(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
-				"필드 누락, 소수점 아래를 버린 뒤에도 음수인 버전, 정의되지 않은 사유, 증거가 비었거나 허용하지 않는 문자·공백이 있거나 256자 초과, 요청 본문이 JSON null");
+				"필드 누락, 소수점 아래를 버린 뒤에도 음수인 버전, 정의되지 않은 사유나 정수 0·1·2가 아닌 숫자 사유, 증거가 비었거나 허용하지 않는 문자·공백이 있거나 256자 초과, 요청 본문이 JSON null");
 
 			then(commandService).shouldHaveNoInteractions();
 		}
