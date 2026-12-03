@@ -146,7 +146,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				"날짜가 다른 예약에 점유되었거나 만료 전 임시 확보 중. 날짜를 다시 선택"),
 			error(new ReservationInventoryNotReadyException(), ErrorCode.RESERVATION_INVENTORY_NOT_READY,
 				"날짜 재고를 준비하는 중. 잠시 뒤 다시 시도"),
-			error(new MemberCouponNotFoundException(), ErrorCode.MEMBER_COUPON_NOT_FOUND, "coupon_id의 쿠폰을 보유하지 않음"),
+			error(new MemberCouponNotFoundException(), ErrorCode.MEMBER_COUPON_NOT_FOUND,
+				"적용할 쿠폰(견적 요청의 coupon_id)을 보유하지 않음"),
 			error(new CouponAlreadyUsedException(), ErrorCode.COUPON_ALREADY_USED, "이미 사용한 쿠폰"),
 			error(new CouponNotApplicableException(), ErrorCode.COUPON_NOT_APPLICABLE,
 				"쿠폰을 지금 적용할 수 없음(사용 기간 밖, 비활성, 최소 금액 미달, 할인액 0)"));
@@ -672,9 +673,9 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 					requestFields(
 						fieldWithPath("cancel_reason")
 							.description(
-								"취소 사유. 1~200자, 누락되거나 trim() 뒤 비면 불가. 전각 공백 같은 유니코드 공백만 있는 사유는 지금 검증을 통과해 서비스로 넘어감"),
+								"취소 사유. 1~200자, 누락되거나 trim() 뒤 비면 불가. 전각 공백 같은 유니코드 공백만 있는 사유는 지금 400으로 막지 않음: 유료 예약의 새 취소는 500(C003), 0원 예약은 그 사유로 취소됨"),
 						fieldWithPath("cancel_amount").optional().type(JsonFieldType.NUMBER).description(
-							"취소 금액. 생략·null이면 전액, 보내면 1 이상이고 현재 결제 잔액 전액이어야 함(부분 취소 미지원), 0원 예약은 생략·null. 지금은 빈 문자열을 생략과 같이, 소수는 소수점 아래를 버려 받음")),
+							"취소 금액. 생략·null이면 전액. 보내면 1 이상이고, 새 취소에서는 현재 결제 잔액 전액이어야 함(부분 취소 미지원). 진행 중·완료된 취소의 재요청에서는 기존 작업의 금액과 같아야 하고 다르면 409(P006), 생략하면 사유만 비교. 0원 예약은 생략·null. 지금은 빈 문자열을 생략과 같이, 소수는 소수점 아래를 버려 받음")),
 					responseHeaders(headerWithName("Location").optional()
 						.description("비동기 취소 작업의 상태 조회 URL. 0원 예약처럼 작업 없이 끝나면 없음")),
 					emptySuccessResponse()));
