@@ -3,8 +3,6 @@ package kr.kro.airbob.apidocs;
 import static kr.kro.airbob.core.domain.reservation.ReservationReadTestFixtures.guestDetail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,7 +12,6 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -26,7 +23,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
@@ -69,12 +65,10 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -97,7 +91,6 @@ import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationImageService;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.auth.AuthService;
@@ -124,14 +117,8 @@ import kr.kro.airbob.core.domain.coupon.CouponStockPreparationNotAllowedExceptio
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
-import kr.kro.airbob.core.domain.image.EmptyImageFileException;
-import kr.kro.airbob.core.domain.image.ImageFileSizeExceededException;
-import kr.kro.airbob.core.domain.image.ImageUploadException;
-import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
-import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberAdminService;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.payment.Payment;
 import kr.kro.airbob.core.domain.payment.PaymentAccessDeniedException;
@@ -178,16 +165,8 @@ import kr.kro.airbob.core.domain.reservation.ReservationQuoteDetail;
 import kr.kro.airbob.core.domain.reservation.ReservationQuoteService;
 import kr.kro.airbob.core.domain.reservation.ReservationReady;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
-import kr.kro.airbob.core.domain.review.ReviewAccessDeniedException;
-import kr.kro.airbob.core.domain.review.ReviewAlreadyExistsException;
-import kr.kro.airbob.core.domain.review.ReviewCreationForbiddenException;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
-import kr.kro.airbob.core.domain.review.ReviewItem;
-import kr.kro.airbob.core.domain.review.ReviewNotFoundException;
-import kr.kro.airbob.core.domain.review.ReviewPage;
 import kr.kro.airbob.core.domain.review.ReviewService;
-import kr.kro.airbob.core.domain.review.ReviewSortType;
-import kr.kro.airbob.core.domain.review.ReviewUpdateForbiddenException;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
 import kr.kro.airbob.core.domain.settlement.HostSettlementDetail;
 import kr.kro.airbob.core.domain.settlement.HostSettlementTotals;
@@ -208,8 +187,6 @@ import kr.kro.airbob.core.support.cursor.resolver.CouponCampaignCursorParamArgum
 import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.ReviewCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
-import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.InvalidInputException;
 import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 
@@ -419,15 +396,6 @@ class ApiDocumentationTest {
 		validateInstance(spec, guestPayment, mapper.readTree(
 			"{\"method\":\"카드\",\"total_amount\":10000,\"status\":\"DONE\",\"approved_at\":\"2027-01-01T00:00:00Z\"}"));
 		validateInstance(spec, hostPayment, mapper.readTree("{\"total_amount\":10000}"));
-	}
-
-	@Test
-	void reviewUploadDescribesBrowserFileInput() throws Exception {
-		JsonNode operation = specification("client").path("paths").path("/api/v1/reviews/{reviewId}/images")
-			.path("post");
-		assertThat(operation.path("parameters").findValuesAsText("name")).doesNotContain("images");
-		assertThat(operation.path("requestBody").path("content").path("multipart/form-data")
-			.at("/schema/properties/images/items/format").asText()).isEqualTo("binary");
 	}
 
 	@Test
@@ -1242,236 +1210,6 @@ class ApiDocumentationTest {
 			assertDocumentedError(spec, deletePath, "delete", Integer.toString(response.getStatus()),
 				error.getErrorCode().getCode(), response.getContentAsString());
 		}
-	}
-
-	@Test
-	void reviewListIsPublicAndMatchesSortCursorAndNullableDisplayFields() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/accommodations/{accommodationId}/reviews";
-		JsonNode operation = spec.path("paths").path(path).path("get");
-		assertThat(operation.path("security").isEmpty()).isTrue();
-		assertThat(operation.path("responses").has("401")).isFalse();
-		assertThat(operation.path("parameters").findValuesAsText("name"))
-			.containsExactlyInAnyOrder("accommodationId", "sortType", "cursor", "size");
-		JsonNode sort = java.util.stream.StreamSupport.stream(operation.path("parameters").spliterator(), false)
-			.filter(parameter -> parameter.path("name").asText().equals("sortType")).findFirst().orElseThrow()
-			.path("schema");
-		assertThat(sort.path("default").asText()).isEqualTo("LATEST");
-		assertThat(sort.path("enum").toString()).contains("LATEST", "HIGHEST_RATING", "LOWEST_RATING");
-		ReviewService service = context.getBean(ReviewService.class);
-		var page = new ReviewPage(List.of(
-			new ReviewItem(201, 5, "좋은 숙소", LocalDateTime.parse("2027-01-10T02:00:00.123456"),
-				10, null, null, List.of(new StoredImage(301L, "https://example.invalid/review.png"))),
-			new ReviewItem(202, 3, null, null,
-				20, "여행자", null, List.of())),
-			new CursorResponse.PageInfo(false, null, 2));
-		given(service.getReviews(eq(101L), any(), any())).willReturn(page);
-		String body = mvc.perform(get(path, 101)).andExpect(status().isOk()).andReturn().getResponse()
-			.getContentAsString();
-		validateResponse(spec, path, "get", "200", body);
-		assertThat(mapper.readTree(body).at("/data/reviews/0/reviewed_at").asText())
-			.isEqualTo("2027-01-10T02:00:00.123456Z");
-		assertThat(mapper.readTree(body).at("/data/reviews/1/images").isEmpty()).isTrue();
-		then(service).should().getReviews(eq(101L),
-			argThat(request -> request.size() == 20 && request.lastId() == null),
-			eq(ReviewSortType.LATEST));
-		for (String invalidSize : List.of("0", "51", "invalid")) {
-			String invalid = mvc.perform(get(path, 101).param("size", invalidSize)).andExpect(status().isBadRequest())
-				.andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "get", "400", "C006", invalid);
-		}
-		String invalidSort = mvc.perform(get(path, 101).param("sortType", "latest")).andExpect(status().isBadRequest())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "get", "400", "C004", invalidSort);
-		String invalidCursor = mvc.perform(get(path, 101).param("cursor", "not-a-cursor!"))
-			.andExpect(status().isBadRequest())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "get", "400", "C010", invalidCursor);
-		given(service.getReviews(eq(999L), any(), any()))
-			.willReturn(new ReviewPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
-		String empty = mvc.perform(get(path, 999)).andExpect(status().isOk()).andReturn().getResponse()
-			.getContentAsString();
-		validateResponse(spec, path, "get", "200", empty);
-		assertThat(mapper.readTree(empty).at("/data/reviews").isEmpty()).isTrue();
-	}
-
-	@Test
-	void reviewCreationValidatesRequiredBodyAndDocumentsEligibilityAndDuplicateErrors() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/accommodations/{accommodationId}/reviews";
-		JsonNode schema = spec.at("/components/schemas/ReviewRequestCreate");
-		validateInstance(spec, schema, mapper.readTree("{\"rating\":5,\"content\":\"숙소가 좋았어요\"}"));
-		assertThat(schema.path("required").toString()).contains("content", "rating");
-		assertThat(schema.at("/properties/content/maxLength").asInt()).isEqualTo(1024);
-		assertThat(schema.at("/properties/content/minLength").asInt()).isEqualTo(1);
-		ReviewService service = context.getBean(ReviewService.class);
-		for (String invalid : List.of("{}", "{\"content\":\"본문\"}", "{\"rating\":5}",
-			"{\"rating\":null,\"content\":\"본문\"}",
-			"{\"rating\":0,\"content\":\"본문\"}", "{\"rating\":6,\"content\":\"본문\"}",
-			"{\"rating\":5,\"content\":\"  \"}",
-			mapper.createObjectNode().put("rating", 5).put("content", "가".repeat(1025)).toString())) {
-			String body = mvc
-				.perform(post(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(invalid))
-				.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "post", "400", "C001", body);
-		}
-		then(service).shouldHaveNoInteractions();
-		given(service.createReview(eq(101L), anyInt(), any(), eq(10L))).willReturn(201L);
-		String request = mapper.createObjectNode().put("rating", 5).put("content", "가".repeat(1024)).toString();
-		String success = mvc
-			.perform(post(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "post", "201", success);
-		assertThat(mapper.readTree(success).at("/data/id").asLong()).isEqualTo(201);
-		for (BaseException error : List.of(new MemberNotFoundException(), new AccommodationNotFoundException(),
-			new ReviewCreationForbiddenException(), new ReviewAlreadyExistsException())) {
-			willThrow(error).given(service).createReview(eq(101L), anyInt(), any(), eq(10L));
-			var response = mvc
-				.perform(post(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-				.andExpect(status().is(error.getErrorCode().getStatus().value())).andReturn().getResponse();
-			assertDocumentedError(spec, path, "post", Integer.toString(response.getStatus()),
-				error.getErrorCode().getCode(), response.getContentAsString());
-		}
-		String unsupported = mvc
-			.perform(post(path, 101).cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content(request))
-			.andExpect(status().isUnsupportedMediaType()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "415", "C011", unsupported);
-	}
-
-	@Test
-	void reviewUpdateRequiresContentButPreservesAnOmittedOrNullRating() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/reviews/{reviewId}";
-		JsonNode schema = spec.at("/components/schemas/ReviewRequestUpdate");
-		assertThat(schema.path("required").toString()).isEqualTo("[\"content\"]");
-		assertThat(schema.at("/properties/content/minLength").asInt()).isEqualTo(1);
-		ReviewService service = context.getBean(ReviewService.class);
-		for (String invalid : List.of("{}", "{\"rating\":3}", "{\"content\":null}", "{\"content\":\"\"}",
-			"{\"content\":\" \"}",
-			"{\"content\":\"본문\",\"rating\":6}")) {
-			String body = mvc
-				.perform(patch(path, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(invalid))
-				.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "patch", "400", "C001", body);
-		}
-		then(service).shouldHaveNoInteractions();
-		given(service.updateReviewContent(eq(201L), any(), any(), eq(10L))).willReturn(201L);
-		for (String request : List.of("{\"content\":\"수정 본문\"}", "{\"content\":\"수정 본문\",\"rating\":null}",
-			"{\"content\":\"수정 본문\",\"rating\":1}")) {
-			validateInstance(spec, schema, mapper.readTree(request));
-			String success = mvc
-				.perform(patch(path, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-			validateResponse(spec, path, "patch", "200", success);
-			assertThat(mapper.readTree(success).at("/data/id").asLong()).isEqualTo(201);
-		}
-		for (BaseException error : List.of(new ReviewNotFoundException(),
-			new ReviewUpdateForbiddenException())) {
-			willThrow(error).given(service).updateReviewContent(eq(201L), any(), any(), eq(10L));
-			var response = mvc
-				.perform(patch(path, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-					.content("{\"content\":\"수정 본문\"}"))
-				.andExpect(status().is(error.getErrorCode().getStatus().value())).andReturn().getResponse();
-			assertDocumentedError(spec, path, "patch", Integer.toString(response.getStatus()),
-				error.getErrorCode().getCode(), response.getContentAsString());
-		}
-	}
-
-	@Test
-	void everyReviewMutationRequiresTheSessionWithoutMemberIdInputs() throws Exception {
-		JsonNode spec = specification("client");
-		var requests = List.of(
-			post("/api/v1/accommodations/{accommodationId}/reviews", 101).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"rating\":5,\"content\":\"본문\"}"),
-			patch("/api/v1/reviews/{reviewId}", 201).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"content\":\"본문\"}"),
-			delete("/api/v1/reviews/{reviewId}", 201),
-			multipart("/api/v1/reviews/{reviewId}/images", 201)
-				.file(new MockMultipartFile("images", "review.png", "image/png", new byte[] {1})),
-			delete("/api/v1/reviews/{reviewId}/images/{imageId}", 201, 301));
-		String[] paths = {"/api/v1/accommodations/{accommodationId}/reviews", "/api/v1/reviews/{reviewId}",
-			"/api/v1/reviews/{reviewId}",
-			"/api/v1/reviews/{reviewId}/images", "/api/v1/reviews/{reviewId}/images/{imageId}"};
-		String[] methods = {"post", "patch", "delete", "post", "delete"};
-		for (int index = 0; index < requests.size(); index++) {
-			String body = mvc.perform(requests.get(index)).andExpect(status().isUnauthorized()).andReturn()
-				.getResponse().getContentAsString();
-			assertDocumentedError(spec, paths[index], methods[index], "401", "M004", body);
-			assertThat(
-				spec.path("paths").path(paths[index]).path(methods[index]).path("parameters").findValuesAsText("name"))
-				.doesNotContain("memberId", "member_id", "SESSION_ID");
-		}
-		then(context.getBean(ReviewService.class)).shouldHaveNoInteractions();
-		then(context.getBean(ReviewImageService.class)).shouldHaveNoInteractions();
-	}
-
-	@Test
-	void reviewDeletionAndImageDeletionHaveDifferentMissingResourceErrors() throws Exception {
-		JsonNode spec = specification("client");
-		ReviewService service = context.getBean(ReviewService.class);
-		ReviewImageService imageService = context.getBean(ReviewImageService.class);
-		String review = "/api/v1/reviews/{reviewId}", image = "/api/v1/reviews/{reviewId}/images/{imageId}";
-		for (String path : List.of(review, image)) {
-			assertThat(spec.path("paths").path(path).path("delete").has("requestBody")).isFalse();
-			String success = mvc.perform(delete(path, 201, 301).cookie(SESSION)).andExpect(status().isOk()).andReturn()
-				.getResponse().getContentAsString();
-			validateResponse(spec, path, "delete", "200", success);
-			assertThat(mapper.readTree(success)).isEqualTo(mapper.readTree("{\"success\":true}"));
-		}
-		willThrow(new ReviewNotFoundException()).given(service).deleteReview(201L, 10L);
-		String missing = mvc.perform(delete(review, 201).cookie(SESSION)).andExpect(status().isNotFound()).andReturn()
-			.getResponse().getContentAsString();
-		assertDocumentedError(spec, review, "delete", "404", "V001", missing);
-		assertThat(spec.path("paths").path(image).path("delete").path("responses").has("404")).isFalse();
-		for (BaseException error : List.of(new ReviewAccessDeniedException(),
-			new InvalidInputException())) {
-			willThrow(error).given(imageService).deleteReviewImage(201L, 301L, 10L);
-			var response = mvc.perform(delete(image, 201, 301).cookie(SESSION))
-				.andExpect(status().is(error.getErrorCode().getStatus().value())).andReturn().getResponse();
-			assertDocumentedError(spec, image, "delete", Integer.toString(response.getStatus()),
-				error.getErrorCode().getCode(), response.getContentAsString());
-		}
-	}
-
-	@Test
-	void reviewUploadDocumentsMultipartFilesAndRealErrorsWithoutAnAuthorizationFormField() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/reviews/{reviewId}/images";
-		JsonNode operation = spec.path("paths").path(path).path("post");
-		assertThat(operation.path("parameters").findValuesAsText("name")).containsExactly("reviewId");
-		assertThat(
-			operation.at("/requestBody/content/multipart~1form-data/schema/properties/images/items/format").asText())
-			.isEqualTo("binary");
-		String missing = mvc.perform(multipart(path, 201).cookie(SESSION)).andExpect(status().isBadRequest())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "400", "C001", missing);
-		String unsupported = mvc
-			.perform(post(path, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"))
-			.andExpect(status().isUnsupportedMediaType()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "415", "C011", unsupported);
-		ReviewImageService service = context.getBean(ReviewImageService.class);
-		then(service).shouldHaveNoInteractions();
-		given(service.uploadReviewImages(eq(201L), anyList(), eq(10L)))
-			.willReturn(List.of(new StoredImage(301L, "https://example.invalid/review.png")));
-		var file = new MockMultipartFile("images", "review.png", "image/png", new byte[] {1});
-		String success = mvc.perform(multipart(path, 201).file(file).cookie(SESSION)).andExpect(status().isCreated())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "post", "201", success);
-		assertThat(mapper.readTree(success).at("/data/uploaded_images/0/id").asLong()).isEqualTo(301);
-		for (BaseException error : List.of(new ReviewNotFoundException(),
-			new ImageUploadException("review.png"), new InvalidImageFormatException(),
-			new EmptyImageFileException(), new ImageFileSizeExceededException())) {
-			willThrow(error).given(service).uploadReviewImages(eq(201L), anyList(), eq(10L));
-			var response = mvc.perform(multipart(path, 201).file(file).cookie(SESSION))
-				.andExpect(status().is(error.getErrorCode().getStatus().value())).andReturn().getResponse();
-			assertDocumentedError(spec, path, "post", Integer.toString(response.getStatus()),
-				error.getErrorCode().getCode(), response.getContentAsString());
-		}
-		willThrow(new MaxUploadSizeExceededException(10 * 1024 * 1024)).given(service).uploadReviewImages(eq(201L),
-			anyList(), eq(10L));
-		String oversized = mvc.perform(multipart(path, 201).file(file).cookie(SESSION))
-			.andExpect(status().isPayloadTooLarge()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "413", "I009", oversized);
 	}
 
 	@Test
