@@ -95,6 +95,8 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(GROUPS).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data[0].group_code").value("ACCOMMODATION_TYPE"))
+				.andExpect(jsonPath("$.data[0].group_name").value("숙소 유형"))
 				.andExpect(jsonPath("$.data[1].description").value(nullValue()))
 				.andExpect(jsonPath("$.data[1].active").value(false))
 				.andExpect(jsonPath("$.data[1].is_active").doesNotExist())

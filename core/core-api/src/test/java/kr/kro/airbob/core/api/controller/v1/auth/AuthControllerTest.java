@@ -158,6 +158,8 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.id").value(MEMBER_ID))
+				.andExpect(jsonPath("$.data.email").value("docs@example.invalid"))
+				.andExpect(jsonPath("$.data.nickname").value("여행자"))
 				.andExpect(jsonPath("$.data.thumbnail_image_url").doesNotExist())
 				.andDo(documentHandler(sessionCookie(),
 					successResponse(
