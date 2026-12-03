@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +15,7 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.springframework.web.method.HandlerMethod;
 
@@ -26,7 +26,11 @@ public final class DocumentationCoverage {
 
 	// include::{snippets}/<컨트롤러>/<메서드>/<스니펫>.adoc[] 꼴만 operation, common/… 같은 공통 스니펫은 제외
 	private static final Pattern OPERATION_INCLUDE = Pattern.compile(
-		"include::\\{snippets}/([^/\\[\\s]+/[^/\\[\\s]+)/[^/\\[\\s]+\\.adoc\\[");
+		"include::\\{snippets}/([^/\\[\\s]+/[^/\\[\\s]+)/([^/\\[\\s]+)\\.adoc\\[");
+	// 성공 테스트(documentHandler)만 만드는 스니펫, 공통 오류·오류 표는 성공 문서 없이도 생겨 문서화 근거에서 제외
+	private static final String SUCCESS_SNIPPET = "http-request";
+	// 문서화한 operation이 함께 include해야 하는 공통 오류 표와 API별 오류 표
+	private static final List<String> REQUIRED_SNIPPETS = List.of("common-errors", "error-codes");
 	// ifdef::draft[] 같은 조건부 구문, 검사가 해석하지 않으므로 만나면 실패
 	private static final Pattern CONDITIONAL = Pattern.compile("(ifdef|ifndef|ifeval|endif)::");
 	// include::wishlist.adoc[]처럼 스니펫이 아닌 문서를 잇는 include
@@ -34,29 +38,49 @@ public final class DocumentationCoverage {
 
 	private DocumentationCoverage() {}
 
-	public static List<String> findProblems(Set<String> handlers, Set<String> included, Set<String> pending) {
+	/**
+	 * {@code included}는 operation별로 include한 스니펫 이름({@link #readIncludedSnippets})
+	 * 성공 요청 스니펫을 include한 operation만 문서화로 인정, 문서화한 operation은 공통 오류·API별 오류 표 include도 필수
+	 * 없는 API를 가리키는 include는 스니펫 종류와 관계없이 보고
+	 */
+	public static List<String> findProblems(Set<String> handlers, Map<String, Set<String>> included,
+		Set<String> pending) {
+		Set<String> documented = findDocumented(included);
 		List<String> problems = new ArrayList<>();
 		report(problems, "API without documentation or pending entry", handlers,
-			id -> !included.contains(id) && !pending.contains(id));
-		report(problems, "Documentation of a missing API", included, id -> !handlers.contains(id));
+			id -> !documented.contains(id) && !pending.contains(id));
+		report(problems, "Documentation of a missing API", included.keySet(), id -> !handlers.contains(id));
 		report(problems, "Pending entry of a missing API", pending, id -> !handlers.contains(id));
-		report(problems, "Documented API still pending", pending, included::contains);
+		report(problems, "Documented API still pending", pending, documented::contains);
+		for (String snippet : REQUIRED_SNIPPETS) {
+			report(problems, "Documented API without " + snippet + " include", documented,
+				id -> !included.get(id).contains(snippet));
+		}
 		return problems;
 	}
 
+	private static Set<String> findDocumented(Map<String, Set<String>> included) {
+		return included.entrySet().stream()
+			.filter(entry -> entry.getValue().contains(SUCCESS_SNIPPET))
+			.map(Map.Entry::getKey)
+			.collect(Collectors.toCollection(TreeSet::new));
+	}
+
 	/**
-	 * asciidoctor가 실제로 처리하는 문서만 기준
+	 * operation별로 include한 스니펫 이름, asciidoctor가 실제로 처리하는 문서만 기준
+	 * 문서화 인정(성공 요청 스니펫)과 오류 표 include 판정은 {@link #findProblems}
 	 * index.adoc에서 시작해 include한 문서를 따라가고, 주석 처리한 줄은 제외
 	 * asciidoctor처럼 줄 맨 앞의 include와 주석만 인정, 조건부 구문(ifdef 등)은 해석하지 않고 실패
 	 * 스니펫은 include로만 싣고, REST Docs의 operation 매크로는 줄 어디에 있든(표 셀, 소스 예제 포함) 세지 않고 실패
 	 */
-	public static Set<String> readIncludedOperations(Path index) throws IOException {
-		Set<String> operations = new LinkedHashSet<>();
-		readDocument(index.toAbsolutePath().normalize(), operations, new HashSet<>());
-		return operations;
+	public static Map<String, Set<String>> readIncludedSnippets(Path index) throws IOException {
+		Map<String, Set<String>> snippets = new TreeMap<>();
+		readDocument(index.toAbsolutePath().normalize(), snippets, new HashSet<>());
+		return snippets;
 	}
 
-	private static void readDocument(Path document, Set<String> operations, Set<Path> visited) throws IOException {
+	private static void readDocument(Path document, Map<String, Set<String>> snippets, Set<Path> visited)
+		throws IOException {
 		if (!visited.add(document)) {
 			return;
 		}
@@ -82,9 +106,9 @@ public final class DocumentationCoverage {
 			Matcher operation = OPERATION_INCLUDE.matcher(line);
 			Matcher include = DOCUMENT_INCLUDE.matcher(line);
 			if (operation.lookingAt()) {
-				operations.add(operation.group(1));
+				snippets.computeIfAbsent(operation.group(1), id -> new TreeSet<>()).add(operation.group(2));
 			} else if (include.lookingAt()) {
-				readDocument(document.resolveSibling(include.group(1)).normalize(), operations, visited);
+				readDocument(document.resolveSibling(include.group(1)).normalize(), snippets, visited);
 			}
 		}
 	}

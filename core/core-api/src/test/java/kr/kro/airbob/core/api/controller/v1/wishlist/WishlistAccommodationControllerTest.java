@@ -499,28 +499,6 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(get(ITEMS, 42).cookie(SESSION)), error.getErrorCode(), situation);
 		}
 
-		// 커서 오류는 공통 오류 일괄 검사(R2c)에서 문서화, 그전까지 상태와 코드만 단언
-		@ParameterizedTest(name = "size={0}")
-		@ValueSource(strings = {"0", "51", "abc"})
-		@DisplayName("size가 1~50 정수가 아니면 400(C006)으로 거절한다")
-		void rejectsInvalidSize(String size) throws Exception {
-			mockMvc.perform(get(ITEMS, 42).cookie(SESSION).param("size", size))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(ErrorCode.CURSOR_PAGE_SIZE_INVALID.getCode()));
-
-			then(wishlistService).shouldHaveNoInteractions();
-		}
-
-		@Test
-		@DisplayName("cursor를 풀 수 없으면 400(C010)으로 거절한다")
-		void rejectsMalformedCursor() throws Exception {
-			mockMvc.perform(get(ITEMS, 42).cookie(SESSION).param("cursor", "not-a-cursor!"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(ErrorCode.CURSOR_DECODING_ERROR.getCode()));
-
-			then(wishlistService).shouldHaveNoInteractions();
-		}
-
 		private String encodeCursor(long lastId, LocalDateTime lastCreatedAt) {
 			return new CursorEncoder(objectMapper).encode(new CursorData(lastId, lastCreatedAt));
 		}

@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,7 +22,7 @@ public final class DocumentedErrors {
 	private static final String NO_ERROR = "테스트로 확인한 이 API의 오류 코드가 없다.\n";
 
 	private static final Map<String, Class<?>> OWNERS = new LinkedHashMap<>();
-	private static final Map<String, List<Row>> ERRORS = new LinkedHashMap<>();
+	private static final Map<String, List<ErrorRow>> ERRORS = new LinkedHashMap<>();
 	private static Class<?> current;
 
 	private DocumentedErrors() {}
@@ -49,7 +48,7 @@ public final class DocumentedErrors {
 	public static synchronized void record(String operation, String code, int status, String message,
 		String situation) {
 		registerOperation(operation);
-		ERRORS.computeIfAbsent(operation, key -> new ArrayList<>()).add(new Row(status, code, message, situation));
+		ERRORS.computeIfAbsent(operation, key -> new ArrayList<>()).add(new ErrorRow(status, code, message, situation));
 	}
 
 	public static synchronized Set<String> getOperations(Class<?> owner) {
@@ -73,25 +72,7 @@ public final class DocumentedErrors {
 		current = null;
 	}
 
-	private static String toTable(List<Row> rows) {
-		if (rows.isEmpty()) {
-			return NO_ERROR;
-		}
-		StringBuilder table = new StringBuilder("[cols=\"1,1,3,3\"]\n|===\n|상태 |코드 |메시지 |상황\n");
-		rows.stream()
-			.distinct()
-			.sorted(Comparator.comparingInt(Row::status).thenComparing(Row::code))
-			.forEach(row -> table.append("\n|").append(row.status())
-				.append("\n|`").append(row.code()).append('`')
-				.append("\n|").append(escapeCell(row.message()))
-				.append("\n|").append(escapeCell(row.situation())).append('\n'));
-		return table.append("|===\n").toString();
-	}
-
-	private static String escapeCell(String text) {
-		return text.replace("|", "\\|");
-	}
-
-	private record Row(int status, String code, String message, String situation) {
+	private static String toTable(List<ErrorRow> rows) {
+		return rows.isEmpty() ? NO_ERROR : ErrorTable.render(rows);
 	}
 }

@@ -1,0 +1,327 @@
+package kr.kro.airbob.core.api.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.lang.annotation.Annotation;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.bind.MissingRequestCookieException;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import jakarta.servlet.http.Cookie;
+import kr.kro.airbob.core.api.security.CurrentMemberId;
+import kr.kro.airbob.core.api.security.SessionAuthFilter;
+import kr.kro.airbob.core.api.security.SessionCookie;
+import kr.kro.airbob.core.domain.member.MemberService;
+import kr.kro.airbob.core.domain.wishlist.WishlistService;
+import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
+import kr.kro.airbob.core.support.cursor.exception.CursorDecodingException;
+import kr.kro.airbob.core.support.cursor.exception.CursorPageSizeException;
+import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
+import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.test.api.CommonErrors;
+import kr.kro.airbob.test.api.DocumentedErrorsExtension;
+import kr.kro.airbob.test.api.ErrorRow;
+import kr.kro.airbob.test.api.RestDocsUtils;
+
+/**
+ * 모든 /api/v1 API에 같은 규칙으로 걸리는 공통 오류의 일괄 검사
+ * 인증은 실제 세션 필터, 관리자 권한은 /api/v1/admin/** 경로, 요청 형식은 핸들러 매개변수의 어노테이션으로 판별
+ * API마다 실제 요청으로 상태와 코드를 단언한 뒤에만 common-errors.adoc에 기록
+ */
+class CommonErrorsDocumentationTest extends ControllerDocsTest {
+
+	private static final Cookie EXPIRED_SESSION = new Cookie("SESSION_ID", "expired-session");
+
+	@Autowired
+	private RequestMappingHandlerMapping handlerMapping;
+
+	@Autowired
+	private RequestMappingHandlerAdapter handlerAdapter;
+
+	@Autowired
+	private SessionAuthFilter sessionAuthFilter;
+
+	@Autowired
+	private MemberService memberService;
+
+	@Autowired
+	private WishlistService wishlistService;
+
+	@TestFactory
+	@DisplayName("모든 /api/v1 API의 인증·권한·본문·커서 공통 오류를 실제 요청으로 확인하고 API마다 표로 쓴다")
+	Stream<DynamicTest> documentsCommonErrorsOfEveryApi() {
+		return findApis().stream().map(api -> dynamicTest(api.operation(), () -> documentCommonErrors(api)));
+	}
+
+	@Test
+	@DisplayName("처리하지 못한 예외는 500(C003)으로 응답한다")
+	void answersUnhandledExceptionWithInternalServerError() throws Exception {
+		willThrow(new IllegalStateException("documentation")).given(wishlistService)
+			.getWishlists(any(), eq(MEMBER_ID), isNull());
+
+		mockMvc.perform(get("/api/v1/members/wishlists").cookie(SESSION))
+			.andExpect(status().isInternalServerError())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.error.code").value(ErrorCode.INTERNAL_SERVER_ERROR.getCode()));
+	}
+
+	private void documentCommonErrors(Api api) throws Exception {
+		List<ErrorRow> errors = new ArrayList<>();
+		Access access = findAccess(api);
+		if (access == Access.PUBLIC) {
+			// MVC 안에서 로그인을 요구하는 수단(필수 @CurrentMemberId, 필수 세션 쿠키)이 없는지 핸들러로 확인, 본문 검증 순서와 무관
+			assertThat(Stream.of(api.handler().getMethodParameters())
+				.map(parameter -> parameter.getParameterAnnotation(CurrentMemberId.class))
+				.filter(Objects::nonNull)
+				.filter(CurrentMemberId::required))
+				.as("필수 @CurrentMemberId를 받는 API는 공개 API가 아님")
+				.isEmpty();
+			assertThat(findRequiredSessionCookies(api)).as("필수 세션 쿠키를 받는 API는 공개 API가 아님").isEmpty();
+			// 그 밖의 수단 보조 확인, 본문·필수 입력 검증에서 먼저 끝나는 API는 이 요청으로 확인하지 못함
+			assertThat(mockMvc.perform(api.request()).andReturn().getResponse().getStatus())
+				.isNotEqualTo(ErrorCode.UNAUTHORIZED_ACCESS.getStatus().value());
+		} else {
+			expectError(api.request(), ErrorCode.UNAUTHORIZED_ACCESS);
+			expectError(api.request().cookie(EXPIRED_SESSION), ErrorCode.UNAUTHORIZED_ACCESS);
+			errors.add(toRow(ErrorCode.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
+		}
+		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(false);
+		if (access == Access.ADMIN) {
+			expectError(api.request().cookie(SESSION), ErrorCode.ADMIN_ACCESS_DENIED, AdminAccessDeniedException.class);
+			errors.add(toRow(ErrorCode.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
+			given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
+		}
+		if (hasParameter(api, RequestBody.class)) {
+			for (String body : List.of("", "{")) {
+				expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body),
+					ErrorCode.INVALID_INPUT_VALUE, HttpMessageNotReadableException.class);
+			}
+			errors.add(toRow(ErrorCode.INVALID_INPUT_VALUE, "본문이 비었거나 JSON 형식이 아님"));
+			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
+				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
+			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 `text/plain`으로 보냄"));
+		}
+		Optional<CursorParam> cursorParam = findCursorParam(api);
+		if (cursorParam.isPresent()) {
+			CursorParam cursor = cursorParam.get();
+			assertThat(List.of(cursor.sizeParam(), cursor.cursorParam(), cursor.defaultSize(), cursor.maxSize()))
+				.as("cursorParameters() 설명과 같은 커서 설정")
+				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
+			for (String size : List.of("0", String.valueOf(cursor.maxSize() + 1), "abc")) {
+				expectError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
+					ErrorCode.CURSOR_PAGE_SIZE_INVALID, CursorPageSizeException.class);
+			}
+			errors.add(toRow(ErrorCode.CURSOR_PAGE_SIZE_INVALID,
+				cursor.sizeParam() + "가 1~" + cursor.maxSize() + "의 정수가 아님"));
+			expectError(api.request().cookie(SESSION).param(cursor.cursorParam(), "not-a-cursor!"),
+				ErrorCode.CURSOR_DECODING_ERROR, CursorDecodingException.class);
+			errors.add(toRow(ErrorCode.CURSOR_DECODING_ERROR, cursor.cursorParam() + "를 풀 수 없음"));
+		}
+		CommonErrors.write(DocumentedErrorsExtension.getSnippetsDirectory(), api.operation(), access.sentence,
+			errors);
+	}
+
+	/**
+	 * 관리자 경로는 세션 필터 판정과 무관하게 관리자 API
+	 * 그 밖은 실제 세션 필터가 세션 없는 요청을 통과시키면 공개 API
+	 */
+	private Access findAccess(Api api) throws Exception {
+		if (api.uri().startsWith("/api/v1/admin/")) {
+			return Access.ADMIN;
+		}
+		AtomicBoolean passed = new AtomicBoolean();
+		sessionAuthFilter.doFilter(new MockHttpServletRequest(api.method().name(), api.uri()),
+			new MockHttpServletResponse(), (request, response) -> passed.set(true));
+		return passed.get() ? Access.PUBLIC : Access.SIGNED_IN;
+	}
+
+	/**
+	 * 세션 필터가 직접 쓰는 응답처럼 MVC 예외가 없는 오류의 상태와 코드
+	 */
+	private MvcResult expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode) throws Exception {
+		return mockMvc.perform(request)
+			.andExpect(status().is(errorCode.getStatus().value()))
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.error.code").value(errorCode.getCode()))
+			.andReturn();
+	}
+
+	/**
+	 * 상태와 코드에 더해 MVC가 처리한 원인 예외의 타입까지 단언
+	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등)으로 대신 통과하지 않게 하려는 것
+	 */
+	/**
+	 * 쿠키 없는 요청에서 MVC 쿠키 리졸버가 세션 쿠키 누락으로 실패하는 인자
+	 * defaultValue·@Nullable·이름 생략 같은 필수 여부 판정은 Spring에 맡김
+	 */
+	private List<MethodParameter> findRequiredSessionCookies(Api api) throws Exception {
+		List<MethodParameter> required = new ArrayList<>();
+		for (MethodParameter parameter : api.handler().getMethodParameters()) {
+			if (!parameter.hasParameterAnnotation(CookieValue.class)) {
+				continue;
+			}
+			parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+			HandlerMethodArgumentResolver resolver = handlerAdapter.getArgumentResolvers().stream()
+				.filter(candidate -> candidate.supportsParameter(parameter))
+				.findFirst()
+				.orElseThrow(() -> new IllegalStateException("No argument resolver for " + parameter));
+			try {
+				resolver.resolveArgument(parameter, new ModelAndViewContainer(),
+					new ServletWebRequest(new MockHttpServletRequest()), null);
+			} catch (MissingRequestCookieException exception) {
+				if (SessionCookie.NAME.equals(exception.getCookieName())) {
+					required.add(parameter);
+				}
+			}
+		}
+		return required;
+	}
+
+	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode,
+		Class<? extends Exception> cause) throws Exception {
+		assertThat(expectError(request, errorCode).getResolvedException()).isInstanceOf(cause);
+	}
+
+	private static ErrorRow toRow(ErrorCode errorCode, String situation) {
+		return new ErrorRow(errorCode.getStatus().value(), errorCode.getCode(), errorCode.getMessage(), situation);
+	}
+
+	private static boolean hasParameter(Api api, Class<? extends Annotation> annotation) {
+		return Stream.of(api.handler().getMethodParameters())
+			.anyMatch(parameter -> parameter.hasParameterAnnotation(annotation));
+	}
+
+	private static Optional<CursorParam> findCursorParam(Api api) {
+		return Stream.of(api.handler().getMethodParameters())
+			.map(parameter -> parameter.getParameterAnnotation(CursorParam.class))
+			.filter(Objects::nonNull)
+			.findFirst();
+	}
+
+	/**
+	 * 핸들러마다 메서드와 경로가 하나씩이라는 전제
+	 */
+	private List<Api> findApis() {
+		List<Api> apis = new ArrayList<>();
+		for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMapping.getHandlerMethods().entrySet()) {
+			RequestMappingInfo mapping = entry.getKey();
+			if (mapping.getPatternValues().stream().noneMatch(path -> path.startsWith("/api/v1/"))) {
+				continue;
+			}
+			assertThat(mapping.getPatternValues()).as(mapping.toString()).hasSize(1);
+			assertThat(mapping.getMethodsCondition().getMethods()).as(mapping.toString()).hasSize(1);
+			RequestMethod method = mapping.getMethodsCondition().getMethods().iterator().next();
+			String uri = fillPathVariables(mapping.getPatternValues().iterator().next(), entry.getValue());
+			apis.add(new Api(RestDocsUtils.toSnippetId(entry.getValue()), method.asHttpMethod(), uri,
+				findRequiredHeaders(entry.getValue()), entry.getValue()));
+		}
+		apis.sort(Comparator.comparing(Api::operation));
+		return apis;
+	}
+
+	/**
+	 * 경로 변수를 핸들러 매개변수 타입으로 변환되는 값으로 채움
+	 * 요청 본문이나 커서보다 경로 변수 변환이 먼저 실패하지 않게 하려는 것
+	 */
+	private static String fillPathVariables(String pattern, HandlerMethod handler) {
+		Map<String, Class<?>> types = new HashMap<>();
+		for (MethodParameter parameter : handler.getMethodParameters()) {
+			PathVariable variable = parameter.getParameterAnnotation(PathVariable.class);
+			if (variable != null) {
+				parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+				String name = !variable.name().isEmpty() ? variable.name()
+					: !variable.value().isEmpty() ? variable.value() : parameter.getParameterName();
+				types.put(name, parameter.getParameterType());
+			}
+		}
+		return Pattern.compile("\\{([^}:]+)[^}]*}").matcher(pattern)
+			.replaceAll(variable -> UUID.class.equals(types.get(variable.group(1)))
+				? "00000000-0000-0000-0000-000000000001" : "1");
+	}
+
+	/**
+	 * 필수 헤더는 형식에 맞는 값으로 채움
+	 * 본문·커서 검사가 헤더 누락으로 같은 오류 코드를 내며 대신 통과하지 않게 하려는 것
+	 */
+	private static List<String> findRequiredHeaders(HandlerMethod handler) {
+		List<String> headers = new ArrayList<>();
+		for (MethodParameter parameter : handler.getMethodParameters()) {
+			RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+			if (header != null && header.required()) {
+				parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+				headers.add(!header.name().isEmpty() ? header.name()
+					: !header.value().isEmpty() ? header.value() : parameter.getParameterName());
+			}
+		}
+		return headers;
+	}
+
+	private enum Access {
+		PUBLIC("로그인 없이 호출할 수 있다."),
+		SIGNED_IN("로그인이 필요하다."),
+		ADMIN("활성 ADMIN 회원만 호출할 수 있다.");
+
+		private final String sentence;
+
+		Access(String sentence) {
+			this.sentence = sentence;
+		}
+	}
+
+	private record Api(String operation, HttpMethod method, String uri, List<String> requiredHeaders,
+		HandlerMethod handler) {
+
+		MockHttpServletRequestBuilder request() {
+			MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, uri);
+			requiredHeaders.forEach(header -> request.header(header, "documentation-0001"));
+			return request;
+		}
+	}
+}
