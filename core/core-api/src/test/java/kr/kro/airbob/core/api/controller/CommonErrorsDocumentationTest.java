@@ -161,7 +161,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			assertThat(List.of(cursor.sizeParam(), cursor.cursorParam(), cursor.defaultSize(), cursor.maxSize()))
 				.as("cursorParameters() 설명과 같은 커서 설정")
 				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
-			for (String size : List.of("0", String.valueOf(cursor.maxSize() + 1), "abc")) {
+			for (String size : List.of("0", "-1", String.valueOf(cursor.maxSize() + 1), "2147483648", "abc", "")) {
 				expectError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
 					ErrorCode.CURSOR_PAGE_SIZE_INVALID, CursorPageSizeException.class);
 			}

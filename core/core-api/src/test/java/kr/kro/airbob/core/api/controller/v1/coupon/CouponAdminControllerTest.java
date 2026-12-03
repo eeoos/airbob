@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.JsonFieldType;
@@ -89,7 +90,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(Arguments.of(new CouponInvalidConfigurationException(),
 				ErrorCode.COUPON_INVALID_CONFIGURATION,
-				"필수 값 누락, 이름 공백만·255자 초과, 설명 255자 초과, 수량·할인 값이 양수가 아님, 정률 1~100 밖, 기간 순서 위반, 발급 시작이 현재 이후가 아님"));
+				"필수 값 누락, 이름 공백만·255자 초과, 설명 255자 초과, 수량·할인 값이 양수가 아님, 정률 1~100 밖, 최소 결제 금액·최대 할인액 음수(정액 쿠폰 포함), 기간 순서 위반, 발급 시작이 현재 이후가 아님"));
 		}
 
 		@Test
@@ -116,9 +117,9 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("discount_type").description("할인 종류. FIXED_AMOUNT(정액)·PERCENTAGE(정률)"),
 						fieldWithPath("discount_value").description("할인 값. 정액은 원 단위 양수, 정률은 1~100"),
 						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
-							.description("할인 전 숙박 금액의 하한. 생략·null·0이면 하한 없음"),
+							.description("할인 전 숙박 금액의 하한. 지정하면 0 이상, 생략·null·0이면 하한 없음"),
 						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
-							.description("정률 할인액 상한. 생략·null이면 상한 없음, 0이면 할인액도 0, 정액에는 적용하지 않음"),
+							.description("정률 할인액 상한. 지정하면 0 이상(정액 쿠폰도), 생략·null이면 상한 없음, 0이면 할인액도 0, 정액에는 적용하지 않음"),
 						fieldWithPath("issue_start_at").description("발급 시작(포함). 현재보다 미래, 발급 종료보다 이전. " + TIME),
 						fieldWithPath("issue_end_at").description("발급 종료(제외). " + TIME),
 						fieldWithPath("usable_from").description("사용 시작(포함). 사용 종료보다 이전. " + TIME),
@@ -131,6 +132,40 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				DiscountType.PERCENTAGE, 10, 10000, 5000, Instant.parse("2027-01-01T00:00:00.123456Z"),
 				Instant.parse("2027-01-31T00:00:00Z"), Instant.parse("2027-01-01T00:00:00Z"),
 				Instant.parse("2027-02-28T00:00:00Z"), true, 100));
+		}
+
+		@ParameterizedTest(name = "[{index}] {0}")
+		@ValueSource(strings = {"", ",\"description\":null,\"min_payment_price\":null,\"max_discount_amount\":null"})
+		@DisplayName("선택 값 3개는 생략하든 명시적 null로 보내든 null로 넘긴다")
+		void passesOmittedOrNullOptionalValuesAsNull(String optionalFields) throws Exception {
+			given(couponService.createCoupon(any())).willReturn(101L);
+
+			mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
+				{"name":"겨울 여행 할인","discount_type":"FIXED_AMOUNT","discount_value":1000,
+				"issue_start_at":"2027-01-01T00:00:00Z","issue_end_at":"2027-01-31T00:00:00Z",
+				"usable_from":"2027-01-01T00:00:00Z","usable_until":"2027-02-28T00:00:00Z",
+				"is_active":true,"total_quantity":100""" + optionalFields + "}"))
+				.andExpect(status().isCreated());
+
+			then(couponService).should().createCoupon(new NewCoupon("겨울 여행 할인", null, DiscountType.FIXED_AMOUNT,
+				1000, null, null, Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-01-31T00:00:00Z"),
+				Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-02-28T00:00:00Z"), true, 100));
+		}
+
+		@Test
+		@DisplayName("할인 종류에 숫자를 보내면 선언 순서의 값으로, 시각에 숫자를 보내면 epoch 초로 넘긴다")
+		void coercesNumericEnumAndEpochSeconds() throws Exception {
+			given(couponService.createCoupon(any())).willReturn(101L);
+
+			mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
+				{"name":"겨울 여행 할인","discount_type":0,"discount_value":10,"issue_start_at":1893456000,
+				"issue_end_at":"2030-01-31T00:00:00Z","usable_from":"2030-01-01T00:00:00Z",
+				"usable_until":"2030-02-28T00:00:00Z","is_active":true,"total_quantity":100}"""))
+				.andExpect(status().isCreated());
+
+			then(couponService).should().createCoupon(new NewCoupon("겨울 여행 할인", null, DiscountType.PERCENTAGE, 10,
+				null, null, Instant.parse("2030-01-01T00:00:00Z"), Instant.parse("2030-01-31T00:00:00Z"),
+				Instant.parse("2030-01-01T00:00:00Z"), Instant.parse("2030-02-28T00:00:00Z"), true, 100));
 		}
 
 		@Test
@@ -198,9 +233,9 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("discount_value").optional().type(JsonFieldType.NUMBER)
 							.description("할인 값. 병합한 할인 종류 기준으로 정액은 양수, 정률은 1~100. " + UNCHANGED),
 						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
-							.description("할인 전 숙박 금액의 하한. 0이면 하한 없음. " + UNCHANGED),
+							.description("할인 전 숙박 금액의 하한. 지정하면 0 이상, 0이면 하한 없음. " + UNCHANGED),
 						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
-							.description("정률 할인액 상한. 0이면 할인액도 0, null로 상한을 없앨 수 없음. " + UNCHANGED),
+							.description("정률 할인액 상한. 지정하면 0 이상, 0이면 할인액도 0, null로 상한을 없앨 수 없음. " + UNCHANGED),
 						fieldWithPath("issue_start_at").optional().type(JsonFieldType.STRING)
 							.description("발급 시작. 보내면 같은 값이어도 현재보다 미래여야 하므로 발급 시작 뒤에는 생략. " + TIME),
 						fieldWithPath("issue_end_at").optional().type(JsonFieldType.STRING)
@@ -283,7 +318,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
 				Arguments.of(new CouponInvalidConfigurationException(), ErrorCode.COUPON_INVALID_CONFIGURATION,
-					"수량을 바꾼 최종 설정이 생성 규칙에 맞지 않음"),
+					"준비된 캠페인의 기존 전체 수량이 없거나 1 미만이라 재고를 조정할 수 없음(과거 데이터)"),
 				Arguments.of(new CouponConfigurationLockedException(), ErrorCode.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤이거나 발급 내역이 있음(같은 수량을 보내도 확인)"));
 		}
@@ -301,6 +336,17 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					emptySuccessResponse()));
 
 			then(couponService).should().changeQuantity(101L, 100);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {"1.9", "\"1\""})
+		@DisplayName("소수 수량은 소수점 아래를 버리고, 정수 문자열 수량은 그 정수로 넘긴다")
+		void coercesFractionalAndStringQuantity(String quantity) throws Exception {
+			mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"total_quantity\":" + quantity + "}"))
+				.andExpect(status().isOk());
+
+			then(couponService).should().changeQuantity(101L, 1);
 		}
 
 		@ParameterizedTest(name = "{0}")

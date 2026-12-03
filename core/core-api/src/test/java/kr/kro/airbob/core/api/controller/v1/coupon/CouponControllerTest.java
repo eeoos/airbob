@@ -119,6 +119,9 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.infos[0].id").value(is(102)))
 				.andExpect(jsonPath("$.data.infos[0].issue_start_at").value(is("2027-02-01T00:00:00Z")))
 				.andExpect(jsonPath("$.data.infos[0].issuance_status").value(is("UPCOMING")))
+				.andExpect(jsonPath("$.data.infos[0].discount_type").value(is("PERCENTAGE")))
+				.andExpect(jsonPath("$.data.infos[0].discount_value").value(is(10)))
+				.andExpect(jsonPath("$.data.infos[0].max_discount_amount").value(is(5000)))
 				.andExpect(jsonPath("$.data.infos[1].issue_start_at").value(is("2027-01-01T00:00:00.123456Z")))
 				.andExpect(jsonPath("$.data.infos[1].description").value(nullValue()))
 				.andExpect(jsonPath("$.data.infos[1].min_payment_price").value(nullValue()))
@@ -153,6 +156,8 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.infos").isArray())
 				.andExpect(jsonPath("$.data.infos").isEmpty())
+				.andExpect(jsonPath("$.data.page_info.has_next").value(is(false)))
+				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()))
 				.andExpect(jsonPath("$.data.page_info.current_size").value(is(0)));
 
 			then(couponQueryService).should().getCouponCampaigns(request);
@@ -210,6 +215,9 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.infos[0].coupon_id").value(is(102)))
 				.andExpect(jsonPath("$.data.infos[0].usable_from").value(is("2027-01-01T00:00:00Z")))
 				.andExpect(jsonPath("$.data.infos[0].status").value(is("AVAILABLE")))
+				.andExpect(jsonPath("$.data.infos[0].discount_type").value(is("PERCENTAGE")))
+				.andExpect(jsonPath("$.data.infos[0].discount_value").value(is(10)))
+				.andExpect(jsonPath("$.data.infos[0].max_discount_amount").value(is(5000)))
 				.andExpect(jsonPath("$.data.infos[1].description").value(nullValue()))
 				.andExpect(jsonPath("$.data.infos[1].min_payment_price").value(nullValue()))
 				.andExpect(jsonPath("$.data.infos[1].max_discount_amount").value(nullValue()))
@@ -238,7 +246,22 @@ class CouponControllerTest extends ControllerDocsTest {
 				.param("cursor", encode(new CursorData(201L, createdAt))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.infos").isArray())
+				.andExpect(jsonPath("$.data.page_info.has_next").value(is(false)))
+				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()))
+				.andExpect(jsonPath("$.data.page_info.current_size").value(is(0)))
 				.andExpect(jsonPath("$.data.infos").isEmpty());
+
+			then(couponQueryService).should().getMyCoupons(MEMBER_ID, request);
+		}
+
+		@Test
+		@DisplayName("cursor와 size를 생략하면 세션 회원과 첫 페이지·기본 크기로 넘긴다")
+		void passesMemberAndDefaults() throws Exception {
+			var request = new CursorRequest.CursorPageRequest(CURSOR_DEFAULT_SIZE, null, null);
+			given(couponQueryService.getMyCoupons(MEMBER_ID, request))
+				.willReturn(new MemberCouponPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(MY_COUPONS).cookie(SESSION)).andExpect(status().isOk());
 
 			then(couponQueryService).should().getMyCoupons(MEMBER_ID, request);
 		}
@@ -270,7 +293,7 @@ class CouponControllerTest extends ControllerDocsTest {
 				Arguments.of(new CouponStockNotPreparedException(), ErrorCode.COUPON_STOCK_NOT_PREPARED,
 					"발급 기간 안인데 재고 준비가 끝나지 않음"),
 				Arguments.of(new CouponIssueContendedException(), ErrorCode.COUPON_ISSUE_CONTENDED,
-					"다른 발급과 경합. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"));
+					"재고나 캠페인 정책 잠금 경합(관리자 수정 포함)으로 재시도 한도를 소진. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"));
 		}
 
 		@Test
