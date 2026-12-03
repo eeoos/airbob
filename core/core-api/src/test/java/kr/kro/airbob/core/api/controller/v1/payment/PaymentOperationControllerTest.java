@@ -144,7 +144,7 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{0} {1}, 예약 {2}")
 		@MethodSource("operationStates")
-		@DisplayName("작업 상태와 현재 예약 상태, 체크인 시각에 따라 회원용 상태와 다음 행동, 재조회 간격을 응답한다")
+		@DisplayName("작업 상태와 현재 예약 상태, 체크인 시각에 따라 회원용 상태와 다음 행동, 재조회 간격을 공개 필드 10개만 캐시 금지로 응답한다")
 		void mapsOperationState(PaymentOperationType type, PaymentOperationStatus operationStatus,
 			ReservationStatus reservationStatus, Instant checkInAt, String status, String nextAction,
 			Integer retryAfterSeconds, String failureCode, String userFailureCode) throws Exception {
@@ -159,7 +159,10 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 					? nullValue() : is(retryAfterSeconds)))
 				.andExpect(jsonPath("$.data.failure_code").value(failureCode == null ? nullValue() : is(failureCode)))
 				.andExpect(jsonPath("$.data.user_failure_code").value(userFailureCode == null
-					? nullValue() : is(userFailureCode)));
+					? nullValue() : is(userFailureCode)))
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.data.length()").value(is(10)))
+				.andExpect(jsonPath("$.data.payment_key").doesNotExist());
 		}
 
 		@Test

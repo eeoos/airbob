@@ -196,11 +196,26 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.version").value(is(8)))
 				.andDo(documentHandler(sessionCookie(), operationIdParameter(),
 					requestFields(fieldWithPath("expected_version").description(
-						"수동 확인 목록의 version. 0 이상, 다르면 409(P006)이므로 목록을 다시 조회")),
+						"수동 확인 목록의 version. 0 이상, 다르면 409(P006)이므로 목록을 다시 조회. 지금은 소수를 보내면 소수점 아래를 버림")),
 					successResponse(
 						fieldWithPath("operation_uid").description("관리 작업 대상 UUID"),
 						fieldWithPath("status").description("관리자용 작업 상태. 대사 접수는 QUEUED"),
 						fieldWithPath("version").description("요청 반영 직후의 버전. 후속 처리로 다시 바뀔 수 있음"))));
+
+			then(commandService).should().requestReconciliation(OPERATION_UID, MEMBER_ID, 7L);
+		}
+
+		@Test
+		@DisplayName("소수 기대 버전은 소수점 아래를 버려 넘긴다")
+		void truncatesFractionalVersion() throws Exception {
+			given(commandService.requestReconciliation(OPERATION_UID, MEMBER_ID, 7L))
+				.willReturn(new PaymentOperationManualReviewResult(OPERATION_UID, PaymentOperationStatus.QUEUED, 8L));
+
+			mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"expected_version\":7.9}"))
+				.andExpect(status().isAccepted());
+
+			then(commandService).should().requestReconciliation(OPERATION_UID, MEMBER_ID, 7L);
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -281,9 +296,9 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(), operationIdParameter(),
 					requestFields(
 						fieldWithPath("expected_version").description(
-							"수동 확인 목록의 version. 0 이상, 다르면 409(P006)이므로 목록을 다시 조회"),
+							"수동 확인 목록의 version. 0 이상, 다르면 409(P006)이므로 목록을 다시 조회. 지금은 소수를 보내면 소수점 아래를 버림"),
 						fieldWithPath("reason_code").description(
-							"미결제를 확인한 증거의 분류. PROVIDER_PAYMENT_NOT_FOUND·PROVIDER_DASHBOARD_VERIFIED_NOT_PAID·SETTLEMENT_REPORT_VERIFIED_NOT_PAID"),
+							"미결제를 확인한 증거의 분류. PROVIDER_PAYMENT_NOT_FOUND·PROVIDER_DASHBOARD_VERIFIED_NOT_PAID·SETTLEMENT_REPORT_VERIFIED_NOT_PAID. 지금은 숫자를 보내면 선언 순서로 받음(0 → PROVIDER_PAYMENT_NOT_FOUND)"),
 						fieldWithPath("evidence_reference").description(
 							"내부 사건·조사 문서 참조. 영문자·숫자와 _ - / : . ,만, 공백 없이 1~256자. 결제 키·개인정보·결제사 응답은 넣지 않음")),
 					successResponse(
@@ -291,6 +306,25 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("status").description(
 							"관리자용 작업 상태. 미결제 확정은 응답 전에 반영되어 DECLINED(회원 상태 FAILED)"),
 						fieldWithPath("version").description("요청 반영 직후의 버전"))));
+
+			then(commandService).should().markNotPaid(OPERATION_UID, MEMBER_ID, 7L,
+				PaymentOperationResolutionReason.PROVIDER_PAYMENT_NOT_FOUND, "incident/ABC-123");
+		}
+
+		@Test
+		@DisplayName("소수 기대 버전은 소수점 아래를 버리고 숫자 사유는 선언 순서의 사유로 넘긴다")
+		void coercesFractionalVersionAndNumericReason() throws Exception {
+			given(commandService.markNotPaid(OPERATION_UID, MEMBER_ID, 7L,
+				PaymentOperationResolutionReason.PROVIDER_PAYMENT_NOT_FOUND, "incident/ABC-123"))
+				.willReturn(new PaymentOperationManualReviewResult(OPERATION_UID, PaymentOperationStatus.DECLINED, 8L));
+
+			mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(MARK_NOT_PAID_BODY.replace("\"expected_version\":7", "\"expected_version\":7.9")
+					.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "0")))
+				.andExpect(status().isAccepted());
+
+			then(commandService).should().markNotPaid(OPERATION_UID, MEMBER_ID, 7L,
+				PaymentOperationResolutionReason.PROVIDER_PAYMENT_NOT_FOUND, "incident/ABC-123");
 		}
 
 		@ParameterizedTest(name = "{0}")

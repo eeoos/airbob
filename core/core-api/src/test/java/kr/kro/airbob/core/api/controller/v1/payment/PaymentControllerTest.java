@@ -99,8 +99,8 @@ class PaymentControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				error(new InvalidInputException("mismatch"), ErrorCode.INVALID_INPUT_VALUE,
-					"금액이나 주문 ID 문자열이 예약과 다름"),
-				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND, "주문 ID의 예약이 없음"),
+					"주문 ID가 UUID가 아님, 금액이나 주문 ID 문자열이 예약과 다름"),
+				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND, "주문 ID(UUID)의 예약이 없음"),
 				error(new PaymentAccessDeniedException(), ErrorCode.PAYMENT_ACCESS_DENIED, "다른 게스트의 예약"),
 				error(new InvalidReservationPaymentAttemptException(), ErrorCode.RESERVATION_PAYMENT_ATTEMPT_INVALID,
 					"발급된 결제 시도 ID와 다름"),
@@ -125,9 +125,10 @@ class PaymentControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.status_url").value(is("/api/v1/payment-operations/" + OPERATION_UID)))
 				.andDo(documentHandler(sessionCookie(),
 					requestFields(
-						fieldWithPath("payment_key").description("결제창에서 받은 결제 키. 공백만은 불가, 최대 200자"),
+						fieldWithPath("payment_key").description(
+							"결제창에서 받은 결제 키. 최대 200자, 누락되거나 trim() 뒤 비면 불가. 지금은 전각 공백 같은 유니코드 공백만 있는 키도 400으로 막지 않고 접수함"),
 						fieldWithPath("order_id").description(
-							"결제 시도 발급 응답의 order_id(예약 UID) 문자열 그대로. 예약과 다르면 400(C001)"),
+							"결제 시도 발급 응답의 order_id(예약 UID) 문자열 그대로. UUID가 아니면 400(C001), 그 UUID의 예약이 없으면 404(R001), 예약과 다르면 400(C001)"),
 						fieldWithPath("amount").description(
 							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647, 예약과 다르면 400(C001). 지금은 소수를 보내면 소수점 아래를 버림"),
 						fieldWithPath("payment_attempt_id").description("결제 시도 발급 응답의 payment_attempt_id")),
@@ -151,6 +152,20 @@ class PaymentControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
+		@DisplayName("전각 공백만 있는 결제 키는 400으로 막지 않고 그대로 넘긴다")
+		void passesUnicodeWhitespacePaymentKey() throws Exception {
+			given(paymentOperationCommandService.requestConfirmation(any(), anyLong()))
+				.willReturn(new PaymentOperationReceipt(OPERATION_UID, PaymentOperationStatus.QUEUED, false));
+
+			mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(CONFIRM_BODY.replace(PAYMENT_KEY, "\u3000")))
+				.andExpect(status().isAccepted());
+
+			then(paymentOperationCommandService).should().requestConfirmation(
+				new PaymentConfirmation("\u3000", ORDER_ID, 190000, UUID.fromString(PAYMENT_ATTEMPT_ID)), MEMBER_ID);
+		}
+
+		@Test
 		@DisplayName("소수 금액은 소수점 아래를 버려 넘긴다")
 		void truncatesFractionalAmount() throws Exception {
 			given(paymentOperationCommandService.requestConfirmation(any(), anyLong()))
@@ -170,7 +185,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		void rejectsInvalidConfirmation(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
-				"필드 누락, 공백만 있는 결제 키·주문 ID, 201자 이상 결제 키, 금액이 1~2147483647 밖, 시도 ID가 UUID가 아님, 요청 본문이 JSON null");
+				"필드 누락, trim() 뒤 빈 결제 키·주문 ID, 201자 이상 결제 키, 금액이 1~2147483647 밖, 시도 ID가 UUID가 아님, 요청 본문이 JSON null");
 
 			then(paymentOperationCommandService).shouldHaveNoInteractions();
 		}
