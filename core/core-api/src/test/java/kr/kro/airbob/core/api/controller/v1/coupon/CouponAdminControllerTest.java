@@ -210,7 +210,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
 				Arguments.of(new CouponInvalidConfigurationException(), ErrorCode.COUPON_INVALID_CONFIGURATION,
-					"병합한 최종 설정이 생성 규칙에 맞지 않음, 명시한 issue_start_at이 현재 이후가 아님"),
+					"병합한 최종 설정이 이름·할인·수량·기간 규칙에 맞지 않음, 보낸 issue_start_at이 현재 이후가 아님(보내지 않으면 확인하지 않음)"),
 				Arguments.of(new CouponConfigurationLockedException(), ErrorCode.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤나 발급 내역이 있는데 발급 시작·종료, 활성 여부, 전체 수량을 다른 값으로 바꿈"));
 		}
