@@ -81,6 +81,7 @@ import kr.kro.airbob.test.api.RestDocsUtils;
  * 모든 /api/v1 API에 같은 규칙으로 걸리는 공통 오류의 일괄 검사
  * 인증은 실제 세션 필터, 관리자 권한은 /api/v1/admin/** 경로, 요청 형식은 핸들러 매개변수의 어노테이션과 파일 매개변수로 판별
  * API마다 실제 요청으로 상태와 코드를 단언한 뒤에만 common-errors.adoc에 기록
+ * 401·403으로 거절한 요청의 서비스 미호출 확인, 관리자 API는 권한 확인 한 번만 허용
  */
 class CommonErrorsDocumentationTest extends ControllerDocsTest {
 
