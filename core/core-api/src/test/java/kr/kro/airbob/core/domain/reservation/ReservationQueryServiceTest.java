@@ -42,7 +42,7 @@ class ReservationQueryServiceTest {
 	}
 
 	@Test
-	@DisplayName("해석할 수 없는 게스트 예약 UID는 조회 없이 없는 예약으로 거절한다")
+	@DisplayName("해석할 수 없는 게스트 예약 UID는 예약과 리뷰를 조회하지 않고 없는 예약으로 거절한다")
 	void rejectsMalformedGuestUidBeforeQuerying() {
 		assertThatThrownBy(() -> service.getMyReservationDetail("not-a-uuid", MEMBER_ID))
 			.isInstanceOf(ReservationNotFoundException.class);
@@ -52,12 +52,13 @@ class ReservationQueryServiceTest {
 	}
 
 	@Test
-	@DisplayName("해석할 수 없는 호스트 예약 UID는 조회 없이 없는 예약으로 거절한다")
+	@DisplayName("해석할 수 없는 호스트 예약 UID는 예약과 리뷰를 조회하지 않고 없는 예약으로 거절한다")
 	void rejectsMalformedHostUidBeforeQuerying() {
 		assertThatThrownBy(() -> service.getHostReservationDetail("not-a-uuid", MEMBER_ID))
 			.isInstanceOf(ReservationNotFoundException.class);
 
 		then(reservationRepository).shouldHaveNoInteractions();
+		then(reviewReader).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -72,12 +73,13 @@ class ReservationQueryServiceTest {
 	}
 
 	@Test
-	@DisplayName("없거나 현재 소유자가 아닌 호스트의 예약은 없는 예약으로 거절한다")
+	@DisplayName("없거나 현재 소유자가 아닌 호스트의 예약은 리뷰를 확인하지 않고 없는 예약으로 거절한다")
 	void rejectsMissingHostReservation() {
 		assertThatThrownBy(() -> service.getHostReservationDetail(RESERVATION_UID, MEMBER_ID))
 			.isInstanceOf(ReservationNotFoundException.class);
 
 		then(reservationRepository).should()
 			.findHostReservationDetailByUidAndHostId(UUID.fromString(RESERVATION_UID), MEMBER_ID);
+		then(reviewReader).shouldHaveNoInteractions();
 	}
 }

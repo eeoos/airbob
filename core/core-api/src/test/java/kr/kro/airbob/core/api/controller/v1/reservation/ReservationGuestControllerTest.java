@@ -19,11 +19,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.restdocs.payload.JsonFieldType;
@@ -54,6 +57,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 	private static final String RESERVATIONS = "/api/v1/profile/guest/reservations";
 	private static final String RESERVATION = RESERVATIONS + "/{reservationUid}";
 	private static final String RESERVATION_UID = "00000000-0000-0000-0000-000000000020";
+	private static final String OTHER_RESERVATION_UID = "00000000-0000-0000-0000-000000000021";
 	private static final Instant CHECK_IN_AT = Instant.parse("2027-01-10T06:00:00Z");
 	private static final Instant CHECK_OUT_AT = Instant.parse("2027-01-12T02:00:00Z");
 
@@ -98,6 +102,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.hold_expires_at").value(nullValue()))
 				.andExpect(jsonPath("$.data.server_time").value(is("2027-01-13T00:00:00Z")))
 				.andExpect(jsonPath("$.data.created_at").value(is("2027-01-01T00:00:00.123456Z")))
+				.andExpect(jsonPath("$.data.guest_count").value(is(2)))
 				.andExpect(jsonPath("$.data.check_in_date_time").value(is("2027-01-10T15:00:00")))
 				.andExpect(jsonPath("$.data.check_out_date_time").value(is("2027-01-12T11:00:00")))
 				.andExpect(jsonPath("$.data.check_in_time").value(is("15:00:00")))
@@ -122,7 +127,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 							"저장 상태가 결제 대기일 때의 UTC 보유 기한. 정리 전에는 지난 시각일 수 있으므로 이 값만으로 결제 가능을 판단하지 않음, 다른 상태에서는 null"),
 						fieldWithPath("server_time").description("서버의 현재 UTC 시각. 남은 시간 판단 기준"),
 						fieldWithPath("created_at").optional().type(JsonFieldType.STRING)
-							.description("예약 생성 UTC 시각. 과거 데이터는 null"),
+							.description("예약 생성 UTC 시각"),
 						fieldWithPath("guest_count").description("예약 인원"),
 						fieldWithPath("check_in_date_time").description(
 							"숙소 현지 체크인 일시(오프셋 없음). time_zone_id와 함께 읽음"),
@@ -204,8 +209,8 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("과거 데이터의 빈 값과 결제 기록이 없는 예약은 null로 응답한다")
-		void returnsNullsForHistoricalData() throws Exception {
+		@DisplayName("값이 없는 필드와 결제 기록이 없는 예약은 null로 응답한다")
+		void returnsNullsForMissingValues() throws Exception {
 			given(reservationQueryService.getMyReservationDetail(RESERVATION_UID, MEMBER_ID))
 				.willReturn(GuestReservationDetail.of(new GuestReservationDetailProjection(
 					UUID.fromString(RESERVATION_UID), "AB12CD", ReservationStatus.CONFIRMED, null, 0L, null, 2,
@@ -248,16 +253,16 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 	@DisplayName("내 예약 목록 조회")
 	class GetGuestReservationsTest {
 
-		private GuestReservationListProjection row(Long id, ReservationStatus status, Instant expiresAt,
-			LocalDateTime createdAt, String thumbnailUrl) {
-			return new GuestReservationListProjection(id, UUID.fromString(RESERVATION_UID),
+		private GuestReservationListProjection row(Long id, String reservationUid, ReservationStatus status,
+			Instant expiresAt, LocalDateTime createdAt, String thumbnailUrl) {
+			return new GuestReservationListProjection(id, UUID.fromString(reservationUid),
 				LocalDate.parse("2027-01-10"),
 				LocalDate.parse("2027-01-12"), "Asia/Seoul", status, expiresAt, createdAt, 101L, "서울 하우스",
 				thumbnailUrl);
 		}
 
 		@Test
-		@DisplayName("본인 예약을 조회 시점의 상태로 응답하고 과거 데이터의 빈 값은 null로 응답한다")
+		@DisplayName("본인 예약을 조회 시점의 상태로 응답하고 마지막 예약의 ID와 생성 시각으로 만든 다음 cursor를 응답한다")
 		void returnsGuestReservations() throws Exception {
 			Instant now = Instant.parse("2027-01-01T00:00:00Z");
 			LocalDateTime lastCreatedAt = LocalDateTime.parse("2026-12-20T03:00:00.654321");
@@ -266,27 +271,30 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				reservationQueryService.getMyReservations(MEMBER_ID, new CursorRequest.CursorPageRequest(2, null, null),
 					ReservationFilterType.CANCELLED))
 				.willReturn(new GuestReservationPage(List.of(
-					GuestReservationPage.Item.of(row(201L, ReservationStatus.PAYMENT_PENDING, now.minusSeconds(1),
+					GuestReservationPage.Item.of(row(201L, OTHER_RESERVATION_UID, ReservationStatus.PAYMENT_PENDING,
+						now.minusSeconds(1),
 						LocalDateTime.parse("2026-12-31T23:44:59"),
 						"https://cdn.example.invalid/accommodation/101.jpg"), now),
-					GuestReservationPage.Item.of(row(200L, ReservationStatus.CANCELLED, null, null, null), now)),
+					GuestReservationPage.Item.of(
+						row(200L, RESERVATION_UID, ReservationStatus.CANCELLED, null, lastCreatedAt, null), now)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "2").param("filterType", "CANCELLED"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_id").value(is(201)))
-				.andExpect(jsonPath("$.data.reservations[0].reservation_uid").value(is(RESERVATION_UID)))
+				.andExpect(jsonPath("$.data.reservations[0].reservation_uid").value(is(OTHER_RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.reservations[0].status").value(is("EXPIRED")))
 				.andExpect(jsonPath("$.data.reservations[0].created_at").value(is("2026-12-31T23:44:59Z")))
 				.andExpect(jsonPath("$.data.reservations[0].check_in_date").value(is("2027-01-10")))
+				.andExpect(jsonPath("$.data.reservations[1].reservation_uid").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.reservations[1].status").value(is("CANCELLED")))
-				.andExpect(jsonPath("$.data.reservations[1].created_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.reservations[1].created_at").value(is("2026-12-20T03:00:00.654321Z")))
 				.andExpect(jsonPath("$.data.reservations[1].accommodation.thumbnail_url").value(nullValue()))
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(cursorParameters()).and(parameterWithName("filterType").optional().description(
-						"UPCOMING·PAST·CANCELLED. 생략하면 모든 상태. 이름은 filter_type이 아님, 바꾸면 cursor 없이 처음부터")),
+						"UPCOMING·PAST·CANCELLED(대소문자 구분, 앞뒤 공백은 무시). 생략하거나 빈 값이면 모든 상태. 이름은 filter_type이 아님, 바꾸면 cursor 없이 처음부터")),
 					successResponse(
 						fieldWithPath("reservations[].reservation_id").description(
 							"예약의 숫자 ID. 상세·보유·취소 경로에는 reservation_uid를 사용"),
@@ -297,7 +305,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 						fieldWithPath("reservations[].status").description(
 							"조회 시점의 상태. 기한이 지난 결제 대기는 정리 전에도 EXPIRED"),
 						fieldWithPath("reservations[].created_at").optional().type(JsonFieldType.STRING)
-							.description("예약 생성 UTC 시각. 목록 정렬 기준, 과거 데이터는 null"),
+							.description("예약 생성 UTC 시각. 목록 정렬 기준"),
 						fieldWithPath("reservations[].accommodation.id").description("숙소 ID"),
 						fieldWithPath("reservations[].accommodation.name").description("숙소의 현재 이름"),
 						fieldWithPath("reservations[].accommodation.thumbnail_url").optional()
@@ -325,6 +333,41 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 
 			then(reservationQueryService).should()
 				.getMyReservations(MEMBER_ID, request, ReservationFilterType.valueOf(filter));
+		}
+
+		@Test
+		@DisplayName("마지막 페이지에서는 다음 cursor 없이 응답하고 값이 없는 생성 시각과 이미지는 null로 응답한다")
+		void returnsLastPageWithNulls() throws Exception {
+			Instant now = Instant.parse("2027-01-01T00:00:00Z");
+			given(reservationQueryService.getMyReservations(MEMBER_ID,
+				new CursorRequest.CursorPageRequest(CURSOR_DEFAULT_SIZE, null, null), null))
+				.willReturn(new GuestReservationPage(List.of(GuestReservationPage.Item.of(
+					row(200L, RESERVATION_UID, ReservationStatus.CANCELLED, null, null, null), now)),
+					new CursorResponse.PageInfo(false, null, 1)));
+
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.reservations[0].created_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.reservations[0].accommodation.thumbnail_url").value(nullValue()))
+				.andExpect(jsonPath("$.data.page_info.has_next").value(is(false)))
+				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));
+		}
+
+		static Stream<Arguments> lenientFilters() {
+			return Stream.of(Arguments.of("", null), Arguments.of(" UPCOMING ", ReservationFilterType.UPCOMING));
+		}
+
+		@ParameterizedTest(name = "[{index}] \"{0}\"")
+		@MethodSource("lenientFilters")
+		@DisplayName("빈 filterType은 필터 없음으로, 앞뒤 공백은 지우고 넘긴다")
+		void passesBlankAndPaddedFilter(String filter, ReservationFilterType expected) throws Exception {
+			var request = new CursorRequest.CursorPageRequest(CURSOR_DEFAULT_SIZE, null, null);
+			given(reservationQueryService.getMyReservations(MEMBER_ID, request, expected))
+				.willReturn(new GuestReservationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("filterType", filter)).andExpect(status().isOk());
+
+			then(reservationQueryService).should().getMyReservations(MEMBER_ID, request, expected);
 		}
 
 		@Test

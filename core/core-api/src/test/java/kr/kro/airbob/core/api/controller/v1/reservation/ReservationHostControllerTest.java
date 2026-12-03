@@ -19,11 +19,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.restdocs.payload.JsonFieldType;
@@ -50,6 +53,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 	private static final String RESERVATIONS = "/api/v1/profile/host/reservations";
 	private static final String RESERVATION = RESERVATIONS + "/{reservationUid}";
 	private static final String RESERVATION_UID = "00000000-0000-0000-0000-000000000020";
+	private static final String OTHER_RESERVATION_UID = "00000000-0000-0000-0000-000000000021";
 	private static final Instant CHECK_IN_AT = Instant.parse("2027-01-10T06:00:00Z");
 	private static final Instant CHECK_OUT_AT = Instant.parse("2027-01-12T02:00:00Z");
 
@@ -66,9 +70,11 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 	@DisplayName("호스트 예약 목록 조회")
 	class GetHostReservationsTest {
 
-		private HostReservationListProjection row(Long id, ReservationStatus status, LocalDateTime createdAt,
-			String guestNickname, String thumbnailUrl) {
-			return new HostReservationListProjection(id, UUID.fromString(RESERVATION_UID), "AB12CD", 190000L, "KRW", 2,
+		private HostReservationListProjection row(Long id, String reservationUid, String reservationCode,
+			ReservationStatus status, LocalDateTime createdAt, String guestNickname, String thumbnailUrl) {
+			return new HostReservationListProjection(id, UUID.fromString(reservationUid), reservationCode, 190000L,
+				"KRW",
+				2,
 				LocalDate.parse("2027-01-10"), LocalDate.parse("2027-01-12"), "Asia/Seoul", status, createdAt, 20L,
 				guestNickname, guestNickname == null ? null : "https://cdn.example.invalid/member/20.jpg", 101L,
 				"서울 하우스",
@@ -76,7 +82,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("소유한 숙소의 예약을 저장된 상태와 게스트 정보로 응답하고 과거 데이터의 빈 값은 null로 응답한다")
+		@DisplayName("소유한 숙소의 예약을 저장된 상태와 게스트 정보로 응답하고 마지막 예약의 ID와 생성 시각으로 만든 다음 cursor를 응답한다")
 		void returnsHostReservations() throws Exception {
 			LocalDateTime lastCreatedAt = LocalDateTime.parse("2026-12-20T03:00:00.654321");
 			String nextCursor = encode(new CursorData(200L, lastCreatedAt));
@@ -84,30 +90,35 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 				new CursorRequest.CursorPageRequest(2, null, null),
 				ReservationFilterType.UPCOMING))
 				.willReturn(new HostReservationPage(List.of(
-					row(201L, ReservationStatus.CONFIRMED, LocalDateTime.parse("2026-12-21T03:00:00"), "여행자",
+					row(201L, OTHER_RESERVATION_UID, "CD34EF", ReservationStatus.CONFIRMED,
+						LocalDateTime.parse("2026-12-21T03:00:00"), "여행자",
 						"https://cdn.example.invalid/accommodation/101.jpg"),
-					row(200L, ReservationStatus.CANCELLATION_PENDING, null, null, null)),
+					row(200L, RESERVATION_UID, "AB12CD", ReservationStatus.CANCELLATION_PENDING, lastCreatedAt, null,
+						null)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "2").param("filterType", "UPCOMING"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data.reservations[0].reservation_uid").value(is(RESERVATION_UID)))
+				.andExpect(jsonPath("$.data.reservations[0].reservation_uid").value(is(OTHER_RESERVATION_UID)))
+				.andExpect(jsonPath("$.data.reservations[0].reservation_code").value(is("CD34EF")))
 				.andExpect(jsonPath("$.data.reservations[0].total_price").value(is(190000)))
+				.andExpect(jsonPath("$.data.reservations[0].guest_count").value(is(2)))
 				.andExpect(jsonPath("$.data.reservations[0].status").value(is("CONFIRMED")))
 				.andExpect(jsonPath("$.data.reservations[0].created_at").value(is("2026-12-21T03:00:00Z")))
 				.andExpect(jsonPath("$.data.reservations[0].guest.id").value(is(20)))
 				.andExpect(jsonPath("$.data.reservations[0].guest.nickname").value(is("여행자")))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_id").doesNotExist())
+				.andExpect(jsonPath("$.data.reservations[1].reservation_uid").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.reservations[1].status").value(is("CANCELLATION_PENDING")))
-				.andExpect(jsonPath("$.data.reservations[1].created_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.reservations[1].created_at").value(is("2026-12-20T03:00:00.654321Z")))
 				.andExpect(jsonPath("$.data.reservations[1].guest.nickname").value(nullValue()))
 				.andExpect(jsonPath("$.data.reservations[1].guest.thumbnail_image_url").value(nullValue()))
 				.andExpect(jsonPath("$.data.reservations[1].accommodation.thumbnail_url").value(nullValue()))
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(cursorParameters()).and(parameterWithName("filterType").optional().description(
-						"UPCOMING·PAST·CANCELLED. 생략하면 결제 대기·처리 중을 뺀 전체. 이름은 filter_type이 아님, 바꾸면 cursor 없이 처음부터")),
+						"UPCOMING·PAST·CANCELLED(대소문자 구분, 앞뒤 공백은 무시). 생략하거나 빈 값이면 결제 대기·처리 중을 뺀 전체. 이름은 filter_type이 아님, 바꾸면 cursor 없이 처음부터")),
 					successResponse(
 						fieldWithPath("reservations[].reservation_uid").description("예약 UID. 호스트 상세 경로에 사용"),
 						fieldWithPath("reservations[].reservation_code").description("화면에 표시하는 예약 코드"),
@@ -120,7 +131,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("reservations[].status").description(
 							"저장된 예약 상태. 결제 대기·처리 중은 목록에 나오지 않음"),
 						fieldWithPath("reservations[].created_at").optional().type(JsonFieldType.STRING)
-							.description("예약 생성 UTC 시각. 목록 정렬 기준, 과거 데이터는 null"),
+							.description("예약 생성 UTC 시각. 목록 정렬 기준"),
 						fieldWithPath("reservations[].guest.id").description("게스트 회원 ID"),
 						fieldWithPath("reservations[].guest.nickname").optional().type(JsonFieldType.STRING)
 							.description("게스트의 현재 닉네임. 과거 데이터는 null"),
@@ -154,6 +165,42 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 
 			then(reservationQueryService).should()
 				.getHostReservations(MEMBER_ID, request, ReservationFilterType.valueOf(filter));
+		}
+
+		@Test
+		@DisplayName("마지막 페이지에서는 다음 cursor 없이 응답하고 값이 없는 생성 시각과 게스트 정보, 이미지는 null로 응답한다")
+		void returnsLastPageWithNulls() throws Exception {
+			given(reservationQueryService.getHostReservations(MEMBER_ID,
+				new CursorRequest.CursorPageRequest(CURSOR_DEFAULT_SIZE, null, null), null))
+				.willReturn(new HostReservationPage(List.of(
+					row(200L, RESERVATION_UID, "AB12CD", ReservationStatus.CANCELLED, null, null, null)),
+					new CursorResponse.PageInfo(false, null, 1)));
+
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.reservations[0].created_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.reservations[0].guest.nickname").value(nullValue()))
+				.andExpect(jsonPath("$.data.reservations[0].guest.thumbnail_image_url").value(nullValue()))
+				.andExpect(jsonPath("$.data.reservations[0].accommodation.thumbnail_url").value(nullValue()))
+				.andExpect(jsonPath("$.data.page_info.has_next").value(is(false)))
+				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));
+		}
+
+		static Stream<Arguments> lenientFilters() {
+			return Stream.of(Arguments.of("", null), Arguments.of(" UPCOMING ", ReservationFilterType.UPCOMING));
+		}
+
+		@ParameterizedTest(name = "[{index}] \"{0}\"")
+		@MethodSource("lenientFilters")
+		@DisplayName("빈 filterType은 필터 없음으로, 앞뒤 공백은 지우고 넘긴다")
+		void passesBlankAndPaddedFilter(String filter, ReservationFilterType expected) throws Exception {
+			var request = new CursorRequest.CursorPageRequest(CURSOR_DEFAULT_SIZE, null, null);
+			given(reservationQueryService.getHostReservations(MEMBER_ID, request, expected))
+				.willReturn(new HostReservationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("filterType", filter)).andExpect(status().isOk());
+
+			then(reservationQueryService).should().getHostReservations(MEMBER_ID, request, expected);
 		}
 
 		@Test
@@ -212,6 +259,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.reservation_uid").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.status").value(is("CONFIRMED")))
 				.andExpect(jsonPath("$.data.created_at").value(is("2027-01-01T00:00:00.123456Z")))
+				.andExpect(jsonPath("$.data.guest_count").value(is(2)))
 				.andExpect(jsonPath("$.data.check_in_date_time").value(is("2027-01-10T15:00:00")))
 				.andExpect(jsonPath("$.data.check_out_date_time").value(is("2027-01-12T11:00:00")))
 				.andExpect(jsonPath("$.data.guest.id").value(is(20)))
@@ -227,7 +275,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("status").description(
 							"저장된 예약 상태. 정리 전에는 기한이 지난 결제 대기도 PAYMENT_PENDING, 목록에서 빠지는 결제 대기·처리 중도 조회됨"),
 						fieldWithPath("created_at").optional().type(JsonFieldType.STRING)
-							.description("예약 생성 UTC 시각. 과거 데이터는 null"),
+							.description("예약 생성 UTC 시각"),
 						fieldWithPath("guest_count").description("예약 인원"),
 						fieldWithPath("check_in_date_time").description(
 							"숙소 현지 체크인 일시(오프셋 없음). time_zone_id와 함께 읽음"),
@@ -282,8 +330,8 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("과거 데이터의 빈 값과 결제 기록이 없는 예약은 null로 응답한다")
-		void returnsNullsForHistoricalData() throws Exception {
+		@DisplayName("값이 없는 필드와 결제 기록이 없는 예약은 null로 응답한다")
+		void returnsNullsForMissingValues() throws Exception {
 			given(reservationQueryService.getHostReservationDetail(RESERVATION_UID, MEMBER_ID))
 				.willReturn(new HostReservationDetailProjection(UUID.fromString(RESERVATION_UID), "AB12CD",
 					ReservationStatus.CONFIRMED, null, 2, CHECK_IN_AT, CHECK_OUT_AT, "Asia/Seoul", null, 101L, "서울 하우스",
