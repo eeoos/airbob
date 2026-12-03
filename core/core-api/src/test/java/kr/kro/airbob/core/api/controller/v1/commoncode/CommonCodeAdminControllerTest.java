@@ -139,14 +139,16 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("그룹 코드의 앞뒤 공백을 지우고 생략한 선택 값은 null로 넘긴다")
+		@DisplayName("그룹 코드의 앞뒤 공백을 지우고 생략·null인 선택 값은 null로 넘기며 응답은 정규화한 코드와 활성 상태다")
 		void trimsGroupCodeAndPassesOmittedValuesAsNull() throws Exception {
 			given(commonCodeAdminService.createGroup(any()))
 				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", null, true));
 
 			mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\"}"))
-				.andExpect(status().isCreated());
+				.content("{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\",\"is_active\":null}"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.data.group_code").value("EXAMPLE_GROUP"))
+				.andExpect(jsonPath("$.data.active").value(true));
 
 			then(commonCodeAdminService).should()
 				.createGroup(new NewCommonCodeGroup("example_group", "예시 그룹", null, null));
@@ -240,18 +242,20 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("새 이름과 명시한 description:null은 이름만 바꾸고 설명은 유지하는 수정으로 넘긴다")
-		void renamesGroupAndKeepsNullDescription() throws Exception {
+		@DisplayName("새 이름·명시한 description:null·is_active:false는 설명을 유지하고 이름과 활성 여부만 바꾸는 수정으로 넘긴다")
+		void renamesAndDeactivatesGroupKeepingNullDescription() throws Exception {
 			given(commonCodeAdminService.updateGroup(eq("EXAMPLE_GROUP"), any()))
-				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "새 이름", "기존 설명", true));
+				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "새 이름", "기존 설명", false));
 
 			mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"group_name\":\"새 이름\",\"description\":null}"))
+				.content("{\"group_name\":\"새 이름\",\"description\":null,\"is_active\":false}"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.group_name").value("새 이름"));
+				.andExpect(jsonPath("$.data.group_code").value("EXAMPLE_GROUP"))
+				.andExpect(jsonPath("$.data.group_name").value("새 이름"))
+				.andExpect(jsonPath("$.data.active").value(false));
 
 			then(commonCodeAdminService).should()
-				.updateGroup("EXAMPLE_GROUP", new CommonCodeGroupPatch("새 이름", null, null));
+				.updateGroup("EXAMPLE_GROUP", new CommonCodeGroupPatch("새 이름", null, false));
 		}
 
 		@ParameterizedTest
@@ -363,7 +367,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("코드의 앞뒤 공백(유니코드 공백 포함)을 지워 넘긴다")
+		@DisplayName("코드의 앞뒤 공백(유니코드 공백 포함)을 지워 넘기고 응답은 정규화한 코드다")
 		void stripsCode() throws Exception {
 			given(commonCodeAdminService.create(eq("AMENITY_TYPE"), any()))
 				.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", null, -1, false));
@@ -371,7 +375,8 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"code\":\"" + IDEOGRAPHIC_SPACE + "wifi" + IDEOGRAPHIC_SPACE
 					+ "\",\"name\":\"무선 인터넷\",\"sort_order\":-1,\"is_active\":false}"))
-				.andExpect(status().isCreated());
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.data.code").value("WIFI"));
 
 			then(commonCodeAdminService).should()
 				.create("AMENITY_TYPE", new NewCommonCode("wifi", "무선 인터넷", null, -1, false));
