@@ -18,8 +18,10 @@ review checks.
 - Capitalize only the first letter of an abbreviation, two-letter ones included: `userId`, `ioError`, not
   `userID`. Do not copy an enum constant into a method name (`returnsCardDescription`, not `CARD_description`).
 - Name classes with nouns and interfaces with nouns or adjectives. Start methods with a verb or a
-  preposition (`toCondition`, `withTicker`). The exception is a test argument factory that a `@MethodSource`
-  names: name it with a noun for the data it returns (`invalidUpdates`, `serviceErrors`).
+  preposition (`toCondition`, `withTicker`). The exception is a test argument factory that JUnit selects through
+  `@MethodSource`. When the annotation names the factory, name it with a noun for the data it returns: test
+  `rejectsInvalidUpdates` uses `@MethodSource("invalidUpdates")` to reach factory `invalidUpdates`. When the
+  annotation omits the name, JUnit looks for a factory with the test method's own name, so the factory keeps it.
 - Use one-letter names only for short-lived variables such as loop indexes and lambda parameters.
 - Spring Data derived queries have no `_`: `existsByWishlistMemberIdAndAccommodationId`.
 - Pair Writer verbs by meaning: `create`/`delete` the entity itself, `add`/`remove` an item in another
