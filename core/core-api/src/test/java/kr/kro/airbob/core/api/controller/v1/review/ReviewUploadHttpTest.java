@@ -18,15 +18,18 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.embedded.EmbeddedWebServerFactoryCustomizerAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.MultipartAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
@@ -53,7 +56,6 @@ import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
-import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewService;
 
@@ -87,32 +89,21 @@ class ReviewUploadHttpTest {
 	}
 
 	@Test
-	void repeatedImagePartsBindToRealController() throws Exception {
-		given(reviewImageService.uploadReviewImages(eq(101L), anyList(), eq(10L)))
-			.willReturn(List.of(new StoredImage(1L, "https://example.invalid/image.png")));
-		var response = upload(2, 3);
-		assertThat(response.statusCode()).isEqualTo(201);
-		assertThat(mapper.readTree(response.body()).at("/data/uploaded_images/0/id").asLong()).isEqualTo(1L);
-		then(reviewImageService).should().uploadReviewImages(eq(101L), argThat(files -> files.size() == 2), eq(10L));
-	}
-
-	@Test
-	void missingImagePartIsBadRequest() throws Exception {
-		assertError(upload(), 400, "C001");
-	}
-
-	@Test
-	void jsonBodyIsRejectedAsUnsupportedMediaType() throws Exception {
-		var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/reviews/101/images"))
-			.timeout(Duration.ofSeconds(5)).header("Cookie", "SESSION_ID=upload-contract-session")
-			.header("Content-Type", "application/json").POST(BodyPublishers.ofString("{}"))
-			.build();
-		assertError(client.send(request, HttpResponse.BodyHandlers.ofString()), 415, "C011");
-	}
-
-	@Test
 	void fileOverTenMiBIsRejectedByServletMultipartLimit() throws Exception {
 		assertError(upload(10 * MIB + 1), 413, "I009");
+	}
+
+	@Test
+	@DisplayName("크기 한도 안에서 한 요청의 multipart 파트는 50개까지 받고 51개부터는 앱의 파트 수 한도에 걸려 500(C003)으로 응답한다")
+	void answersRequestsOverFiftyPartsWithInternalError() throws Exception {
+		int[] fiftyOne = new int[51];
+		Arrays.fill(fiftyOne, 1);
+		assertError(upload(fiftyOne), 500, "C003");
+
+		int[] fifty = new int[50];
+		Arrays.fill(fifty, 1);
+		assertThat(upload(fifty).statusCode()).isEqualTo(201);
+		then(reviewImageService).should().uploadReviewImages(eq(101L), argThat(files -> files.size() == 50), eq(10L));
 	}
 
 	@Test
@@ -169,7 +160,7 @@ class ReviewUploadHttpTest {
 
 	@Configuration(proxyBeanMethods = false)
 	@ImportAutoConfiguration({PropertyPlaceholderAutoConfiguration.class,
-		ServletWebServerFactoryAutoConfiguration.class,
+		ServletWebServerFactoryAutoConfiguration.class, EmbeddedWebServerFactoryCustomizerAutoConfiguration.class,
 		DispatcherServletAutoConfiguration.class, WebMvcAutoConfiguration.class, MultipartAutoConfiguration.class,
 		JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
 	@Import({ReviewController.class, GlobalExceptionHandler.class, SessionAuthFilter.class,

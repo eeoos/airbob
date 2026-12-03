@@ -1,0 +1,194 @@
+[[review]]
+== 리뷰
+
+리뷰 목록 조회는 로그인 없이 할 수 있다. 작성·수정·삭제와 이미지 변경은 로그인이 필요하며, 회원은 세션 쿠키로 정하고 요청에 회원 ID를 넣지 않는다.
+리뷰 본문은 빈 값과 공백만인 값을 받지 않고 최대 1024자다. 길이는 Java 문자열 길이라 이모지 등 일부 문자는 2자로 센다. 전각 공백 같은 유니코드 공백만 있는 본문은 지금 받는다.
+
+[[review-create-review]]
+=== 리뷰 작성
+
+`POST /api/v1/accommodations/{accommodationId}/reviews`
+
+로그인한 활성 회원이 게시된 숙소에 리뷰를 작성한다. 해당 숙소에 본인의 ``CONFIRMED``나 ``CANCELLATION_FAILED`` 예약이 있고 그 체크아웃 시각에 도달했거나 지났어야 한다.
+예약별이 아니라 회원·숙소별로 게시된 리뷰가 하나만 있을 수 있어 ``reservation_uid``는 보내지 않는다. 삭제·숨김 리뷰는 중복 검사에서 빼므로 삭제한 뒤에는 다시 쓸 수 있다.
+같은 회원의 동시 작성도 순서대로 검사한다. 응답을 받지 못해 다시 보냈다가 409(`V004`)를 받으면 목록에서 작성 결과를 확인한다.
+평점은 1~5의 정수다. 지금은 소수를 보내면 소수점 아래를 버린 값(5.9 → 5)으로, 정수 문자열(``"5"``)은 그 정수로 받는다. 소수 문자열(``"5.9"``)은 400(`C001`)이다.
+성공하면 201이고 ``Location`` 헤더는 없다. 사진은 응답의 ``id``로 <<review-upload-review-images>>에서 따로 추가한다.
+
+.요청
+include::{snippets}/review/create-review/http-request.adoc[]
+
+.쿠키
+include::{snippets}/review/create-review/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/review/create-review/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/review/create-review/request-fields.adoc[]
+
+.응답
+include::{snippets}/review/create-review/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/review/create-review/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/review/create-review/common-errors.adoc[]
+
+.오류
+include::{snippets}/review/create-review/error-codes.adoc[]
+
+[[review-update-review]]
+=== 리뷰 수정
+
+`PATCH /api/v1/reviews/{reviewId}`
+
+본인의 게시된 리뷰를 수정한다. 본문은 매번 필수이고, 평점은 생략하거나 ``null``이면 유지한다. 평점만 바꾸려면 기존 본문도 함께 보낸다.
+평점을 바꾸면 숙소의 리뷰 수는 그대로 두고 평균 평점에 반영한다. ``reviewed_at``은 최초 작성 시각 그대로다.
+
+.요청
+include::{snippets}/review/update-review/http-request.adoc[]
+
+.쿠키
+include::{snippets}/review/update-review/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/review/update-review/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/review/update-review/request-fields.adoc[]
+
+.응답
+include::{snippets}/review/update-review/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/review/update-review/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/review/update-review/common-errors.adoc[]
+
+.오류
+include::{snippets}/review/update-review/error-codes.adoc[]
+
+[[review-delete-review]]
+=== 리뷰 삭제
+
+`DELETE /api/v1/reviews/{reviewId}`
+
+본인의 게시된 리뷰를 삭제 상태로 바꾸고 공개 목록과 숙소 평점 집계에서 뺀다. 요청 본문은 없다.
+이미 삭제·숨김 상태면 다시 지워도 404(`V001`)다. 첨부 이미지의 연결과 파일까지 지우지는 않는다.
+
+.요청
+include::{snippets}/review/delete-review/http-request.adoc[]
+
+.쿠키
+include::{snippets}/review/delete-review/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/review/delete-review/path-parameters.adoc[]
+
+.응답
+include::{snippets}/review/delete-review/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/review/delete-review/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/review/delete-review/common-errors.adoc[]
+
+.오류
+include::{snippets}/review/delete-review/error-codes.adoc[]
+
+[[review-upload-review-images]]
+=== 리뷰 이미지 업로드
+
+`POST /api/v1/reviews/{reviewId}/images`
+
+본인 리뷰에 ``multipart/form-data``로 이미지를 추가한다. 여러 장은 같은 이름 ``images``의 파트를 반복해 보낸다. 지금은 리뷰가 삭제·숨김 상태인지 따로 막지 않는다.
+파일을 모두 검사한 뒤 올린다. 파일당 최대 10MiB, 요청 전체 최대 20MiB(multipart 헤더·구분자 포함)이고 넘으면 413(`I009`)이다. 큰 요청은 웹 서버가 응답 전에 연결을 끊을 수도 있으므로 보내기 전에 크기를 확인한다. 크기 한도 안이어도 파트가 51개부터는 파트 수 한도에 걸려 지금은 500(`C003`)으로 응답하므로, 더 많으면 나눠 보낸다.
+``I001``은 업로드할 파일의 입력 스트림을 열지 못했을 때다. 스트림을 연 뒤 읽거나 이미지 저장소로 보내다 실패하면 500(`C003`)이다.
+성공하면 201이고 ``Location`` 헤더는 없다. 응답에는 이번에 추가한 이미지만 들어간다.
+
+.요청
+include::{snippets}/review/upload-review-images/http-request.adoc[]
+
+.쿠키
+include::{snippets}/review/upload-review-images/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/review/upload-review-images/path-parameters.adoc[]
+
+.요청 파트
+include::{snippets}/review/upload-review-images/request-parts.adoc[]
+
+.응답
+include::{snippets}/review/upload-review-images/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/review/upload-review-images/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/review/upload-review-images/common-errors.adoc[]
+
+.오류
+include::{snippets}/review/upload-review-images/error-codes.adoc[]
+
+[[review-delete-review-image]]
+=== 리뷰 이미지 삭제
+
+`DELETE /api/v1/reviews/{reviewId}/images/{imageId}`
+
+본인 리뷰의 이미지 연결을 지운다. 요청 본문은 없고, 리뷰가 삭제·숨김 상태여도 지울 수 있다.
+이미지가 없거나 다른 회원의 것이면 403(`V006`)이므로 같은 삭제를 다시 보내도 403이다. 저장소 파일 삭제는 따로 시도하며, 200이 파일 삭제 완료까지 보장하지는 않는다.
+
+.요청
+include::{snippets}/review/delete-review-image/http-request.adoc[]
+
+.쿠키
+include::{snippets}/review/delete-review-image/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/review/delete-review-image/path-parameters.adoc[]
+
+.응답
+include::{snippets}/review/delete-review-image/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/review/delete-review-image/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/review/delete-review-image/common-errors.adoc[]
+
+.오류
+include::{snippets}/review/delete-review-image/error-codes.adoc[]
+
+[[review-get-reviews]]
+=== 숙소 리뷰 조회
+
+`GET /api/v1/accommodations/{accommodationId}/reviews`
+
+로그인 없이 숙소의 게시된 리뷰를 조회한다. 삭제·숨김 리뷰는 빼고, 숙소의 존재나 게시 여부는 확인하지 않으므로 게시가 중단된 숙소의 기존 리뷰도 나올 수 있다. 결과가 없으면 200과 ``reviews: []``다.
+첫 페이지는 ``cursor`` 없이 요청하고 다음 페이지부터 ``page_info.next_cursor``를 보낸다. 숙소나 정렬을 바꾸면 처음부터 다시 조회한다. ``current_size``는 이번 페이지의 항목 수이며 전체 리뷰 수가 아니다.
+조회 사이에 리뷰가 작성·수정·삭제되면 목록과 정렬 위치가 바뀔 수 있다. 숙소의 전체 리뷰 수와 평균 평점은 숙소 상세의 ``review_summary``에서 본다.
+
+.요청
+include::{snippets}/review/get-reviews/http-request.adoc[]
+
+.경로 매개변수
+include::{snippets}/review/get-reviews/path-parameters.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/review/get-reviews/query-parameters.adoc[]
+
+.응답
+include::{snippets}/review/get-reviews/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/review/get-reviews/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/review/get-reviews/common-errors.adoc[]
+
+.오류
+include::{snippets}/review/get-reviews/error-codes.adoc[]

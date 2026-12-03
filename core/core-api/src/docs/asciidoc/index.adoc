@@ -66,4 +66,6 @@ include::search.adoc[]
 
 include::recently-viewed.adoc[]
 
+include::review.adoc[]
+
 include::wishlist.adoc[]

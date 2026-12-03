@@ -85,6 +85,8 @@ class AccommodationControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.host.id").value(is(7)))
 				.andExpect(jsonPath("$.data.amenities[0].type").value(is("WIFI")))
 				.andExpect(jsonPath("$.data.images[0].id").value(is(301)))
+				.andExpect(
+					jsonPath("$.data.images[0].image_url").value(is("https://cdn.example.com/accommodation-301.png")))
 				.andExpect(jsonPath("$.data.review_summary.average_rating").isNumber())
 				.andExpect(jsonPath("$.data.review_summary.average_rating")
 					.value(comparesEqualTo(new BigDecimal("4.5")), BigDecimal.class))

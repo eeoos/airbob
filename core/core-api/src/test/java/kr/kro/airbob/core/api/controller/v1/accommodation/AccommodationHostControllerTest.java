@@ -501,11 +501,13 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data.uploaded_images[0].id").value(is(301)))
+				.andExpect(jsonPath("$.data.uploaded_images[0].image_url")
+					.value(is("https://cdn.example.com/accommodation-301.png")))
 				.andExpect(jsonPath("$.data.uploaded_images[1].id").value(is(302)))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					requestParts(partWithName("images").description(
-						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB")),
+						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 파트는 최대 50개")),
 					successResponse(
 						fieldWithPath("uploaded_images[].id").description("이번에 추가한 이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
 						fieldWithPath("uploaded_images[].image_url").description("이미지 주소"))));
@@ -767,6 +769,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.policy.max_occupancy").value(is(4)))
 				.andExpect(jsonPath("$.data.amenities[0].type").value(is("WIFI")))
 				.andExpect(jsonPath("$.data.images[0].id").value(is(301)))
+				.andExpect(
+					jsonPath("$.data.images[0].image_url").value(is("https://cdn.example.com/accommodation-301.png")))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					successResponse(
 						fieldWithPath("id").description("숙소 ID"),
