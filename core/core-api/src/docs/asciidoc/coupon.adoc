@@ -1,0 +1,250 @@
+[[coupon]]
+== 쿠폰
+
+캠페인 조회·내 쿠폰 조회·발급은 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다.
+관리 API(``/api/v1/admin/coupons/**``)는 활성 ADMIN 회원만 호출할 수 있다.
+쿠폰의 시각은 모두 UTC로 저장·비교하며, 요청에는 오프셋이 있는 ISO 8601(``Z``나 ``+09:00``)을 보내고 응답은 UTC(``Z``)로 받는다.
+관리 API는 문서의 형식으로 보낸다. 지금은 JSON 변환이 느슨해서 정수 필드의 소수는 소수점 아래를 버리고(1.9 → 1), 정수 문자열은 정수로, 할인 종류의 숫자는 선언 순서(0 = ``PERCENTAGE``, 1 = ``FIXED_AMOUNT``)로, 시각의 숫자는 epoch 초로 받는다.
+
+[[coupon-get-coupon-campaigns]]
+=== 쿠폰 캠페인 조회
+
+`GET /api/v1/coupons`
+
+활성이고 재고 준비를 마쳤으며 발급 종료 시각 전인 캠페인을 조회한다. 발급 시작 전, 품절, 본인이 이미 발급받은 캠페인도 포함한다. 관리 중인 미준비 캠페인은 나오지 않는다.
+발급 시작 시각 내림차순(같으면 캠페인 ID 내림차순)이다. ``total_quantity``는 전체 수량이며 남은 수량이 아니다.
+``OPEN``이어도 발급 성공을 보장하지 않는다. 조회 뒤 재고가 소진되거나 발급 기간이 끝날 수 있고, 본인이 이미 발급받았을 수 있다. 과거 ``total_quantity: null``은 시작 뒤 ``OPEN``으로 읽지만 무제한 쿠폰을 만들거나 발급할 수 있다는 뜻은 아니다.
+
+.요청
+include::{snippets}/coupon/get-coupon-campaigns/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon/get-coupon-campaigns/request-cookies.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/coupon/get-coupon-campaigns/query-parameters.adoc[]
+
+.응답
+include::{snippets}/coupon/get-coupon-campaigns/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon/get-coupon-campaigns/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon/get-coupon-campaigns/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon/get-coupon-campaigns/error-codes.adoc[]
+
+[[coupon-get-my-coupons]]
+=== 내 쿠폰 조회
+
+`GET /api/v1/members/me/coupons`
+
+세션 회원이 발급받은 쿠폰을 발급 내역 생성 시각 내림차순(같으면 보유 내역 ID 내림차순)으로 조회한다. 사용 완료·만료·비활성 쿠폰도 포함한다.
+응답의 ``coupon_id``는 캠페인 ID이며 예약 견적의 ``coupon_id``에 그대로 쓴다. 정렬에 쓰는 보유 내역 ID는 응답하지 않으므로 커서를 직접 만들지 않는다. 캠페인 목록의 커서와 바꿔 쓰면 400(`C010`)이다.
+발급 기간 종료나 캠페인 품절은 이미 보유한 쿠폰의 사용을 막지 않는다. 체크아웃에 적용한 쿠폰은 결제 완료 전부터 ``USED``이고, 예약 해제·취소로 복원되면 현재 기간과 활성 여부로 다시 계산한다.
+
+.요청
+include::{snippets}/coupon/get-my-coupons/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon/get-my-coupons/request-cookies.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/coupon/get-my-coupons/query-parameters.adoc[]
+
+.응답
+include::{snippets}/coupon/get-my-coupons/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon/get-my-coupons/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon/get-my-coupons/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon/get-my-coupons/error-codes.adoc[]
+
+[[coupon-issue-coupon]]
+=== 쿠폰 발급
+
+`POST /api/v1/coupons/{couponId}/issue`
+
+세션 회원에게 캠페인 쿠폰을 한 번 발급한다. 요청 본문과 회원 ID 입력은 없다. 성공하면 201이고 ``Location`` 헤더는 없으며, 결과는 내 쿠폰 목록에서 확인한다.
+활성, 양수 유한 수량, 발급 기간(시작 포함, 종료 제외), 재고 준비 여부를 다시 확인한다. 쿠폰을 사용하거나 복원해도 같은 캠페인을 다시 발급받을 수 없다.
+503(`CP012`)은 재고나 캠페인 정책 잠금 경합(관리자 수정 포함)으로 재시도 한도를 다 쓴 것이므로 품절로 표시하지 않는다. ``Retry-After`` 헤더가 없으니 지연을 두고 제한적으로 재시도한다.
+
+.요청
+include::{snippets}/coupon/issue-coupon/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon/issue-coupon/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/coupon/issue-coupon/path-parameters.adoc[]
+
+.응답
+include::{snippets}/coupon/issue-coupon/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon/issue-coupon/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon/issue-coupon/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon/issue-coupon/error-codes.adoc[]
+
+[[coupon-admin-create-coupon]]
+=== 쿠폰 생성
+
+`POST /api/v1/admin/coupons`
+
+미래에 발급을 시작하는 캠페인을 만든다. 성공하면 201이고 ``Location`` 헤더는 없다. 응답의 ``id``로 재고 준비·수정·삭제를 호출한다.
+만들기만 해서는 재고가 준비되지 않아 사용자 목록에 나오지 않는다. 활성 캠페인은 발급 시작 전에 <<coupon-admin-prepare-stock,재고 준비 API>>로 재고를 준비한다.
+요청 본문은 Bean Validation 없이 서비스가 설정을 검증한다. 시각·할인 종류·숫자를 해석할 수 없으면 400(`C001`), 필수 값 누락·길이·수량·할인·기간 조건 위반은 400(`CP013`)이다.
+기간은 발급 시작 < 발급 종료, 사용 시작 < 사용 종료, 사용 종료 ≥ 발급 종료여야 하고 발급 시작은 현재보다 미래여야 한다. 응답의 시각은 늘 UTC(`Z`)이며 한국 화면은 ``Asia/Seoul``로 표시한다.
+
+.요청
+include::{snippets}/coupon-admin/create-coupon/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon-admin/create-coupon/request-cookies.adoc[]
+
+.요청 필드
+include::{snippets}/coupon-admin/create-coupon/request-fields.adoc[]
+
+.응답
+include::{snippets}/coupon-admin/create-coupon/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon-admin/create-coupon/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon-admin/create-coupon/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon-admin/create-coupon/error-codes.adoc[]
+
+[[coupon-admin-update-coupon]]
+=== 쿠폰 설정 수정
+
+`PATCH /api/v1/admin/coupons/{couponId}`
+
+부분 수정이다. 생략과 ``null``은 모두 기존 값을 유지하므로 ``null``로 값을 지울 수 없다. 설명은 빈 문자열로 비울 수 있다.
+이름·설명·할인 조건·사용 기간은 발급 시작 뒤에도 바꿀 수 있고, 이미 발급한 쿠폰도 현재 캠페인의 조건을 읽는다.
+발급 시작·종료, 활성 여부, 전체 수량을 실제로 바꾸는 것은 발급 시작 전이며 발급 내역이 없을 때만 되고, 아니면 409(`CP014`)다. 병합한 최종 설정에 생성과 같은 이름·할인·수량·기간 검증을 적용한다. 다만 발급 시작이 현재보다 미래인지는 ``issue_start_at``을 보냈을 때만 확인한다.
+
+.요청
+include::{snippets}/coupon-admin/update-coupon/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon-admin/update-coupon/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/coupon-admin/update-coupon/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/coupon-admin/update-coupon/request-fields.adoc[]
+
+.응답
+include::{snippets}/coupon-admin/update-coupon/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon-admin/update-coupon/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon-admin/update-coupon/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon-admin/update-coupon/error-codes.adoc[]
+
+[[coupon-admin-change-quantity]]
+=== 쿠폰 수량 변경
+
+`PATCH /api/v1/admin/coupons/{couponId}/quantity`
+
+전체 수량을 목표값으로 바꾼다. 증가분이 아니다. 발급 시작 전이며 발급 내역이 없는 캠페인만 되고, 같은 수량을 다시 보내도 이 조건을 확인한다.
+미준비 캠페인은 전체 수량만 바꾸고, 준비된 캠페인은 발급용 재고도 목표 수량에 맞춰 추가·삭제한다.
+
+.요청
+include::{snippets}/coupon-admin/change-quantity/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon-admin/change-quantity/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/coupon-admin/change-quantity/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/coupon-admin/change-quantity/request-fields.adoc[]
+
+.응답
+include::{snippets}/coupon-admin/change-quantity/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon-admin/change-quantity/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon-admin/change-quantity/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon-admin/change-quantity/error-codes.adoc[]
+
+[[coupon-admin-delete-coupon]]
+=== 쿠폰 삭제
+
+`DELETE /api/v1/admin/coupons/{couponId}`
+
+발급 시작 전이며 발급 내역이 없는 캠페인을 지우고 준비된 미발급 재고도 정리한다. 요청 본문은 없다. 지운 뒤 다시 요청하면 404(`CP001`)다.
+
+.요청
+include::{snippets}/coupon-admin/delete-coupon/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon-admin/delete-coupon/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/coupon-admin/delete-coupon/path-parameters.adoc[]
+
+.응답
+include::{snippets}/coupon-admin/delete-coupon/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon-admin/delete-coupon/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon-admin/delete-coupon/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon-admin/delete-coupon/error-codes.adoc[]
+
+[[coupon-admin-prepare-stock]]
+=== 쿠폰 재고 준비
+
+`POST /api/v1/admin/coupons/{couponId}/stock/prepare`
+
+활성이고 발급 시작 전이며 발급 내역이 없는 캠페인의 전체 수량만큼 발급용 재고를 준비한다. 요청 본문은 없다.
+이미 준비했으면 409(`CP009`)이고, 다시 불러도 소비된 재고를 채우지 않는다.
+
+.요청
+include::{snippets}/coupon-admin/prepare-stock/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon-admin/prepare-stock/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/coupon-admin/prepare-stock/path-parameters.adoc[]
+
+.응답
+include::{snippets}/coupon-admin/prepare-stock/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon-admin/prepare-stock/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon-admin/prepare-stock/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon-admin/prepare-stock/error-codes.adoc[]

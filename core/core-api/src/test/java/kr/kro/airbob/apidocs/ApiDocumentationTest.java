@@ -4,7 +4,6 @@ import static kr.kro.airbob.core.domain.reservation.ReservationReadTestFixtures.
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -12,7 +11,6 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -99,24 +97,10 @@ import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
-import kr.kro.airbob.core.domain.coupon.CouponAlreadyIssuedException;
-import kr.kro.airbob.core.domain.coupon.CouponAlreadyPreparedException;
-import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
-import kr.kro.airbob.core.domain.coupon.CouponConfigurationLockedException;
-import kr.kro.airbob.core.domain.coupon.CouponInvalidConfigurationException;
-import kr.kro.airbob.core.domain.coupon.CouponIssuanceStatus;
-import kr.kro.airbob.core.domain.coupon.CouponIssueContendedException;
-import kr.kro.airbob.core.domain.coupon.CouponNotFoundException;
-import kr.kro.airbob.core.domain.coupon.CouponNotIssuableException;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
 import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponSkipLockedIssueService;
-import kr.kro.airbob.core.domain.coupon.CouponSoldOutException;
-import kr.kro.airbob.core.domain.coupon.CouponStockNotPreparedException;
-import kr.kro.airbob.core.domain.coupon.CouponStockPreparationNotAllowedException;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
-import kr.kro.airbob.core.domain.coupon.DiscountType;
-import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberAdminService;
 import kr.kro.airbob.core.domain.member.MemberService;
@@ -358,20 +342,9 @@ class ApiDocumentationTest {
 	}
 
 	@Test
-	void optionalFieldsMatchHistoricalCouponsAndZeroPriceReservations() throws Exception {
+	void zeroPriceReservationNeedsNoPayment() throws Exception {
 		Instant now = Instant.parse("2027-01-01T00:00:00Z");
-		java.time.LocalDateTime couponStart = java.time.LocalDateTime.parse("2027-01-01T00:00:00");
-		given(context.getBean(CouponQueryService.class).getCouponCampaigns(any())).willReturn(new CouponCampaignPage(
-			List.of(new CouponCampaignPage.Item(new kr.kro.airbob.core.domain.coupon.CouponCampaignProjection(1L,
-				"과거 쿠폰",
-				null, DiscountType.FIXED_AMOUNT, 1000, null, null, couponStart, couponStart.plusDays(1), couponStart,
-				couponStart.plusDays(1), null, false), CouponIssuanceStatus.OPEN)),
-			new CursorResponse.PageInfo(false, null, 1)));
-		String coupons = mvc.perform(get("/api/v1/coupons").cookie(SESSION)).andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
 		JsonNode spec = specification("client");
-		validateResponse(spec, "/api/v1/coupons", "get", "200", coupons);
-		assertThat(mapper.readTree(coupons).at("/data/infos/0/total_quantity").isNull()).isTrue();
 		given(context.getBean(ReservationCheckoutService.class).checkout(any(), anyLong(), any()))
 			.willReturn(new ReservationReady(UUID.fromString("00000000-0000-0000-0000-000000000020"), "숙소",
 				LocalDate.parse("2027-01-10"),
@@ -911,305 +884,6 @@ class ApiDocumentationTest {
 			.andExpect(status().isServiceUnavailable()).andReturn().getResponse();
 		assertDocumentedError(spec, path, "post", "503", "P007", response.getContentAsString());
 		assertThat(response.getHeader("Retry-After")).isNull();
-	}
-
-	@Test
-	void couponListsRequireSessionsAndExposeOnlyValidatedCursors() throws Exception {
-		JsonNode spec = specification("client");
-		CouponQueryService service = context.getBean(CouponQueryService.class);
-		var emptyPage = new CursorResponse.PageInfo(false, null, 0);
-		given(service.getCouponCampaigns(any())).willReturn(new CouponCampaignPage(List.of(), emptyPage));
-		given(service.getMyCoupons(eq(10L), any())).willReturn(new MemberCouponPage(List.of(), emptyPage));
-		for (String path : List.of("/api/v1/coupons", "/api/v1/members/me/coupons")) {
-			JsonNode operation = spec.path("paths").path(path).path("get");
-			assertThat(operation.path("parameters").findValuesAsText("name")).containsExactly("cursor", "size");
-			JsonNode size = operation.path("parameters").path(1).path("schema");
-			assertThat(size.path("type").asText()).isEqualTo("integer");
-			assertThat(size.path("default").asInt()).isEqualTo(20);
-			assertThat(size.path("minimum").asInt()).isEqualTo(1);
-			assertThat(size.path("maximum").asInt()).isEqualTo(50);
-			String unauthenticated = mvc.perform(get(path)).andExpect(status().isUnauthorized()).andReturn()
-				.getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "get", "401", "M004", unauthenticated);
-			String body = mvc.perform(get(path).cookie(SESSION)).andExpect(status().isOk()).andReturn().getResponse()
-				.getContentAsString();
-			validateResponse(spec, path, "get", "200", body);
-			assertThat(mapper.readTree(body).at("/data/infos").isEmpty()).isTrue();
-			assertThat(mapper.readTree(body).at("/data/page_info/next_cursor").isNull()).isTrue();
-			for (String invalidSize : List.of("0", "51", "invalid", "", "2147483648")) {
-				String invalid = mvc.perform(get(path).cookie(SESSION).param("size", invalidSize))
-					.andExpect(status().isBadRequest())
-					.andReturn().getResponse().getContentAsString();
-				assertDocumentedError(spec, path, "get", "400", "C006", invalid);
-			}
-			String invalidCursor = mvc.perform(get(path).cookie(SESSION).param("cursor", "not-base64!"))
-				.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "get", "400", "C010", invalidCursor);
-			Object wrongCursor = path.equals("/api/v1/coupons")
-				? new kr.kro.airbob.core.support.cursor.dto.CursorData(101L,
-					java.time.LocalDateTime.parse("2027-01-01T00:00:00"))
-				: new kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData(101L,
-					java.time.LocalDateTime.parse("2027-01-01T00:00:00"));
-			String encoded = java.util.Base64.getEncoder().encodeToString(mapper.writeValueAsBytes(wrongCursor));
-			String mismatched = mvc.perform(get(path).cookie(SESSION).param("cursor", encoded))
-				.andExpect(status().isBadRequest())
-				.andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "get", "400", "C010", mismatched);
-		}
-		then(service).should().getCouponCampaigns(argThat(request -> request.size() == 20 && request.lastId() == null));
-		then(service).should().getMyCoupons(eq(10L),
-			argThat(request -> request.size() == 20 && request.lastId() == null));
-	}
-
-	@Test
-	void couponListSchemasMatchAllIssuanceAndOwnershipStates() throws Exception {
-		JsonNode spec = specification("client");
-		java.time.LocalDateTime now = java.time.LocalDateTime.parse("2027-01-01T00:00:00.123456");
-		var campaignInfos = new java.util.ArrayList<CouponCampaignPage.Item>();
-		for (int index = 0; index < 4; index++) {
-			var row = new kr.kro.airbob.core.domain.coupon.CouponCampaignProjection(101L + index,
-				"쿠폰", null, DiscountType.FIXED_AMOUNT, 1000, null, null,
-				index == 0 ? now.plusHours(1) : now, now.plusDays(1), now, now.plusDays(30),
-				index == 3 ? null : 100, index == 2);
-			campaignInfos.add(CouponCampaignPage.Item.of(row, now));
-		}
-		CouponQueryService service = context.getBean(CouponQueryService.class);
-		given(service.getCouponCampaigns(any())).willReturn(new CouponCampaignPage(campaignInfos,
-			new CursorResponse.PageInfo(false, null, 4)));
-		String campaigns = mvc.perform(get("/api/v1/coupons").cookie(SESSION)).andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, "/api/v1/coupons", "get", "200", campaigns);
-		assertThat(mapper.readTree(campaigns).at("/data/infos").findValuesAsText("issuance_status"))
-			.containsExactly("UPCOMING", "SOLD_OUT", "OPEN", "OPEN");
-		assertThat(mapper.readTree(campaigns).at("/data/infos/3/total_quantity").isNull()).isTrue();
-		assertThat(mapper.readTree(campaigns).at("/data/infos/1/issue_start_at").asText())
-			.isEqualTo("2027-01-01T00:00:00.123456Z");
-		assertThat(campaigns).doesNotContain("has_remaining_stock", "issued_quantity", "stock_prepared_at",
-			"issue_strategy");
-
-		var ownedInfos = new java.util.ArrayList<MemberCouponPage.Item>();
-		for (int index = 0; index < 5; index++) {
-			var row = new kr.kro.airbob.core.domain.coupon.MemberCouponProjection(201L + index, now,
-				101L + index, "쿠폰", null, DiscountType.FIXED_AMOUNT, 1000, null, null,
-				index == 2 || index == 3 ? now.plusHours(1) : now.minusHours(1), index < 2 ? now : now.plusDays(1),
-				index == 0, index >= 3);
-			ownedInfos.add(MemberCouponPage.Item.of(row, now));
-		}
-		given(service.getMyCoupons(eq(10L), any())).willReturn(new MemberCouponPage(ownedInfos,
-			new CursorResponse.PageInfo(false, null, 5)));
-		String owned = mvc.perform(get("/api/v1/members/me/coupons").cookie(SESSION)).andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, "/api/v1/members/me/coupons", "get", "200", owned);
-		assertThat(mapper.readTree(owned).at("/data/infos").findValuesAsText("status"))
-			.containsExactly("USED", "EXPIRED", "UNAVAILABLE", "UPCOMING", "AVAILABLE");
-		assertThat(mapper.readTree(owned).at("/data/infos/0/coupon_id").asLong()).isEqualTo(101);
-		assertThat(owned).doesNotContain("member_coupon_id", "created_at", "issuance_status");
-	}
-
-	@Test
-	void couponIssuanceDocumentsEmptyBodyAndDistinctSoldOutAndContentionErrors() throws Exception {
-		JsonNode spec = specification("client");
-		String path = "/api/v1/coupons/{couponId}/issue";
-		JsonNode operation = spec.path("paths").path(path).path("post");
-		assertThat(operation.has("requestBody")).isFalse();
-		assertThat(operation.path("parameters").findValuesAsText("name")).containsExactly("couponId");
-		String noSession = mvc.perform(post(path, 101)).andExpect(status().isUnauthorized()).andReturn().getResponse()
-			.getContentAsString();
-		assertDocumentedError(spec, path, "post", "401", "M004", noSession);
-		String invalidId = mvc.perform(post(path, "invalid").cookie(SESSION)).andExpect(status().isBadRequest())
-			.andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "400", "C004", invalidId);
-		CouponSkipLockedIssueService service = context.getBean(CouponSkipLockedIssueService.class);
-		then(service).shouldHaveNoInteractions();
-		String success = mvc.perform(post(path, 101).cookie(SESSION)).andExpect(status().isCreated()).andReturn()
-			.getResponse().getContentAsString();
-		validateResponse(spec, path, "post", "201", success);
-		assertThat(mapper.readTree(success)).isEqualTo(mapper.readTree("{\"success\":true}"));
-		then(service).should().issue(101L, 10L);
-		for (kr.kro.airbob.core.support.error.BaseException error : List.of(new CouponNotFoundException(),
-			new CouponSoldOutException(),
-			new CouponAlreadyIssuedException(), new CouponNotIssuableException(), new CouponStockNotPreparedException(),
-			new CouponIssueContendedException())) {
-			willThrow(error).given(service).issue(101L, 10L);
-			var response = mvc.perform(post(path, 101).cookie(SESSION))
-				.andExpect(status().is(error.getErrorCode().getStatus().value()))
-				.andReturn().getResponse();
-			assertDocumentedError(spec, path, "post", Integer.toString(response.getStatus()),
-				error.getErrorCode().getCode(), response.getContentAsString());
-			assertThat(response.getHeader("Retry-After")).isNull();
-		}
-	}
-
-	@Test
-	void couponCreationDocumentsIdentityOptionalFieldsAndConfigurationErrors() throws Exception {
-		JsonNode spec = specification("admin");
-		String path = "/api/v1/admin/coupons";
-		ObjectNode request = (ObjectNode)mapper.readTree("""
-			{"name":"쿠폰","description":null,"discount_type":"FIXED_AMOUNT","discount_value":1000,
-			 "min_payment_price":null,"max_discount_amount":null,"issue_start_at":"2027-01-01T00:30:00+09:00",
-			 "issue_end_at":"2027-01-31T00:00:00Z","usable_from":"2027-01-01T00:30:00+09:00",
-			 "usable_until":"2027-02-28T00:00:00Z","is_active":true,"total_quantity":100}
-			""");
-		JsonNode schema = spec.at("/components/schemas/CouponRequestCreate");
-		validateInstance(spec, schema, request);
-		assertThat(schema.at("/properties/name/maxLength").asInt()).isEqualTo(255);
-		assertThat(schema.at("/properties/description/maxLength").asInt()).isEqualTo(255);
-		assertThat(schema.path("required").size()).isEqualTo(9);
-		CouponService service = context.getBean(CouponService.class);
-		String noSession = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(request.toString()))
-			.andExpect(status().isUnauthorized()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "401", "M004", noSession);
-		String forbidden = mvc
-			.perform(post(path).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request.toString()))
-			.andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "403", "M006", forbidden);
-		then(service).shouldHaveNoInteractions();
-		allowDocumentationAdmin();
-		for (ObjectNode invalid : List.of(request.deepCopy().put("issue_start_at", "2027-01-01T00:00:00"),
-			request.deepCopy().put("discount_type", "UNKNOWN"),
-			request.deepCopy().put("total_quantity", 2147483648L))) {
-			String body = mvc
-				.perform(post(path).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(invalid.toString()))
-				.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "post", "400", "C001", body);
-		}
-		given(service.createCoupon(any())).willReturn(101L);
-		String success = mvc
-			.perform(post(path).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request.toString()))
-			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "post", "201", success);
-		assertThat(mapper.readTree(success).at("/data/id").asLong()).isEqualTo(101);
-		then(service).should().createCoupon(argThat(
-			dto -> dto.issueStartAt().equals(Instant.parse("2026-12-31T15:30:00Z")) && dto.description() == null));
-		willThrow(new CouponInvalidConfigurationException()).given(service).createCoupon(any());
-		String invalidConfiguration = mvc
-			.perform(post(path).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"))
-			.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "400", "CP013", invalidConfiguration);
-		String unsupported = mvc
-			.perform(post(path).cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content(request.toString()))
-			.andExpect(status().isUnsupportedMediaType()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "post", "415", "C011", unsupported);
-	}
-
-	@Test
-	void couponPatchSchemaAcceptsExplicitNullsAndDocumentsLockedConfiguration() throws Exception {
-		JsonNode spec = specification("admin");
-		allowDocumentationAdmin();
-		String path = "/api/v1/admin/coupons/{couponId}";
-		String request = """
-			{"name":null,"description":"","discount_type":null,"discount_value":null,"min_payment_price":null,
-			 "max_discount_amount":null,"issue_start_at":null,"issue_end_at":null,"usable_from":null,
-			 "usable_until":null,"is_active":null,"total_quantity":null}
-			""";
-		JsonNode schema = spec.at("/components/schemas/CouponRequestUpdate");
-		assertThat(schema.path("properties").has("issue_start_at")).isTrue();
-		assertThat(schema.path("properties").has("issue_end_at")).isTrue();
-		assertThat(schema.path("properties").has("issueStartAt")).isFalse();
-		assertThat(schema.path("properties").has("issueEndAt")).isFalse();
-		validateInstance(spec, schema, mapper.readTree(request));
-		validateInstance(spec, schema, mapper.readTree("{}"));
-		String success = mvc
-			.perform(patch(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "patch", "200", success);
-		CouponService service = context.getBean(CouponService.class);
-		then(service).should()
-			.updateCoupon(argThat(dto -> dto.name() == null && dto.description().isEmpty() && dto.discountType() == null
-				&& dto.isActive() == null && dto.totalQuantity() == null), eq(101L));
-		for (kr.kro.airbob.core.support.error.BaseException error : List.of(new CouponNotFoundException(),
-			new CouponConfigurationLockedException(), new CouponInvalidConfigurationException())) {
-			willThrow(error).given(service).updateCoupon(any(), eq(101L));
-			var response = mvc
-				.perform(patch(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-					.content("{\"total_quantity\":200}"))
-				.andExpect(status().is(error.getErrorCode().getStatus().value())).andReturn().getResponse();
-			assertDocumentedError(spec, path, "patch", Integer.toString(response.getStatus()),
-				error.getErrorCode().getCode(), response.getContentAsString());
-		}
-	}
-
-	@Test
-	void couponQuantityRejectsMissingAndNonpositiveValuesAndReturnsEmptySuccess() throws Exception {
-		JsonNode spec = specification("admin");
-		allowDocumentationAdmin();
-		String path = "/api/v1/admin/coupons/{couponId}/quantity";
-		assertThat(spec.at("/components/schemas/CouponRequestQuantity/properties/total_quantity/minimum").asInt())
-			.isEqualTo(1);
-		for (String request : List.of("{}", "{\"total_quantity\":null}", "{\"total_quantity\":0}",
-			"{\"total_quantity\":-1}")) {
-			String invalid = mvc
-				.perform(patch(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(request))
-				.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "patch", "400", "C001", invalid);
-		}
-		String invalidId = mvc
-			.perform(patch(path, "invalid").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"total_quantity\":100}"))
-			.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-		assertDocumentedError(spec, path, "patch", "400", "C004", invalidId);
-		then(context.getBean(CouponService.class)).shouldHaveNoInteractions();
-		String success = mvc
-			.perform(patch(path, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"total_quantity\":100}"))
-			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		validateResponse(spec, path, "patch", "200", success);
-		assertThat(mapper.readTree(success)).isEqualTo(mapper.readTree("{\"success\":true}"));
-	}
-
-	@Test
-	void couponPreparationAndDeletionHaveNoBodyAndUseRealAdminGuards() throws Exception {
-		JsonNode spec = specification("admin");
-		CouponService couponService = context.getBean(CouponService.class);
-		CouponStockPreparationService preparationService = context.getBean(CouponStockPreparationService.class);
-		String preparePath = "/api/v1/admin/coupons/{couponId}/stock/prepare";
-		String deletePath = "/api/v1/admin/coupons/{couponId}";
-		for (boolean prepare : List.of(true, false)) {
-			String path = prepare ? preparePath : deletePath;
-			String method = prepare ? "post" : "delete";
-			assertThat(spec.path("paths").path(path).path(method).has("requestBody")).isFalse();
-			assertThat(spec.path("paths").path(path).path(method).path("parameters").findValuesAsText("name"))
-				.containsExactly("couponId");
-			String noSession = mvc.perform(prepare ? post(path, 101) : delete(path, 101))
-				.andExpect(status().isUnauthorized())
-				.andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, method, "401", "M004", noSession);
-			String forbidden = mvc.perform((prepare ? post(path, 101) : delete(path, 101)).cookie(SESSION))
-				.andExpect(status().isForbidden())
-				.andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, method, "403", "M006", forbidden);
-		}
-		then(couponService).shouldHaveNoInteractions();
-		then(preparationService).shouldHaveNoInteractions();
-		allowDocumentationAdmin();
-		for (boolean prepare : List.of(true, false)) {
-			String path = prepare ? preparePath : deletePath;
-			String method = prepare ? "post" : "delete";
-			String success = mvc.perform((prepare ? post(path, 101) : delete(path, 101)).cookie(SESSION))
-				.andExpect(status().isOk())
-				.andReturn().getResponse().getContentAsString();
-			validateResponse(spec, path, method, "200", success);
-			assertThat(mapper.readTree(success)).isEqualTo(mapper.readTree("{\"success\":true}"));
-		}
-		for (kr.kro.airbob.core.support.error.BaseException error : List.of(new CouponNotFoundException(),
-			new CouponAlreadyPreparedException(), new CouponStockPreparationNotAllowedException(),
-			new CouponInvalidConfigurationException())) {
-			willThrow(error).given(preparationService).prepare(101L);
-			var response = mvc.perform(post(preparePath, 101).cookie(SESSION))
-				.andExpect(status().is(error.getErrorCode().getStatus().value()))
-				.andReturn().getResponse();
-			assertDocumentedError(spec, preparePath, "post", Integer.toString(response.getStatus()),
-				error.getErrorCode().getCode(), response.getContentAsString());
-		}
-		for (kr.kro.airbob.core.support.error.BaseException error : List.of(new CouponNotFoundException(),
-			new CouponConfigurationLockedException())) {
-			willThrow(error).given(couponService).deleteCoupon(101L);
-			var response = mvc.perform(delete(deletePath, 101).cookie(SESSION))
-				.andExpect(status().is(error.getErrorCode().getStatus().value()))
-				.andReturn().getResponse();
-			assertDocumentedError(spec, deletePath, "delete", Integer.toString(response.getStatus()),
-				error.getErrorCode().getCode(), response.getContentAsString());
-		}
 	}
 
 	@Test
