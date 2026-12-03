@@ -103,6 +103,7 @@ class ReviewUploadHttpTest {
 		int[] fifty = new int[50];
 		Arrays.fill(fifty, 1);
 		assertThat(upload(fifty).statusCode()).isEqualTo(201);
+		then(reviewImageService).should().uploadReviewImages(eq(101L), argThat(files -> files.size() == 50), eq(10L));
 	}
 
 	@Test

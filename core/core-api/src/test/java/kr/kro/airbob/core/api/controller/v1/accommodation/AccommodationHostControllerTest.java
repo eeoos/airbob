@@ -501,6 +501,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data.uploaded_images[0].id").value(is(301)))
+				.andExpect(jsonPath("$.data.uploaded_images[0].image_url")
+					.value(is("https://cdn.example.com/accommodation-301.png")))
 				.andExpect(jsonPath("$.data.uploaded_images[1].id").value(is(302)))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
@@ -767,6 +769,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.policy.max_occupancy").value(is(4)))
 				.andExpect(jsonPath("$.data.amenities[0].type").value(is("WIFI")))
 				.andExpect(jsonPath("$.data.images[0].id").value(is(301)))
+				.andExpect(
+					jsonPath("$.data.images[0].image_url").value(is("https://cdn.example.com/accommodation-301.png")))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					successResponse(
 						fieldWithPath("id").description("숙소 ID"),
