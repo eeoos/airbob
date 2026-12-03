@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.reservation;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -27,6 +28,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -43,10 +46,14 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.PathParametersSnippet;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
+import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.coupon.CouponAlreadyUsedException;
 import kr.kro.airbob.core.domain.coupon.CouponNotApplicableException;
 import kr.kro.airbob.core.domain.coupon.MemberCouponNotFoundException;
+import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.payment.PaymentAccessDeniedException;
 import kr.kro.airbob.core.domain.payment.PaymentCancellation;
@@ -59,6 +66,7 @@ import kr.kro.airbob.core.domain.reservation.InvalidReservationDateException;
 import kr.kro.airbob.core.domain.reservation.InvalidReservationLocalTimeException;
 import kr.kro.airbob.core.domain.reservation.InvalidReservationStatusException;
 import kr.kro.airbob.core.domain.reservation.NewReservationQuote;
+import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationCancellationDeadlinePassedException;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckInClosedException;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckout;
@@ -185,6 +193,10 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.success").value(is(true)))
 				.andExpect(jsonPath("$.data.quote_uid").value(is(QUOTE_UID)))
+				.andExpect(jsonPath("$.data.nightly_price").value(is(100000)))
+				.andExpect(jsonPath("$.data.nights").value(is(2)))
+				.andExpect(jsonPath("$.data.subtotal").value(is(200000)))
+				.andExpect(jsonPath("$.data.discount_amount").value(is(10000)))
 				.andExpect(jsonPath("$.data.amount").value(is(190000)))
 				.andExpect(jsonPath("$.data.payment_required").value(is(true)))
 				.andExpect(jsonPath("$.data.inventory_held").value(is(false)))
@@ -196,7 +208,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 						fieldWithPath("accommodation_id").description("게시된 숙소 ID. 1 이상"),
 						fieldWithPath("check_in_date").description("숙소 현지 체크인 날짜(YYYY-MM-DD)"),
 						fieldWithPath("check_out_date").description("숙소 현지 체크아웃 날짜. 체크인일보다 뒤, 이 날짜의 밤은 숙박하지 않음"),
-						fieldWithPath("guest_count").description("예약 인원. 1 이상, 숙소의 최대 수용 인원 이하"),
+						fieldWithPath("guest_count")
+							.description("예약 인원. 1 이상, 숙소의 최대 수용 인원 이하. 지금은 소수를 보내면 소수점 아래를 버림"),
 						fieldWithPath("coupon_id").optional().type(JsonFieldType.NUMBER)
 							.description("보유 쿠폰의 캠페인 ID(내 쿠폰 목록의 coupon_id). 1 이상, 쓰지 않으면 생략·null")),
 					successResponse(
@@ -215,6 +228,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 						fieldWithPath("payment_required").description("금액이 0보다 큰지 여부. false이면 결제 시도 발급과 결제 확인을 건너뜀"),
 						fieldWithPath("inventory_held").description("재고 확보 여부. 견적은 재고를 확보하지 않으므로 항상 false"),
 						fieldWithPath("server_time").description("서버의 현재 UTC 시각"))));
+
+			then(reservationCheckoutService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "[{index}] {0}")
@@ -232,6 +247,23 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 					+ coupon + "}"))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.data.discount_amount").value(is(0)));
+		}
+
+		@Test
+		@DisplayName("소수 인원은 소수점 아래를 버려 넘긴다")
+		void truncatesFractionalGuestCount() throws Exception {
+			given(reservationQuoteService.createQuote(new NewReservationQuote(101L, CHECK_IN, CHECK_OUT, 2, null),
+				MEMBER_ID))
+				.willReturn(
+					new ReservationQuoteDetail(UUID.fromString(QUOTE_UID), 101L, "서울 하우스", CHECK_IN, CHECK_OUT, 2,
+						100000L, 2L, 200000L, 0L, 200000L, "KRW", true, NOW));
+
+			mockMvc.perform(post(QUOTES).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(
+				"{\"accommodation_id\":101,\"check_in_date\":\"2027-01-10\",\"check_out_date\":\"2027-01-12\",\"guest_count\":2.9}"))
+				.andExpect(status().isCreated());
+
+			then(reservationQuoteService).should()
+				.createQuote(new NewReservationQuote(101L, CHECK_IN, CHECK_OUT, 2, null), MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -341,6 +373,43 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 							.description("게스트의 현재 이메일. 과거 데이터는 null"),
 						fieldWithPath("customer_name").optional().type(JsonFieldType.STRING)
 							.description("게스트의 현재 닉네임. 과거 데이터는 null"))));
+
+			then(reservationQuoteService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("보유 기한이 지난 결제 대기 예약은 정리 전에도 만료 상태와 결제 불가, 지난 보유 기한으로 응답한다")
+		void returnsExpiredHoldBeforeCleanup() throws Exception {
+			given(reservationCheckoutService.checkout(any(), anyLong(), anyString()))
+				.willReturn(ReservationReady.of(pendingReservation(NOW.minusSeconds(1)), NOW));
+
+			mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
+				.contentType(MediaType.APPLICATION_JSON).content(CHECKOUT_BODY))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.status").value(is("EXPIRED")))
+				.andExpect(jsonPath("$.data.payment_allowed").value(is(false)))
+				.andExpect(jsonPath("$.data.hold_expires_at").value(is("2026-12-31T23:59:59Z")));
+		}
+
+		@Test
+		@DisplayName("체크아웃 본문은 견적 UID와 요청 사항만 받는다")
+		void acceptsOnlyQuoteUidAndRequestMessage() {
+			assertThat(Arrays.stream(ReservationRequest.Checkout.class.getRecordComponents())
+				.map(component -> component.getName()))
+				.containsExactly("quoteUid", "requestMessage");
+		}
+
+		private Reservation pendingReservation(Instant expiresAt) {
+			Member guest = Member.builder().id(MEMBER_ID).email("docs@example.invalid").nickname("여행자").build();
+			Accommodation accommodation = Accommodation.builder().id(101L).name("서울 하우스").member(guest)
+				.status(AccommodationStatus.PUBLISHED).checkInTime(LocalTime.of(15, 0))
+				.checkOutTime(LocalTime.of(11, 0))
+				.build();
+			return Reservation.builder().reservationUid(UUID.fromString(RESERVATION_UID)).reservationCode("AB12CD")
+				.guest(guest).accommodation(accommodation).checkInDate(CHECK_IN).checkOutDate(CHECK_OUT)
+				.checkInAt(Instant.parse("2027-01-10T06:00:00Z")).checkOutAt(Instant.parse("2027-01-12T02:00:00Z"))
+				.timeZoneId("Asia/Seoul").guestCount(2).totalPrice(190000L).discountAmount(10000L).currency("KRW")
+				.status(ReservationStatus.PAYMENT_PENDING).expiresAt(expiresAt).build();
 		}
 
 		@Test
@@ -433,7 +502,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
 				.contentType(MediaType.APPLICATION_JSON).content(CHECKOUT_BODY))
 				.andExpect(header().string("Retry-After", "1")), ErrorCode.RESERVATION_INVENTORY_BUSY,
-				"날짜 재고 잠금 경합. Retry-After: 1 뒤 같은 키와 같은 요청으로 재시도");
+				"숙소나 날짜 재고 잠금 경합. Retry-After: 1 뒤 같은 키와 같은 요청으로 재시도");
 		}
 	}
 
@@ -463,6 +532,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.reservation_uid").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.status").value(is("EXPIRED")))
 				.andExpect(jsonPath("$.data.released_now").value(is(true)))
+				.andExpect(jsonPath("$.data.server_time").value(is("2027-01-01T00:00:00Z")))
 				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없어도 404(R001)"),
 					responseHeaders(headerWithName("Cache-Control").description("no-store. 응답을 캐시하지 않음")),
 					successResponse(
@@ -524,7 +594,10 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.payment_attempt_id").value(is("00000000-0000-0000-0000-000000000030")))
 				.andExpect(jsonPath("$.data.order_id").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.amount").value(is(190000)))
+				.andExpect(jsonPath("$.data.currency").value(is("KRW")))
+				.andExpect(jsonPath("$.data.hold_expires_at").value(is("2027-01-01T00:15:00Z")))
 				.andExpect(jsonPath("$.data.remaining_seconds").value(is(900)))
+				.andExpect(jsonPath("$.data.server_time").value(is("2027-01-01T00:00:00Z")))
 				.andExpect(jsonPath("$.data.payment_attempt_started_at").doesNotExist())
 				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없어도 404(R001)"),
 					responseHeaders(headerWithName("Cache-Control").description("no-store. 응답을 캐시하지 않음")),
@@ -566,7 +639,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				error(new InvalidInputException("예약 UID 형식이 올바르지 않습니다."), ErrorCode.INVALID_INPUT_VALUE,
-					"예약 UID를 해석할 수 없음"),
+					"예약 UID를 해석할 수 없음, 결제 잔액과 다른 금액(부분 취소), 0원 예약에 금액을 보냄"),
 				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND, "예약이 없음"),
 				error(new PaymentAccessDeniedException(), ErrorCode.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
 				error(new PaymentNotFoundException(), ErrorCode.PAYMENT_NOT_FOUND,
@@ -586,19 +659,21 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		void acceptsPaidCancellation() throws Exception {
 			UUID operationUid = UUID.fromString("00000000-0000-0000-0000-000000000040");
 			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
-				new PaymentCancellation("여행 일정 변경", 190000L), MEMBER_ID))
+				new PaymentCancellation("여행 일정 변경", null), MEMBER_ID))
 				.willReturn(new PaymentOperationReceipt(operationUid, PaymentOperationStatus.QUEUED, false));
 
 			mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"cancel_reason\":\"여행 일정 변경\",\"cancel_amount\":190000}"))
+				.content("{\"cancel_reason\":\"여행 일정 변경\"}"))
 				.andExpect(status().isAccepted())
 				.andExpect(header().string("Location", "/api/v1/payment-operations/" + operationUid))
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(content().json("{\"success\":true}", true))
 				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없으면 400(C001)"),
 					requestFields(
-						fieldWithPath("cancel_reason").description("취소 사유. 공백만은 불가, 1~200자"),
+						fieldWithPath("cancel_reason")
+							.description("취소 사유. 공백만은 불가, 1~200자. 전각 공백 같은 유니코드 공백만 있는 사유는 지금 검증을 통과해 서비스로 넘어감"),
 						fieldWithPath("cancel_amount").optional().type(JsonFieldType.NUMBER).description(
-							"취소 금액. 생략·null이면 전액, 보내면 1 이상이고 현재 결제 잔액 전액이어야 함(부분 취소 미지원), 0원 예약은 생략·null")),
+							"취소 금액. 생략·null이면 전액, 보내면 1 이상이고 현재 결제 잔액 전액이어야 함(부분 취소 미지원), 0원 예약은 생략·null. 지금은 빈 문자열을 생략과 같이, 소수는 소수점 아래를 버려 받음")),
 					responseHeaders(headerWithName("Location").optional()
 						.description("비동기 취소 작업의 상태 조회 URL. 0원 예약처럼 작업 없이 끝나면 없음")),
 					emptySuccessResponse()));
@@ -615,7 +690,44 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.content("{\"cancel_reason\":\"여행 일정 변경\"}"))
 				.andExpect(status().isAccepted())
 				.andExpect(header().doesNotExist("Location"))
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(content().json("{\"success\":true}", true));
+		}
+
+		static Stream<Arguments> coercedAmounts() {
+			return Stream.of(Arguments.of("190000", 190000L), Arguments.of("190000.9", 190000L),
+				Arguments.of("\"\"", null));
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("coercedAmounts")
+		@DisplayName("보낸 금액은 그대로, 소수는 소수점 아래를 버리고, 빈 문자열은 생략과 같이 null로 넘긴다")
+		void passesAmountAsCoerced(String amount, Long expected) throws Exception {
+			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
+				new PaymentCancellation("여행 일정 변경", expected), MEMBER_ID))
+				.willReturn(PaymentOperationReceipt.completedWithoutOperation());
+
+			mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"cancel_reason\":\"여행 일정 변경\",\"cancel_amount\":" + amount + "}"))
+				.andExpect(status().isAccepted());
+
+			then(paymentCancellationCommandService).should()
+				.requestCancellation(RESERVATION_UID, new PaymentCancellation("여행 일정 변경", expected), MEMBER_ID);
+		}
+
+		@Test
+		@DisplayName("전각 공백만 있는 사유는 400으로 막지 않고 서비스로 넘긴다")
+		void passesUnicodeWhitespaceReasonToService() throws Exception {
+			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
+				new PaymentCancellation("　", null), MEMBER_ID))
+				.willReturn(PaymentOperationReceipt.completedWithoutOperation());
+
+			mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"cancel_reason\":\"　\"}"))
+				.andExpect(status().isAccepted());
+
+			then(paymentCancellationCommandService).should()
+				.requestCancellation(RESERVATION_UID, new PaymentCancellation("　", null), MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "[{index}] {0}")
