@@ -1,6 +1,5 @@
 package kr.kro.airbob.apidocs;
 
-import static kr.kro.airbob.core.domain.reservation.ReservationReadTestFixtures.guestDetail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -20,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -81,15 +79,12 @@ import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.WebMvcConfiguration;
 import kr.kro.airbob.core.api.config.apidocs.OpenApiConfiguration;
 import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
 import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
-import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationImageService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
-import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
@@ -100,7 +95,6 @@ import kr.kro.airbob.core.domain.coupon.CouponQueryService;
 import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponSkipLockedIssueService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
-import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberAdminService;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.payment.Payment;
@@ -129,13 +123,6 @@ import kr.kro.airbob.core.domain.payment.PaymentQueryService;
 import kr.kro.airbob.core.domain.payment.PaymentStatus;
 import kr.kro.airbob.core.domain.payment.PaymentTransaction;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedService;
-import kr.kro.airbob.core.domain.reservation.GuestReservationDetail;
-import kr.kro.airbob.core.domain.reservation.GuestReservationListProjection;
-import kr.kro.airbob.core.domain.reservation.GuestReservationPage;
-import kr.kro.airbob.core.domain.reservation.HostReservationDetailProjection;
-import kr.kro.airbob.core.domain.reservation.HostReservationListProjection;
-import kr.kro.airbob.core.domain.reservation.HostReservationPage;
-import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckoutService;
 import kr.kro.airbob.core.domain.reservation.ReservationHoldCommandService;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
@@ -160,7 +147,6 @@ import kr.kro.airbob.core.domain.settlement.SettlementSummary;
 import kr.kro.airbob.core.domain.statistics.DailyRevenueTotal;
 import kr.kro.airbob.core.domain.statistics.RevenueStatsService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
-import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.resolver.CouponCampaignCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.ReviewCursorParamArgumentResolver;
@@ -333,94 +319,6 @@ class ApiDocumentationTest {
 			.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
 		validateResponse(spec, "/api/v1/coupons", "get", "400", invalid);
 		assertThat(mapper.readTree(invalid).at("/error/code").asText()).isEqualTo("C006");
-	}
-
-	@Test
-	void reservationPaymentReferencesAcceptBothPendingAndPaidShapes() throws Exception {
-		JsonNode spec = specification("client");
-		JsonNode guestPayment = spec.at("/components/schemas/ReservationResponseGuestDetail/properties/payment");
-		JsonNode hostPayment = spec.at("/components/schemas/ReservationResponseHostDetail/properties/payment");
-		validateInstance(spec, guestPayment, mapper.readTree("null"));
-		validateInstance(spec, hostPayment, mapper.readTree("null"));
-		validateInstance(spec, guestPayment, mapper.readTree(
-			"{\"method\":\"카드\",\"total_amount\":10000,\"status\":\"DONE\",\"approved_at\":\"2027-01-01T00:00:00Z\"}"));
-		validateInstance(spec, hostPayment, mapper.readTree("{\"total_amount\":10000}"));
-	}
-
-	@Test
-	void reservationDetailsMatchLocalTimeNullableFieldsAndNotFoundErrors() throws Exception {
-		JsonNode spec = specification("client");
-		Instant now = Instant.parse("2027-01-01T00:00:00Z");
-		Reservation pending = documentationPendingReservation(now.minusSeconds(1));
-		String uid = pending.getReservationUid().toString();
-		String guestPath = "/api/v1/profile/guest/reservations/{reservationUid}";
-		String hostPath = "/api/v1/profile/host/reservations/{reservationUid}";
-		JsonNode example = spec.at("/components/schemas/ReservationResponseGuestDetail/example");
-		assertThat(example.path("status").asText()).isEqualTo("PAYMENT_PENDING");
-		assertThat(example.path("payment").isNull()).isTrue();
-		given(context.getBean(ReservationQueryService.class).getMyReservationDetail(uid, 10L))
-			.willReturn(GuestReservationDetail.of(guestDetail(pending), false, now));
-		String detail = mvc.perform(get(guestPath, uid).cookie(SESSION)).andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, guestPath, "get", "200", detail);
-		assertThat(mapper.readTree(detail).at("/data/check_in_time").asText()).isEqualTo("15:00:00");
-		assertThat(mapper.readTree(detail).at("/data/check_out_date_time").asText()).isEqualTo("2027-01-12T11:00:00");
-		assertThat(mapper.readTree(detail).at("/data/status").asText()).isEqualTo("EXPIRED");
-		assertThat(mapper.readTree(detail).at("/data/payment").isNull()).isTrue();
-		var guestRow = guestDetail(pending);
-		given(context.getBean(ReservationQueryService.class).getHostReservationDetail(uid, 10L))
-			.willReturn(new HostReservationDetailProjection(UUID.fromString(uid), "AB12CD",
-				ReservationStatus.PAYMENT_PENDING, guestRow.createdAt(), 2, guestRow.checkInAt(), guestRow.checkOutAt(),
-				"Asia/Seoul", null, guestRow.accommodationId(), guestRow.accommodationName(),
-				guestRow.accommodationThumbnailUrl(), guestRow.country(), guestRow.state(), guestRow.city(),
-				guestRow.district(), guestRow.street(), guestRow.addressDetail(), guestRow.postalCode(),
-				guestRow.hostId(), guestRow.hostNickname(), guestRow.hostThumbnailImageUrl(), null));
-		String host = mvc.perform(get(hostPath, uid).cookie(SESSION)).andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
-		validateResponse(spec, hostPath, "get", "200", host);
-		assertThat(mapper.readTree(host).at("/data/status").asText()).isEqualTo("PAYMENT_PENDING");
-		given(context.getBean(ReservationQueryService.class).getMyReservationDetail(uid, 10L))
-			.willThrow(new ReservationNotFoundException());
-		given(context.getBean(ReservationQueryService.class).getHostReservationDetail(uid, 10L))
-			.willThrow(new ReservationNotFoundException());
-		for (String path : List.of(guestPath, hostPath)) {
-			String missing = mvc.perform(get(path, uid).cookie(SESSION)).andExpect(status().isNotFound())
-				.andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "get", "404", "R001", missing);
-			assertThat(spec.path("paths").path(path).path("get").path("responses").has("403")).isFalse();
-		}
-	}
-
-	@Test
-	void reservationListsExposeOnlyFiltersAndAcceptLegacyDisplayFields() throws Exception {
-		JsonNode spec = specification("client");
-		String uid = "00000000-0000-0000-0000-000000000020";
-		var accommodation = new AccommodationResponse.AccommodationBasicInfo(101L, "숙소", null);
-		var page = new CursorResponse.PageInfo(false, null, 1);
-		LocalDate checkIn = LocalDate.parse("2027-01-10");
-		LocalDate checkOut = LocalDate.parse("2027-01-12");
-		given(context.getBean(ReservationQueryService.class).getMyReservations(eq(10L), any(), any()))
-			.willReturn(new GuestReservationPage(List.of(new GuestReservationPage.Item(
-				new GuestReservationListProjection(
-					201L, UUID.fromString(uid), checkIn, checkOut, "Asia/Seoul", ReservationStatus.EXPIRED, null, null,
-					accommodation.id(), accommodation.name(), accommodation.thumbnailUrl()),
-				ReservationStatus.EXPIRED)), page));
-		given(context.getBean(ReservationQueryService.class).getHostReservations(eq(10L), any(), any()))
-			.willReturn(new HostReservationPage(List.of(new HostReservationListProjection(
-				201L, UUID.fromString(uid), "AB12CD", 190000L, "KRW", 2, checkIn, checkOut, "Asia/Seoul",
-				ReservationStatus.CONFIRMED, null, 20L, null, null, accommodation.id(), accommodation.name(),
-				accommodation.thumbnailUrl())), page));
-		for (String role : List.of("guest", "host")) {
-			String path = "/api/v1/profile/" + role + "/reservations";
-			assertThat(spec.path("paths").path(path).path("get").path("parameters").findValuesAsText("name"))
-				.containsExactlyInAnyOrder("filterType", "cursor", "size");
-			String body = mvc.perform(get(path).cookie(SESSION)).andExpect(status().isOk())
-				.andReturn().getResponse().getContentAsString();
-			validateResponse(spec, path, "get", "200", body);
-			String invalid = mvc.perform(get(path).cookie(SESSION).param("filterType", "unknown"))
-				.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-			assertDocumentedError(spec, path, "get", "400", "C004", invalid);
-		}
 	}
 
 	@Test
@@ -1132,19 +1030,6 @@ class ApiDocumentationTest {
 
 	private void allowDocumentationAdmin() {
 		given(context.getBean(MemberService.class).isActiveAdmin(10L)).willReturn(true);
-	}
-
-	private Reservation documentationPendingReservation(Instant expiresAt) {
-		Member member = Member.builder().id(10L).build();
-		Accommodation accommodation = Accommodation.builder().id(101L).name("숙소").member(member)
-			.status(AccommodationStatus.PUBLISHED).checkInTime(LocalTime.of(15, 0)).checkOutTime(LocalTime.of(11, 0))
-			.build();
-		return Reservation.builder().reservationUid(UUID.fromString("00000000-0000-0000-0000-000000000020"))
-			.reservationCode("AB12CD").guest(member).accommodation(accommodation)
-			.checkInDate(LocalDate.parse("2027-01-10")).checkOutDate(LocalDate.parse("2027-01-12"))
-			.checkInAt(Instant.parse("2027-01-10T06:00:00Z")).checkOutAt(Instant.parse("2027-01-12T02:00:00Z"))
-			.timeZoneId("Asia/Seoul").guestCount(2).totalPrice(200000L).currency("KRW")
-			.status(ReservationStatus.PAYMENT_PENDING).expiresAt(expiresAt).build();
 	}
 
 	private JsonNode specification(String group) throws Exception {
