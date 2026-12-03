@@ -216,6 +216,21 @@ asciidoctorj {
 tasks.named('bootJar') {
 	archiveFileName = 'airbob.jar'
 	destinationDirectory = rootBuildDirectory.dir('libs')
+	// The API documentation HTML, served at /docs/index.html. Taking the task's output also runs asciidoctor
+	// (and so restDocsTest) first; hooking it into processResources instead would form a cycle.
+	from(tasks.named('asciidoctor')) {
+		into 'BOOT-INF/classes/static/docs'
+	}
+	// A wrong copy path still builds, and the deployment health check does not read the docs, so check the JAR here.
+	doLast {
+		def jar = archiveFile.get().asFile
+		new java.util.zip.ZipFile(jar).withCloseable { zip ->
+			def page = zip.getEntry('BOOT-INF/classes/static/docs/index.html')
+			if (page == null || page.size <= 0) {
+				throw new GradleException("${jar.name} has no API documentation at BOOT-INF/classes/static/docs/index.html")
+			}
+		}
+	}
 }
 
 // Generate with real MVC controllers and mocked services, without application infrastructure.
