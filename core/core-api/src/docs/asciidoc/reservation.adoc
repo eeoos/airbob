@@ -3,7 +3,7 @@
 
 모든 예약 API는 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다.
 예약은 견적 생성 → 체크아웃 → 결제 시도 토큰 발급 → 결제 확인 순서로 진행한다. 결제하지 않고 그만둘 때는 보유를 해제하고, 결제된 예약은 취소를 요청한다.
-경로의 ``reservationUid``는 체크아웃 응답의 ``reservation_uid``다. 날짜는 숙소 현지 날짜, 시각은 UTC(``Z``)다.
+경로의 ``reservationUid``는 체크아웃 응답의 ``reservation_uid``다. 날짜는 숙소 현지 날짜, 시각은 UTC(``Z``)다. 다만 상세 조회의 체크인·체크아웃 일시(``check_in_date_time`` 등)와 시간(``check_in_time`` 등)은 오프셋 없는 숙소 현지 값이므로 ``time_zone_id``와 함께 읽는다.
 
 [[reservation-command-create-quote]]
 === 예약 견적 생성
@@ -301,7 +301,7 @@ include::{snippets}/reservation-host/get-host-reservations/error-codes.adoc[]
 `GET /api/v1/profile/host/reservations/{reservationUid}`
 
 예약 숙소의 현재 소유자에게 상세를 준다. 숙소가 게시 중단·삭제 상태이거나 예약이 결제 대기·처리 중이어도 조회된다. 해석할 수 없는 UID, 없는 예약, 현재 소유자가 아닌 회원의 요청은 모두 404(`R001`)다.
-``status``는 저장된 상태라 정리 전에는 기한이 지난 결제 대기도 ``PAYMENT_PENDING``이다. 게스트 상세와 달리 보유 기한, 결제 가능 여부, 좌표, 체크인·체크아웃 시간 필드가 없다. ``payment``는 결제 기록이 없으면 null이고, 있으면 결제 금액만 담는다.
+``status``는 저장된 상태라 정리 전에는 기한이 지난 결제 대기도 ``PAYMENT_PENDING``이다. 게스트 상세와 달리 ``hold_expires_at``, ``payment_allowed``, ``coordinate``, ``check_in_time``·``check_out_time`` 필드가 없다. ``payment``는 결제 기록이 없으면 null이고, 있으면 결제 금액만 담는다.
 
 .요청
 include::{snippets}/reservation-host/get-host-reservation-detail/http-request.adoc[]
