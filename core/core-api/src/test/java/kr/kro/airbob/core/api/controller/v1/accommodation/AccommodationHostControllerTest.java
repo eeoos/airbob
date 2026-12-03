@@ -1,0 +1,860 @@
+package kr.kro.airbob.core.api.controller.v1.accommodation;
+
+import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.multipart;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
+import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
+import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
+import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
+import static org.springframework.restdocs.request.RequestDocumentation.partWithName;
+import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
+import static org.springframework.restdocs.request.RequestDocumentation.queryParameters;
+import static org.springframework.restdocs.request.RequestDocumentation.requestParts;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.restdocs.payload.JsonFieldType;
+import org.springframework.restdocs.request.ParameterDescriptor;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import kr.kro.airbob.core.api.controller.ControllerDocsTest;
+import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
+import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
+import kr.kro.airbob.core.domain.accommodation.AccommodationImageService;
+import kr.kro.airbob.core.domain.accommodation.AccommodationLocationResolutionException;
+import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
+import kr.kro.airbob.core.domain.accommodation.AccommodationPatch;
+import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStateException;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
+import kr.kro.airbob.core.domain.accommodation.AccommodationUpdate;
+import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetail;
+import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
+import kr.kro.airbob.core.domain.accommodation.HostAccommodationPage;
+import kr.kro.airbob.core.domain.accommodation.HostAccommodationProjection;
+import kr.kro.airbob.core.domain.accommodation.InvalidAccommodationAmenityException;
+import kr.kro.airbob.core.domain.accommodation.InvalidAccommodationTypeException;
+import kr.kro.airbob.core.domain.accommodation.NewAddress;
+import kr.kro.airbob.core.domain.accommodation.NewAmenity;
+import kr.kro.airbob.core.domain.accommodation.NewOccupancyPolicy;
+import kr.kro.airbob.core.domain.accommodation.PublishingFieldRequiredException;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupNotFoundException;
+import kr.kro.airbob.core.domain.image.EmptyImageFileException;
+import kr.kro.airbob.core.domain.image.ImageNotFoundException;
+import kr.kro.airbob.core.domain.image.ImageUploadException;
+import kr.kro.airbob.core.domain.image.InsufficientImageCountException;
+import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
+import kr.kro.airbob.core.domain.image.StoredImage;
+import kr.kro.airbob.core.domain.member.MemberNotFoundException;
+import kr.kro.airbob.core.support.cursor.dto.CursorData;
+import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
+import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
+import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.InvalidInputException;
+
+@DisplayName("숙소 관리 API")
+class AccommodationHostControllerTest extends ControllerDocsTest {
+
+	private static final String ACCOMMODATIONS = "/api/v1/accommodations";
+	private static final String ACCOMMODATION = ACCOMMODATIONS + "/{accommodationId}";
+	private static final String PUBLISH = ACCOMMODATION + "/publish";
+	private static final String UNPUBLISH = ACCOMMODATION + "/unpublish";
+	private static final String IMAGES = ACCOMMODATION + "/images";
+	private static final String IMAGE = IMAGES + "/{imageId}";
+	private static final String HOST_ACCOMMODATIONS = "/api/v1/profile/host/accommodations";
+	private static final String HOST_ACCOMMODATION = HOST_ACCOMMODATIONS + "/{accommodationId}";
+	private static final String IDEOGRAPHIC_SPACE = "　";
+
+	@Autowired
+	private AccommodationCommandService accommodationCommandService;
+	@Autowired
+	private AccommodationImageService accommodationImageService;
+	@Autowired
+	private AccommodationQueryService accommodationQueryService;
+	@Autowired
+	private ObjectMapper objectMapper;
+
+	private static ParameterDescriptor accommodationIdParameter() {
+		return parameterWithName("accommodationId").description("본인 소유 숙소 ID. 숙소 초안 생성 응답의 id");
+	}
+
+	@Nested
+	@DisplayName("숙소 초안 생성")
+	class RegisterAccommodationTest {
+
+		@Test
+		@DisplayName("세션 회원 소유의 초안을 만들고 201과 숙소 ID를 Location 헤더 없이 응답한다")
+		void createsDraft() throws Exception {
+			given(accommodationCommandService.createAccommodation(MEMBER_ID)).willReturn(101L);
+
+			mockMvc.perform(post(ACCOMMODATIONS).cookie(SESSION))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is(101)))
+				.andExpect(header().doesNotExist("Location"))
+				.andDo(documentHandler(sessionCookie(),
+					successResponse(fieldWithPath("id").description("만든 숙소 ID. 수정·이미지·게시 경로의 accommodationId에 사용"))));
+		}
+
+		@Test
+		@DisplayName("세션 회원이 없거나 활성 상태가 아니면 404(M001)로 응답한다")
+		void rejectsInactiveMember() throws Exception {
+			willThrow(new MemberNotFoundException()).given(accommodationCommandService).createAccommodation(MEMBER_ID);
+
+			documentError(mockMvc.perform(post(ACCOMMODATIONS).cookie(SESSION)), ErrorCode.MEMBER_NOT_FOUND,
+				"세션 회원이 없거나 활성 상태가 아님");
+		}
+	}
+
+	@Nested
+	@DisplayName("숙소 수정")
+	class UpdateAccommodationTest {
+
+		private static final AccommodationUpdate UNCHANGED = new AccommodationUpdate(
+			new AccommodationPatch(null, null, null, null, null, null, null), null, null, null);
+
+		static Stream<Arguments> invalidUpdates() {
+			Stream<Arguments> simple = Stream.of(
+				Arguments.of("공백만 있는 이름", "{\"name\":\"   \"}"),
+				Arguments.of("전각 공백만 있는 이름", "{\"name\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
+				Arguments.of("51자 이름", "{\"name\":\"" + "이".repeat(51) + "\"}"),
+				Arguments.of("공백만 있는 설명", "{\"description\":\" \\n \\t \"}"),
+				Arguments.of("유니코드 공백만 있는 설명", "{\"description\":\"\u00A0\u2003\"}"),
+				Arguments.of("5001자 설명", "{\"description\":\"" + "설".repeat(5001) + "\"}"),
+				Arguments.of("0원 기본 요금", "{\"base_price\":0}"),
+				Arguments.of("음수 기본 요금", "{\"base_price\":-1}"),
+				Arguments.of("지원하지 않는 통화", "{\"currency\":\"USD\"}"),
+				Arguments.of("빈 통화", "{\"currency\":\"\"}"),
+				Arguments.of("51자 유형", "{\"type\":\"" + "A".repeat(51) + "\"}"),
+				Arguments.of("시각 형식이 아닌 체크인 시간", "{\"check_in_time\":\"3pm\"}"),
+				Arguments.of("주소 필수값 누락", "{\"address_info\":{\"country\":\"대한민국\"}}"),
+				Arguments.of("13자 우편번호",
+					"{\"address_info\":{\"postal_code\":\"" + "1".repeat(13)
+						+ "\",\"country\":\"대한민국\",\"city\":\"서울\",\"street\":\"가상로 123\"}}"),
+				Arguments.of("일부만 있는 인원 정책", "{\"occupancy_policy_info\":{\"max_occupancy\":2}}"),
+				Arguments.of("0명 최대 수용 인원",
+					"{\"occupancy_policy_info\":{\"max_occupancy\":0,\"infant_occupancy\":0,\"pet_occupancy\":0}}"),
+				Arguments.of("음수 유아 수용 인원",
+					"{\"occupancy_policy_info\":{\"max_occupancy\":1,\"infant_occupancy\":-1,\"pet_occupancy\":0}}"),
+				Arguments.of("음수 반려동물 수용 수",
+					"{\"occupancy_policy_info\":{\"max_occupancy\":1,\"infant_occupancy\":0,\"pet_occupancy\":-1}}"),
+				Arguments.of("null 편의시설 항목", "{\"amenity_infos\":[null]}"),
+				Arguments.of("편의시설 이름 누락", "{\"amenity_infos\":[{\"count\":1}]}"),
+				Arguments.of("편의시설 개수 누락", "{\"amenity_infos\":[{\"name\":\"WIFI\"}]}"),
+				Arguments.of("음수 편의시설 개수", "{\"amenity_infos\":[{\"name\":\"WIFI\",\"count\":-1}]}"),
+				Arguments.of("숫자가 아닌 기본 요금", "{\"base_price\":\"abc\"}"),
+				Arguments.of("null 본문", "null"));
+			Stream<Arguments> longAddresses = Stream.of("country", "state", "city", "district", "street", "detail")
+				.map(field -> Arguments.of("256자 주소 " + field, "{\"address_info\":{\"postal_code\":\"03000\","
+					+ "\"country\":\"대한민국\",\"city\":\"서울\",\"street\":\"가상로 123\",\"" + field + "\":\""
+					+ "a".repeat(256) + "\"}}"));
+			return Stream.concat(simple, longAddresses);
+		}
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
+				Arguments.of(new InvalidAccommodationTypeException(), ErrorCode.ACCOMMODATION_INVALID_TYPE,
+					"type이 ACCOMMODATION_TYPE의 활성 코드가 아님"),
+				Arguments.of(new InvalidAccommodationAmenityException(), ErrorCode.ACCOMMODATION_INVALID_AMENITY,
+					"amenity_infos[].name이 AMENITY_TYPE의 활성 코드가 아님"),
+				Arguments.of(new AccommodationLocationResolutionException(),
+					ErrorCode.ACCOMMODATION_LOCATION_RESOLUTION_FAILED, "주소로 좌표나 시간대를 계산하지 못함"),
+				Arguments.of(new CommonCodeGroupNotFoundException(), ErrorCode.COMMON_CODE_GROUP_NOT_FOUND,
+					"ACCOMMODATION_TYPE이나 AMENITY_TYPE 공통 코드 그룹이 없음"),
+				Arguments.of(new InvalidInputException("체크아웃 시간은 체크인 시간보다 늦을 수 없습니다."),
+					ErrorCode.INVALID_INPUT_VALUE,
+					"체크아웃 시간이 체크인 시간보다 늦음, 미래 예약이 있는데 체크인·체크아웃 시간이나 시간대가 바뀜, 같은 편의시설 개수 합계가 2147483647 초과"));
+		}
+
+		@Test
+		@DisplayName("모든 항목을 보내면 시각과 주소·편의시설·인원 정책을 도메인 수정 값으로 넘기고 data 없이 응답한다")
+		void updatesAllFields() throws Exception {
+			mockMvc
+				.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
+					{"name":"도심 속 작은 숙소","description":"대중교통으로 이동하기 편리한 숙소입니다.\\n역에서 걸어서 5분입니다.","base_price":100000,
+					"currency":"KRW","type":"APARTMENT","check_in_time":"15:00","check_out_time":"11:00:00",
+					"address_info":{"postal_code":"03000","country":"대한민국","state":"서울특별시","city":"서울",
+					"district":"종로구","street":"가상로 123","detail":"101호"},
+					"amenity_infos":[{"name":"WIFI","count":1},{"name":"parking","count":2}],
+					"occupancy_policy_info":{"max_occupancy":4,"infant_occupancy":1,"pet_occupancy":0}}"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
+					requestFields(
+						fieldWithPath("name").optional().type(JsonFieldType.STRING)
+							.description("숙소 이름. 1~50자, 공백만은 불가(유니코드 공백 포함)"),
+						fieldWithPath("description").optional().type(JsonFieldType.STRING)
+							.description("숙소 설명. 1~5000자, 공백만은 불가"),
+						fieldWithPath("base_price").optional().type(JsonFieldType.NUMBER)
+							.description("1박 기본 요금(원). 1 이상"),
+						fieldWithPath("currency").optional().type(JsonFieldType.STRING).description("통화. 현재 KRW만 가능"),
+						fieldWithPath("type").optional().type(JsonFieldType.STRING)
+							.description("숙소 유형. ACCOMMODATION_TYPE 공통 코드의 활성 code, 최대 50자, 대문자로 저장"),
+						fieldWithPath("check_in_time").optional().type(JsonFieldType.STRING)
+							.description("숙소 현지 체크인 시간. HH:mm 또는 HH:mm:ss, 체크아웃 시간보다 이르면 안 됨"),
+						fieldWithPath("check_out_time").optional().type(JsonFieldType.STRING)
+							.description("숙소 현지 체크아웃 시간. HH:mm 또는 HH:mm:ss, 체크인 시간보다 늦으면 안 됨"),
+						fieldWithPath("address_info").optional().type(JsonFieldType.OBJECT)
+							.description(
+								"주소 전체 교체. 생략하거나 null인 선택 항목(state·district·detail)은 비워지므로 유지할 값도 함께 보냄, 좌표와 시간대는 서버가 이 주소로 계산"),
+						fieldWithPath("address_info.postal_code").description("우편번호. 1~12자, address_info를 보내면 필수"),
+						fieldWithPath("address_info.country").description("국가. 최대 255자, address_info를 보내면 필수"),
+						fieldWithPath("address_info.state").optional().type(JsonFieldType.STRING)
+							.description("시·도 또는 주. 최대 255자"),
+						fieldWithPath("address_info.city").description("도시. 최대 255자, address_info를 보내면 필수"),
+						fieldWithPath("address_info.district").optional().type(JsonFieldType.STRING)
+							.description("구·군. 최대 255자"),
+						fieldWithPath("address_info.street")
+							.description("도로명 주소. 최대 255자, address_info를 보내면 필수, 예시는 가상 주소"),
+						fieldWithPath("address_info.detail").optional().type(JsonFieldType.STRING)
+							.description("상세 주소. 최대 255자"),
+						fieldWithPath("amenity_infos").optional().type(JsonFieldType.ARRAY)
+							.description("편의시설 전체 교체. []이면 모두 삭제, null 원소는 불가"),
+						fieldWithPath("amenity_infos[].name")
+							.description("AMENITY_TYPE 공통 코드의 활성 code(표시명 아님). 1~50자, 대문자로 맞춰 저장"),
+						fieldWithPath("amenity_infos[].count")
+							.description("개수. 0 이상, 0이면 저장하지 않음, 같은 코드는 합산(합계 2147483647 이하)"),
+						fieldWithPath("occupancy_policy_info").optional().type(JsonFieldType.OBJECT)
+							.description("수용 인원 정책 전체 교체"),
+						fieldWithPath("occupancy_policy_info.max_occupancy")
+							.description("최대 수용 인원. 1 이상, occupancy_policy_info를 보내면 필수"),
+						fieldWithPath("occupancy_policy_info.infant_occupancy")
+							.description("유아 수용 인원. 0 이상, 허용하지 않으면 0, occupancy_policy_info를 보내면 필수"),
+						fieldWithPath("occupancy_policy_info.pet_occupancy")
+							.description("반려동물 수용 수. 0 이상, 허용하지 않으면 0, occupancy_policy_info를 보내면 필수")),
+					emptySuccessResponse()));
+
+			then(accommodationCommandService).should().updateAccommodation(101L, new AccommodationUpdate(
+				new AccommodationPatch("도심 속 작은 숙소", "대중교통으로 이동하기 편리한 숙소입니다.\n역에서 걸어서 5분입니다.", 100000L,
+					"KRW", "APARTMENT",
+					LocalTime.of(15, 0), LocalTime.of(11, 0)),
+				new NewAddress("03000", "대한민국", "서울특별시", "서울", "종로구", "가상로 123", "101호"),
+				List.of(new NewAmenity("WIFI", 1), new NewAmenity("parking", 2)),
+				new NewOccupancyPolicy(4, 1, 0)), MEMBER_ID);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {"{}", "{\"name\":null,\"description\":null,\"base_price\":null,\"currency\":null,"
+			+ "\"type\":null,\"check_in_time\":null,\"check_out_time\":null,\"address_info\":null,"
+			+ "\"amenity_infos\":null,\"occupancy_policy_info\":null}"})
+		@DisplayName("생략하거나 null인 항목은 모두 null로 넘겨 기존 값을 유지하게 한다")
+		void passesOmittedAndNullFieldsAsNull(String body) throws Exception {
+			mockMvc
+				.perform(
+					patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk());
+
+			then(accommodationCommandService).should().updateAccommodation(101L, UNCHANGED, MEMBER_ID);
+		}
+
+		@Test
+		@DisplayName("빈 편의시설 목록은 빈 목록으로 넘겨 편의시설만 모두 지우게 한다")
+		void passesEmptyAmenityListToClearAmenities() throws Exception {
+			mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"amenity_infos\":[]}"))
+				.andExpect(status().isOk());
+
+			then(accommodationCommandService).should().updateAccommodation(101L,
+				new AccommodationUpdate(UNCHANGED.patch(), null, List.of(), null), MEMBER_ID);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("invalidUpdates")
+		@DisplayName("길이·형식·범위가 맞지 않거나 필수 하위 항목이 없으면 서비스 호출 없이 400(C001)으로 거절한다")
+		void rejectsInvalidUpdate(String label, String body) throws Exception {
+			documentError(
+				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(body)),
+				ErrorCode.INVALID_INPUT_VALUE,
+				"이름·설명이 공백만(유니코드 공백 포함), 이름 50자·설명 5000자·유형 50자·우편번호 12자·주소 항목 255자 초과, 요금 1 미만, KRW 아닌 통화, 시간 형식, 주소·인원 정책 하위 필수값 누락과 범위, 편의시설 null 원소·이름·개수 누락·음수, 본문 null, 필드 타입 불일치");
+
+			then(accommodationCommandService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(accommodationCommandService).updateAccommodation(eq(101L), any(), eq(MEMBER_ID));
+
+			documentError(
+				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"type\":\"APARTMENT\"}")),
+				expected, situation);
+		}
+
+		@Test
+		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(patch(ACCOMMODATION, "abc").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorCode.INVALID_TYPE_VALUE,
+				"경로의 숙소 ID가 숫자가 아님");
+
+			then(accommodationCommandService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("숙소 게시")
+	class PublishAccommodationTest {
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
+				Arguments.of(new InsufficientImageCountException("이미지는 최소 1개 이상 등록해야 게시할 수 있습니다. 현재: 0개"),
+					ErrorCode.ACCOMMODATION_IMAGE_COUNT_TOO_LOW, "이미지가 한 장도 없음"));
+		}
+
+		@Test
+		@DisplayName("본문 없이 게시하고 data 없이 응답한다")
+		void publishes() throws Exception {
+			mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
+					emptySuccessResponse()));
+
+			then(accommodationCommandService).should().publishAccommodation(101L, MEMBER_ID);
+		}
+
+		@Test
+		@DisplayName("게시에 필요한 정보가 없으면 400(A009)과 빠진 항목 이름·이유를 error.errors로 응답한다")
+		void rejectsMissingPublishingField() throws Exception {
+			willThrow(new PublishingFieldRequiredException("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다."))
+				.given(accommodationCommandService).publishAccommodation(101L, MEMBER_ID);
+
+			documentError(mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION))
+				.andExpect(jsonPath("$.error.errors[0].field").value(is("addressInfo")))
+				.andExpect(jsonPath("$.error.errors[0].reason").value(is("주소 정보(세부 항목 포함)가 누락되었습니다."))),
+				ErrorCode.PUBLISHING_VALIDATION_FAILED,
+				"이름·설명·주소와 좌표·1원 이상 요금·유형·시간대·인원 정책·체크인/체크아웃 시간 중 빠지거나 맞지 않는 것이 있음, error.errors[0]의 field·reason으로 확인");
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(accommodationCommandService).publishAccommodation(101L, MEMBER_ID);
+
+			documentError(mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION)), expected, situation);
+		}
+
+		@Test
+		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(patch(PUBLISH, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+				"경로의 숙소 ID가 숫자가 아님");
+
+			then(accommodationCommandService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("숙소 게시 중단")
+	class UnpublishAccommodationTest {
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
+				Arguments.of(new AccommodationStateException(), ErrorCode.ACCOMMODATION_NOT_PUBLISHED,
+					"게시 상태(PUBLISHED)가 아님"));
+		}
+
+		@Test
+		@DisplayName("본문 없이 게시를 중단하고 data 없이 응답한다")
+		void unpublishes() throws Exception {
+			mockMvc.perform(patch(UNPUBLISH, 101).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
+					emptySuccessResponse()));
+
+			then(accommodationCommandService).should().unpublishAccommodation(101L, MEMBER_ID);
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(accommodationCommandService).unpublishAccommodation(101L, MEMBER_ID);
+
+			documentError(mockMvc.perform(patch(UNPUBLISH, 101).cookie(SESSION)), expected, situation);
+		}
+
+		@Test
+		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(patch(UNPUBLISH, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+				"경로의 숙소 ID가 숫자가 아님");
+
+			then(accommodationCommandService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("숙소 삭제")
+	class DeleteAccommodationTest {
+
+		@Test
+		@DisplayName("숙소를 논리 삭제하고 data 없이 응답한다")
+		void deletes() throws Exception {
+			mockMvc.perform(delete(ACCOMMODATION, 101).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
+					emptySuccessResponse()));
+
+			then(accommodationCommandService).should().deleteAccommodation(101L, MEMBER_ID);
+		}
+
+		@Test
+		@DisplayName("없거나 이미 삭제됐거나 다른 회원의 숙소면 404(A001)로 응답한다")
+		void rejectsUnavailableAccommodation() throws Exception {
+			willThrow(new AccommodationNotFoundException()).given(accommodationCommandService)
+				.deleteAccommodation(101L, MEMBER_ID);
+
+			documentError(mockMvc.perform(delete(ACCOMMODATION, 101).cookie(SESSION)),
+				ErrorCode.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 이미 삭제됐거나 다른 회원의 것");
+		}
+
+		@Test
+		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(delete(ACCOMMODATION, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+				"경로의 숙소 ID가 숫자가 아님");
+
+			then(accommodationCommandService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("숙소 이미지 업로드")
+	class UploadAccommodationImagesTest {
+
+		private static MockMultipartFile image(String fileName) {
+			return new MockMultipartFile("images", fileName, MediaType.IMAGE_PNG_VALUE,
+				"PNG 이미지 데이터".getBytes(StandardCharsets.UTF_8));
+		}
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
+				Arguments.of(new EmptyImageFileException(), ErrorCode.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
+				Arguments.of(new InvalidImageFormatException(), ErrorCode.INVALID_IMAGE_FORMAT,
+					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
+				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorCode.UPLOAD_SIZE_EXCEEDED,
+					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
+				Arguments.of(new ImageUploadException("room.png"), ErrorCode.IMAGE_UPLOAD_FAILED,
+					"업로드할 파일의 입력 스트림을 열지 못함"));
+		}
+
+		@Test
+		@DisplayName("같은 이름의 파일 파트를 모두 넘기고 201과 이번에 추가한 이미지를 Location 헤더 없이 응답한다")
+		void uploadsImages() throws Exception {
+			given(accommodationImageService.uploadImages(eq(101L), anyList(), eq(MEMBER_ID)))
+				.willReturn(List.of(new StoredImage(301L, "https://cdn.example.com/accommodation-301.png"),
+					new StoredImage(302L, "https://cdn.example.com/accommodation-302.png")));
+
+			mockMvc.perform(multipart(IMAGES, 101).file(image("room.png")).file(image("bath.png")).cookie(SESSION))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.uploaded_images[0].id").value(is(301)))
+				.andExpect(jsonPath("$.data.uploaded_images[1].id").value(is(302)))
+				.andExpect(header().doesNotExist("Location"))
+				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
+					requestParts(partWithName("images").description(
+						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB")),
+					successResponse(
+						fieldWithPath("uploaded_images[].id").description("이번에 추가한 이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
+						fieldWithPath("uploaded_images[].image_url").description("이미지 주소"))));
+
+			then(accommodationImageService).should().uploadImages(eq(101L),
+				argThat(files -> files.stream().map(file -> file.getOriginalFilename()).toList()
+					.equals(List.of("room.png", "bath.png"))),
+				eq(MEMBER_ID));
+		}
+
+		@Test
+		@DisplayName("images 파트가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
+		void rejectsMissingImagePart() throws Exception {
+			documentError(mockMvc.perform(multipart(IMAGES, 101).cookie(SESSION)), ErrorCode.INVALID_INPUT_VALUE,
+				"images 파트가 없음");
+
+			then(accommodationImageService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스나 multipart 처리가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(Exception exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(accommodationImageService).uploadImages(eq(101L), anyList(), eq(MEMBER_ID));
+
+			documentError(mockMvc.perform(multipart(IMAGES, 101).file(image("room.png")).cookie(SESSION)), expected,
+				situation);
+		}
+
+		@Test
+		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(multipart(IMAGES, "abc").file(image("room.png")).cookie(SESSION)),
+				ErrorCode.INVALID_TYPE_VALUE, "경로의 숙소 ID가 숫자가 아님");
+
+			then(accommodationImageService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("숙소 이미지 삭제")
+	class DeleteAccommodationImageTest {
+
+		static Stream<Arguments> nonNumericIdPairs() {
+			return Stream.of(Arguments.of("abc", "301"), Arguments.of("101", "abc"));
+		}
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
+				Arguments.of(new ImageNotFoundException(), ErrorCode.IMAGE_NOT_FOUND, "이미지가 없음"),
+				Arguments.of(new InvalidInputException(), ErrorCode.INVALID_INPUT, "이미지가 다른 숙소의 것"));
+		}
+
+		@Test
+		@DisplayName("본인 숙소의 이미지를 삭제하고 data 없이 응답한다")
+		void deletesImage() throws Exception {
+			mockMvc.perform(delete(IMAGE, 101, 301).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andDo(documentHandler(sessionCookie(),
+					pathParameters(accommodationIdParameter(),
+						parameterWithName("imageId").description("삭제할 이미지 ID. 업로드 응답이나 내 숙소 상세의 images[].id")),
+					emptySuccessResponse()));
+
+			then(accommodationImageService).should().deleteImage(101L, 301L, MEMBER_ID);
+		}
+
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+			willThrow(exception).given(accommodationImageService).deleteImage(101L, 301L, MEMBER_ID);
+
+			documentError(mockMvc.perform(delete(IMAGE, 101, 301).cookie(SESSION)), expected, situation);
+		}
+
+		@ParameterizedTest(name = "{0}/{1}")
+		@MethodSource("nonNumericIdPairs")
+		@DisplayName("숙소 ID나 이미지 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericIds(String accommodationId, String imageId) throws Exception {
+			documentError(mockMvc.perform(delete(IMAGE, accommodationId, imageId).cookie(SESSION)),
+				ErrorCode.INVALID_TYPE_VALUE, "경로의 숙소 ID나 이미지 ID가 숫자가 아님");
+
+			then(accommodationImageService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("내 숙소 목록 조회")
+	class GetHostAccommodationsTest {
+
+		@Test
+		@DisplayName("본인 숙소를 최신순으로 응답하고 초안의 빈 값은 null로 응답한다")
+		void returnsOwnAccommodations() throws Exception {
+			LocalDateTime createdAt = LocalDateTime.parse("2027-01-01T03:00:00");
+			LocalDateTime draftCreatedAt = LocalDateTime.parse("2026-12-31T09:00:00");
+			String nextCursor = encodeCursor(100L, draftCreatedAt);
+			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(null)))
+				.willReturn(new HostAccommodationPage(List.of(
+					new HostAccommodationProjection(101L, "서울 하우스", "https://cdn.example.com/accommodation-301.png",
+						AccommodationStatus.PUBLISHED, "APARTMENT", "대한민국", "서울특별시", "서울", "종로구", createdAt),
+					new HostAccommodationProjection(100L, null, null, AccommodationStatus.DRAFT, null, null, null, null,
+						null, draftCreatedAt)),
+					new CursorResponse.PageInfo(true, nextCursor, 2)));
+
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("size", "2"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.accommodations[0].id").value(is(101)))
+				.andExpect(jsonPath("$.data.accommodations[0].status").value(is("PUBLISHED")))
+				.andExpect(jsonPath("$.data.accommodations[0].created_at").value(is("2027-01-01T03:00:00Z")))
+				.andExpect(jsonPath("$.data.accommodations[1].name").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].thumbnail_url").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].type").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].address_summary.country").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].address_summary.state").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].address_summary.city").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].address_summary.district").value(nullValue()))
+				.andExpect(jsonPath("$.data.accommodations[1].created_at").value(is("2026-12-31T09:00:00Z")))
+				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
+				.andDo(documentHandler(sessionCookie(),
+					queryParameters(parameterWithName("status").optional()
+						.description(
+							"숙소 상태 필터. DRAFT·PUBLISHED·UNPUBLISHED·DELETED(대소문자 구분, 앞뒤의 일반 공백은 무시), 생략하거나 빈 값이면 삭제되지 않은 모든 상태, DELETED는 빈 목록"))
+						.and(cursorParameters()),
+					successResponse(
+						fieldWithPath("accommodations[].id").description("숙소 ID"),
+						fieldWithPath("accommodations[].name").optional().type(JsonFieldType.STRING)
+							.description("숙소 이름. 초안은 null일 수 있음"),
+						fieldWithPath("accommodations[].thumbnail_url").optional().type(JsonFieldType.STRING)
+							.description("대표 이미지 주소. 이미지가 없으면 null"),
+						fieldWithPath("accommodations[].status").description("숙소 상태. DRAFT·PUBLISHED·UNPUBLISHED"),
+						fieldWithPath("accommodations[].type").optional().type(JsonFieldType.STRING)
+							.description("숙소 유형 코드. 초안은 null일 수 있음"),
+						fieldWithPath("accommodations[].address_summary.country").optional().type(JsonFieldType.STRING)
+							.description("국가. 주소가 없으면 null"),
+						fieldWithPath("accommodations[].address_summary.state").optional().type(JsonFieldType.STRING)
+							.description("시·도 또는 주"),
+						fieldWithPath("accommodations[].address_summary.city").optional().type(JsonFieldType.STRING)
+							.description("도시. 주소가 없으면 null"),
+						fieldWithPath("accommodations[].address_summary.district").optional().type(JsonFieldType.STRING)
+							.description("구·군"),
+						fieldWithPath("accommodations[].created_at").optional().type(JsonFieldType.STRING)
+							.description("UTC 생성 시각. 정렬 기준(같으면 ID 내림차순), 과거 데이터는 null"))
+						.andWithPrefix("data.", pageInfoFields())));
+
+			then(accommodationQueryService).should().getMyAccommodations(eq(MEMBER_ID),
+				argThat(request -> request.size() == 2 && request.lastId() == null && request.lastCreatedAt() == null),
+				eq(null));
+		}
+
+		@ParameterizedTest
+		@EnumSource(AccommodationStatus.class)
+		@DisplayName("status를 그대로 넘기고 cursor는 마지막 숙소 ID와 생성 시각으로 풀어 넘긴다")
+		void passesStatusAndDecodedCursor(AccommodationStatus status) throws Exception {
+			LocalDateTime lastCreatedAt = LocalDateTime.parse("2027-01-01T12:30:00");
+			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(status)))
+				.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status.name())
+				.param("cursor", encodeCursor(80L, lastCreatedAt)).param("size", "7"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.accommodations").isArray())
+				.andExpect(jsonPath("$.data.accommodations").isEmpty());
+
+			then(accommodationQueryService).should().getMyAccommodations(eq(MEMBER_ID),
+				argThat(request -> request.size() == 7 && request.lastId() == 80L
+					&& lastCreatedAt.equals(request.lastCreatedAt())),
+				eq(status));
+		}
+
+		@Test
+		@DisplayName("size를 생략하면 기본 크기로 넘긴다")
+		void passesDefaultSize() throws Exception {
+			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(null)))
+				.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION))
+				.andExpect(status().isOk());
+
+			then(accommodationQueryService).should().getMyAccommodations(eq(MEMBER_ID),
+				argThat(request -> request.size() == CURSOR_DEFAULT_SIZE), eq(null));
+		}
+
+		@Test
+		@DisplayName("과거 데이터라 생성 시각이 없는 숙소는 마지막 페이지에서 created_at을 null로 응답한다")
+		void writesMissingCreatedAtAsNull() throws Exception {
+			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(null)))
+				.willReturn(new HostAccommodationPage(List.of(
+					new HostAccommodationProjection(90L, "옛 숙소", null, AccommodationStatus.PUBLISHED, "APARTMENT",
+						"대한민국",
+						null, "서울", null, null)),
+					new CursorResponse.PageInfo(false, null, 1)));
+
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.accommodations[0].created_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.page_info.has_next").value(is(false)))
+				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));
+		}
+
+		static Stream<Arguments> lenientStatuses() {
+			return Stream.of(Arguments.of("", null), Arguments.of(" DRAFT ", AccommodationStatus.DRAFT));
+		}
+
+		@ParameterizedTest(name = "\"{0}\"")
+		@MethodSource("lenientStatuses")
+		@DisplayName("빈 status는 생략과 같이 null로, 앞뒤에 일반 공백이 있는 status는 공백을 지워 넘긴다")
+		void passesBlankStatusAsNullAndTrimsStatus(String status, AccommodationStatus expected) throws Exception {
+			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(expected)))
+				.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status))
+				.andExpect(status().isOk());
+
+			then(accommodationQueryService).should().getMyAccommodations(eq(MEMBER_ID), any(), eq(expected));
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"UNKNOWN", "draft"})
+		@DisplayName("status가 숙소 상태 이름으로 변환되지 않으면 400(C004)으로 거절한다")
+		void rejectsUnknownStatus(String status) throws Exception {
+			documentError(mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status)),
+				ErrorCode.INVALID_TYPE_VALUE, "status가 DRAFT·PUBLISHED·UNPUBLISHED·DELETED 중 하나로 변환되지 않음(대소문자 구분)");
+
+			then(accommodationQueryService).shouldHaveNoInteractions();
+		}
+
+		private String encodeCursor(long lastId, LocalDateTime lastCreatedAt) {
+			return new CursorEncoder(objectMapper).encode(new CursorData(lastId, lastCreatedAt));
+		}
+	}
+
+	@Nested
+	@DisplayName("내 숙소 상세 조회")
+	class GetHostAccommodationDetailTest {
+
+		@Test
+		@DisplayName("본인 숙소의 관리용 상세를 전체 주소와 함께 응답한다")
+		void returnsHostDetail() throws Exception {
+			given(accommodationQueryService.getHostAccommodationDetail(101L, MEMBER_ID))
+				.willReturn(new HostAccommodationDetail(
+					new HostAccommodationDetailProjection(101L, "서울 하우스", "대중교통으로 이동하기 편리한 숙소입니다.", "APARTMENT",
+						100000L, "KRW", LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul", "대한민국", "서울특별시", "서울",
+						"종로구", "가상로 123", "101호", "03000", 4, 1, 0),
+					List.of(new AccommodationDetailSnapshot.Amenity("WIFI", 1)),
+					List.of(new StoredImage(301L, "https://cdn.example.com/accommodation-301.png"))));
+
+			mockMvc.perform(get(HOST_ACCOMMODATION, 101).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.data.id").value(is(101)))
+				.andExpect(jsonPath("$.data.check_out_time").value(is("11:00:00")))
+				.andExpect(jsonPath("$.data.address.street").value(is("가상로 123")))
+				.andExpect(jsonPath("$.data.address.postal_code").value(is("03000")))
+				.andExpect(jsonPath("$.data.policy.max_occupancy").value(is(4)))
+				.andExpect(jsonPath("$.data.amenities[0].type").value(is("WIFI")))
+				.andExpect(jsonPath("$.data.images[0].id").value(is(301)))
+				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
+					successResponse(
+						fieldWithPath("id").description("숙소 ID"),
+						fieldWithPath("name").optional().type(JsonFieldType.STRING)
+							.description("숙소 이름. 초안은 null일 수 있음"),
+						fieldWithPath("description").optional().type(JsonFieldType.STRING).description("숙소 설명"),
+						fieldWithPath("type").optional().type(JsonFieldType.STRING).description("숙소 유형 코드"),
+						fieldWithPath("base_price").optional().type(JsonFieldType.NUMBER).description("1박 기본 요금(원)"),
+						fieldWithPath("currency").optional().type(JsonFieldType.STRING).description("통화"),
+						fieldWithPath("check_in_time").optional().type(JsonFieldType.STRING)
+							.description("숙소 현지 체크인 시간(HH:mm:ss). 초안 기본값 15:00:00"),
+						fieldWithPath("check_out_time").optional().type(JsonFieldType.STRING)
+							.description("숙소 현지 체크아웃 시간(HH:mm:ss). 초안 기본값 11:00:00"),
+						fieldWithPath("time_zone_id").optional().type(JsonFieldType.STRING)
+							.description("주소에서 계산한 IANA 시간대. 주소가 없으면 null"),
+						fieldWithPath("address.country").optional().type(JsonFieldType.STRING).description("국가"),
+						fieldWithPath("address.state").optional().type(JsonFieldType.STRING).description("시·도 또는 주"),
+						fieldWithPath("address.city").optional().type(JsonFieldType.STRING).description("도시"),
+						fieldWithPath("address.district").optional().type(JsonFieldType.STRING).description("구·군"),
+						fieldWithPath("address.street").optional().type(JsonFieldType.STRING).description("도로명 주소"),
+						fieldWithPath("address.detail").optional().type(JsonFieldType.STRING).description("상세 주소"),
+						fieldWithPath("address.postal_code").optional().type(JsonFieldType.STRING).description("우편번호"),
+						fieldWithPath("policy.max_occupancy").optional().type(JsonFieldType.NUMBER)
+							.description("최대 수용 인원"),
+						fieldWithPath("policy.infant_occupancy").optional().type(JsonFieldType.NUMBER)
+							.description("유아 수용 인원"),
+						fieldWithPath("policy.pet_occupancy").optional().type(JsonFieldType.NUMBER)
+							.description("반려동물 수용 수"),
+						fieldWithPath("amenities[].type")
+							.description("편의시설 코드. 수정 요청 amenity_infos[].name에 쓰는 AMENITY_TYPE 공통 코드"),
+						fieldWithPath("amenities[].count").description("편의시설 개수"),
+						fieldWithPath("images[].id").description("이미지 ID. 오름차순, 이미지 삭제 경로의 imageId에 사용"),
+						fieldWithPath("images[].image_url").description("이미지 주소"))));
+		}
+
+		@Test
+		@DisplayName("주소·인원 정책이 없는 초안은 객체 안의 값을 null로, 편의시설·이미지는 빈 배열로 응답한다")
+		void writesDraftValuesAsNull() throws Exception {
+			given(accommodationQueryService.getHostAccommodationDetail(101L, MEMBER_ID))
+				.willReturn(new HostAccommodationDetail(
+					new HostAccommodationDetailProjection(101L, null, null, null, null, null, null, null, null, null,
+						null,
+						null, null, null, null, null, null, null, null),
+					List.of(), List.of()));
+
+			mockMvc.perform(get(HOST_ACCOMMODATION, 101).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.name").value(nullValue()))
+				.andExpect(jsonPath("$.data.description").value(nullValue()))
+				.andExpect(jsonPath("$.data.type").value(nullValue()))
+				.andExpect(jsonPath("$.data.base_price").value(nullValue()))
+				.andExpect(jsonPath("$.data.currency").value(nullValue()))
+				.andExpect(jsonPath("$.data.check_in_time").value(nullValue()))
+				.andExpect(jsonPath("$.data.check_out_time").value(nullValue()))
+				.andExpect(jsonPath("$.data.time_zone_id").value(nullValue()))
+				.andExpect(jsonPath("$.data.address.country").value(nullValue()))
+				.andExpect(jsonPath("$.data.address.state").value(nullValue()))
+				.andExpect(jsonPath("$.data.address.city").value(nullValue()))
+				.andExpect(jsonPath("$.data.address.district").value(nullValue()))
+				.andExpect(jsonPath("$.data.address.street").value(nullValue()))
+				.andExpect(jsonPath("$.data.address.detail").value(nullValue()))
+				.andExpect(jsonPath("$.data.address.postal_code").value(nullValue()))
+				.andExpect(jsonPath("$.data.policy.max_occupancy").value(nullValue()))
+				.andExpect(jsonPath("$.data.policy.infant_occupancy").value(nullValue()))
+				.andExpect(jsonPath("$.data.policy.pet_occupancy").value(nullValue()))
+				.andExpect(jsonPath("$.data.amenities").isArray())
+				.andExpect(jsonPath("$.data.amenities").isEmpty())
+				.andExpect(jsonPath("$.data.images").isArray())
+				.andExpect(jsonPath("$.data.images").isEmpty());
+		}
+
+		@Test
+		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(get(HOST_ACCOMMODATION, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+				"경로의 숙소 ID가 숫자가 아님");
+
+			then(accommodationQueryService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("없거나 다른 회원의 숙소면 404(A001)로 응답한다")
+		void rejectsUnavailableAccommodation() throws Exception {
+			willThrow(new AccommodationNotFoundException()).given(accommodationQueryService)
+				.getHostAccommodationDetail(101L, MEMBER_ID);
+
+			documentError(mockMvc.perform(get(HOST_ACCOMMODATION, 101).cookie(SESSION)),
+				ErrorCode.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 다른 회원의 것(삭제된 본인 숙소는 조회됨)");
+		}
+	}
+}

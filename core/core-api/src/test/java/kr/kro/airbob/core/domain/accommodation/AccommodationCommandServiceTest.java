@@ -464,6 +464,65 @@ class AccommodationCommandServiceTest {
 	}
 
 	@Test
+	@DisplayName("모든 항목이 null인 수정은 숙소의 기존 값과 주소·인원 정책·편의시설을 바꾸지 않는다")
+	void keepExistingValuesForAllNullUpdate() {
+		Address address = Address.builder().id(3L).country("대한민국").city("서울").street("가상로 123").detail("101호")
+			.postalCode("03000").latitude(37.5).longitude(127.0).build();
+		OccupancyPolicy policy = OccupancyPolicy.builder().id(4L).maxOccupancy(4).infantOccupancy(1).petOccupancy(0)
+			.build();
+		Accommodation accommodation = Accommodation.builder().id(1L).accommodationUid(UUID.randomUUID())
+			.name("기존 숙소").description("기존 설명").basePrice(100000L).currency("KRW").type("APARTMENT")
+			.status(AccommodationStatus.DRAFT).timeZoneId("Asia/Seoul").address(address).occupancyPolicy(policy)
+			.checkInTime(LocalTime.of(16, 0)).checkOutTime(LocalTime.of(10, 0)).build();
+		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(1L, 2L, AccommodationStatus.DELETED))
+			.willReturn(Optional.of(accommodation));
+
+		accommodationCommandService.updateAccommodation(1L, new AccommodationUpdate(
+			new AccommodationPatch(null, null, null, null, null, null, null), null, null, null), 2L);
+
+		assertThat(accommodation.getName()).isEqualTo("기존 숙소");
+		assertThat(accommodation.getDescription()).isEqualTo("기존 설명");
+		assertThat(accommodation.getBasePrice()).isEqualTo(100000L);
+		assertThat(accommodation.getCurrency()).isEqualTo("KRW");
+		assertThat(accommodation.getType()).isEqualTo("APARTMENT");
+		assertThat(accommodation.getTimeZoneId()).isEqualTo("Asia/Seoul");
+		assertThat(accommodation.getCheckInTime()).isEqualTo(LocalTime.of(16, 0));
+		assertThat(accommodation.getCheckOutTime()).isEqualTo(LocalTime.of(10, 0));
+		assertThat(accommodation.getAddress()).isSameAs(address);
+		assertThat(address.getDetail()).isEqualTo("101호");
+		assertThat(accommodation.getOccupancyPolicy()).isSameAs(policy);
+		assertThat(policy.getMaxOccupancy()).isEqualTo(4);
+		then(addressRepository).shouldHaveNoInteractions();
+		then(occupancyPolicyRepository).shouldHaveNoInteractions();
+		then(accommodationAmenityRepository).shouldHaveNoInteractions();
+		then(geocodingService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("같은 편의시설의 개수 합계가 int 범위를 넘으면 C001 400으로 전체 수정을 거부한다")
+	void rejectAmenityCountOverflowBeforeMutation() {
+		Accommodation accommodation = mock(Accommodation.class);
+		AccommodationUpdate update = new AccommodationUpdate(
+			new AccommodationPatch("바뀌면 안 됨", null, null, null, null, null, null), null,
+			List.of(new NewAmenity("wifi", Integer.MAX_VALUE), new NewAmenity("WIFI", 1)), null);
+
+		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(1L, 2L, AccommodationStatus.DELETED))
+			.willReturn(Optional.of(accommodation));
+
+		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, update, 2L))
+			.isInstanceOfSatisfying(BaseException.class, exception -> {
+				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorCode().getCode()).isEqualTo("C001");
+			});
+
+		then(accommodation).should(never()).updateAccommodation(any());
+		then(accommodationAmenityRepository).shouldHaveNoInteractions();
+		then(accommodationHistoryRepository).shouldHaveNoInteractions();
+		then(cacheInvalidationPublisher).shouldHaveNoInteractions();
+		then(searchRefreshPublisher).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("숙소 공통 코드 식별자는 JVM Locale과 무관하게 ASCII 대문자로 정규화한다")
 	void normalizeCommonCodeIdentifiersWithRootLocale() {
 		Locale previousLocale = Locale.getDefault();

@@ -32,8 +32,8 @@ include::{snippets}/member/signup/error-codes.adoc[]
 
 `PATCH /api/v1/admin/members/{memberId}/role`
 
-활성 ADMIN이 대상 활성 회원의 역할을 `MEMBER` 또는 `ADMIN`으로 바꾼다. 경로의 `memberId`는 대상이고, 요청자는 세션으로 정한다.
-이미 같은 역할이면 200으로 현재 역할을 응답하고 변경 이력을 남기지 않는다. 자신을 `MEMBER`로 바꾸면 409(`M007`)이다.
+활성 ADMIN이 대상 활성 회원의 역할을 `MEMBER` 또는 ``ADMIN``으로 바꾼다. 경로의 ``memberId``는 대상이고, 요청자는 세션으로 정한다.
+이미 같은 역할이면 200으로 현재 역할을 응답하고 변경 이력을 남기지 않는다. 자신을 ``MEMBER``로 바꾸면 409(`M007`)이다.
 대상 회원의 기존 세션은 유지되고, 바뀐 권한은 그 회원의 다음 관리자 API 요청부터 반영된다.
 
 .요청

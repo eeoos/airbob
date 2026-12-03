@@ -1,8 +1,8 @@
 [[common-code]]
 == 공통 코드
 
-공통 코드는 화면의 선택 목록에 쓰는 식별자와 표시명이다. 대표 그룹은 `AMENITY_TYPE`(편의시설), `ACCOMMODATION_TYPE`(숙소 유형)이고, 관리자가 그룹을 더 만들 수 있다. 업무 API에는 표시명 `name`이 아닌 `code`를 보낸다.
-목록 API는 페이지 구분 없이 전체를 응답한다. 생성 응답에는 `Location` 헤더가 없으므로 응답의 `group_code`나 `code`를 다음 요청에 쓴다.
+공통 코드는 화면의 선택 목록에 쓰는 식별자와 표시명이다. 대표 그룹은 `AMENITY_TYPE`(편의시설), `ACCOMMODATION_TYPE`(숙소 유형)이고, 관리자가 그룹을 더 만들 수 있다. 업무 API에는 표시명 ``name``이 아닌 ``code``를 보낸다.
+목록 API는 페이지 구분 없이 전체를 응답한다. 생성 응답에는 `Location` 헤더가 없으므로 응답의 ``group_code``나 ``code``를 다음 요청에 쓴다.
 
 [[common-code-get-common-codes]]
 === 활성 공통 코드 조회
@@ -36,7 +36,7 @@ include::{snippets}/common-code/get-common-codes/error-codes.adoc[]
 
 `GET /api/v1/admin/common-code-groups`
 
-활성·비활성 그룹 전체를 `group_code` 오름차순으로 조회한다. 캐시하지 않는다. `active`는 그룹 자체의 활성 여부다.
+활성·비활성 그룹 전체를 `group_code` 오름차순으로 조회한다. 캐시하지 않는다. ``active``는 그룹 자체의 활성 여부다.
 
 .요청
 include::{snippets}/common-code-admin/get-groups/http-request.adoc[]
@@ -92,7 +92,7 @@ include::{snippets}/common-code-admin/create-group/error-codes.adoc[]
 
 그룹 이름, 설명, 활성 상태를 부분 수정한다. 그룹 코드는 바꾸지 않는다.
 생략하거나 null인 필드는 그대로 두고, 설명을 빈 문자열로 보내면 비운다. 빈 객체도 받는다.
-`is_active`를 false로 바꾸면 공개 목록에서 그룹 전체를 숨기지만 하위 코드의 `active`는 그대로다. 공개 조회 반영에는 최대 1분이 걸린다.
+``is_active``를 false로 바꾸면 공개 목록에서 그룹 전체를 숨기지만 하위 코드의 ``active``는 그대로다. 공개 조회 반영에는 최대 1분이 걸린다.
 
 .요청
 include::{snippets}/common-code-admin/update-group/http-request.adoc[]

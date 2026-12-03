@@ -9,11 +9,15 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -31,6 +35,8 @@ import kr.kro.airbob.core.domain.image.ImageUploadException;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
+import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.ErrorCode;
 import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @ExtendWith(MockitoExtension.class)
@@ -128,6 +134,31 @@ class AccommodationImageServiceTest {
 
 		then(applicationEventPublisher).should().publishEvent(new ImageUploaded(firstImageUrl));
 		then(accommodationImageRepository).should(never()).saveAll(anyList());
+		then(cacheInvalidationPublisher).shouldHaveNoInteractions();
+	}
+
+	static Stream<Arguments> invalidImageFiles() {
+		return Stream.of(
+			Arguments.of(new MockMultipartFile("images", "empty.png", "image/png", new byte[0]),
+				ErrorCode.EMPTY_IMAGE_FILE),
+			Arguments.of(new MockMultipartFile("images", "image.jpg", "image/gif", new byte[] {1}),
+				ErrorCode.INVALID_IMAGE_FORMAT));
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("invalidImageFiles")
+	@DisplayName("빈 파일은 I007, jpeg·png가 아닌 파일은 I003으로 저장소 업로드 전에 거부한다")
+	void rejectInvalidImageFileBeforeUpload(MockMultipartFile file, ErrorCode errorCode) {
+		given(accommodationRepository.findByIdAndMemberIdAndStatusNot(1L, 2L, AccommodationStatus.DELETED))
+			.willReturn(Optional.of(accommodation(1L, null)));
+
+		assertThatThrownBy(() -> accommodationImageService.uploadImages(1L, List.of(file), 2L))
+			.isInstanceOfSatisfying(BaseException.class,
+				exception -> assertThat(exception.getErrorCode()).isEqualTo(errorCode));
+
+		then(s3ImageUploader).shouldHaveNoInteractions();
+		then(accommodationImageRepository).shouldHaveNoInteractions();
+		then(applicationEventPublisher).shouldHaveNoInteractions();
 		then(cacheInvalidationPublisher).shouldHaveNoInteractions();
 	}
 

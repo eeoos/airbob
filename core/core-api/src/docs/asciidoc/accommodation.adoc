@@ -1,0 +1,346 @@
+[[accommodation]]
+== 숙소
+
+숙소 API는 두 묶음이다.
+
+* 공개 조회(상세, 예약 가능 정보)는 로그인 없이 게시된 숙소만 조회한다.
+* 관리 API는 로그인이 필요하고 세션 회원이 소유한 숙소만 다룬다. 다른 회원의 숙소는 없는 숙소처럼 404(`A001`)이다.
+
+숙소는 초안(`DRAFT`)으로 만들고 정보 수정, 이미지 업로드, 게시 순서로 공개한다. 상태는 `DRAFT`, `PUBLISHED`, `UNPUBLISHED`, ``DELETED``이고 삭제는 논리 삭제다.
+숙소 유형은 `ACCOMMODATION_TYPE`, 편의시설은 `AMENITY_TYPE` 공통 코드의 활성 ``code``를 쓴다(<<common-code>>).
+게시·게시 중단·수정·삭제와 이미지 변경은 공개 상세 캐시와 검색 결과에 비동기로 반영되므로, 직후 잠시 이전 상태가 보일 수 있다.
+
+[[accommodation-get-accommodation]]
+=== 숙소 상세 조회
+
+`GET /api/v1/accommodations/{accommodationId}`
+
+게시된 숙소의 공개 상세를 조회한다. 로그인은 선택이며, 세션 쿠키를 보내면 ``is_in_wishlist``에 그 회원의 찜 여부가 들어간다. 비로그인이면 ``false``다.
+체크인·체크아웃 시간은 `time_zone_id` 기준의 숙소 현지 시간이다. 예약 가능 날짜는 <<accommodation-get-accommodation-availability>>에서 조회한다.
+
+.요청
+include::{snippets}/accommodation/get-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation/get-accommodation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation/get-accommodation/path-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation/get-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation/get-accommodation/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation/get-accommodation/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation/get-accommodation/error-codes.adoc[]
+
+[[accommodation-get-accommodation-availability]]
+=== 예약 가능 정보 조회
+
+`GET /api/v1/accommodations/{accommodationId}/availability`
+
+로그인 없이 게시된 숙소의 예약 달력을 조회한다. 날짜 입력은 없고, 숙소 현지 오늘부터 3개월 뒤까지의 구간을 응답한다.
+``..._inclusive``는 포함, ``..._exclusive``는 제외하는 숙박 날짜 경계다. ``unavailable_ranges``는 점유 중이거나 아직 만료되지 않은 임시 확보 구간이다.
+조회가 재고를 확보하지는 않으며, 실제 예약 가능 여부는 체크아웃에서 다시 확인한다. 조회 기간의 날짜 재고를 준비하는 중이면 503(`R026`)이므로 잠시 뒤 다시 조회한다.
+
+.요청
+include::{snippets}/accommodation/get-accommodation-availability/http-request.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation/get-accommodation-availability/path-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation/get-accommodation-availability/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation/get-accommodation-availability/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation/get-accommodation-availability/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation/get-accommodation-availability/error-codes.adoc[]
+
+[[accommodation-host-register-accommodation]]
+=== 숙소 초안 생성
+
+`POST /api/v1/accommodations`
+
+세션 회원 소유의 빈 초안을 만든다. 요청 본문은 없다. 체크인 기본값은 15:00, 체크아웃 기본값은 11:00이다.
+성공하면 201이고 `Location` 헤더는 없다. 응답의 ``id``를 이후 수정·이미지·게시 경로에 쓴다. 초안은 공개 조회와 검색에 나오지 않는다.
+
+.요청
+include::{snippets}/accommodation-host/register-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/register-accommodation/request-cookies.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/register-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/register-accommodation/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/register-accommodation/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/register-accommodation/error-codes.adoc[]
+
+[[accommodation-host-update-accommodation]]
+=== 숙소 수정
+
+`PATCH /api/v1/accommodations/{accommodationId}`
+
+삭제되지 않은 본인 숙소를 부분 수정한다. 모든 최상위 필드가 선택이고, 생략하거나 ``null``인 최상위 필드는 기존 값을 유지한다. ``null``로 값을 지울 수는 없다.
+
+* ``address_info``와 ``occupancy_policy_info``는 객체 전체를 바꾼다. 보내면 그 안의 필수 항목을 모두 채운다. 주소의 선택 항목(`state`, `district`, `detail`)을 생략하거나 ``null``로 보내면 비워지므로, 유지할 값도 함께 보낸다.
+* 주소를 보내면 서버가 좌표와 시간대를 계산한다. 예시 주소는 가상 주소이므로 실제 숙소 주소로 바꿔 보낸다.
+* ``amenity_infos``는 목록 전체를 바꾼다. ``[]``는 모두 삭제하고, 같은 코드는 대소문자를 맞춰 개수를 합치며, 개수 0인 항목은 저장하지 않는다.
+* 미래 재고를 점유한 예약이 있으면 체크인·체크아웃 시간과 시간대를 바꿀 수 없다(400, `C001`).
+
+성공 응답에는 ``data``가 없다. 바뀐 값은 <<accommodation-host-get-host-accommodation-detail>>에서 확인한다.
+
+.요청
+include::{snippets}/accommodation-host/update-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/update-accommodation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation-host/update-accommodation/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/accommodation-host/update-accommodation/request-fields.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/update-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/update-accommodation/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/update-accommodation/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/update-accommodation/error-codes.adoc[]
+
+[[accommodation-host-publish-accommodation]]
+=== 숙소 게시
+
+`PATCH /api/v1/accommodations/{accommodationId}/publish`
+
+본인 숙소를 ``PUBLISHED``로 바꾼다. 요청 본문은 없다. 게시하려면 다음이 모두 있어야 한다.
+
+* 이름, 설명, 주소와 좌표, 1원 이상의 기본 요금, 숙소 유형, 시간대, 수용 인원 정책, 체크인·체크아웃 시간
+* 이미지 최소 1장
+
+빠진 정보는 400(`A009`)이고 ``error.errors[0]``의 `field`·``reason``으로 어떤 항목인지 알려 준다. 이미지가 없으면 400(`A006`)이다.
+이미 게시된 숙소도 조건을 다시 검사한 뒤 200을 응답한다.
+
+.요청
+include::{snippets}/accommodation-host/publish-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/publish-accommodation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation-host/publish-accommodation/path-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/publish-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/publish-accommodation/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/publish-accommodation/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/publish-accommodation/error-codes.adoc[]
+
+[[accommodation-host-unpublish-accommodation]]
+=== 숙소 게시 중단
+
+`PATCH /api/v1/accommodations/{accommodationId}/unpublish`
+
+본인의 게시된 숙소를 ``UNPUBLISHED``로 바꾼다. 요청 본문은 없고, 기존 예약을 자동으로 취소하지 않는다. 게시 상태가 아니면 400(`A003`)이다.
+
+.요청
+include::{snippets}/accommodation-host/unpublish-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/unpublish-accommodation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation-host/unpublish-accommodation/path-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/unpublish-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/unpublish-accommodation/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/unpublish-accommodation/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/unpublish-accommodation/error-codes.adoc[]
+
+[[accommodation-host-delete-accommodation]]
+=== 숙소 삭제
+
+`DELETE /api/v1/accommodations/{accommodationId}`
+
+본인 숙소를 ``DELETED``로 논리 삭제한다. 요청 본문은 없고, 기존 예약을 자동으로 취소하지 않는다.
+삭제한 숙소는 내 숙소 목록에서 빠지고, 이후 수정·게시·이미지 변경·삭제 요청은 404(`A001`)이다. 내 숙소 상세는 삭제 뒤에도 조회된다.
+
+.요청
+include::{snippets}/accommodation-host/delete-accommodation/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/delete-accommodation/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation-host/delete-accommodation/path-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/delete-accommodation/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/delete-accommodation/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/delete-accommodation/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/delete-accommodation/error-codes.adoc[]
+
+[[accommodation-host-upload-accommodation-images]]
+=== 숙소 이미지 업로드
+
+`POST /api/v1/accommodations/{accommodationId}/images`
+
+삭제되지 않은 본인 숙소에 ``multipart/form-data``로 이미지를 추가한다. 여러 장은 같은 이름 ``images``의 파트를 반복해 보낸다.
+파일당 최대 10MiB, 요청 전체 최대 20MiB이고 넘으면 413(`I009`)이다. 큰 요청은 웹 서버가 응답 전에 연결을 끊을 수도 있으므로 보내기 전에 크기를 확인한다.
+한 요청의 파트는 최대 50개다. 크기 한도 안이어도 51개부터는 파트 수 한도에 걸려 지금은 500(`C003`)으로 응답하므로, 더 많으면 나눠 보낸다.
+``I001``은 업로드할 파일의 입력 스트림을 열지 못했을 때다. 스트림을 연 뒤 읽거나 이미지 저장소로 보내다 실패하면 500(`C003`)이다.
+성공하면 201이고 `Location` 헤더는 없다. 응답에는 이번에 추가한 이미지만 들어가며, 숙소의 대표 이미지는 가장 작은 이미지 ID의 사진이다.
+
+.요청
+include::{snippets}/accommodation-host/upload-accommodation-images/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/upload-accommodation-images/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation-host/upload-accommodation-images/path-parameters.adoc[]
+
+.요청 파트
+include::{snippets}/accommodation-host/upload-accommodation-images/request-parts.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/upload-accommodation-images/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/upload-accommodation-images/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/upload-accommodation-images/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/upload-accommodation-images/error-codes.adoc[]
+
+[[accommodation-host-delete-accommodation-image]]
+=== 숙소 이미지 삭제
+
+`DELETE /api/v1/accommodations/{accommodationId}/images/{imageId}`
+
+본인 숙소의 이미지를 삭제한다. 대표 이미지를 지우면 남은 이미지 중 가장 작은 ID의 사진이 대표가 되고, 남은 이미지가 없으면 대표 이미지는 없다.
+마지막 이미지를 지워도 게시 상태는 바뀌지 않는다. 다음 게시 요청에서 최소 1장 조건을 다시 확인한다.
+
+.요청
+include::{snippets}/accommodation-host/delete-accommodation-image/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/delete-accommodation-image/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation-host/delete-accommodation-image/path-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/delete-accommodation-image/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/delete-accommodation-image/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/delete-accommodation-image/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/delete-accommodation-image/error-codes.adoc[]
+
+[[accommodation-host-get-host-accommodations]]
+=== 내 숙소 목록 조회
+
+`GET /api/v1/profile/host/accommodations`
+
+본인 숙소를 생성 시각 내림차순(같으면 ID 내림차순)으로 조회한다. 삭제된 숙소는 늘 빠지므로 ``status=DELETED``는 빈 목록이다.
+첫 페이지는 `cursor` 없이 요청하고 다음 페이지부터 ``page_info.next_cursor``를 보낸다. ``status``를 바꾸면 처음부터 다시 조회한다.
+초안은 이름·유형·대표 이미지·주소가 ``null``일 수 있다.
+
+.요청
+include::{snippets}/accommodation-host/get-host-accommodations/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/get-host-accommodations/request-cookies.adoc[]
+
+.쿼리 매개변수
+include::{snippets}/accommodation-host/get-host-accommodations/query-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/get-host-accommodations/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/get-host-accommodations/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/get-host-accommodations/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/get-host-accommodations/error-codes.adoc[]
+
+[[accommodation-host-get-host-accommodation-detail]]
+=== 내 숙소 상세 조회
+
+`GET /api/v1/profile/host/accommodations/{accommodationId}`
+
+본인 숙소의 관리용 상세를 조회한다. 모든 상태(`DELETED` 포함)를 조회할 수 있다.
+공개 상세의 ``address_summary``와 달리 ``address``에 전체 주소가 있다. 주소나 인원 정책이 없는 초안은 객체 안의 값이 ``null``이고, 이미지·편의시설이 없으면 ``[]``다.
+응답의 ``amenities[].type``이 수정 요청의 ``amenity_infos[].name``에 쓰는 코드다.
+
+.요청
+include::{snippets}/accommodation-host/get-host-accommodation-detail/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/get-host-accommodation-detail/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation-host/get-host-accommodation-detail/path-parameters.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/get-host-accommodation-detail/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/get-host-accommodation-detail/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/get-host-accommodation-detail/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/get-host-accommodation-detail/error-codes.adoc[]
