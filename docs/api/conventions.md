@@ -18,9 +18,9 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 {"email":"docs@example.invalid","password":"example-password"}
 ```
 
-성공 시 `Set-Cookie`로 `SESSION_ID`가 발급된다. 쿠키는 HttpOnly, Path=/, Max-Age=3600이며, 서버 세션도 발급 후 최대 1시간 유지된다. 응답 JSON에 세션 ID는 포함하지 않는다. 브라우저는 같은 서버로 보내는 요청에 이 쿠키를 자동으로 저장·전송한다. `GET /api/v1/auth/me`의 200 응답으로 로그인 상태를 확인한다. 회원 ID는 서버에서 결정하며, 과거 회원 데이터의 이메일·닉네임은 null일 수 있다.
+성공 시 `Set-Cookie`로 `SESSION_ID`가 발급된다. 쿠키는 HttpOnly, Path=/, Max-Age=3600이며, 서버 세션도 발급 후 최대 1시간 유지된다. 응답 JSON에 세션 ID는 포함하지 않는다. 브라우저가 이 쿠키를 저장하고 API 요청에 보낸다. 프런트엔드(`https://www.airbob.cloud`)는 API(`https://api.airbob.cloud`)와 출처가 달라, 로그인 요청과 이후 요청 모두 자격 증명 포함 옵션(fetch의 `credentials: 'include'`, axios의 `withCredentials: true`)을 켜야 쿠키가 저장·전송된다. `GET /api/v1/auth/me`의 200 응답으로 로그인 상태를 확인한다. 회원 ID는 서버에서 결정하며, 과거 회원 데이터의 이메일·닉네임은 null일 수 있다.
 
-로그아웃은 해당 쿠키가 가리키는 서버 세션 한 개만 무효화하고 다른 로그인 세션은 유지한다. 별도 매개변수나 요청 본문은 없으며, `SESSION_ID`를 복사하거나 Authorize에 입력할 필요가 없다. 현재 API는 브라우저의 쿠키를 삭제하는 `Set-Cookie`를 내려주지 않으므로 쿠키가 남아 있을 수 있다. 이 쿠키로 이후 인증 요청이나 로그아웃을 다시 실행하면 401/M004를 받는다. 쿠키 인증 요구 사항은 OpenAPI의 `sessionCookie` 보안 정의로 표현한다.
+로그아웃은 해당 쿠키가 가리키는 서버 세션 한 개만 무효화하고 다른 로그인 세션은 유지한다. 별도 매개변수나 요청 본문은 없으며, `SESSION_ID`를 복사해 넣을 필요가 없다. 현재 API는 브라우저의 쿠키를 삭제하는 `Set-Cookie`를 내려주지 않으므로 쿠키가 남아 있을 수 있다. 이 쿠키로 이후 인증 요청이나 로그아웃을 다시 실행하면 401/M004를 받는다. API마다 로그인이 필요한지는 [API 문서](https://api.airbob.cloud/docs/index.html)의 공통 오류 표에 적혀 있다.
 
 | 인증 오류 | 의미 |
 |---|---|
