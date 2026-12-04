@@ -23,7 +23,7 @@ import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeDetail;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupNotFoundException;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("공통 코드 API")
 class CommonCodeControllerTest extends ControllerDocsTest {
@@ -77,7 +77,7 @@ class CommonCodeControllerTest extends ControllerDocsTest {
 		void rejectsMissingGroup() throws Exception {
 			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeService).getCodes("MISSING_GROUP");
 
-			documentError(mockMvc.perform(get(CODES, "missing_group")), ErrorCode.COMMON_CODE_GROUP_NOT_FOUND,
+			documentError(mockMvc.perform(get(CODES, "missing_group")), ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
 				"그룹이 없음");
 		}
 	}

@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.domain.auth;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class InvalidPasswordException extends BaseException {
 
 	public InvalidPasswordException() {
-		super(ErrorCode.INVALID_PASSWORD);
+		super(ErrorType.INVALID_PASSWORD);
 	}
 }

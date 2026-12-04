@@ -28,7 +28,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorPayload;
 import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
 import kr.kro.airbob.core.support.cursor.exception.CursorEncodingException;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("커서 인코딩과 디코딩 테스트")
 class CursorDecoderTest {
@@ -271,9 +271,9 @@ class CursorDecoderTest {
 	private void assertBadRequestCursor(ThrowingCallable callable) {
 		assertThatThrownBy(callable)
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode())
-					.isEqualTo(ErrorCode.CURSOR_DECODING_ERROR);
-				assertThat(exception.getErrorCode().getStatus().is4xxClientError())
+				assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.CURSOR_DECODING_ERROR);
+				assertThat(exception.getErrorType().getStatus().is4xxClientError())
 					.isTrue();
 			});
 	}

@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.statistics.DailyRevenueTotal;
 import kr.kro.airbob.core.domain.statistics.RevenueStatsService;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("매출 통계 API")
 class RevenueStatsControllerTest extends ControllerDocsTest {
@@ -147,7 +147,7 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 		@DisplayName("기간이 없거나 뒤집혔거나 연도 범위 밖이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidRange(String label,
 			Function<MockHttpServletRequestBuilder, MockHttpServletRequestBuilder> query) throws Exception {
-			documentError(mockMvc.perform(query.apply(get(REVENUE).cookie(SESSION))), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(query.apply(get(REVENUE).cookie(SESSION))), ErrorType.INVALID_INPUT_VALUE,
 				INVALID_RANGE);
 
 			then(revenueStatsService).shouldHaveNoInteractions();
@@ -158,7 +158,7 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 		@DisplayName("날짜로 해석할 수 없으면 서비스 호출 없이 400(C004)으로 거절한다")
 		void rejectsMalformedDate(String from) throws Exception {
 			documentError(mockMvc.perform(get(REVENUE).cookie(SESSION).param("from", from).param("to", "2027-03-01")),
-				ErrorCode.INVALID_TYPE_VALUE, MALFORMED_DATE);
+				ErrorType.INVALID_TYPE_VALUE, MALFORMED_DATE);
 
 			then(revenueStatsService).shouldHaveNoInteractions();
 		}
@@ -196,7 +196,7 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 		@DisplayName("기간이 없거나 뒤집혔거나 연도 범위 밖이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidRange(String label,
 			Function<MockHttpServletRequestBuilder, MockHttpServletRequestBuilder> query) throws Exception {
-			documentError(mockMvc.perform(query.apply(post(RECOMPUTE).cookie(SESSION))), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(query.apply(post(RECOMPUTE).cookie(SESSION))), ErrorType.INVALID_INPUT_VALUE,
 				INVALID_RANGE);
 
 			then(revenueStatsService).shouldHaveNoInteractions();
@@ -209,7 +209,7 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 			documentError(
 				mockMvc
 					.perform(post(RECOMPUTE).cookie(SESSION).queryParam("from", from).queryParam("to", "2027-03-01")),
-				ErrorCode.INVALID_TYPE_VALUE, MALFORMED_DATE);
+				ErrorType.INVALID_TYPE_VALUE, MALFORMED_DATE);
 
 			then(revenueStatsService).shouldHaveNoInteractions();
 		}

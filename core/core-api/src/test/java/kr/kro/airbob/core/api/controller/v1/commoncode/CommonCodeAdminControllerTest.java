@@ -46,7 +46,7 @@ import kr.kro.airbob.core.domain.commoncode.CommonCodeNotFoundException;
 import kr.kro.airbob.core.domain.commoncode.CommonCodePatch;
 import kr.kro.airbob.core.domain.commoncode.NewCommonCode;
 import kr.kro.airbob.core.domain.commoncode.NewCommonCodeGroup;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("공통 코드 관리 API")
 class CommonCodeAdminControllerTest extends ControllerDocsTest {
@@ -179,7 +179,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("필수 값이 없거나 형식·길이가 맞지 않거나 본문이 null이면 400(C001)으로 거절한다")
 		void rejectsInvalidGroup(String body) throws Exception {
 			documentError(mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"필수 값 누락, 그룹 코드 형식·50자, 이름 100자·공백만, 설명 255자 위반, 본문 null, 필드 타입 불일치");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
@@ -192,7 +192,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
 			documentError(mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"예시 그룹\"}")),
-				ErrorCode.COMMON_CODE_GROUP_DUPLICATE, "같은 그룹 코드가 있음(동시 요청 포함)");
+				ErrorType.COMMON_CODE_GROUP_DUPLICATE, "같은 그룹 코드가 있음(동시 요청 포함)");
 		}
 	}
 
@@ -268,7 +268,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("이름이 비었거나 공백뿐이거나 길이를 넘거나 본문이 null이면 400(C001)으로 거절한다")
 		void rejectsInvalidPatch(String body) throws Exception {
 			documentError(mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"이름 빈 값·공백만·100자, 설명 255자 위반, 본문 null, 필드 타입 불일치");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
@@ -281,7 +281,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.updateGroup(eq("EXAMPLE_GROUP"), any());
 
 			documentError(mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorCode.COMMON_CODE_GROUP_NOT_FOUND,
+				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
 				"그룹이 없음");
 		}
 	}
@@ -326,7 +326,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeAdminService).getAll("MISSING_GROUP");
 
 			documentError(mockMvc.perform(get(CODES, "missing_group").cookie(SESSION)),
-				ErrorCode.COMMON_CODE_GROUP_NOT_FOUND, "그룹이 없음");
+				ErrorType.COMMON_CODE_GROUP_NOT_FOUND, "그룹이 없음");
 		}
 	}
 
@@ -406,7 +406,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("필수 값이 없거나 형식·길이가 맞지 않거나 본문이 null이면 400(C001)으로 거절한다")
 		void rejectsInvalidCode(String body) throws Exception {
 			documentError(mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"필수 값 누락, 코드 형식·50자, 이름 100자·공백만, 설명 255자 위반, 본문 null, 필드 타입 불일치");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
@@ -422,10 +422,10 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			String request = "{\"code\":\"WIFI\",\"name\":\"무선 인터넷\"}";
 
 			documentError(mockMvc.perform(post(CODES, "missing_group").cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(request)), ErrorCode.COMMON_CODE_GROUP_NOT_FOUND,
+				.contentType(MediaType.APPLICATION_JSON).content(request)), ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
 				"그룹이 없음");
 			documentError(mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(request)), ErrorCode.COMMON_CODE_DUPLICATE,
+				.contentType(MediaType.APPLICATION_JSON).content(request)), ErrorType.COMMON_CODE_DUPLICATE,
 				"같은 그룹에 같은 코드가 있음(동시 요청 포함)");
 		}
 	}
@@ -489,7 +489,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("이름이 비었거나 공백뿐이거나 길이·범위를 넘거나 본문이 null이면 400(C001)으로 거절한다")
 		void rejectsInvalidPatch(String body) throws Exception {
 			documentError(mockMvc.perform(patch(CODE, "amenity_type", "wifi").cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"이름 빈 값·공백만·100자, 설명 255자, 정렬 값 32비트 범위 위반, 본문 null, 필드 타입 불일치");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
@@ -502,7 +502,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.update(eq("MISSING_GROUP"), eq("wifi"), any());
 
 			documentError(mockMvc.perform(patch(CODE, "missing_group", "wifi").cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorCode.COMMON_CODE_NOT_FOUND,
+				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorType.COMMON_CODE_NOT_FOUND,
 				"그룹이나 코드가 없어 조합을 찾지 못함");
 		}
 	}

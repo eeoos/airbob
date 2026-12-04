@@ -262,7 +262,7 @@ class WishlistMutationIntegrationTest {
 				try {
 					return action.call();
 				} catch (BaseException exception) {
-					return exception.getErrorCode().getCode();
+					return exception.getErrorType().getCode().name();
 				} catch (Exception exception) {
 					return exception.getClass().getSimpleName();
 				}

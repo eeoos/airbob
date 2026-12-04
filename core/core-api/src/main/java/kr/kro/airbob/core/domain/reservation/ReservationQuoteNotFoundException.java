@@ -1,10 +1,10 @@
 package kr.kro.airbob.core.domain.reservation;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class ReservationQuoteNotFoundException extends BaseException {
 	public ReservationQuoteNotFoundException() {
-		super(ErrorCode.RESERVATION_QUOTE_NOT_FOUND);
+		super(ErrorType.RESERVATION_QUOTE_NOT_FOUND);
 	}
 }

@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.domain.review;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class ReviewAlreadyExistsException extends BaseException {
 
 	public ReviewAlreadyExistsException() {
-		super(ErrorCode.REVIEW_ALREADY_EXISTS);
+		super(ErrorType.REVIEW_ALREADY_EXISTS);
 	}
 }

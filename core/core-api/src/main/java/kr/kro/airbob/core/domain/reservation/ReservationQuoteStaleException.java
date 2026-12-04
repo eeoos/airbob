@@ -1,10 +1,10 @@
 package kr.kro.airbob.core.domain.reservation;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class ReservationQuoteStaleException extends BaseException {
 	public ReservationQuoteStaleException() {
-		super(ErrorCode.RESERVATION_QUOTE_STALE);
+		super(ErrorType.RESERVATION_QUOTE_STALE);
 	}
 }

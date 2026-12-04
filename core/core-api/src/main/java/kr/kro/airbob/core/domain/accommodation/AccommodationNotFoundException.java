@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.domain.accommodation;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class AccommodationNotFoundException extends BaseException {
 
 	public AccommodationNotFoundException() {
-		super(ErrorCode.ACCOMMODATION_NOT_FOUND);
+		super(ErrorType.ACCOMMODATION_NOT_FOUND);
 	}
 }

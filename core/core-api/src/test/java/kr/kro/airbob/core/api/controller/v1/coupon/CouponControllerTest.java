@@ -57,7 +57,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("쿠폰 API")
 class CouponControllerTest extends ControllerDocsTest {
@@ -181,7 +181,7 @@ class CouponControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(CAMPAIGNS).cookie(SESSION)
 				.param("cursor", encode(new CursorData(1L, LocalDateTime.parse("2026-10-17T01:00:00")))))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorCode.CURSOR_DECODING_ERROR.getCode())));
+				.andExpect(jsonPath("$.error.code").value(is(ErrorType.CURSOR_DECODING_ERROR.getCode().name())));
 
 			then(couponQueryService).shouldHaveNoInteractions();
 		}
@@ -272,7 +272,7 @@ class CouponControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(MY_COUPONS).cookie(SESSION)
 				.param("cursor", encode(new CouponCampaignCursorData(1L, LocalDateTime.parse("2026-10-17T01:00:00")))))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorCode.CURSOR_DECODING_ERROR.getCode())));
+				.andExpect(jsonPath("$.error.code").value(is(ErrorType.CURSOR_DECODING_ERROR.getCode().name())));
 
 			then(couponQueryService).shouldHaveNoInteractions();
 		}
@@ -284,15 +284,15 @@ class CouponControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CouponSoldOutException(), ErrorCode.COUPON_SOLD_OUT, "남은 재고가 없음. 품절로 표시"),
-				Arguments.of(new CouponAlreadyIssuedException(), ErrorCode.COUPON_ALREADY_ISSUED,
+				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CouponSoldOutException(), ErrorType.COUPON_SOLD_OUT, "남은 재고가 없음. 품절로 표시"),
+				Arguments.of(new CouponAlreadyIssuedException(), ErrorType.COUPON_ALREADY_ISSUED,
 					"이미 발급받음(사용·복원 뒤에도). 응답 유실 뒤 재요청이면 내 쿠폰 목록에서 첫 요청 결과 확인"),
-				Arguments.of(new CouponNotIssuableException(), ErrorCode.COUPON_NOT_ISSUABLE,
+				Arguments.of(new CouponNotIssuableException(), ErrorType.COUPON_NOT_ISSUABLE,
 					"비활성, 발급 기간 밖, 양수 유한 수량이 아님. 기간이 끝났으면 이미 발급받았어도 이 코드가 먼저 나올 수 있음"),
-				Arguments.of(new CouponStockNotPreparedException(), ErrorCode.COUPON_STOCK_NOT_PREPARED,
+				Arguments.of(new CouponStockNotPreparedException(), ErrorType.COUPON_STOCK_NOT_PREPARED,
 					"발급 기간 안인데 재고 준비가 끝나지 않음"),
-				Arguments.of(new CouponIssueContendedException(), ErrorCode.COUPON_ISSUE_CONTENDED,
+				Arguments.of(new CouponIssueContendedException(), ErrorType.COUPON_ISSUE_CONTENDED,
 					"재고나 캠페인 정책 잠금 경합(관리자 수정 포함)으로 재시도 한도를 소진. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"));
 		}
 
@@ -313,7 +313,7 @@ class CouponControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 Retry-After 없이 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponSkipLockedIssueService).issue(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(post(ISSUE, 101).cookie(SESSION))
@@ -323,7 +323,7 @@ class CouponControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(post(ISSUE, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(post(ISSUE, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 캠페인 ID가 숫자가 아님");
 
 			then(couponSkipLockedIssueService).shouldHaveNoInteractions();

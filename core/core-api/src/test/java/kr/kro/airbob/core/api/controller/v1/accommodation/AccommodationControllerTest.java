@@ -36,7 +36,7 @@ import kr.kro.airbob.core.domain.accommodation.PublicAccommodationDetail;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationAvailability;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("숙소 공개 조회 API")
 class AccommodationControllerTest extends ControllerDocsTest {
@@ -189,7 +189,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(get(ACCOMMODATION, "abc")), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(get(ACCOMMODATION, "abc")), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 숫자가 아님");
 
 			then(accommodationQueryService).shouldHaveNoInteractions();
@@ -201,7 +201,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 			willThrow(new AccommodationNotFoundException()).given(accommodationQueryService).getAccommodation(101L,
 				null);
 
-			documentError(mockMvc.perform(get(ACCOMMODATION, 101)), ErrorCode.ACCOMMODATION_NOT_FOUND,
+			documentError(mockMvc.perform(get(ACCOMMODATION, 101)), ErrorType.ACCOMMODATION_NOT_FOUND,
 				"숙소가 없거나 게시 상태가 아님(초안·게시 중단·삭제)");
 		}
 	}
@@ -252,7 +252,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(get(AVAILABILITY, "abc")), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(get(AVAILABILITY, "abc")), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 숫자가 아님");
 
 			then(accommodationQueryService).shouldHaveNoInteractions();
@@ -264,7 +264,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 			willThrow(new AccommodationNotFoundException()).given(accommodationQueryService)
 				.getAccommodationAvailability(101L);
 
-			documentError(mockMvc.perform(get(AVAILABILITY, 101)), ErrorCode.ACCOMMODATION_NOT_FOUND,
+			documentError(mockMvc.perform(get(AVAILABILITY, 101)), ErrorType.ACCOMMODATION_NOT_FOUND,
 				"숙소가 없거나 게시 상태가 아님");
 		}
 
@@ -274,7 +274,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 			willThrow(new ReservationInventoryNotReadyException()).given(accommodationQueryService)
 				.getAccommodationAvailability(101L);
 
-			documentError(mockMvc.perform(get(AVAILABILITY, 101)), ErrorCode.RESERVATION_INVENTORY_NOT_READY,
+			documentError(mockMvc.perform(get(AVAILABILITY, 101)), ErrorType.RESERVATION_INVENTORY_NOT_READY,
 				"조회 기간의 날짜 재고를 아직 준비하지 못함, 잠시 뒤 다시 조회");
 		}
 	}

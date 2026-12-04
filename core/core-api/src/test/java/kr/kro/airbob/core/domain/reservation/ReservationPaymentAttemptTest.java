@@ -9,7 +9,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("Reservation 결제 시도 토큰 테스트")
 class ReservationPaymentAttemptTest {
@@ -57,8 +57,8 @@ class ReservationPaymentAttemptTest {
 
 		assertThatThrownBy(() -> reservation.validatePaymentAttempt(null))
 			.isInstanceOf(InvalidReservationPaymentAttemptException.class)
-			.extracting(exception -> ((InvalidReservationPaymentAttemptException)exception).getErrorCode())
-			.isEqualTo(ErrorCode.RESERVATION_PAYMENT_ATTEMPT_INVALID);
+			.extracting(exception -> ((InvalidReservationPaymentAttemptException)exception).getErrorType())
+			.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID);
 		assertThatThrownBy(() -> reservation.validatePaymentAttempt(UUID.randomUUID()))
 			.isInstanceOf(InvalidReservationPaymentAttemptException.class);
 	}

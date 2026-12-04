@@ -1,10 +1,10 @@
 package kr.kro.airbob.core.domain.reservation;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class ReservationCheckoutIdempotencyConflictException extends BaseException {
 	public ReservationCheckoutIdempotencyConflictException() {
-		super(ErrorCode.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT);
+		super(ErrorType.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT);
 	}
 }

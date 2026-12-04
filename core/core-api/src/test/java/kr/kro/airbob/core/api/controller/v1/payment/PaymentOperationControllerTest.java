@@ -41,7 +41,7 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentOperationType;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("결제 작업 API")
 class PaymentOperationControllerTest extends ControllerDocsTest {
@@ -94,8 +94,8 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new PaymentOperationNotFoundException(), ErrorCode.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
-				Arguments.of(new PaymentAccessDeniedException(), ErrorCode.PAYMENT_ACCESS_DENIED, "다른 회원이 요청한 작업"));
+				Arguments.of(new PaymentOperationNotFoundException(), ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
+				Arguments.of(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 회원이 요청한 작업"));
 		}
 
 		@Test
@@ -170,7 +170,7 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("UUID가 아닌 작업 ID는 조회 없이 400(C004)으로 거절한다")
 		void rejectsMalformedOperationId() throws Exception {
-			documentError(mockMvc.perform(get(OPERATION, "invalid").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(get(OPERATION, "invalid").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"operationId가 UUID가 아님");
 
 			then(paymentOperationQueryService).shouldHaveNoInteractions();
@@ -179,7 +179,7 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(paymentOperationQueryService).get(OPERATION_UID, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(OPERATION, OPERATION_UID).cookie(SESSION)), expected, situation);

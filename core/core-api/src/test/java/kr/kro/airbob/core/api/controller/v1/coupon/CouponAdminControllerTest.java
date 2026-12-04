@@ -47,7 +47,7 @@ import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.NewCoupon;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("쿠폰 관리 API")
 class CouponAdminControllerTest extends ControllerDocsTest {
@@ -89,7 +89,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(Arguments.of(new CouponInvalidConfigurationException(),
-				ErrorCode.COUPON_INVALID_CONFIGURATION,
+				ErrorType.COUPON_INVALID_CONFIGURATION,
 				"필수 값 누락, 이름 공백만·255자 초과, 설명 255자 초과, 수량·할인 값이 양수가 아님, 정률 1~100 밖, 최소 결제 금액·최대 할인액 음수(정액 쿠폰 포함), 기간 순서 위반, 발급 시작이 현재 이후가 아님"));
 		}
 
@@ -185,7 +185,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("시각·할인 종류·숫자를 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsUnparsableBody(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"오프셋 없는 시각, 없는 할인 종류, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
@@ -194,7 +194,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 설정을 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponService).createCoupon(any());
 
 			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -208,10 +208,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CouponInvalidConfigurationException(), ErrorCode.COUPON_INVALID_CONFIGURATION,
+				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CouponInvalidConfigurationException(), ErrorType.COUPON_INVALID_CONFIGURATION,
 					"병합한 최종 설정이 이름·할인·수량·기간 규칙에 맞지 않음, 보낸 issue_start_at이 현재 이후가 아님(보내지 않으면 확인하지 않음)"),
-				Arguments.of(new CouponConfigurationLockedException(), ErrorCode.COUPON_CONFIGURATION_LOCKED,
+				Arguments.of(new CouponConfigurationLockedException(), ErrorType.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤나 발급 내역이 있는데 발급 시작·종료, 활성 여부, 전체 수량을 다른 값으로 바꿈"));
 		}
 
@@ -273,7 +273,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("시각·할인 종류·숫자를 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsUnparsableBody(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"오프셋 없는 시각, 없는 할인 종류, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
@@ -282,7 +282,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponService).updateCoupon(any(), eq(101L));
 
 			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -293,7 +293,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(patch(COUPON, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{}")), ErrorCode.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
+				.content("{}")), ErrorType.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -316,10 +316,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CouponInvalidConfigurationException(), ErrorCode.COUPON_INVALID_CONFIGURATION,
+				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CouponInvalidConfigurationException(), ErrorType.COUPON_INVALID_CONFIGURATION,
 					"준비된 캠페인의 기존 전체 수량이 없거나 1 미만이라 재고를 조정할 수 없음(과거 데이터)"),
-				Arguments.of(new CouponConfigurationLockedException(), ErrorCode.COUPON_CONFIGURATION_LOCKED,
+				Arguments.of(new CouponConfigurationLockedException(), ErrorType.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤이거나 발급 내역이 있음(같은 수량을 보내도 확인)"));
 		}
 
@@ -354,7 +354,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("수량이 없거나 양수가 아니거나 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidQuantity(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE, "수량 누락·null·0 이하, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "수량 누락·null·0 이하, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -362,7 +362,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponService).changeQuantity(101L, 100);
 
 			documentError(mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -373,7 +373,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(patch(QUANTITY, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"total_quantity\":100}")), ErrorCode.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
+				.content("{\"total_quantity\":100}")), ErrorType.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -385,8 +385,8 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없거나 이미 삭제함"),
-				Arguments.of(new CouponConfigurationLockedException(), ErrorCode.COUPON_CONFIGURATION_LOCKED,
+				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없거나 이미 삭제함"),
+				Arguments.of(new CouponConfigurationLockedException(), ErrorType.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤이거나 발급 내역이 있음"));
 		}
 
@@ -404,7 +404,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponService).deleteCoupon(101L);
 
 			documentError(mockMvc.perform(delete(COUPON, 101).cookie(SESSION)), expected, situation);
@@ -413,7 +413,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(delete(COUPON, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(delete(COUPON, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 캠페인 ID가 숫자가 아님");
 
 			then(couponService).shouldHaveNoInteractions();
@@ -426,12 +426,12 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorCode.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CouponAlreadyPreparedException(), ErrorCode.COUPON_ALREADY_PREPARED,
+				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CouponAlreadyPreparedException(), ErrorType.COUPON_ALREADY_PREPARED,
 					"이미 준비함. 다시 불러도 소비된 재고를 채우지 않음"),
 				Arguments.of(new CouponStockPreparationNotAllowedException(),
-					ErrorCode.COUPON_STOCK_PREPARATION_NOT_ALLOWED, "미준비 상태인데 비활성, 발급 시작 시각 도달, 발급 내역 있음"),
-				Arguments.of(new CouponInvalidConfigurationException(), ErrorCode.COUPON_INVALID_CONFIGURATION,
+					ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED, "미준비 상태인데 비활성, 발급 시작 시각 도달, 발급 내역 있음"),
+				Arguments.of(new CouponInvalidConfigurationException(), ErrorType.COUPON_INVALID_CONFIGURATION,
 					"전체 수량 등 설정이 준비할 수 없는 값"));
 		}
 
@@ -449,7 +449,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponStockPreparationService).prepare(101L);
 
 			documentError(mockMvc.perform(post(PREPARE, 101).cookie(SESSION)), expected, situation);
@@ -458,7 +458,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(post(PREPARE, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(post(PREPARE, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 캠페인 ID가 숫자가 아님");
 
 			then(couponStockPreparationService).shouldHaveNoInteractions();

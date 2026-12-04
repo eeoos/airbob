@@ -29,7 +29,7 @@ import kr.kro.airbob.core.domain.member.MemberAdminService;
 import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberRole;
 import kr.kro.airbob.core.domain.member.MemberRoleChangeNotAllowedException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("회원 관리 API")
 class MemberAdminControllerTest extends ControllerDocsTest {
@@ -92,7 +92,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("역할이 없거나 알 수 없고, 사유가 없거나 공백뿐이면 400(C001)으로 거절한다")
 		void rejectsInvalidRoleOrReason(String body) throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE, "역할이 없거나 MEMBER·ADMIN이 아님, 사유가 없거나 공백뿐이거나 255자 초과");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "역할이 없거나 MEMBER·ADMIN이 아님, 사유가 없거나 공백뿐이거나 255자 초과");
 
 			then(memberAdminService).shouldHaveNoInteractions();
 		}
@@ -101,7 +101,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("사유가 앞뒤 공백을 지운 뒤 255자를 넘으면 400(C001)으로 거절한다")
 		void rejectsTooLongReason() throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(toRoleJson("ADMIN", "a".repeat(256)))), ErrorCode.INVALID_INPUT_VALUE,
+				.content(toRoleJson("ADMIN", "a".repeat(256)))), ErrorType.INVALID_INPUT_VALUE,
 				"역할이 없거나 MEMBER·ADMIN이 아님, 사유가 없거나 공백뿐이거나 255자 초과");
 
 			then(memberAdminService).shouldHaveNoInteractions();
@@ -111,7 +111,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("대상 회원 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericMemberId() throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorCode.INVALID_TYPE_VALUE, "memberId가 숫자가 아님");
+				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorType.INVALID_TYPE_VALUE, "memberId가 숫자가 아님");
 
 			then(memberAdminService).shouldHaveNoInteractions();
 		}
@@ -123,7 +123,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 				.changeRole(MEMBER_ID, 20L, MemberRole.MEMBER, "관리자 권한 회수");
 
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorCode.MEMBER_NOT_FOUND, "대상 회원이 없거나 탈퇴·휴면 상태");
+				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorType.MEMBER_NOT_FOUND, "대상 회원이 없거나 탈퇴·휴면 상태");
 		}
 
 		@Test
@@ -133,7 +133,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 				.changeRole(MEMBER_ID, MEMBER_ID, MemberRole.MEMBER, "관리자 권한 회수");
 
 			documentError(mockMvc.perform(patch(ROLE, MEMBER_ID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorCode.MEMBER_ROLE_CHANGE_NOT_ALLOWED,
+				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorType.MEMBER_ROLE_CHANGE_NOT_ALLOWED,
 				"자신을 MEMBER로 변경");
 		}
 	}

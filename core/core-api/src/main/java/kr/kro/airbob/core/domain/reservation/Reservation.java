@@ -27,7 +27,7 @@ import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationHoldPolicy;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationStayPricePolicy;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.BaseEntity;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -97,7 +97,8 @@ public class Reservation extends BaseEntity {
 	@Column(nullable = false)
 	private ReservationStatus status;
 
-	// Keep the legacy 500-character storage contract; public checkout APIs accept at most 255.
+	// 예전 500자 저장 계약 유지
+	// 공개 체크아웃 API의 입력 한도는 255자
 	@Column(length = 500)
 	private String message;
 
@@ -209,14 +210,14 @@ public class Reservation extends BaseEntity {
 
 	public void confirm() {
 		if (this.status != ReservationStatus.PAYMENT_PROCESSING) {
-			throw new InvalidReservationStatusException(ErrorCode.CANNOT_CONFIRM_RESERVATION);
+			throw new InvalidReservationStatusException(ErrorType.CANNOT_CONFIRM_RESERVATION);
 		}
 		this.status = ReservationStatus.CONFIRMED;
 	}
 
 	public void confirmComplimentary() {
 		if (this.status != ReservationStatus.PAYMENT_PENDING || requiresPayment()) {
-			throw new InvalidReservationStatusException(ErrorCode.CANNOT_CONFIRM_RESERVATION);
+			throw new InvalidReservationStatusException(ErrorType.CANNOT_CONFIRM_RESERVATION);
 		}
 		this.status = ReservationStatus.CONFIRMED;
 	}
@@ -309,14 +310,14 @@ public class Reservation extends BaseEntity {
 	public void expire() {
 		if (this.status != ReservationStatus.PAYMENT_PENDING
 			&& this.status != ReservationStatus.PAYMENT_PROCESSING) {
-			throw new InvalidReservationStatusException(ErrorCode.CANNOT_EXPIRE_RESERVATION);
+			throw new InvalidReservationStatusException(ErrorType.CANNOT_EXPIRE_RESERVATION);
 		}
 		this.status = ReservationStatus.EXPIRED;
 	}
 
 	public void expireAfterFinalPaymentDecline() {
 		if (this.status != ReservationStatus.PAYMENT_PROCESSING) {
-			throw new InvalidReservationStatusException(ErrorCode.CANNOT_EXPIRE_RESERVATION);
+			throw new InvalidReservationStatusException(ErrorType.CANNOT_EXPIRE_RESERVATION);
 		}
 		this.status = ReservationStatus.EXPIRED;
 	}
@@ -327,7 +328,7 @@ public class Reservation extends BaseEntity {
 		}
 		if (this.status != ReservationStatus.CONFIRMED
 			&& this.status != ReservationStatus.CANCELLATION_FAILED) {
-			throw new InvalidReservationStatusException(ErrorCode.CANNOT_CANCEL_RESERVATION);
+			throw new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 		this.status = ReservationStatus.CANCELLATION_PENDING;
 		return true;
@@ -338,7 +339,7 @@ public class Reservation extends BaseEntity {
 			return false;
 		}
 		if (this.status != ReservationStatus.CONFIRMED || requiresPayment()) {
-			throw new InvalidReservationStatusException(ErrorCode.CANNOT_CANCEL_RESERVATION);
+			throw new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 		this.status = ReservationStatus.CANCELLED;
 		return true;
@@ -349,7 +350,7 @@ public class Reservation extends BaseEntity {
 			return false;
 		}
 		if (this.status != ReservationStatus.CANCELLATION_PENDING) {
-			throw new InvalidReservationStatusException(ErrorCode.CANNOT_CANCEL_RESERVATION);
+			throw new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 		this.status = ReservationStatus.CANCELLED;
 		return true;
@@ -360,7 +361,7 @@ public class Reservation extends BaseEntity {
 			return false;
 		}
 		if (this.status != ReservationStatus.CANCELLATION_PENDING) {
-			throw new InvalidReservationStatusException(ErrorCode.CANNOT_CANCEL_RESERVATION);
+			throw new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 		this.status = ReservationStatus.CANCELLATION_FAILED;
 		return true;

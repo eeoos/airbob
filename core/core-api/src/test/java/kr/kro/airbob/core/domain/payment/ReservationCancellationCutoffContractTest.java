@@ -304,9 +304,9 @@ class ReservationCancellationCutoffContractTest {
 		assertThat(thrown.getClass().getSimpleName())
 			.isEqualTo("ReservationCancellationDeadlinePassedException");
 		BaseException exception = (BaseException)thrown;
-		assertThat(exception.getErrorCode().name())
+		assertThat(exception.getErrorType().name())
 			.isEqualTo("RESERVATION_CANCELLATION_DEADLINE_PASSED");
-		assertThat(exception.getErrorCode().getCode()).isEqualTo("R015");
-		assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(exception.getErrorType().getCode().name()).isEqualTo("R015");
+		assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.CONFLICT);
 	}
 }

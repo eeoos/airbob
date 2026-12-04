@@ -197,8 +197,8 @@ class ReservationCheckInCutoffContractTest {
 		assertThat(thrown.getClass().getSimpleName())
 			.isEqualTo("ReservationCheckInClosedException");
 		BaseException exception = (BaseException)thrown;
-		assertThat(exception.getErrorCode().name()).isEqualTo("RESERVATION_CHECK_IN_CLOSED");
-		assertThat(exception.getErrorCode().getCode()).isEqualTo("R014");
-		assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(exception.getErrorType().name()).isEqualTo("RESERVATION_CHECK_IN_CLOSED");
+		assertThat(exception.getErrorType().getCode().name()).isEqualTo("R014");
+		assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.CONFLICT);
 	}
 }

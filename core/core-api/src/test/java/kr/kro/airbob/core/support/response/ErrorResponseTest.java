@@ -9,7 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.validation.MapBindingResult;
 
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 class ErrorResponseTest {
 
@@ -31,7 +31,7 @@ class ErrorResponseTest {
 		MapBindingResult bindingResult = new MapBindingResult(requestValues, "request");
 		bindingResult.rejectValue(field, "Pattern", "must match a safe pattern");
 
-		ErrorResponse response = ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE, bindingResult);
+		ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE, bindingResult);
 
 		assertThat(response.getErrors()).singleElement().satisfies(error -> {
 			assertThat(error.field()).isEqualTo(field);
@@ -46,7 +46,7 @@ class ErrorResponseTest {
 		MapBindingResult bindingResult = new MapBindingResult(requestValues, "request");
 		bindingResult.rejectValue("displayName", "Size", "must contain at least 32 characters");
 
-		ErrorResponse response = ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE, bindingResult);
+		ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE, bindingResult);
 
 		assertThat(response.getErrors()).singleElement().satisfies(error -> {
 			assertThat(error.field()).isEqualTo("displayName");

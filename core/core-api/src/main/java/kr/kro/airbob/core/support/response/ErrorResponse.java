@@ -6,7 +6,7 @@ import java.util.Locale;
 
 import org.springframework.validation.BindingResult;
 
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.Getter;
 
 @Getter
@@ -17,34 +17,34 @@ public class ErrorResponse {
 	private final String code;
 	private final List<FieldError> errors;
 
-	private ErrorResponse(final ErrorCode code, final List<FieldError> errors) {
-		this.message = code.getMessage();
-		this.status = code.getStatus().value();
+	private ErrorResponse(final ErrorType errorType, final List<FieldError> errors) {
+		this.message = errorType.getMessage();
+		this.status = errorType.getStatus().value();
 		this.errors = errors;
-		this.code = code.getCode();
+		this.code = errorType.getCode().name();
 	}
 
-	private ErrorResponse(final ErrorCode code, final FieldError fieldError) {
-		this.message = code.getMessage();
-		this.status = code.getStatus().value();
+	private ErrorResponse(final ErrorType errorType, final FieldError fieldError) {
+		this.message = errorType.getMessage();
+		this.status = errorType.getStatus().value();
 		this.errors = List.of(fieldError);
-		this.code = code.getCode();
+		this.code = errorType.getCode().name();
 	}
 
 	// 일반 에러 처리용
-	public static ErrorResponse of(final ErrorCode code) {
-		return new ErrorResponse(code, new ArrayList<>());
+	public static ErrorResponse of(final ErrorType errorType) {
+		return new ErrorResponse(errorType, new ArrayList<>());
 	}
 
 	// @Valid 에러 처리용
-	public static ErrorResponse of(final ErrorCode code, final BindingResult bindingResult) {
-		return new ErrorResponse(code, FieldError.of(bindingResult));
+	public static ErrorResponse of(final ErrorType errorType, final BindingResult bindingResult) {
+		return new ErrorResponse(errorType, FieldError.of(bindingResult));
 	}
 
 	// 커스텀 필드 에러용
-	public static ErrorResponse of(final ErrorCode code, String field, String reason) {
+	public static ErrorResponse of(final ErrorType errorType, String field, String reason) {
 		FieldError fieldError = new FieldError(field, "N/A", reason);
-		return new ErrorResponse(code, fieldError);
+		return new ErrorResponse(errorType, fieldError);
 	}
 
 	public record FieldError(

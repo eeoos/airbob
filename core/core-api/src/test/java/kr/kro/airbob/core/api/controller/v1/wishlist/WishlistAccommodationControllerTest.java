@@ -57,7 +57,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("위시리스트 숙소 API")
 class WishlistAccommodationControllerTest extends ControllerDocsTest {
@@ -160,7 +160,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("accommodationId가 없으면 400(C001)으로 거절한다")
 		void rejectsMissingAccommodationId() throws Exception {
-			documentError(mockMvc.perform(get(MEMBERSHIP).cookie(SESSION)), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(get(MEMBERSHIP).cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
 				"accommodationId 누락");
 
 			then(wishlistService).shouldHaveNoInteractions();
@@ -172,7 +172,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void rejectsNonNumericId(String accommodationId, String wishlistId) throws Exception {
 			documentError(mockMvc.perform(get(MEMBERSHIP).cookie(SESSION)
 				.param("accommodationId", accommodationId)
-				.param("wishlistId", wishlistId)), ErrorCode.INVALID_TYPE_VALUE, "accommodationId나 wishlistId가 숫자가 아님");
+				.param("wishlistId", wishlistId)), ErrorType.INVALID_TYPE_VALUE, "accommodationId나 wishlistId가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -184,11 +184,11 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> creationErrors() {
 			return Stream.of(
-				Arguments.of(new WishlistNotFoundException(), ErrorCode.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
-				Arguments.of(new WishlistAccessDeniedException(), ErrorCode.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"),
-				Arguments.of(new WishlistAccommodationDuplicateException(), ErrorCode.WISHLIST_ACCOMMODATION_DUPLICATE,
+				Arguments.of(new WishlistNotFoundException(), ErrorType.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
+				Arguments.of(new WishlistAccessDeniedException(), ErrorType.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"),
+				Arguments.of(new WishlistAccommodationDuplicateException(), ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE,
 					"같은 목록에 이미 저장한 숙소(동시 요청 포함)"),
-				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 공개 상태가 아님"));
 		}
 
@@ -217,7 +217,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void rejectsInvalidAccommodationId(String body) throws Exception {
 			documentError(mockMvc.perform(post(ITEMS, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE, "accommodation_id가 없거나 양수가 아님");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "accommodation_id가 없거나 양수가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -227,7 +227,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void rejectsNonNumericWishlistId() throws Exception {
 			documentError(mockMvc.perform(post(ITEMS, "abc").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"accommodation_id\":101}")), ErrorCode.INVALID_TYPE_VALUE, "경로의 위시리스트 ID가 숫자가 아님");
+				.content("{\"accommodation_id\":101}")), ErrorType.INVALID_TYPE_VALUE, "경로의 위시리스트 ID가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -235,7 +235,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("creationErrors")
 		@DisplayName("목록·숙소를 쓸 수 없거나 이미 저장했으면 서비스 예외의 상태와 코드로 응답한다")
-		void rejectsUnavailableWishlistOrAccommodation(BaseException error, ErrorCode expected, String situation)
+		void rejectsUnavailableWishlistOrAccommodation(BaseException error, ErrorType expected, String situation)
 			throws Exception {
 			willThrow(error).given(wishlistService).createWishlistAccommodation(42L, 101L, MEMBER_ID);
 
@@ -286,7 +286,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void rejectsInvalidMemo(String body) throws Exception {
 			documentError(mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE, "메모가 없거나 공백뿐이거나 1,024자 초과");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "메모가 없거나 공백뿐이거나 1,024자 초과");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -296,7 +296,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void rejectsNonNumericItemId() throws Exception {
 			documentError(mockMvc.perform(patch(ITEMS, "abc").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(toMemoJson("메모"))), ErrorCode.INVALID_TYPE_VALUE, "경로의 숙소 연결 ID가 숫자가 아님");
+				.content(toMemoJson("메모"))), ErrorType.INVALID_TYPE_VALUE, "경로의 숙소 연결 ID가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -309,7 +309,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			documentError(mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(toMemoJson("메모"))), ErrorCode.WISHLIST_ACCOMMODATION_ACCESS_DENIED,
+				.content(toMemoJson("메모"))), ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED,
 				"숙소 연결이 없거나 삭제됐거나 다른 회원의 것");
 		}
 	}
@@ -335,7 +335,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("숙소 연결 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericItemId() throws Exception {
-			documentError(mockMvc.perform(delete(ITEMS, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(delete(ITEMS, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 연결 ID가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
@@ -348,7 +348,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.deleteWishlistAccommodation(501L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(ITEMS, 501).cookie(SESSION)),
-				ErrorCode.WISHLIST_ACCOMMODATION_ACCESS_DENIED, "숙소 연결이 없거나 이미 삭제됐거나 다른 회원의 것");
+				ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED, "숙소 연결이 없거나 이미 삭제됐거나 다른 회원의 것");
 		}
 	}
 
@@ -358,8 +358,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> wishlistErrors() {
 			return Stream.of(
-				Arguments.of(new WishlistNotFoundException(), ErrorCode.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
-				Arguments.of(new WishlistAccessDeniedException(), ErrorCode.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"));
+				Arguments.of(new WishlistNotFoundException(), ErrorType.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
+				Arguments.of(new WishlistAccessDeniedException(), ErrorType.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"));
 		}
 
 		@Test
@@ -491,7 +491,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("위시리스트 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericWishlistId() throws Exception {
-			documentError(mockMvc.perform(get(ITEMS, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(get(ITEMS, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 위시리스트 ID가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
@@ -500,7 +500,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("wishlistErrors")
 		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, ErrorCode expected, String situation) throws Exception {
+		void rejectsUnavailableWishlist(BaseException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID));
 
 			documentError(mockMvc.perform(get(ITEMS, 42).cookie(SESSION)), expected, situation);
