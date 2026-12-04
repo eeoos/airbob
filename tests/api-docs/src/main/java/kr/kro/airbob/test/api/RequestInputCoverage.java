@@ -49,7 +49,8 @@ public final class RequestInputCoverage {
 
 	private static final Set<String> INPUT_SNIPPETS = Set.of(PATH_PARAMETERS, QUERY_PARAMETERS, REQUEST_HEADERS,
 		REQUEST_COOKIES, REQUEST_PARTS, REQUEST_FIELDS);
-	// 스니펫 템플릿이 이름 칸을 한 줄로 쓰는 형식(|`+이름+`)
+	// 스니펫 템플릿이 각 행을 빈 줄 다음의 이름 칸(|`+이름+`)으로 시작하는 형식
+	// 같은 서식의 설명 칸은 빈 줄 다음이 아니라 제외
 	private static final Pattern NAME_CELL = Pattern.compile("\\|`\\+(.+)\\+`");
 	private static final ParameterNameDiscoverer PARAMETER_NAMES = new DefaultParameterNameDiscoverer();
 
@@ -128,31 +129,50 @@ public final class RequestInputCoverage {
 	}
 
 	/**
-	 * operation 스니펫 디렉터리에서 문서에 include한 요청 입력 표(경로·쿼리·헤더·쿠키·파트)의 이름 칸
-	 * 만들어졌어도 include하지 않은 표는 공개 문서에 없어 제외
+	 * operation 스니펫 디렉터리의 요청 입력 표(경로·쿼리·헤더·쿠키·파트)에서 각 행의 이름 칸
 	 * request-fields는 유무만 기록(빈 집합)
+	 * 표가 문서에 실렸는지는 {@link #findUnincludedInputs}
 	 */
-	public static Map<String, Set<String>> readDocumentedInputs(Path operation, Set<String> included)
-		throws IOException {
+	public static Map<String, Set<String>> readDocumentedInputs(Path operation) throws IOException {
 		Map<String, Set<String>> inputs = new TreeMap<>();
-		for (String snippet : included) {
-			if (INPUT_SNIPPETS.contains(snippet)) {
-				inputs.put(snippet,
-					snippet.equals(REQUEST_FIELDS) ? Set.of() : readNames(operation.resolve(snippet + ".adoc")));
-			}
+		for (String snippet : listInputSnippets(operation)) {
+			inputs.put(snippet,
+				snippet.equals(REQUEST_FIELDS) ? Set.of() : readNames(operation.resolve(snippet + ".adoc")));
 		}
 		return inputs;
 	}
 
+	private static List<String> listInputSnippets(Path operation) throws IOException {
+		try (Stream<Path> files = Files.list(operation)) {
+			return files.map(file -> file.getFileName().toString().replaceFirst("\\.adoc$", ""))
+				.filter(INPUT_SNIPPETS::contains)
+				.sorted()
+				.toList();
+		}
+	}
+
 	private static Set<String> readNames(Path snippet) throws IOException {
+		List<String> lines = Files.readAllLines(snippet);
 		Set<String> names = new TreeSet<>();
-		for (String line : Files.readAllLines(snippet)) {
-			Matcher name = NAME_CELL.matcher(line);
-			if (name.matches()) {
+		for (int index = 1; index < lines.size(); index++) {
+			Matcher name = NAME_CELL.matcher(lines.get(index));
+			if (lines.get(index - 1).isEmpty() && name.matches()) {
 				names.add(name.group(1));
 			}
 		}
 		return names;
+	}
+
+	/**
+	 * 문서 테스트가 만들었지만 AsciiDoc이 include하지 않은 요청 입력 표
+	 * 핸들러 밖에서 읽는 입력(세션 쿠키 등)은 핸들러 입력 비교로 누락을 알 수 없어 따로 확인
+	 */
+	public static List<String> findUnincludedInputs(String operation, Path directory, Set<String> included)
+		throws IOException {
+		return listInputSnippets(directory).stream()
+			.filter(snippet -> !included.contains(snippet))
+			.map(snippet -> "Request input snippet not included in the documentation: " + operation + " " + snippet)
+			.toList();
 	}
 
 	/**

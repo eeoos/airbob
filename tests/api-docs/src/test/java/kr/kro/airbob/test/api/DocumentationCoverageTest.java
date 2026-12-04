@@ -189,6 +189,16 @@ class DocumentationCoverageTest {
 	}
 
 	@Test
+	@DisplayName("operation 스니펫 include에 옵션(lines 등)이 있으면 일부만 실릴 수 있어 실패한다")
+	void rejectsOperationIncludeAttributes() throws IOException {
+		write("index.adoc", "include::{snippets}/wishlist/create-wishlist/query-parameters.adoc[lines=1..5]\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("query-parameters.adoc[lines=1..5]");
+	}
+
+	@Test
 	@DisplayName("표 셀 안의 operation 매크로도 세지 않고 실패한다")
 	void rejectsOperationMacroInsideTableCell() throws IOException {
 		write("index.adoc", """

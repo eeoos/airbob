@@ -62,18 +62,19 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	}
 
 	@Test
-	@DisplayName("모든 /api/v1 API의 문서가 include한 스니펫에 핸들러가 읽는 요청 입력이 빠짐없이 있다")
+	@DisplayName("모든 /api/v1 API의 문서가 입력 표를 모두 싣고, 그 표에 핸들러가 읽는 요청 입력이 빠짐없이 있다")
 	void documentsEveryRequestInput() throws IOException {
 		Path snippets = DocumentedErrorsExtension.getSnippetsDirectory();
 		Map<String, Set<String>> included = DocumentationCoverage.readIncludedSnippets(DOCS.resolve("index.adoc"));
 		List<String> problems = new ArrayList<>();
 		for (HandlerMethod handler : findHandlers()) {
 			String operation = RestDocsUtils.toSnippetId(handler);
+			Path directory = snippets.resolve(operation);
+			problems.addAll(RequestInputCoverage.findUnincludedInputs(operation, directory,
+				included.getOrDefault(operation, Set.of())));
 			problems.addAll(RequestInputCoverage.findProblems(operation,
 				RequestInputCoverage.readHandlerInputs(handler, ApiDocumentationCoverageTest::readProjectInputs),
-				RequestInputCoverage.readDocumentedInputs(snippets.resolve(operation),
-					included.getOrDefault(operation, Set.of())),
-				READ_BY_SESSION_FILTER));
+				RequestInputCoverage.readDocumentedInputs(directory), READ_BY_SESSION_FILTER));
 		}
 
 		assertThat(problems).isEmpty();

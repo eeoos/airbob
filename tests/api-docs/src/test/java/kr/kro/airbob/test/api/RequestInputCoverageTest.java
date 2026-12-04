@@ -99,7 +99,7 @@ class RequestInputCoverageTest {
 	}
 
 	@Test
-	@DisplayName("include한 operation 스니펫 중 요청 입력 표의 이름 칸만 읽고, request-fields는 유무만 본다")
+	@DisplayName("operation 스니펫 중 요청 입력 표의 이름 칸만 읽고, request-fields는 유무만 본다")
 	void readsNamesOfRequestInputSnippets() throws IOException {
 		write("query-parameters.adoc", """
 			[cols="2,1,5"]
@@ -130,21 +130,44 @@ class RequestInputCoverageTest {
 		write("response-fields.adoc", fieldTable("id"));
 		write("http-request.adoc", "[source,http]\n----\nPATCH /api/v1/reviews/1 HTTP/1.1\n----\n");
 
-		assertThat(RequestInputCoverage.readDocumentedInputs(snippets.resolve(OPERATION), Set.of("query-parameters",
-			"request-cookies", "request-fields", "response-fields", "http-request"))).containsOnly(
-				entry(QUERY_PARAMETERS, Set.of("size", "cursor")),
-				entry(REQUEST_COOKIES, Set.of("SESSION_ID")),
-				entry(REQUEST_FIELDS, Set.of()));
+		assertThat(RequestInputCoverage.readDocumentedInputs(snippets.resolve(OPERATION))).containsOnly(
+			entry(QUERY_PARAMETERS, Set.of("size", "cursor")),
+			entry(REQUEST_COOKIES, Set.of("SESSION_ID")),
+			entry(REQUEST_FIELDS, Set.of()));
 	}
 
 	@Test
-	@DisplayName("만들어졌어도 include하지 않은 입력 스니펫은 문서 입력으로 보지 않는다")
-	void ignoresInputSnippetsNotIncluded() throws IOException {
-		write("query-parameters.adoc", "|===\n|이름|필수|설명\n\n|`+size+`\n|선택\n|페이지 크기\n\n|===\n");
-		write("request-fields.adoc", fieldTable("rating"));
+	@DisplayName("설명 칸이 이름 칸과 같은 코드 서식이어도 각 행의 첫 칸만 이름으로 읽는다")
+	void readsOnlyFirstCellOfEachRow() throws IOException {
+		write("query-parameters.adoc", """
+			[cols="2,1,5"]
+			|===
+			|이름|필수|설명
 
-		assertThat(RequestInputCoverage.readDocumentedInputs(snippets.resolve(OPERATION), Set.of("request-fields")))
-			.containsExactly(entry(REQUEST_FIELDS, Set.of()));
+			|`+size+`
+			|선택
+			|`+cursor+`
+
+			|===
+			""");
+
+		assertThat(RequestInputCoverage.readDocumentedInputs(snippets.resolve(OPERATION)))
+			.containsExactly(entry(QUERY_PARAMETERS, Set.of("size")));
+	}
+
+	@Test
+	@DisplayName("문서 테스트가 만들었지만 AsciiDoc이 include하지 않은 입력 표를 보고한다")
+	void reportsInputSnippetsNotIncluded() throws IOException {
+		write("query-parameters.adoc", fieldTable("size"));
+		write("request-cookies.adoc", fieldTable("SESSION_ID"));
+		write("request-fields.adoc", fieldTable("rating"));
+		write("response-fields.adoc", fieldTable("id"));
+
+		assertThat(RequestInputCoverage.findUnincludedInputs(OPERATION, snippets.resolve(OPERATION),
+			Set.of("request-fields", "http-request")))
+			.containsExactly(
+				"Request input snippet not included in the documentation: review/update-review query-parameters",
+				"Request input snippet not included in the documentation: review/update-review request-cookies");
 	}
 
 	@Test
@@ -255,7 +278,8 @@ class RequestInputCoverageTest {
 			String status, Object cursor, Long memberId) {}
 	}
 
-	public record Criteria(String keyword, @BindParam("min_price") Integer minPrice) {}
+	public record Criteria(String keyword, @BindParam("min_price") Integer minPrice) {
+	}
 
 	public static class Condition {
 
