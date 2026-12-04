@@ -31,7 +31,7 @@ class WebMvcConfigurationCorsTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = {"http://localhost:3000", "https://www.airbob.cloud"})
 	@DisplayName("로컬과 운영 프런트엔드 origin에 자격 증명을 포함한 요청을 허용한다")
-	void otherRoutesRetainExistingCorsPolicy(String allowedOrigin) throws ServletException, IOException {
+	void allowsCredentialedRequestsFromFrontendOrigins(String allowedOrigin) throws ServletException, IOException {
 		MockHttpServletRequest request = request("GET", "/api/v1/accommodations");
 		request.addHeader(HttpHeaders.ORIGIN, allowedOrigin);
 		MockHttpServletResponse response = new MockHttpServletResponse();
