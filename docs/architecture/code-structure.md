@@ -216,7 +216,7 @@ kr.kro.airbob
 ├─ core.domain.<도메인>                    @Service(Business), @Component(Implement),
 │   │                                      엔티티, 도메인 enum·예외·record
 │   └─ repository/                         Spring Data, QueryDSL, projection (Data Access)
-└─ core.support.{error,response,cursor,  BaseException·ErrorCode, ApiResponse, 커서 페이징,
+└─ core.support.{error,response,cursor,  BaseException·ErrorType·ErrorCode, ApiResponse, 커서 페이징,
        context,persistence,monitoring,    요청 사용자, BaseEntity·이력 기반, 쿼리 수 측정, 검증,
        validation,messaging}              통합 이벤트·outbox·Kafka 인프라(PR 17f)
 ```
@@ -310,6 +310,7 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지한다.**
 - **spring-javaformat, Spring Boot 4/Java 25 업그레이드, 테스트 태그 체계는 템플릿 구조 이전([이전 기록](migration-history.md))에 넣지 않았다.**
 - **API 응답 포맷(`ApiResponse`)과 OpenAPI 스냅샷은 구조를 옮기는 동안 바꾸지 않았다.**
-- **예외는 `ErrorCode` enum과 도메인별 예외 클래스를 유지한다.** `ErrorCode`가 이미 HTTP 상태·코드·메시지를 한곳에 두어 템플릿의 `ErrorType` 역할을 한다.
-  남은 차이는 `BaseException`을 상속한 도메인 예외 클래스(85개)를 `CoreException(ErrorType)` 하나로 합치는지뿐이다.
-  합치면 테스트의 예외 타입 단언을 대량으로 바꿔야 하고 구체적인 예외 타입으로 분류하기 어려워지는 데 비해 얻는 것이 적어 보류한다.
+  응답 포맷은 예외 통합이 끝난 뒤 템플릿 형식(`result`, `ErrorMessage`)으로 바꿀 예정이다. 프론트엔드와 함께 배포해야 하는 계약 변경이라 시점을 따로 정한다([이전 기록](migration-history.md)).
+- **예외는 템플릿 모델(`CoreException(ErrorType)`)로 옮기는 중이다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지)은 템플릿 모양이 되었다.
+  남은 일은 `BaseException`을 상속한 도메인 예외 클래스(85개)를 `CoreException(ErrorType)` 하나로 합치는 것이다([이전 기록](migration-history.md)).
+  합칠 때 템플릿과 달리 `CoreException`에 원인 예외를 받는 생성자를 하나 더 둔다. 로그가 스택 트레이스를 찍을 때 바꿔 던진 예외의 원인이 함께 보이게 하기 위해서다.

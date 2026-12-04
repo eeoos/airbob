@@ -59,7 +59,7 @@ Apply these to code you write or change; existing code is not rewritten for them
   values and return entity IDs as they are.
 - Name a static factory `from` when it converts one other type and `of` when it builds from several values.
 - Exceptions: a failure reported to clients with an error code is a `BaseException` subclass with an
-  `ErrorCode`; an external or infrastructure failure is a `RuntimeException` subclass named for it (client
+  `ErrorType`; an external or infrastructure failure is a `RuntimeException` subclass named for it (client
   modules do not know core exceptions); a broken invariant is `IllegalStateException` (or a subclass) and a
   bad argument is `IllegalArgumentException`.
 - Put `@Transactional` on the method that owns the transaction, usually a business method and, in a flow
@@ -72,7 +72,7 @@ Apply these to code you write or change; existing code is not rewritten for them
 - Write comments in Korean in the noun-ending note style (개조식): end each statement with a noun, add no trailing
   period, and start each statement on a new line (a long one may wrap). When you change part of an existing
   comment, rewrite that whole comment block in this style. Keep code names and types as they are. Write log
-  messages and internal exception messages in English; client-facing text comes from `ErrorCode`.
+  messages and internal exception messages in English; client-facing text comes from `ErrorType`.
 
 ## Tests
 
