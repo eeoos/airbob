@@ -1,10 +1,10 @@
-"""Deterministic PR report: CI jobs, test results, changed areas, and contract signals (no AI).
+"""결정적인 PR 보고서: CI 잡, 테스트 결과, 바뀐 영역, 계약 신호(AI 없음)
 
-  tests  JUnit XML of every Gradle module -> test-summary.json (the app job runs this)
-  facts  facts.json + report.md for a change (the report job runs this; works locally with --base/--head)
+  tests  모든 Gradle 모듈의 JUnit XML -> test-summary.json(app 잡이 실행)
+  facts  변경의 facts.json + report.md(report 잡이 실행, 로컬에서는 --base/--head로 실행 가능)
 
-Every value comes from Git, JUnit XML, or the CI `needs` context, so the report can be checked
-against its sources. A section that cannot be collected is reported as such instead of failing.
+모든 값의 출처는 Git, JUnit XML, CI `needs` 컨텍스트라 보고서를 출처와 대조 가능
+모으지 못한 절은 실패 대신 그 사실을 보고
 """
 import argparse
 import json
@@ -25,7 +25,7 @@ SCHEMA = 1
 
 MAIN = 'core/core-api/src/main/java/kr/kro/airbob/core/'
 TEST = 'core/core-api/src/test/'
-ERROR_CODES = MAIN + 'support/error/ErrorCode.java'
+ERROR_CODES = MAIN + 'support/error/ErrorType.java'
 ARCHUNIT_STORE = TEST + 'resources/archunit_store/'
 ARCHUNIT_PROPERTIES = TEST + 'resources/archunit.properties'
 SETTINGS = 'settings.gradle'
@@ -38,7 +38,7 @@ INCLUDE = re.compile(r"^\s*include\s+'([^']+)'", re.M)
 VERSION_LINE = re.compile(r'^([A-Za-z0-9_.-]+)\s*=\s*"([^"]*)"\s*$')
 REQUIRED_PLACEHOLDER = re.compile(r'\$\{([A-Z0-9_]+)\}')
 ERROR_CODE = re.compile(
-    r'^\s*([A-Z][A-Z0-9_]*)\s*\(\s*HttpStatus\.([A-Z_]+)\s*,\s*"([^"]*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*[,;]', re.M)
+    r'^\s*([A-Z][A-Z0-9_]*)\s*\(\s*HttpStatus\.([A-Z_]+)\s*,\s*ErrorCode\.([A-Z0-9]+)\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*[,;]', re.M)
 RULE_GLOB = re.compile(r'^\s*-\s*"([^"]+)"\s*$')
 ARCHUNIT_LABELS = {
     'Classes should not use repositories owned by another domain': '다른 도메인 Repository 사용',
@@ -48,7 +48,7 @@ ARCHUNIT_LABELS = {
 CI_JOBS = ('app', 'infrastructure', 'data')
 
 
-# ---------------------------------------------------------------- test results
+# ---------------------------------------------------------------- 테스트 결과
 
 def gradle_modules(settings_text):
     return [include.replace(':', '/') for include in INCLUDE.findall(settings_text)]
@@ -60,7 +60,7 @@ def first_line(text, limit=200):
 
 
 def summarize_tests(root='.'):
-    """Per module and Gradle test task: counts, per-class totals, and failed cases."""
+    """모듈·Gradle 테스트 태스크별 개수, 클래스별 합계, 실패한 경우"""
     root = Path(root)
     suites, failed, without = [], [], []
     for module in gradle_modules((root / SETTINGS).read_text()):
@@ -75,7 +75,8 @@ def summarize_tests(root='.'):
             suite = dict(module=module, task=task, tests=0, failures=0, errors=0, skipped=0, time=0.0, classes={})
             for file in files:
                 xml = ET.parse(file).getroot()
-                # The file name is the test class (also for @Nested); <testsuite name> may be a @DisplayName.
+                # 파일 이름이 테스트 클래스(@Nested 포함)
+                # <testsuite name>은 @DisplayName일 수 있음
                 name = file.name[len('TEST-'):-len('.xml')]
                 entry = suite['classes'].setdefault(name, dict(tests=0, failures=0, skipped=0, time=0.0))
                 entry['time'] += float(xml.get('time') or 0)
@@ -102,10 +103,10 @@ def summarize_tests(root='.'):
     return dict(schema=SCHEMA, suites=suites, failed=failed, modules_without_tests=without)
 
 
-# ---------------------------------------------------------------- git access
+# ---------------------------------------------------------------- git 접근
 
 class Repo:
-    """Reads files at commits through Git, so the head need not be checked out."""
+    """커밋의 파일을 Git으로 읽어 head를 체크아웃하지 않아도 되는 읽기 도구"""
 
     def __init__(self, cwd='.'):
         self.cwd = str(cwd)
@@ -130,7 +131,7 @@ class Repo:
         return contracts.name_status(comparison, lambda *args: self.git(*args))
 
 
-# ---------------------------------------------------------------- areas
+# ---------------------------------------------------------------- 영역
 
 def area_of(path):
     match = re.match(re.escape(MAIN) + r'(?:api/controller/v1|domain)/([a-z0-9]+)/', path)
@@ -187,7 +188,7 @@ def area_of(path):
 
 
 def rule_globs(repo, revision):
-    """`paths:` globs of each .claude/rules/*.md front matter."""
+    """.claude/rules/*.md 머리말마다의 `paths:` glob"""
     rules = {}
     for path in repo.ls(revision, '.claude/rules/'):
         if not path.endswith('.md'):
@@ -208,7 +209,7 @@ def rule_globs(repo, revision):
 
 
 def glob_regex(glob):
-    """Claude Code `paths:` globs: `**/` is zero or more directories, `*` and `?` stay within one segment."""
+    """Claude Code `paths:` glob 해석: `**/`는 0개 이상의 디렉터리, `*`와 `?`는 한 경로 조각 안에서만 일치"""
     pattern, i = '', 0
     while i < len(glob):
         if glob.startswith('**/', i):
@@ -238,7 +239,7 @@ def areas(paths, rules):
     return result
 
 
-# ---------------------------------------------------------------- contract signals
+# ---------------------------------------------------------------- 계약 신호
 
 def migration_signal(repo, base, entries):
     changed = [(status, path) for status, path in entries if path.startswith(contracts.MIGRATION_DIR)]
@@ -344,12 +345,12 @@ def build_signal(repo, base, head):
     return dict(modules_added=sorted(after - before), modules_removed=sorted(before - after), versions=versions)
 
 
-# ---------------------------------------------------------------- facts
+# ---------------------------------------------------------------- 사실 수집
 
 def safely(collect):
     try:
         return collect()
-    except Exception as error:  # a broken section must not hide the others
+    except Exception as error:  # 한 절이 깨져도 다른 절은 보고
         return dict(error=f'{type(error).__name__}: {first_line(str(error))}')
 
 
@@ -391,7 +392,7 @@ def collect_facts(base, head, needs=None, tests=None, pr=None, pr_head=None, cwd
         ))
 
 
-# ---------------------------------------------------------------- rendering
+# ---------------------------------------------------------------- 출력
 
 WARN = '⚠️'
 
@@ -405,7 +406,7 @@ def code(text):
 
 
 def inline(items, limit=5):
-    """A table cell listing at most `limit` items."""
+    """항목을 최대 `limit`개까지 나열하는 표 칸"""
     shown = ', '.join(items[:limit])
     return shown + (f' 외 {len(items) - limit}개' if len(items) > limit else '')
 
@@ -608,17 +609,17 @@ def signed(number):
 
 
 def build_succeeded(summary):
-    """`./gradlew build` stops at the first failure, so a failed build may have run only some modules' tests.
-    The app job keeps the summary even after a failed build, so a summary without `build_outcome`
-    (written before it was recorded) is not known to be complete."""
+    """`./gradlew build`는 첫 실패에서 멈춰 실패한 빌드는 일부 모듈의 테스트만 실행했을 수 있음
+    app 잡은 빌드가 실패해도 요약을 남기므로, `build_outcome`이 없는 요약(기록 전에 쓴 것)은
+    완전한지 알 수 없음"""
     return summary.get('build_outcome') == 'success'
 
 
 def render_test_delta(facts, baseline_sha, summary, status, searched=0):
-    """The "main 대비 테스트 증감" section.
+    """"main 대비 테스트 증감" 절
 
-    `status` is the baseline search result (pr_baseline.py): found, not_found, base_mismatch,
-    lookup_failed, or download_failed. `summary` is the main test summary when it was found.
+    `status`는 기준 검색 결과(pr_baseline.py): found, not_found, base_mismatch, lookup_failed, download_failed
+    `summary`는 찾았을 때의 main 테스트 요약
     """
     lines = ['### main 대비 테스트 증감']
     tests = facts.get('tests')
