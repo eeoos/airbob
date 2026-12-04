@@ -11,7 +11,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.NoArgsConstructor;
 
-/** 최근 본 숙소 응답. 스키마 이름은 accommodation 응답에 있던 때와 같게 유지한다. */
+/** 최근 본 숙소 응답 */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class RecentlyViewedResponse {
 

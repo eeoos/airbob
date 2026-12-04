@@ -46,7 +46,7 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
 | `common.domain.BaseEntity`, `common.history.*` | `core.support.persistence`, `core.support.persistence.history` (PR 17d. 템플릿은 `storage.db.core`에 두며, 엔티티를 storage/db-core로 옮기는 선택 단계에서 함께 옮긴다) |
 | `common.monitoring`(쿼리 수 측정, 로컬 SQL 추적) | `core.support.monitoring` (PR 17d) |
 | `common.validation` | `core.support.validation` (PR 17d) |
-| `config`(앱 설정), `config.apidocs` | `core.api.config`, `core.api.config.apidocs` (PR 17e. 템플릿의 `core.api.config` 자리. JPA 설정은 템플릿에서 storage/db-core에 있으나 엔티티와 함께 선택 단계에서 옮긴다) |
+| `config`(앱 설정), `config.apidocs` | `core.api.config`, `core.api.config.apidocs`(R11b에서 삭제) (PR 17e. 템플릿의 `core.api.config` 자리. JPA 설정은 템플릿에서 storage/db-core에 있으나 엔티티와 함께 선택 단계에서 옮긴다) |
 | `config.AccommodationDetailRedisConfig`·`AccommodationDetailRedisProperties` | `core.domain.accommodation.cache.config` (PR 17e. 숙소 상세 캐시 전용 Redis라 도메인이 자기 설정을 갖는다. 설정 클래스는 이름 규칙 PR에서 `AccommodationDetailRedisConfiguration`이 됐다) |
 | `messaging.event`, `messaging.outbox`, `messaging.infrastructure.kafka` | `core.support.messaging.event`, `.outbox`, `.kafka` (PR 17f. 모든 도메인이 쓰는 기술 인프라이고 도메인에 의존하지 않는다. 배포·스크립트 계약 테스트는 `core.support.messaging.infrastructure`) |
 | `messaging.alert` | `core.domain.operatoralert` (PR 17g. 수동 확인·DLT 사고를 Slack까지 전달하는 업무 기능이라 도메인으로 둔다. `application`은 도메인 루트로, `event`·`infrastructure.{kafka,outbox,slack}`·`monitoring`은 하위 패키지로) |
@@ -72,7 +72,7 @@ review는 accommodation(리뷰 대상), reservation(작성 자격), search(색�
   그래서 숙소의 평점 속성으로 보고 accommodation이 소유한다(엔티티, Repository, QueryDSL).
   - review는 `AccommodationReviewSummaryWriter`로 원자적 SQL 갱신을 요청한다.
   - 검색 문서 빌더는 `AccommodationReviewSummaryReader`로 읽는다.
-  - 응답 DTO는 `AccommodationResponse.ReviewSummary`다. 스키마 이름 `ReviewResponseReviewSummary`는 그대로 둔다.
+  - 응답 DTO는 `AccommodationResponse.ReviewSummary`다.
 - **리뷰 작성 가능 여부**: 게스트 예약 상세가 이미 게시한 리뷰가 있는지 확인한다. reservation이 소유한 포트 `ReservationReviewReader`를 review의 `ReviewReader`가 구현한다.
 - review가 쓰는 숙소·예약 조회는 `AccommodationReader.readPublished`와 `ReservationReader.existsPastCompletedReservationByGuest`를 거친다.
 

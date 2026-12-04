@@ -114,7 +114,7 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 | 17i | Google Geocoding HTTP 전송을 `clients/client-google-geocoding`으로(client-toss-payments 방식). URL 조립·호출·응답 DTO는 모듈로, 키·활성화·`OK` 판정·실패 매핑은 `GoogleGeocodingAdapter`에 | CI scope, 모듈 테스트 | 완료 |
 | 17j | 마무리: ArchUnit의 레거시 패키지 참조와 엄격 규칙의 `allowEmptyShould` 정리, 현재 상태·목표 구조·CLAUDE.md 갱신 | 동결 저장소 | 완료 |
 | 18 | S3 전송을 `clients/client-aws-s3`로 분리(17i와 같은 방식). 업로드·삭제는 모듈의 `S3StorageClient`로, 쓰기 허용·키 이름·CloudFront URL 변환은 `S3ImageUploader`에 | 이미지 업로드·삭제 동작 불변 | 완료 |
-| 이후 | Spring REST Docs 전환과 `tests/api-docs` 모듈. springdoc 스냅샷 태스크, `ApiDocumentationTest`, `api-docs.md`, CI scope를 대체한다 | 문서는 JAR의 `static/docs`로 옮겨 `/docs/index.html`로 제공한다 | 진행 중(OpenAPI yaml 삭제가 남음) |
+| 이후 | Spring REST Docs 전환과 `tests/api-docs` 모듈. springdoc 스냅샷 태스크, `ApiDocumentationTest`, `api-docs.md`, CI scope를 대체한다 | 문서는 JAR의 `static/docs`로 옮겨 `/docs/index.html`로 제공한다 | 진행 중(OpenAPI yaml 삭제와 요청 입력 목록 검사가 남음) |
 | 선택 | `core-enum`과 `storage/db-core`로 엔티티 분리. 분리 전에 목표를 먼저 정한다(아래 "엔티티 분리 방식") | 마이그레이션의 JAR 경로 계약 | |
 | 보류 | 예외를 템플릿의 `ErrorType`으로 통합 | [코드 구조](code-structure.md)의 "템플릿과 다르게 가는 부분"의 예외 항목 참고 | |
 

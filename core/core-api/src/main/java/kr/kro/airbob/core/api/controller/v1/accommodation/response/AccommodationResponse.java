@@ -248,7 +248,10 @@ public class AccommodationResponse {
 		}
 	}
 
-	/** 숙소의 리뷰 요약. 숙소 상세·목록, 위시리스트, 검색 응답이 함께 쓴다. 스키마 이름은 기존 계약을 유지한다. */
+	/**
+	 * 숙소의 리뷰 요약
+	 * 숙소 상세·목록, 위시리스트, 검색 응답의 공용 타입
+	 */
 	@Builder
 	public record ReviewSummary(
 		Integer totalCount,
