@@ -26,6 +26,8 @@ SCHEMA = 1
 MAIN = 'core/core-api/src/main/java/kr/kro/airbob/core/'
 TEST = 'core/core-api/src/test/'
 ERROR_CODES = MAIN + 'support/error/ErrorType.java'
+# ErrorType 도입 전 커밋의 오류 코드 파일(과거 변경 재현용)
+LEGACY_ERROR_CODES = MAIN + 'support/error/ErrorCode.java'
 ARCHUNIT_STORE = TEST + 'resources/archunit_store/'
 ARCHUNIT_PROPERTIES = TEST + 'resources/archunit.properties'
 SETTINGS = 'settings.gradle'
@@ -39,6 +41,8 @@ VERSION_LINE = re.compile(r'^([A-Za-z0-9_.-]+)\s*=\s*"([^"]*)"\s*$')
 REQUIRED_PLACEHOLDER = re.compile(r'\$\{([A-Z0-9_]+)\}')
 ERROR_CODE = re.compile(
     r'^\s*([A-Z][A-Z0-9_]*)\s*\(\s*HttpStatus\.([A-Z_]+)\s*,\s*ErrorCode\.([A-Z0-9]+)\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*[,;]', re.M)
+LEGACY_ERROR_CODE = re.compile(
+    r'^\s*([A-Z][A-Z0-9_]*)\s*\(\s*HttpStatus\.([A-Z_]+)\s*,\s*"([^"]*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*[,;]', re.M)
 RULE_GLOB = re.compile(r'^\s*-\s*"([^"]+)"\s*$')
 ARCHUNIT_LABELS = {
     'Classes should not use repositories owned by another domain': '다른 도메인 Repository 사용',
@@ -263,13 +267,20 @@ def migration_signal(repo, base, entries):
                 violations=contracts.applied_migration_violations(entries))
 
 
-def error_codes(text):
+def error_codes(text, pattern=ERROR_CODE):
     return {name: dict(status=status, code=code, message=message)
-            for name, status, code, message in ERROR_CODE.findall(text or '')}
+            for name, status, code, message in pattern.findall(text or '')}
+
+
+def error_codes_at(repo, revision):
+    text = repo.show(revision, ERROR_CODES)
+    if text is None:
+        return error_codes(repo.show(revision, LEGACY_ERROR_CODES), LEGACY_ERROR_CODE)
+    return error_codes(text)
 
 
 def error_code_signal(repo, base, head):
-    before, after = error_codes(repo.show(base, ERROR_CODES)), error_codes(repo.show(head, ERROR_CODES))
+    before, after = error_codes_at(repo, base), error_codes_at(repo, head)
     changed = []
     for name in sorted(before.keys() & after.keys()):
         for field in ('status', 'code', 'message'):
