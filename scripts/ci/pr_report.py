@@ -7,7 +7,6 @@ Every value comes from Git, JUnit XML, or the CI `needs` context, so the report 
 against its sources. A section that cannot be collected is reported as such instead of failing.
 """
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,7 +25,6 @@ SCHEMA = 1
 
 MAIN = 'core/core-api/src/main/java/kr/kro/airbob/core/'
 TEST = 'core/core-api/src/test/'
-OPENAPI = {'client': 'docs/api/openapi/client.yaml', 'admin': 'docs/api/openapi/admin.yaml'}
 ERROR_CODES = MAIN + 'support/error/ErrorCode.java'
 ARCHUNIT_STORE = TEST + 'resources/archunit_store/'
 ARCHUNIT_PROPERTIES = TEST + 'resources/archunit.properties'
@@ -41,16 +39,13 @@ VERSION_LINE = re.compile(r'^([A-Za-z0-9_.-]+)\s*=\s*"([^"]*)"\s*$')
 REQUIRED_PLACEHOLDER = re.compile(r'\$\{([A-Z0-9_]+)\}')
 ERROR_CODE = re.compile(
     r'^\s*([A-Z][A-Z0-9_]*)\s*\(\s*HttpStatus\.([A-Z_]+)\s*,\s*"([^"]*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*[,;]', re.M)
-OPENAPI_PATH = re.compile(r'^  "?(/[^"]*)"?:$')
-OPENAPI_METHOD = re.compile(r'^    (get|put|post|delete|patch|head|options|trace):$')
-OPENAPI_OPERATION_ID = re.compile(r'^      operationId: "(.*)"$')
 RULE_GLOB = re.compile(r'^\s*-\s*"([^"]+)"\s*$')
 ARCHUNIT_LABELS = {
     'Classes should not use repositories owned by another domain': '다른 도메인 Repository 사용',
     'Domain dependencies should be free of cycles': '도메인 순환 간선',
     'Entities and embeddables should not depend on web DTOs, controllers, or services': '엔티티의 DTO·서비스 의존',
 }
-CI_JOBS = ('app', 'infrastructure', 'data', 'api_docs')
+CI_JOBS = ('app', 'infrastructure', 'data')
 
 
 # ---------------------------------------------------------------- test results
@@ -143,8 +138,6 @@ def area_of(path):
         return 'domain:' + match.group(1)
     if path == MAIN + 'api/controller/GlobalExceptionHandler.java' or path.startswith(MAIN + 'support/error/'):
         return 'api:errors'
-    if path.startswith(MAIN + 'api/config/apidocs/'):
-        return 'api-docs'
     if path.startswith(MAIN + 'api/config/'):
         return 'config'
     if path.startswith(MAIN + 'api/security/'):
@@ -160,7 +153,7 @@ def area_of(path):
         return 'app'
     if path.startswith((TEST + 'java/kr/kro/airbob/architecture/', TEST + 'resources/archunit')):
         return 'architecture'
-    if path.startswith((TEST + 'java/kr/kro/airbob/apidocs/', TEST + 'resources/apidocs/', 'docs/api/')):
+    if path.startswith(('core/core-api/src/docs/', 'docs/api/')):
         return 'api-docs'
     match = re.match(re.escape(TEST) + r'java/kr/kro/airbob/core/(?:api/controller/v1|domain)/([a-z0-9]+)/', path)
     if match:
@@ -246,59 +239,6 @@ def areas(paths, rules):
 
 
 # ---------------------------------------------------------------- contract signals
-
-def openapi_operations(text):
-    """(METHOD, path) -> [operationId, digest of the operation block] from a key-sorted snapshot."""
-    operations = {}
-    if text is None:
-        return operations
-    in_paths, path, current, block, operation_id = False, None, None, [], None
-
-    def close():
-        if current:
-            operations[current] = [operation_id, hashlib.sha1('\n'.join(block).encode()).hexdigest()]
-
-    for line in text.splitlines():
-        if not line.startswith(' '):
-            close()
-            current, in_paths, path = None, line == 'paths:', None
-            continue
-        if not in_paths:
-            continue
-        match = OPENAPI_PATH.match(line)
-        if match:
-            close()
-            current, path = None, match.group(1)
-            continue
-        match = OPENAPI_METHOD.match(line)
-        if match and path:
-            close()
-            current, block, operation_id = (match.group(1).upper(), path), [line], None
-            continue
-        if current:
-            block.append(line)
-            match = OPENAPI_OPERATION_ID.match(line)
-            if match:
-                operation_id = match.group(1)
-    close()
-    return operations
-
-
-def api_signal(repo, base, head):
-    groups = {}
-    for group, path in OPENAPI.items():
-        before, after = openapi_operations(repo.show(base, path)), openapi_operations(repo.show(head, path))
-
-        def label(key, operations):
-            return f'{key[0]} {key[1]} ({operations[key][0]})'
-
-        groups[group] = dict(
-            operations=len(after),
-            added=[label(key, after) for key in sorted(after.keys() - before.keys())],
-            removed=[label(key, before) for key in sorted(before.keys() - after.keys())],
-            changed=[label(key, after) for key in sorted(after.keys() & before.keys()) if after[key] != before[key]])
-    return groups
-
 
 def migration_signal(repo, base, entries):
     changed = [(status, path) for status, path in entries if path.startswith(contracts.MIGRATION_DIR)]
@@ -442,7 +382,6 @@ def collect_facts(base, head, needs=None, tests=None, pr=None, pr_head=None, cwd
         tests=tests,
         areas=safely(lambda: areas(paths, rules if 'error' not in rules else {})),
         contracts=dict(
-            api=safely(lambda: api_signal(repo, merge_base, head)),
             migrations=safely(lambda: migration_signal(repo, merge_base, entries)),
             error_codes=safely(lambda: error_code_signal(repo, merge_base, head)),
             archunit=safely(lambda: archunit_signal(repo, merge_base, head, set(paths))),
@@ -534,21 +473,6 @@ def render_contracts(signals):
 
     def failed(signal):
         return 'error' in signal and f"{WARN} 수집 실패: {signal['error']}"
-
-    api = signals['api']
-    if failed(api):
-        rows.append(('API (OpenAPI 스냅샷)', failed(api)))
-    else:
-        parts = []
-        for group, diff in api.items():
-            if diff['added'] or diff['removed'] or diff['changed']:
-                parts.append(f"{group} +{len(diff['added'])} −{len(diff['removed'])} ~{len(diff['changed'])}")
-                notes += details(f'API {group} operation 변경',
-                                 [f'- 추가 {code(x)}' for x in diff['added']]
-                                 + [f'- 삭제 {code(x)}' for x in diff['removed']]
-                                 + [f'- 변경 {code(x)}' for x in diff['changed']])
-        counts = ', '.join(f"{group} {diff['operations']}" for group, diff in api.items())
-        rows.append(('API (OpenAPI 스냅샷)', ('; '.join(parts) if parts else '변경 없음') + f' (operation {counts})'))
 
     migrations = signals['migrations']
     if failed(migrations):
