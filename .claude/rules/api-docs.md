@@ -14,11 +14,11 @@ paths:
 - The V1 API reference is Spring REST Docs. Controller documentation tests (`ControllerDocsTest`
   subclasses, run by `restDocsTest`) write snippets from real MVC requests, and
   `core/core-api/src/docs/asciidoc/index.adoc` turns them into HTML. Every `/api/v1` handler must be
-  documented, and the request inputs its handler reads (path, query, header, cookie, and file part names, and
-  whether it takes a body) must match the input tables its AsciiDoc section includes, optional ones the test
-  never sends included; only the session cookie, which `SessionAuthFilter` reads outside handlers, may be
-  documented without the handler reading it (`ApiDocumentationCoverageTest`, run by `restDocsCoverageTest`
-  after `restDocsTest`). When the check cannot
+  documented, every input table its documentation test writes must be included whole (`[]`, no `lines` or
+  other options), and the request inputs its handler reads (path, query, header, cookie, and file part names,
+  and whether it takes a body) must match those tables, optional ones the test never sends included; only the
+  session cookie, which `SessionAuthFilter` reads outside handlers, may be documented without the handler
+  reading it (`ApiDocumentationCoverageTest`, run by `restDocsCoverageTest` after `restDocsTest`). When the check cannot
   classify a new kind of handler parameter, teach it the parameter in `readProjectInputs`; do not skip it.
   `CommonErrorsDocumentationTest` documents the shared session, admin, JSON body, Content-Type, and cursor
   errors of every API.
