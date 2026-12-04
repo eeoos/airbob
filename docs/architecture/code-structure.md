@@ -4,7 +4,7 @@ airbob은 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 모듈 구조와 계층 구조를 따른다. 이 문서는 지금의 모듈, 도메인 경계, 패키지, 계층과 의존 규칙을 설명한다.
 
 - 이름·설계·테스트 규칙은 [코딩 컨벤션](../development/coding-convention.md)에 있다.
-- 템플릿 구조로 옮겨 온 과정(PR 1~18)과 남은 선택 단계(REST Docs 전환, 엔티티 분리)는 [이전 기록](migration-history.md)에 있다.
+- 템플릿 구조로 옮겨 온 과정(PR 1~18)과 남은 단계(REST Docs 전환 마무리, 엔티티 분리)는 [이전 기록](migration-history.md)에 있다.
 
 ## 모듈과 도메인 경계
 

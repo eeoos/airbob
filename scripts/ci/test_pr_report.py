@@ -247,13 +247,11 @@ class CiAndRenderTests(unittest.TestCase):
             classes={'a.SlowTest': dict(tests=10, failures=failed, skipped=0, time=1.0)})],
             failed=[dict(module='core/core-api', task='test', test_class='a.SlowTest', name=f'case{i}()', message='x' * 150)
                     for i in range(failed)])
-        empty = dict(added=[], removed=[], changed=[], operations=0)
         return dict(schema=1, pr=1, base='b' * 40, head='h' * 40, pr_head='p' * 40, merge_base='m' * 40,
                     changed=[dict(status='A', path=f'docs/{i}.md') for i in range(files)],
                     scope={}, ci=pr_report.ci_jobs(self.needs()), tests=tests,
                     areas=[dict(area='docs', files=[f'docs/{i}.md' for i in range(files)], rules=[])],
-                    contracts=dict(api=dict(client=empty, admin=empty),
-                                   migrations=dict(base_latest=33, added=[], problems=[], violations=[]),
+                    contracts=dict(migrations=dict(base_latest=33, added=[], problems=[], violations=[]),
                                    error_codes=dict(count=98, added=[], removed=[], changed=[], reassigned=[]),
                                    archunit=dict(rules=[], stored_rules_changed=False, properties_changed=False),
                                    archive=dict(problems=[], changed=[]), config=dict(files=[]),

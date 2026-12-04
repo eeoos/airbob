@@ -8,7 +8,8 @@ import java.io.IOException;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -25,22 +26,21 @@ import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 @DisplayName("일반 API CORS 설정 테스트")
 class WebMvcConfigurationCorsTest {
 
-	private static final String ALLOWED_ORIGIN = "http://localhost:3000";
-
 	private final CorsFilter corsFilter = createWebMvcConfig().corsFilter().getFilter();
 
-	@Test
-	@DisplayName("기존 API 경로의 허용 origin 정책은 유지한다")
-	void otherRoutesRetainExistingCorsPolicy() throws ServletException, IOException {
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"http://localhost:3000", "https://www.airbob.cloud"})
+	@DisplayName("로컬과 운영 프런트엔드 origin에 자격 증명을 포함한 요청을 허용한다")
+	void otherRoutesRetainExistingCorsPolicy(String allowedOrigin) throws ServletException, IOException {
 		MockHttpServletRequest request = request("GET", "/api/v1/accommodations");
-		request.addHeader(HttpHeaders.ORIGIN, ALLOWED_ORIGIN);
+		request.addHeader(HttpHeaders.ORIGIN, allowedOrigin);
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		FilterChain chain = mock(FilterChain.class);
 
 		corsFilter.doFilter(request, response, chain);
 
 		then(chain).should().doFilter(request, response);
-		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isEqualTo(ALLOWED_ORIGIN);
+		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isEqualTo(allowedOrigin);
 		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS)).isEqualTo("true");
 	}
 
