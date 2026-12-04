@@ -1,6 +1,6 @@
 # 매출 통계 API
 
-필드·타입·오류 예시는 [관리자 OpenAPI](openapi/admin.yaml)의 `매출 통계`에서 확인한다.
+필드·타입·오류 예시는 [API 문서의 매출 통계](https://api.airbob.cloud/docs/index.html#revenue-stats)에서 확인한다.
 두 API 모두 로그인 세션과 현재 ACTIVE ADMIN 권한이 필요하다. 먼저 로그인하며,
 `SESSION_ID`나 회원 ID를 입력 매개변수로 전달하지 않는다.
 

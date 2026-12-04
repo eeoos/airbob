@@ -1,6 +1,6 @@
 # 최근 본 숙소 API 사용 흐름
 
-최근 본 숙소 API 3개는 모두 로그인이 필요하다. 로그인 응답의 HttpOnly `SESSION_ID` 쿠키를 브라우저가 자동 전송한다. 회원 ID나 쿠키 값을 요청 폼에 직접 입력하지 않는다. 요청·응답 구조와 오류 예시는 [client.yaml](openapi/client.yaml)의 `최근 본 숙소` 태그에서 확인한다.
+최근 본 숙소 API 3개는 모두 로그인이 필요하다. 로그인 응답의 HttpOnly `SESSION_ID` 쿠키를 브라우저가 자동 전송한다. 회원 ID나 쿠키 값을 요청에 직접 넣지 않는다. 요청·응답 구조와 오류 예시는 [API 문서의 최근 본 숙소](https://api.airbob.cloud/docs/index.html#recently-viewed)에서 확인한다.
 
 ## 기록·조회·삭제
 

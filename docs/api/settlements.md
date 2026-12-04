@@ -2,7 +2,7 @@
 
 정산 API는 결제 원장을 월별·호스트별로 집계하고 **지급 완료 상태를 기록**한다. 지급 처리 API는 은행·PG 송금 기능을 호출하지 않는다. 외부 지급 절차와 상태 기록을 구분해서 사용한다.
 
-호스트 조회는 [client.yaml](openapi/client.yaml), 관리자 집계·조회·지급 처리는 [admin.yaml](openapi/admin.yaml)의 `정산` 태그에서 확인한다. 모든 API는 로그인이 필요하며, 로그인 응답의 HttpOnly `SESSION_ID` 쿠키를 브라우저가 자동 전송한다. 회원 ID나 쿠키 값을 요청 폼에 직접 입력하지 않는다.
+호스트 조회와 관리자 집계·조회·지급 처리의 필드와 오류는 [API 문서의 정산](https://api.airbob.cloud/docs/index.html#settlement)에서 확인한다. 모든 API는 로그인이 필요하며, 로그인 응답의 HttpOnly `SESSION_ID` 쿠키를 브라우저가 자동 전송한다. 회원 ID나 쿠키 값을 요청에 직접 넣지 않는다.
 
 ## 경로와 입력
 

@@ -2,7 +2,7 @@
 
 공통 코드는 화면의 선택 목록에 사용하는 식별자와 표시명을 관리한다. 대표 그룹은 `AMENITY_TYPE`(편의시설), `ACCOMMODATION_TYPE`(숙소 유형)이며 관리자가 새 그룹을 등록할 수도 있다. 업무 API에 값을 전달할 때는 표시명 `name`이 아닌 `code`를 사용한다.
 
-공개 조회는 [client.yaml](openapi/client.yaml)의 `공통 코드`, 관리자 기능은 [admin.yaml](openapi/admin.yaml)의 `공통 코드 관리` 태그에서 확인한다. JSON 필드는 snake_case다.
+공개 조회와 관리자 기능의 요청·응답 필드와 오류는 [API 문서의 공통 코드](https://api.airbob.cloud/docs/index.html#common-code)에서 확인한다. JSON 필드는 snake_case다.
 
 ## 경로와 권한
 
@@ -16,7 +16,7 @@
 | 코드 생성 | `POST /api/v1/admin/common-codes/{group}` | 201, 생성한 코드 | 활성 ADMIN |
 | 코드 수정 | `PATCH /api/v1/admin/common-codes/{group}/{code}` | 200, 수정한 코드 | 활성 ADMIN |
 
-관리자 요청은 로그인 응답의 HttpOnly `SESSION_ID` 쿠키를 브라우저가 자동 전송한다. 세션이 없거나 만료되면 401/M004이며, 세션이 있어도 현재 활성 ADMIN이 아니면 403/M006이다. 회원 ID나 세션 값을 요청 폼에 입력하지 않는다. 공개 조회는 세션 없이도, 만료된 쿠키가 있어도 가능하다.
+관리자 요청은 로그인 응답의 HttpOnly `SESSION_ID` 쿠키를 브라우저가 자동 전송한다. 세션이 없거나 만료되면 401/M004이며, 세션이 있어도 현재 활성 ADMIN이 아니면 403/M006이다. 회원 ID나 세션 값을 요청에 직접 넣지 않는다. 공개 조회는 세션 없이도, 만료된 쿠키가 있어도 가능하다.
 
 경로의 그룹과 코드 식별자는 대문자로 정규화하므로 `amenity_type`, `wifi`도 조회·수정에 사용할 수 있다. 그룹·코드 목록에는 페이지·커서·크기 입력이 없고 전체 목록을 반환한다. 생성 응답에는 `Location` 헤더가 없으므로 `data.group_code` 또는 `data.code`를 후속 요청에 사용한다.
 
