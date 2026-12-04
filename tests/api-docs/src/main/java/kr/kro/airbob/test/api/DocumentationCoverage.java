@@ -35,6 +35,9 @@ public final class DocumentationCoverage {
 	private static final Pattern CONDITIONAL = Pattern.compile("(ifdef|ifndef|ifeval|endif)::");
 	// include::wishlist.adoc[]처럼 스니펫이 아닌 문서를 잇는 include
 	private static final Pattern DOCUMENT_INCLUDE = Pattern.compile("include::(?!\\{snippets})([^\\[\\s]+\\.adoc)\\[");
+	// include::{snippets}/common/error-code-catalog.adoc[]처럼 operation이 아닌 공통 스니펫, 문서화 판정에 쓰지 않음
+	private static final Pattern COMMON_INCLUDE = Pattern
+		.compile("include::\\{snippets}/[^/\\[\\s]+/[^/\\[\\s]+\\.adoc\\[]\\s*");
 
 	private DocumentationCoverage() {}
 
@@ -71,6 +74,9 @@ public final class DocumentationCoverage {
 	 * 문서화 인정(성공 요청 스니펫)과 오류 표 include 판정은 {@link #findProblems}
 	 * index.adoc에서 시작해 include한 문서를 따라가고, 주석 처리한 줄은 제외
 	 * asciidoctor처럼 줄 맨 앞의 include와 주석만 인정, 조건부 구문(ifdef 등)은 해석하지 않고 실패
+	 * 스니펫·문서 include는 옵션 없는 []만 인정, lines 등 옵션은 일부만 실을 수 있어 실패
+	 * 같은 operation 스니펫을 두 번 include하면 다른 API 절에 실렸을 수 있어 실패
+	 * include는 스니펫·공통 스니펫·하위 문서 세 형태만 인정, 그 밖의 include 줄과 같은 문서의 재포함(순환 포함)은 실패
 	 * 스니펫은 include로만 싣고, REST Docs의 operation 매크로는 줄 어디에 있든(표 셀, 소스 예제 포함) 세지 않고 실패
 	 */
 	public static Map<String, Set<String>> readIncludedSnippets(Path index) throws IOException {
@@ -82,7 +88,9 @@ public final class DocumentationCoverage {
 	private static void readDocument(Path document, Map<String, Set<String>> snippets, Set<Path> visited)
 		throws IOException {
 		if (!visited.add(document)) {
-			return;
+			throw new IllegalStateException(
+				"A document is included more than once or in a cycle, so its snippets would be counted once: "
+					+ document);
 		}
 		boolean inBlockComment = false;
 		for (String line : Files.readAllLines(document)) {
@@ -106,10 +114,29 @@ public final class DocumentationCoverage {
 			Matcher operation = OPERATION_INCLUDE.matcher(line);
 			Matcher include = DOCUMENT_INCLUDE.matcher(line);
 			if (operation.lookingAt()) {
-				snippets.computeIfAbsent(operation.group(1), id -> new TreeSet<>()).add(operation.group(2));
+				requireWholeInclude(line, operation.end(), document);
+				if (!snippets.computeIfAbsent(operation.group(1), id -> new TreeSet<>()).add(operation.group(2))) {
+					throw new IllegalStateException("An operation snippet is included more than once, so it may appear "
+						+ "in another API's section: " + line + " in " + document);
+				}
 			} else if (include.lookingAt()) {
+				requireWholeInclude(line, include.end(), document);
 				readDocument(document.resolveSibling(include.group(1)).normalize(), snippets, visited);
+			} else if (line.startsWith("include::") && !COMMON_INCLUDE.matcher(line).matches()) {
+				throw new IllegalStateException("Unsupported include form for the coverage check; use "
+					+ "{snippets}/<controller>/<method>/<snippet>.adoc[], {snippets}/<group>/<snippet>.adoc[] or "
+					+ "<document>.adoc[]: " + line + " in " + document);
 			}
+		}
+	}
+
+	/**
+	 * {@code end}는 include 대상 뒤 여는 괄호 다음 위치, 옵션 없이 닫히지 않으면 실패
+	 */
+	private static void requireWholeInclude(String line, int end, Path document) {
+		if (!line.substring(end).stripTrailing().equals("]")) {
+			throw new IllegalStateException("Include attributes can publish only part of the included file and are not "
+				+ "supported by the coverage check; include the whole file with []: " + line + " in " + document);
 		}
 	}
 

@@ -2,19 +2,14 @@ package kr.kro.airbob.core.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.beans.PropertyDescriptor;
-import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
@@ -24,7 +19,6 @@ import org.springframework.web.bind.annotation.BindParam;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.support.BindParamNameResolver;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.annotation.ModelAttributeMethodProcessor;
 import org.springframework.web.method.annotation.RequestParamMapMethodArgumentResolver;
@@ -37,6 +31,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import jakarta.servlet.http.Part;
 import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
+import kr.kro.airbob.test.api.RequestInputCoverage;
 import kr.kro.airbob.test.api.RestDocsUtils;
 
 /**
@@ -149,20 +144,7 @@ class MemberIdentityInputTest extends ControllerDocsTest {
 		if (!(resolver instanceof ModelAttributeMethodProcessor)) {
 			return List.of();
 		}
-		Class<?> type = parameter.getParameterType();
-		Constructor<?> constructor = BeanUtils.getResolvableConstructor(type);
-		String[] parameterNames = BeanUtils.getParameterNames(constructor);
-		BindParamNameResolver aliases = new BindParamNameResolver();
-		Stream<String> constructorNames = IntStream.range(0, parameterNames.length)
-			.mapToObj(index -> {
-				String alias = aliases.resolveName(
-					MethodParameter.forFieldAwareConstructor(constructor, index, parameterNames[index]));
-				return alias == null ? parameterNames[index] : alias;
-			});
-		Stream<String> setterNames = Stream.of(BeanUtils.getPropertyDescriptors(type))
-			.filter(property -> property.getWriteMethod() != null)
-			.map(PropertyDescriptor::getName);
-		return Stream.concat(constructorNames, setterNames).distinct().toList();
+		return List.copyOf(RequestInputCoverage.findModelAttributeNames(parameter.getParameterType()));
 	}
 
 	/**

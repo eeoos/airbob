@@ -7,9 +7,9 @@ configurations {
 	compileOnly {
 		extendsFrom annotationProcessor
 	}
-	// Spring REST Docs' Asciidoctor extension: sets {snippets} for index.adoc.
+	// Spring REST Docs의 Asciidoctor 확장, index.adoc의 {snippets} 속성 설정
 	asciidoctorExt
-	// Resolve only the library used by the offline Python/Java credential contract.
+	// 오프라인 Python·Java 자격 증명 계약 테스트가 쓰는 라이브러리만 해석
 	growthBContractTestRuntime {
 		canBeConsumed = false
 		canBeResolved = true
@@ -36,39 +36,39 @@ dependencies {
 	// Spring Web
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 
-	//Spring Validation
+	// Spring Validation
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 
 	// Spring Data JPA
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 
-	//해싱
+	// 해싱
 	implementation libs.jbcrypt
 
-	//httpclient
+	// HTTP 클라이언트
 	implementation 'org.apache.httpcomponents.client5:httpclient5'
 
-	//elasticsearch
+	// Elasticsearch
 	implementation 'org.springframework.boot:spring-boot-starter-data-elasticsearch'
 	implementation 'co.elastic.clients:elasticsearch-java'
 
-	// retry
+	// 재시도
 	implementation 'org.springframework.retry:spring-retry'
 
-	// aop
+	// AOP
 	implementation 'org.springframework.boot:spring-boot-starter-aop'
 
-	//Redis
+	// Redis
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
-	//Redisson
+	// Redisson
 	implementation libs.redisson
 
 	// Caffeine (공통 코드 로컬 캐시 + TTL)
 	implementation 'com.github.ben-manes.caffeine:caffeine'
 
-	// Flyway. Migrations stay in this module's resources so the boot JAR keeps
-	// BOOT-INF/classes/db/migration, which archived AWS lab tools read.
+	// Flyway
+	// 보관한 AWS 실험 도구가 boot JAR의 BOOT-INF/classes/db/migration을 읽어 마이그레이션은 이 모듈 리소스에 유지
 	implementation 'org.flywaydb:flyway-core'
 	implementation 'org.flywaydb:flyway-mysql'
 
@@ -80,7 +80,7 @@ dependencies {
 	compileOnly 'com.mysql:mysql-connector-j'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 
-	// 로컬 SQL 진단 전용. 운영 bootJar에는 포함하지 않는다.
+	// 로컬 SQL 진단 전용, 운영 bootJar 미포함
 	compileOnly libs.p6spy
 	developmentOnly libs.p6spy
 	testImplementation libs.p6spy
@@ -94,17 +94,17 @@ dependencies {
 	// Commons Lang
 	implementation libs.commons.lang3
 
-	// Coordinate-based IANA time zone resolution
+	// 좌표 기반 IANA 시간대 판별
 	implementation libs.timeshape
 
 	// Jackson CSV
 	implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-csv'
 
-	// Json
+	// JSON
 	implementation libs.org.json
 
-	// Health indicators and metrics used directly by application code.
-	// The actuator starter and the Prometheus registry come from support:monitoring.
+	// 애플리케이션 코드가 직접 쓰는 헬스 인디케이터와 메트릭
+	// actuator 스타터와 Prometheus 레지스트리는 support:monitoring에서 제공
 	implementation 'org.springframework.boot:spring-boot-actuator'
 	implementation 'io.micrometer:micrometer-core'
 	testImplementation 'io.micrometer:micrometer-registry-prometheus'
@@ -112,7 +112,7 @@ dependencies {
 	// 테스트
 	testImplementation 'org.springframework.kafka:spring-kafka-test'
 
-	//query dsl
+	// QueryDSL
 	implementation variantOf(libs.querydsl.jpa) { classifier('jakarta') }
 	annotationProcessor variantOf(libs.querydsl.apt) { classifier('jakarta') }
 	annotationProcessor 'jakarta.annotation:jakarta.annotation-api'
@@ -120,14 +120,14 @@ dependencies {
 
 	// 테스트
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	// Controller documentation tests (Spring REST Docs) and the Asciidoctor extension for their snippets
+	// 컨트롤러 문서 테스트(Spring REST Docs)와 그 스니펫용 Asciidoctor 확장
 	testImplementation project(':tests:api-docs')
 	asciidoctorExt 'org.springframework.restdocs:spring-restdocs-asciidoctor'
-	// Layer and dependency rules (src/test/java/kr/kro/airbob/architecture)
+	// 계층·의존성 규칙(src/test/java/kr/kro/airbob/architecture)
 	testImplementation libs.archunit.junit5
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-	//test container
+	// Testcontainers
 	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
 	testImplementation 'org.testcontainers:junit-jupiter'
 	testImplementation 'org.testcontainers:mysql'
@@ -135,9 +135,8 @@ dependencies {
 	testImplementation 'org.testcontainers:testcontainers'
 }
 
-// Deployment, CI, and archived tooling read these artifacts from the repository root
-// (build/libs/airbob.jar, build/growth-b-contract-test-runtime), so core-api keeps
-// writing them there instead of core/core-api/build.
+// 배포·CI·보관 도구가 저장소 루트의 산출물(build/libs/airbob.jar, build/growth-b-contract-test-runtime)을 읽음
+// 그래서 core-api도 core/core-api/build가 아닌 루트 build에 작성
 def rootBuildDirectory = rootProject.layout.buildDirectory
 
 tasks.register('prepareGrowthBContractTestRuntime', Sync) {
@@ -147,24 +146,25 @@ tasks.register('prepareGrowthBContractTestRuntime', Sync) {
 	into rootBuildDirectory.dir('growth-b-contract-test-runtime')
 }
 
-// Tests read docker/, scripts/, infra/, monitoring/, and docs/ relative to the repository root.
-// restDocsTest is the exception: it runs in this module (see below).
-tasks.withType(Test).matching { it.name != 'restDocsTest' }.configureEach {
+// 테스트는 docker/, scripts/, infra/, monitoring/, docs/를 저장소 루트 기준으로 읽음
+// 예외는 이 모듈에서 실행하는 restDocsTest와 restDocsCoverageTest(아래)
+tasks.withType(Test).matching { !(it.name in ['restDocsTest', 'restDocsCoverageTest']) }.configureEach {
 	workingDir = rootProject.projectDir
 }
 
 tasks.named('test') {
-	// Full local builds ran out of the default 512 MiB test JVM heap while ArchUnit imported kr.kro.airbob classes.
+	// 전체 로컬 빌드에서 ArchUnit이 kr.kro.airbob 클래스를 가져오는 동안 기본 512MiB 테스트 JVM 힙 부족
 	maxHeapSize = '1g'
-	// REST Docs tests run in restDocsTest, which also writes their snippets.
+	// REST Docs 테스트는 스니펫도 함께 쓰는 restDocsTest에서 실행
 	useJUnitPlatform {
 		excludeTags 'restdocs'
 	}
 }
 
-// Spring REST Docs: controller documentation tests write snippets, and asciidoctor turns
-// src/docs/asciidoc/index.adoc into HTML (build/docs/asciidoc). check runs both, so the build fails when a
-// documentation test fails or index.adoc includes a snippet that no test wrote.
+// Spring REST Docs
+// 컨트롤러 문서 테스트가 스니펫 작성, restDocsCoverageTest가 스니펫과 AsciiDoc 원본을 핸들러와 비교
+// asciidoctor가 src/docs/asciidoc/index.adoc을 HTML(build/docs/asciidoc)로 변환
+// check가 셋 모두 실행, 문서 테스트 실패·문서에 없는 API나 요청 입력·어느 테스트도 쓰지 않은 스니펫 include 시 빌드 실패
 def snippetsDirectory = layout.buildDirectory.dir('generated-snippets')
 
 def restDocsTest = tasks.register('restDocsTest', Test) {
@@ -174,30 +174,48 @@ def restDocsTest = tasks.register('restDocsTest', Test) {
 	classpath = sourceSets.test.runtimeClasspath
 	useJUnitPlatform {
 		includeTags 'restdocs'
+		excludeTags 'restdocs-coverage'
 	}
-	// In this module, Spring REST Docs' default output (build/generated-snippets) and DocumentedErrorsExtension's error
-	// tables both land in snippetsDirectory, as they do when an IDE runs the tests from the module directory.
-	// SnippetOutputDirectoryTest checks that the two agree.
+	// 이 모듈에서 실행해 Spring REST Docs 기본 출력(build/generated-snippets)과 DocumentedErrorsExtension의 오류 표가
+	// 모두 snippetsDirectory에 생성, IDE가 모듈 디렉터리에서 테스트를 실행할 때와 같음
+	// 두 위치가 같은지는 SnippetOutputDirectoryTest가 확인
 	workingDir = projectDir
 	outputs.dir snippetsDirectory
-	// ApiDocumentationCoverageTest reads the AsciiDoc sources, so editing only them must rerun this task.
-	inputs.dir(layout.projectDirectory.dir('src/docs/asciidoc'))
-		.withPropertyName('asciidocSources')
-		.withPathSensitivity(PathSensitivity.RELATIVE)
-	// DocumentedErrors keeps static state per test class, so documentation tests run one class at a time in one JVM.
+	// DocumentedErrors가 테스트 클래스별 정적 상태를 가져, 문서 테스트는 JVM 하나에서 한 클래스씩 실행
 	maxParallelForks = 1
 	systemProperty 'junit.jupiter.execution.parallel.enabled', 'false'
-	// Snippets of renamed or removed operations must not survive from an earlier run.
+	// 이름을 바꾸거나 지운 operation의 스니펫이 이전 실행에서 남지 않도록 삭제
 	doFirst {
 		delete snippetsDirectory
 	}
 }
 
-tasks.named('asciidoctor') {
+// ApiDocumentationCoverageTest는 restDocsTest가 쓴 스니펫을 읽음
+// JUnit은 한 태스크 안의 테스트 클래스 순서를 보장하지 않아 restDocsTest 뒤의 별도 태스크에서 실행
+def restDocsCoverageTest = tasks.register('restDocsCoverageTest', Test) {
+	group = 'verification'
+	description = 'Check that every API and each of its request inputs is in the REST Docs documentation.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'restdocs-coverage'
+	}
+	workingDir = projectDir
 	dependsOn restDocsTest
+	inputs.dir(snippetsDirectory)
+		.withPropertyName('snippets')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+	// AsciiDoc 원본만 고쳐도 검사 재실행
+	inputs.dir(layout.projectDirectory.dir('src/docs/asciidoc'))
+		.withPropertyName('asciidocSources')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+tasks.named('asciidoctor') {
+	dependsOn restDocsTest, restDocsCoverageTest
 	configurations 'asciidoctorExt'
 	inputs.dir snippetsDirectory
-	// index.adoc is the only document; other .adoc files are pulled in with include::.
+	// 문서는 index.adoc 하나, 나머지 .adoc은 include::로 포함
 	sources {
 		include 'index.adoc'
 	}
@@ -211,12 +229,12 @@ asciidoctorj {
 tasks.named('bootJar') {
 	archiveFileName = 'airbob.jar'
 	destinationDirectory = rootBuildDirectory.dir('libs')
-	// The API documentation HTML, served at /docs/index.html. Taking the task's output also runs asciidoctor
-	// (and so restDocsTest) first; hooking it into processResources instead would form a cycle.
+	// /docs/index.html로 제공하는 API 문서 HTML
+	// asciidoctor 태스크의 출력을 받아 문서 테스트·커버리지 검사·asciidoctor가 먼저 실행, processResources에 걸면 순환 의존
 	from(tasks.named('asciidoctor')) {
 		into 'BOOT-INF/classes/static/docs'
 	}
-	// A wrong copy path still builds, and the deployment health check does not read the docs, so check the JAR here.
+	// 복사 경로가 틀려도 빌드는 성공하고 배포 헬스 체크도 문서를 읽지 않아 여기서 JAR 확인
 	doLast {
 		def jar = archiveFile.get().asFile
 		new java.util.zip.ZipFile(jar).withCloseable { zip ->
@@ -229,5 +247,5 @@ tasks.named('bootJar') {
 }
 
 tasks.named('check') {
-	dependsOn restDocsTest, tasks.named('asciidoctor')
+	dependsOn restDocsTest, restDocsCoverageTest, tasks.named('asciidoctor')
 }

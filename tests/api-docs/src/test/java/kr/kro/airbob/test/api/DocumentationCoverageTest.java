@@ -189,6 +189,67 @@ class DocumentationCoverageTest {
 	}
 
 	@Test
+	@DisplayName("operation 스니펫 include에 옵션(lines 등)이 있으면 일부만 실릴 수 있어 실패한다")
+	void rejectsOperationIncludeAttributes() throws IOException {
+		write("index.adoc", "include::{snippets}/wishlist/create-wishlist/query-parameters.adoc[lines=1..5]\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("query-parameters.adoc[lines=1..5]");
+	}
+
+	@Test
+	@DisplayName("하위 문서 include에 옵션(lines 등)이 있으면 그 문서의 일부만 실릴 수 있어 실패한다")
+	void rejectsDocumentIncludeAttributes() throws IOException {
+		write("index.adoc", "include::wishlist.adoc[lines=1..2]\n");
+		write("wishlist.adoc", "include::{snippets}/wishlist/create-wishlist/http-request.adoc[]\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("wishlist.adoc[lines=1..2]");
+	}
+
+	@Test
+	@DisplayName("같은 operation 스니펫을 두 번 include하면 다른 API 절에 실렸을 수 있어 실패한다")
+	void rejectsOperationSnippetIncludedTwice() throws IOException {
+		write("index.adoc", """
+			include::auth.adoc[]
+			include::member.adoc[]
+			""");
+		write("auth.adoc", "include::{snippets}/auth/login/request-fields.adoc[]\n");
+		write("member.adoc", "include::{snippets}/auth/login/request-fields.adoc[]\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("auth/login/request-fields.adoc[]")
+			.hasMessageContaining("member.adoc");
+	}
+
+	@Test
+	@DisplayName("같은 하위 문서를 두 번 include하면 그 안의 스니펫이 두 번 실려 실패한다")
+	void rejectsDocumentIncludedTwice() throws IOException {
+		write("index.adoc", """
+			include::auth.adoc[]
+			include::auth.adoc[]
+			""");
+		write("auth.adoc", "include::{snippets}/auth/login/request-fields.adoc[]\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("auth.adoc");
+	}
+
+	@Test
+	@DisplayName("스니펫·공통 스니펫·하위 문서 형태가 아닌 include 줄은 세지 않고 실패한다")
+	void rejectsUnsupportedIncludeForm() throws IOException {
+		write("index.adoc", "include::{snippets}/auth//login/request-fields.adoc[]\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("include::{snippets}/auth//login/request-fields.adoc[]");
+	}
+
+	@Test
 	@DisplayName("표 셀 안의 operation 매크로도 세지 않고 실패한다")
 	void rejectsOperationMacroInsideTableCell() throws IOException {
 		write("index.adoc", """

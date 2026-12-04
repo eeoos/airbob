@@ -1,9 +1,15 @@
-// Generic Spring REST Docs support shared by the controller documentation tests in core-api
-// (template: team-dodn/spring-boot-java-template tests/api-docs). No application code here.
+// core-api 컨트롤러 문서 테스트가 함께 쓰는 범용 Spring REST Docs 지원
+// 템플릿 team-dodn/spring-boot-java-template의 tests/api-docs 대응, 애플리케이션 코드 없음
 dependencies {
 	api 'org.springframework.restdocs:spring-restdocs-mockmvc'
 	compileOnly 'org.junit.jupiter:junit-jupiter-api'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// RequestInputCoverage가 이름을 생략한 @RequestParam·@PathVariable의 이름을 매개변수 이름에서 읽음
+// core-api는 Spring Boot 플러그인이 -parameters를 켜고, 이 모듈 테스트의 예시 컨트롤러도 같은 옵션 필요
+tasks.named('compileTestJava') {
+	options.compilerArgs << '-parameters'
 }
