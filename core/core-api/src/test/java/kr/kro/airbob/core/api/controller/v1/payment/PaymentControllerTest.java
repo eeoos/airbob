@@ -206,7 +206,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 			fieldWithPath("order_id").description("주문 ID. 예약 UID와 같음"),
 			fieldWithPath("payment_key").description("결제사의 결제 키"),
 			fieldWithPath("method").description("결제 수단 표시명(예: 카드, 간편결제)"),
-			fieldWithPath("total_amount").description("최초 승인 금액"),
+			fieldWithPath("total_amount").description("최초 승인 금액(KRW, 원 단위)"),
 			fieldWithPath("balance_amount").description("취소 반영 뒤 남은 금액. 전액 취소면 0"),
 			fieldWithPath("status").description(
 				"저장된 결제 상태. 새 승인은 DONE, 전액 취소는 CANCELED, 과거 데이터는 다른 상태일 수 있음. 결제 작업 상태와 다름"),

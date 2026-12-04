@@ -2,7 +2,6 @@
 spring-boot = "3.5.8"
 spring-dependency-management = "1.1.7"
 spring-cloud-aws = "3.1.1"
-swagger-annotations = "2.2.47"
 querydsl = "5.0.0"
 redisson = "3.28.0"
 jbcrypt = "0.4"
@@ -17,7 +16,6 @@ spotless = "8.11.0"
 eclipse-formatter = "4.41"
 
 [libraries]
-swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations-jakarta", version.ref = "swagger-annotations" }
 querydsl-jpa = { module = "com.querydsl:querydsl-jpa", version.ref = "querydsl" }
 querydsl-apt = { module = "com.querydsl:querydsl-apt", version.ref = "querydsl" }
 redisson = { module = "org.redisson:redisson", version.ref = "redisson" }
