@@ -35,9 +35,6 @@ dependencies {
 
 	// Spring Web
 	implementation 'org.springframework.boot:spring-boot-starter-web'
-	// Swagger annotations left on controllers and DTOs until they are removed; nothing reads them at runtime.
-	compileOnly libs.swagger.annotations
-	testCompileOnly libs.swagger.annotations
 
 	//Spring Validation
 	implementation 'org.springframework.boot:spring-boot-starter-validation'

@@ -6,7 +6,6 @@ import java.util.Locale;
 
 import org.springframework.validation.BindingResult;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import kr.kro.airbob.core.support.error.ErrorCode;
 import lombok.Getter;
 
@@ -48,7 +47,6 @@ public class ErrorResponse {
 		return new ErrorResponse(code, fieldError);
 	}
 
-	@Schema(name = "ErrorResponseFieldError")
 	public record FieldError(
 		String field,
 		String value,

@@ -207,7 +207,7 @@ airbob/
 
 ```
 kr.kro.airbob
-├─ core.api.config                         앱 설정, 다음 PR에서 지울 옛 `@ApiErrors`(apidocs)
+├─ core.api.config                         앱 설정
 ├─ core.api.security                       세션 인증 필터, 관리자 인터셉터, @CurrentMemberId
 ├─ core.api.controller                     전역 예외 처리, 공통 웹 설정
 ├─ core.api.controller.v1.<도메인>         Controller
