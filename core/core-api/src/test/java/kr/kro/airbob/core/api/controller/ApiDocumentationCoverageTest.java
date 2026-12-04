@@ -43,28 +43,37 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	 * 테스트 작업 디렉터리(core-api 모듈) 기준의 문서 원본 위치
 	 */
 	private static final Path DOCS = Path.of("src/docs/asciidoc");
+	/**
+	 * 핸들러 밖에서 {@code SessionAuthFilter}가 읽는 세션 쿠키
+	 * 관리자 API처럼 핸들러 매개변수 없이도 문서에 둘 수 있는 입력
+	 */
+	private static final Map<String, Set<String>> READ_BY_SESSION_FILTER = Map.of(REQUEST_COOKIES,
+		Set.of(SessionCookie.NAME));
 
 	@Autowired
 	private RequestMappingHandlerMapping handlerMapping;
 
 	@Test
 	@DisplayName("모든 /api/v1 API는 문서(성공 요청 스니펫 include)에 있다")
-	void everyApiIsDocumented() throws IOException {
+	void documentsEveryApi() throws IOException {
 		// 모든 API를 옮겨 문서 대기 목록 없음
 		assertThat(DocumentationCoverage.findProblems(findSnippetIds(),
 			DocumentationCoverage.readIncludedSnippets(DOCS.resolve("index.adoc")), Set.of())).isEmpty();
 	}
 
 	@Test
-	@DisplayName("모든 /api/v1 API의 스니펫에 핸들러가 읽는 요청 입력이 빠짐없이 있다")
-	void everyRequestInputIsDocumented() throws IOException {
+	@DisplayName("모든 /api/v1 API의 문서가 include한 스니펫에 핸들러가 읽는 요청 입력이 빠짐없이 있다")
+	void documentsEveryRequestInput() throws IOException {
 		Path snippets = DocumentedErrorsExtension.getSnippetsDirectory();
+		Map<String, Set<String>> included = DocumentationCoverage.readIncludedSnippets(DOCS.resolve("index.adoc"));
 		List<String> problems = new ArrayList<>();
 		for (HandlerMethod handler : findHandlers()) {
 			String operation = RestDocsUtils.toSnippetId(handler);
 			problems.addAll(RequestInputCoverage.findProblems(operation,
 				RequestInputCoverage.readHandlerInputs(handler, ApiDocumentationCoverageTest::readProjectInputs),
-				RequestInputCoverage.readDocumentedInputs(snippets.resolve(operation))));
+				RequestInputCoverage.readDocumentedInputs(snippets.resolve(operation),
+					included.getOrDefault(operation, Set.of())),
+				READ_BY_SESSION_FILTER));
 		}
 
 		assertThat(problems).isEmpty();

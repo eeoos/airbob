@@ -21,6 +21,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.web.bind.annotation.BindParam;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -69,6 +70,13 @@ class RequestInputCoverageTest {
 	}
 
 	@Test
+	@DisplayName("@ModelAttribute 객체는 바인딩 생성자 매개변수를 @BindParam 별칭을 따라 query-parameters 입력으로 읽는다")
+	void readsConstructorParametersOfModelAttribute() throws NoSuchMethodException {
+		assertThat(readInputs("searchByCriteria", Criteria.class))
+			.containsExactly(entry(QUERY_PARAMETERS, Set.of("keyword", "min_price")));
+	}
+
+	@Test
 	@DisplayName("표준 어노테이션이 없는 매개변수는 주어진 해석으로 읽고 같은 스니펫의 입력과 합친다")
 	void mergesInputsOfOtherParameters() throws NoSuchMethodException {
 		Map<String, Set<String>> inputs = RequestInputCoverage.readHandlerInputs(
@@ -91,7 +99,7 @@ class RequestInputCoverageTest {
 	}
 
 	@Test
-	@DisplayName("operation 스니펫 중 요청 입력 표의 이름 칸만 읽고, request-fields는 유무만 본다")
+	@DisplayName("include한 operation 스니펫 중 요청 입력 표의 이름 칸만 읽고, request-fields는 유무만 본다")
 	void readsNamesOfRequestInputSnippets() throws IOException {
 		write("query-parameters.adoc", """
 			[cols="2,1,5"]
@@ -122,10 +130,21 @@ class RequestInputCoverageTest {
 		write("response-fields.adoc", fieldTable("id"));
 		write("http-request.adoc", "[source,http]\n----\nPATCH /api/v1/reviews/1 HTTP/1.1\n----\n");
 
-		assertThat(RequestInputCoverage.readDocumentedInputs(snippets.resolve(OPERATION))).containsOnly(
-			entry(QUERY_PARAMETERS, Set.of("size", "cursor")),
-			entry(REQUEST_COOKIES, Set.of("SESSION_ID")),
-			entry(REQUEST_FIELDS, Set.of()));
+		assertThat(RequestInputCoverage.readDocumentedInputs(snippets.resolve(OPERATION), Set.of("query-parameters",
+			"request-cookies", "request-fields", "response-fields", "http-request"))).containsOnly(
+				entry(QUERY_PARAMETERS, Set.of("size", "cursor")),
+				entry(REQUEST_COOKIES, Set.of("SESSION_ID")),
+				entry(REQUEST_FIELDS, Set.of()));
+	}
+
+	@Test
+	@DisplayName("만들어졌어도 include하지 않은 입력 스니펫은 문서 입력으로 보지 않는다")
+	void ignoresInputSnippetsNotIncluded() throws IOException {
+		write("query-parameters.adoc", "|===\n|이름|필수|설명\n\n|`+size+`\n|선택\n|페이지 크기\n\n|===\n");
+		write("request-fields.adoc", fieldTable("rating"));
+
+		assertThat(RequestInputCoverage.readDocumentedInputs(snippets.resolve(OPERATION), Set.of("request-fields")))
+			.containsExactly(entry(REQUEST_FIELDS, Set.of()));
 	}
 
 	@Test
@@ -133,21 +152,23 @@ class RequestInputCoverageTest {
 	void reportsHandlerInputMissingFromSnippet() {
 		assertThat(RequestInputCoverage.findProblems(OPERATION,
 			Map.of(QUERY_PARAMETERS, Set.of("size", "cursor"), PATH_PARAMETERS, Set.of("id")),
-			Map.of(QUERY_PARAMETERS, Set.of("size"))))
+			Map.of(QUERY_PARAMETERS, Set.of("size")), Map.of()))
 			.containsExactly(
 				"Undocumented request input: review/update-review path-parameters id",
 				"Undocumented request input: review/update-review query-parameters cursor");
 	}
 
 	@Test
-	@DisplayName("핸들러가 읽지 않는 문서 입력을 보고하되, 쿠키는 핸들러 밖에서도 읽어 보고하지 않는다")
+	@DisplayName("핸들러가 읽지 않는 문서 입력을 보고하되, 핸들러 밖에서 읽는 입력은 제외한다")
 	void reportsDocumentedInputHandlerDoesNotRead() {
 		assertThat(RequestInputCoverage.findProblems(OPERATION,
 			Map.of(PATH_PARAMETERS, Set.of("id")),
 			Map.of(PATH_PARAMETERS, Set.of("id", "reviewId"), REQUEST_HEADERS, Set.of("Idempotency-Key"),
-				REQUEST_COOKIES, Set.of("SESSION_ID"))))
+				REQUEST_COOKIES, Set.of("SESSION_ID", "locale")),
+			Map.of(REQUEST_COOKIES, Set.of("SESSION_ID"))))
 			.containsExactly(
 				"Documented request input the handler does not read: review/update-review path-parameters reviewId",
+				"Documented request input the handler does not read: review/update-review request-cookies locale",
 				"Documented request input the handler does not read: review/update-review request-headers "
 					+ "Idempotency-Key");
 	}
@@ -155,12 +176,12 @@ class RequestInputCoverageTest {
 	@Test
 	@DisplayName("요청 본문은 핸들러와 문서에 request-fields가 있는지만 비교한다")
 	void comparesRequestBodyByPresence() {
-		assertThat(RequestInputCoverage.findProblems(OPERATION, Map.of(REQUEST_FIELDS, Set.of()), Map.of()))
+		assertThat(RequestInputCoverage.findProblems(OPERATION, Map.of(REQUEST_FIELDS, Set.of()), Map.of(), Map.of()))
 			.containsExactly("Undocumented request input: review/update-review request-fields");
-		assertThat(RequestInputCoverage.findProblems(OPERATION, Map.of(), Map.of(REQUEST_FIELDS, Set.of())))
+		assertThat(RequestInputCoverage.findProblems(OPERATION, Map.of(), Map.of(REQUEST_FIELDS, Set.of()), Map.of()))
 			.containsExactly("Documented request input the handler does not read: review/update-review request-fields");
 		assertThat(RequestInputCoverage.findProblems(OPERATION,
-			Map.of(REQUEST_FIELDS, Set.of()), Map.of(REQUEST_FIELDS, Set.of()))).isEmpty();
+			Map.of(REQUEST_FIELDS, Set.of()), Map.of(REQUEST_FIELDS, Set.of()), Map.of())).isEmpty();
 	}
 
 	@Test
@@ -168,7 +189,7 @@ class RequestInputCoverageTest {
 	void reportsNothingWhenInputsMatch() {
 		Map<String, Set<String>> inputs = Map.of(PATH_PARAMETERS, Set.of("id"), REQUEST_COOKIES, Set.of("SESSION_ID"));
 
-		assertThat(RequestInputCoverage.findProblems(OPERATION, inputs, inputs)).isEmpty();
+		assertThat(RequestInputCoverage.findProblems(OPERATION, inputs, inputs, Map.of())).isEmpty();
 	}
 
 	private Map<String, Set<String>> readInputs(String name, Class<?>... types) throws NoSuchMethodException {
@@ -225,10 +246,16 @@ class RequestInputCoverageTest {
 			@ModelAttribute
 			Condition condition) {}
 
+		public void searchByCriteria(
+			@ModelAttribute
+			Criteria criteria) {}
+
 		public void getReviews(
 			@RequestParam
 			String status, Object cursor, Long memberId) {}
 	}
+
+	public record Criteria(String keyword, @BindParam("min_price") Integer minPrice) {}
 
 	public static class Condition {
 

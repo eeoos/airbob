@@ -2,10 +2,10 @@ package kr.kro.airbob.test.api;
 
 import java.beans.PropertyDescriptor;
 import java.io.IOException;
+import java.lang.reflect.Constructor;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +16,7 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.springframework.beans.BeanUtils;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.support.BindParamNameResolver;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.multipart.support.MultipartResolutionDelegate;
 
@@ -47,8 +49,6 @@ public final class RequestInputCoverage {
 
 	private static final Set<String> INPUT_SNIPPETS = Set.of(PATH_PARAMETERS, QUERY_PARAMETERS, REQUEST_HEADERS,
 		REQUEST_COOKIES, REQUEST_PARTS, REQUEST_FIELDS);
-	// 세션 쿠키는 인터셉터(관리자 가드 등)도 읽어, 핸들러가 읽지 않는 문서 쿠키는 문제에서 제외
-	private static final Set<String> READ_OUTSIDE_HANDLER = Set.of(REQUEST_COOKIES);
 	// 스니펫 템플릿이 이름 칸을 한 줄로 쓰는 형식(|`+이름+`)
 	private static final Pattern NAME_CELL = Pattern.compile("\\|`\\+(.+)\\+`");
 	private static final ParameterNameDiscoverer PARAMETER_NAMES = new DefaultParameterNameDiscoverer();
@@ -98,7 +98,7 @@ public final class RequestInputCoverage {
 			return Optional.of(Map.of(REQUEST_FIELDS, Set.of()));
 		}
 		if (parameter.hasParameterAnnotation(ModelAttribute.class)) {
-			return Optional.of(Map.of(QUERY_PARAMETERS, findWritableProperties(parameter.getParameterType())));
+			return Optional.of(Map.of(QUERY_PARAMETERS, findModelAttributeNames(parameter.getParameterType())));
 		}
 		return Optional.empty();
 	}
@@ -107,25 +107,38 @@ public final class RequestInputCoverage {
 		return declared.isEmpty() ? parameter.getParameterName() : declared;
 	}
 
-	private static Set<String> findWritableProperties(Class<?> type) {
-		return Arrays.stream(BeanUtils.getPropertyDescriptors(type))
+	/**
+	 * {@code @ModelAttribute} 객체가 쿼리에서 바인딩하는 이름
+	 * 바인딩 생성자 매개변수(레코드 포함, {@code @BindParam} 별칭 반영)와 setter 속성
+	 */
+	public static Set<String> findModelAttributeNames(Class<?> type) {
+		Constructor<?> constructor = BeanUtils.getResolvableConstructor(type);
+		String[] parameterNames = BeanUtils.getParameterNames(constructor);
+		BindParamNameResolver aliases = new BindParamNameResolver();
+		Stream<String> constructorNames = IntStream.range(0, parameterNames.length)
+			.mapToObj(index -> {
+				String alias = aliases.resolveName(
+					MethodParameter.forFieldAwareConstructor(constructor, index, parameterNames[index]));
+				return alias == null ? parameterNames[index] : alias;
+			});
+		Stream<String> setterNames = Stream.of(BeanUtils.getPropertyDescriptors(type))
 			.filter(property -> property.getWriteMethod() != null)
-			.map(PropertyDescriptor::getName)
-			.collect(Collectors.toSet());
+			.map(PropertyDescriptor::getName);
+		return Stream.concat(constructorNames, setterNames).collect(Collectors.toCollection(TreeSet::new));
 	}
 
 	/**
-	 * operation 스니펫 디렉터리에서 요청 입력 표(경로·쿼리·헤더·쿠키·파트)의 이름 칸
+	 * operation 스니펫 디렉터리에서 문서에 include한 요청 입력 표(경로·쿼리·헤더·쿠키·파트)의 이름 칸
+	 * 만들어졌어도 include하지 않은 표는 공개 문서에 없어 제외
 	 * request-fields는 유무만 기록(빈 집합)
 	 */
-	public static Map<String, Set<String>> readDocumentedInputs(Path operation) throws IOException {
+	public static Map<String, Set<String>> readDocumentedInputs(Path operation, Set<String> included)
+		throws IOException {
 		Map<String, Set<String>> inputs = new TreeMap<>();
-		try (Stream<Path> files = Files.list(operation)) {
-			for (Path file : files.toList()) {
-				String snippet = file.getFileName().toString().replaceFirst("\\.adoc$", "");
-				if (INPUT_SNIPPETS.contains(snippet)) {
-					inputs.put(snippet, snippet.equals(REQUEST_FIELDS) ? Set.of() : readNames(file));
-				}
+		for (String snippet : included) {
+			if (INPUT_SNIPPETS.contains(snippet)) {
+				inputs.put(snippet,
+					snippet.equals(REQUEST_FIELDS) ? Set.of() : readNames(operation.resolve(snippet + ".adoc")));
 			}
 		}
 		return inputs;
@@ -144,10 +157,11 @@ public final class RequestInputCoverage {
 
 	/**
 	 * 문서에 없는 핸들러 입력과 핸들러가 읽지 않는 문서 입력
+	 * 핸들러 밖(필터 등)에서 읽는 입력은 {@code readOutsideHandler}로 받아 문서에만 있어도 허용
 	 * 요청 본문처럼 이름이 없는 입력은 스니펫 유무로 비교
 	 */
 	public static List<String> findProblems(String operation, Map<String, Set<String>> read,
-		Map<String, Set<String>> documented) {
+		Map<String, Set<String>> documented, Map<String, Set<String>> readOutsideHandler) {
 		List<String> problems = new ArrayList<>();
 		Set<String> snippets = new TreeSet<>(read.keySet());
 		snippets.addAll(documented.keySet());
@@ -156,12 +170,21 @@ public final class RequestInputCoverage {
 				report(problems, "Undocumented request input", operation + " " + snippet, read.get(snippet),
 					documented.get(snippet));
 			}
-			if (documented.containsKey(snippet) && !READ_OUTSIDE_HANDLER.contains(snippet)) {
+			if (documented.containsKey(snippet)) {
 				report(problems, "Documented request input the handler does not read", operation + " " + snippet,
-					documented.get(snippet), read.get(snippet));
+					documented.get(snippet), union(read.get(snippet), readOutsideHandler.get(snippet)));
 			}
 		}
 		return problems;
+	}
+
+	private static Set<String> union(Set<String> first, Set<String> second) {
+		if (first == null || second == null) {
+			return first == null ? second : first;
+		}
+		Set<String> union = new TreeSet<>(first);
+		union.addAll(second);
+		return union;
 	}
 
 	/**
