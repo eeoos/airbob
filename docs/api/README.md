@@ -32,16 +32,19 @@ JDK 21에서 실행한다. 문서 테스트는 실제 Controller, DTO, Jackson �
 # 컨트롤러 문서 테스트를 실행해 스니펫을 core/core-api/build/generated-snippets/에 쓴다.
 ./gradlew :core:core-api:restDocsTest
 
-# src/docs/asciidoc/index.adoc과 스니펫으로 HTML을 만든다(restDocsTest를 먼저 실행한다).
+# 모든 API와 핸들러가 읽는 요청 입력이 문서에 있는지 확인한다(restDocsTest를 먼저 실행한다).
+./gradlew :core:core-api:restDocsCoverageTest
+
+# src/docs/asciidoc/index.adoc과 스니펫으로 HTML을 만든다(앞의 두 작업을 먼저 실행한다).
 ./gradlew :core:core-api:asciidoctor
 ```
 
-`./gradlew build`의 `check`도 두 작업을 실행한다. `bootJar`는 만든 HTML을 JAR의 `static/docs`에 넣고, 문서가 빠지면 실패한다.
+`./gradlew build`의 `check`도 세 작업을 실행한다. `bootJar`는 만든 HTML을 JAR의 `static/docs`에 넣고, 문서가 빠지면 실패한다.
 
 ## API를 수정할 때
 
 1. Controller·DTO와 실제 동작을 먼저 변경하고 관련 테스트를 수정한다.
-2. 그 컨트롤러의 REST Docs 테스트(`core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/<도메인>/`)에서 요청·응답 필드 설명과 오류 사례를 갱신한다. 문서에 없는 필드가 응답에 있으면 테스트가 실패한다.
+2. 그 컨트롤러의 REST Docs 테스트(`core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/<도메인>/`)에서 요청·응답 필드 설명과 오류 사례를 갱신한다. 문서에 없는 필드가 응답에 있으면 테스트가 실패한다. 핸들러가 읽는 경로·쿼리 매개변수, 헤더, 쿠키, 파일 파트를 더하거나 빼면 서술자도 맞춘다. 테스트가 보내지 않는 선택 매개변수도 서술자가 없으면 `ApiDocumentationCoverageTest`가 실패한다.
 3. 새 API는 도메인 문서(`core/core-api/src/docs/asciidoc/<도메인>.adoc`)에 절을 더한다. 문서화하지 않은 API가 있으면 `ApiDocumentationCoverageTest`가 실패한다.
 4. 호출 순서나 오류 처리 방법이 달라졌다면 해당 사용 가이드를 수정한다.
 5. 코드·테스트·AsciiDoc·가이드를 같은 PR에 포함한다.
@@ -50,7 +53,7 @@ JDK 21에서 실행한다. 문서 테스트는 실제 Controller, DTO, Jackson �
 
 ## 검증 범위
 
-문서 테스트는 실제 MVC 요청으로 응답 상태·필드·값과 오류 코드를 단언한다. 모든 `/api/v1` API가 문서에 있어야 하고(`ApiDocumentationCoverageTest`), 인증·관리자 권한·JSON 본문·Content-Type·커서 오류는 공통 오류 검사(`CommonErrorsDocumentationTest`)가 모든 API에 실제 요청으로 확인한다. 회원 식별자를 쿼리 입력으로 받지 않는지도 검사한다(`MemberIdentityInputTest`). 서비스는 테스트 대역이므로 아래 테스트가 업무 동작을 확인한다.
+문서 테스트는 실제 MVC 요청으로 응답 상태·필드·값과 오류 코드를 단언한다. 모든 `/api/v1` API가 문서에 있어야 하고, 핸들러가 읽는 요청 입력(경로·쿼리 매개변수, 헤더, 쿠키, 파일 파트의 이름과 요청 본문 유무)이 그 API의 스니펫과 같아야 한다(`ApiDocumentationCoverageTest`). 세션 쿠키는 인터셉터도 읽으므로 쿠키만 핸들러가 읽지 않아도 문서에 둘 수 있다. 요청 본문 필드는 본문이 있는지만 비교하므로, 테스트가 보내지 않는 선택 필드는 서술자를 직접 챙긴다. 인증·관리자 권한·JSON 본문·Content-Type·커서 오류는 공통 오류 검사(`CommonErrorsDocumentationTest`)가 모든 API에 실제 요청으로 확인한다. 회원 식별자를 쿼리 입력으로 받지 않는지도 검사한다(`MemberIdentityInputTest`). 서비스는 테스트 대역이므로 아래 테스트가 업무 동작을 확인한다.
 
 | 영역 | 추가 검증 |
 |---|---|

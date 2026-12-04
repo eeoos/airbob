@@ -32,7 +32,7 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 | PR CI | 테스트 1,968개: core-api 1,865, API 문서 85, client 모듈 18 (2026-11-24 기준) | 테스트 | CI 실패 |
 | PR CI | ArchUnit: 엄격 계층 규칙, 동결 규칙(기록된 위반 외에 새 위반이 생기면 실패), 코드·이름 규칙([코딩 컨벤션](coding-convention.md)) | 계약 검사 | CI 실패 |
 | PR CI | Spotless `spotlessCheck`: 네이버 컨벤션 포매팅과 lint([코딩 컨벤션](coding-convention.md)) | 계약 검사 | CI 실패 |
-| PR CI | Spring REST Docs(`restDocsTest`·`asciidoctor`): 모든 `/api/v1` API의 문서화(`ApiDocumentationCoverageTest`), 문서에 없는 요청·응답 필드, 없는 스니펫 include, 공통 오류 일괄 검사(`CommonErrorsDocumentationTest`), `bootJar`의 문서 포함 | 계약 검사 | CI 실패 |
+| PR CI | Spring REST Docs(`restDocsTest`·`restDocsCoverageTest`·`asciidoctor`): 모든 `/api/v1` API와 핸들러가 읽는 요청 입력의 문서화(`ApiDocumentationCoverageTest`), 문서에 없는 요청·응답 필드, 없는 스니펫 include, 공통 오류 일괄 검사(`CommonErrorsDocumentationTest`), `bootJar`의 문서 포함 | 계약 검사 | CI 실패 |
 | PR CI | 쿼리 수 고정 테스트: 예약 상세 SQL 1개(`ReservationPaymentReadQueryIntegrationTest`), 숙소 상세 쿼리 수 등 | 측정 | CI 실패 |
 | PR CI | 배포 계약 테스트: `OciDeploymentContractTest`, `MessagingDeploymentContractTest`, 모든 GitHub Action의 SHA 고정(`infra/aws/tests/image-publication-test.sh`) | 계약 검사 | CI 실패 |
 | PR 댓글 | PR 점검 보고서(`scripts/ci/pr_report.py`, `pr_baseline.py`, `pr_comment.py`): CI 잡 결과, 모듈별 테스트, main 대비 테스트 증감, 계약 신호(마이그레이션·오류 코드·ArchUnit·보관 해시·설정·빌드), 바뀐 영역 | 측정 | 표시만 한다(⚠️) |
@@ -57,13 +57,13 @@ PR 보고서의 구조는 [실행 도구 안내](../../scripts/README.md#ci-검�
 ## 비어 있는 곳
 
 - **오류 코드:** API별 오류 표는 테스트가 확인한 오류만 싣고, 서비스가 던질 수 있는 예외가 모두 표에 있는지 잇는 검사는 없다.
-- **API 입력 목록:** 모든 컨트롤러가 REST Docs 테스트를 갖지만, 테스트가 보내지 않는 새 쿼리·경로 매개변수나 요청 본문은 잡지 못한다. 핸들러의 매개변수와 문서 스니펫을 비교하는 검사가 없다.
+- **요청 본문 필드:** 입력 목록 검사는 요청 본문이 있는지만 비교한다. 테스트가 보내지 않는 새 선택 필드는 REST Docs도 이 검사도 잡지 못한다.
 - **문서의 코드 경로:** 문서 속 코드 경로와 클래스 이름이 실제와 맞는지 확인하는 검사가 없다. 패키지 이동 뒤 끊긴 링크를 사람이 읽다가 발견했다.
 - **부하 테스트 결과:** 결과를 문서 표로 옮기는 일을 사람이 한다. 표의 숫자가 원본 측정값과 맞는지 확인하는 장치도 없다.
 
 ## 작업 원칙
 
-- PR에는 실행 결과를 남긴다: 테스트 수, 실패 0, REST Docs 문서 생성(`restDocsTest`·`asciidoctor`) 결과, 측정값. "확인했다"는 말만 남기지 않는다.
+- PR에는 실행 결과를 남긴다: 테스트 수, 실패 0, REST Docs 문서 생성(`restDocsTest`·`restDocsCoverageTest`·`asciidoctor`) 결과, 측정값. "확인했다"는 말만 남기지 않는다.
 - 추정은 추정이라고 쓴다. 확인한 뒤 틀렸으면 바로잡는다(위 사례).
 - 계약을 바꾸는 결정(API, DB, 잠금 순서)은 사람이 한다.
 - 검증 장치도 코드다. 테스트하고, 과거 이력으로 재현해 본 뒤 도입한다.
