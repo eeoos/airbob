@@ -15,7 +15,7 @@ Java · Spring Boot · JPA · QueryDSL · MySQL · Redis
 
 
 Website: [Airbob](https://www.airbob.cloud/) <br>
-API 명세: [일반 회원·호스트](https://api.airbob.cloud/swagger-ui/index.html?urls.primaryName=client) · [관리자](https://api.airbob.cloud/swagger-ui/index.html?urls.primaryName=admin) <br>
+API 문서: [Airbob API](https://api.airbob.cloud/docs/index.html) <br>
 
 <details>
 <summary>체험 계정</summary>

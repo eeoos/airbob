@@ -1,6 +1,6 @@
 # Airbob API 공통 규칙
 
-요청 경로는 `/api/v1`로 시작한다. 요청·응답 JSON 필드는 `snake_case`이며, URL의 쿼리와 경로 변수 이름은 OpenAPI에 표시된 이름 그대로 사용한다. 예를 들어 검색의 `minPrice`, 리뷰의 `sortType`, 예약 목록의 `filterType`은 JSON 필드 이름 규칙으로 바꾸지 않는다.
+요청 경로는 `/api/v1`로 시작한다. 요청·응답 JSON 필드는 `snake_case`이며, URL의 쿼리와 경로 변수 이름은 [API 문서](https://api.airbob.cloud/docs/index.html)에 적힌 이름 그대로 사용한다. 예를 들어 검색의 `minPrice`, 리뷰의 `sortType`, 예약 목록의 `filterType`은 JSON 필드 이름 규칙으로 바꾸지 않는다.
 
 JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. 본문이 필요 없는 API에는 임의의 JSON을 추가하지 않는다. 응답 형식은 `application/json`이며, `Accept`를 지정한다면 이 형식을 허용해야 한다.
 
@@ -18,7 +18,7 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 {"email":"docs@example.invalid","password":"example-password"}
 ```
 
-성공 시 `Set-Cookie`로 `SESSION_ID`가 발급된다. 쿠키는 HttpOnly, Path=/, Max-Age=3600이며, 서버 세션도 발급 후 최대 1시간 유지된다. 응답 JSON에 세션 ID는 포함하지 않는다. 같은 서버의 Swagger UI에서는 브라우저가 쿠키를 자동 저장·전송한다. `GET /api/v1/auth/me`의 200 응답으로 로그인 상태를 확인한다. 회원 ID는 서버에서 결정하며, 과거 회원 데이터의 이메일·닉네임은 null일 수 있다.
+성공 시 `Set-Cookie`로 `SESSION_ID`가 발급된다. 쿠키는 HttpOnly, Path=/, Max-Age=3600이며, 서버 세션도 발급 후 최대 1시간 유지된다. 응답 JSON에 세션 ID는 포함하지 않는다. 브라우저는 같은 서버로 보내는 요청에 이 쿠키를 자동으로 저장·전송한다. `GET /api/v1/auth/me`의 200 응답으로 로그인 상태를 확인한다. 회원 ID는 서버에서 결정하며, 과거 회원 데이터의 이메일·닉네임은 null일 수 있다.
 
 로그아웃은 해당 쿠키가 가리키는 서버 세션 한 개만 무효화하고 다른 로그인 세션은 유지한다. 별도 매개변수나 요청 본문은 없으며, `SESSION_ID`를 복사하거나 Authorize에 입력할 필요가 없다. 현재 API는 브라우저의 쿠키를 삭제하는 `Set-Cookie`를 내려주지 않으므로 쿠키가 남아 있을 수 있다. 이 쿠키로 이후 인증 요청이나 로그아웃을 다시 실행하면 401/M004를 받는다. 쿠키 인증 요구 사항은 OpenAPI의 `sessionCookie` 보안 정의로 표현한다.
 
@@ -43,7 +43,7 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 
 가입 시 역할은 MEMBER, 상태는 ACTIVE로 정해진다. 성공 응답은 201과 `{"success":true}`이며 회원 ID나 세션 쿠키를 반환하지 않는다. 로그인 후 `GET /api/v1/auth/me`에서 ID를 확인한다. 탈퇴·휴면 회원을 포함해 등록된 이메일은 재사용할 수 없다. 동일 이메일로 가입이 경합해도 한 요청만 생성에 성공하고 중복 요청은 409/M002를 받는다.
 
-`PATCH /api/v1/admin/members/{memberId}/role`은 활성 ADMIN 회원만 호출할 수 있다. Swagger에서는 client 그룹에서 관리자로 로그인한 뒤 admin 그룹의 회원 관리 API를 실행한다. 경로의 `memberId`에는 변경 대상의 ID를 넣고, 요청자의 ID나 세션 ID는 직접 입력하지 않는다.
+`PATCH /api/v1/admin/members/{memberId}/role`은 활성 ADMIN 회원만 호출할 수 있다. 경로의 `memberId`에는 변경 대상의 ID를 넣고, 요청자의 ID나 세션 ID는 직접 입력하지 않는다.
 
 ```json
 {"role":"ADMIN","reason":"운영 관리자 지정"}

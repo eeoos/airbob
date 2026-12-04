@@ -175,7 +175,7 @@ PR 17j 기준으로 core-api의 애플리케이션 코드는 모두 템플릿 �
 배포, CI, 보관된 AWS 도구가 아래 경로를 읽는다. 그래서 모듈을 나눈 뒤에도 이 경로들은 유지한다.
 
 - **실행 JAR**: 루트 `build/libs/airbob.jar`. `core/core-api/build.gradle`의 `bootJar`가 루트 빌드 디렉터리에 쓴다.
-- **OpenAPI 산출물**: 루트 `build/openapi`.
+- **API 문서**: `bootJar`가 asciidoctor HTML을 JAR의 `BOOT-INF/classes/static/docs`에 넣고, 운영은 `/docs/index.html`로 제공한다.
 - **growth-b 계약 테스트 런타임**: 루트 `build/growth-b-contract-test-runtime`.
 - **마이그레이션**: `core/core-api/src/main/resources/db/migration`. JAR 안에서는 `BOOT-INF/classes/db/migration`에 들어간다.
   - growth-b 도구는 JAR의 이 경로에서 마이그레이션을 꺼낸다.
@@ -207,7 +207,7 @@ airbob/
 
 ```
 kr.kro.airbob
-├─ core.api.config                         앱 설정, OpenAPI 설정(apidocs)
+├─ core.api.config                         앱 설정, 다음 PR에서 지울 옛 `@ApiErrors`(apidocs)
 ├─ core.api.security                       세션 인증 필터, 관리자 인터셉터, @CurrentMemberId
 ├─ core.api.controller                     전역 예외 처리, 공통 웹 설정
 ├─ core.api.controller.v1.<도메인>         Controller

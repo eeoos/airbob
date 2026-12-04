@@ -27,7 +27,8 @@ tags) and `support/logging` (`logging.yml`: log levels) are imported by core-api
 `clients/*` modules hold only HTTP transport (no Spring beans of their own); core-api owns their
 properties, bean wiring, and the mapping of provider responses to domain outcomes.
 Versions live in `gradle/libs.versions.toml`. Build outputs stay at the
-repository root (`build/libs/airbob.jar`, `build/openapi`) because deployment and CI read them there.
+repository root (`build/libs/airbob.jar`) because deployment and CI read them there. The API documentation
+(Spring REST Docs HTML) ships inside that JAR under `BOOT-INF/classes/static/docs` and is served at `/docs/index.html`.
 All application code is in the template layout: `core.api` (`controller.v1.<domain>`, `config`,
 `security`), `core.domain.<domain>`, and `core.support`. The layering rules and Business inputs and outputs
 (domain records) are in `docs/architecture/code-structure.md`; follow it when adding or moving code. The finished
@@ -72,7 +73,7 @@ directly, even if you have not opened a matching file yet.
 | `cache.md` | Accommodation detail cache and its dedicated Redis |
 | `deploy-ci.md` | CI/CD, OCI deployment gates, archived AWS performance lab |
 | `database.md` | Flyway migrations, roll-forward rules, migration notes |
-| `api-docs.md` | OpenAPI contracts, API guides, snapshot regeneration, Swagger exposure |
+| `api-docs.md` | REST Docs tests and AsciiDoc, API guides, the published `/docs/index.html` |
 | `java-conventions.md` | Java naming, design and test rules that only review checks (any Java source) |
 
 ## Testing expectations
