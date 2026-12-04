@@ -226,6 +226,30 @@ class DocumentationCoverageTest {
 	}
 
 	@Test
+	@DisplayName("같은 하위 문서를 두 번 include하면 그 안의 스니펫이 두 번 실려 실패한다")
+	void rejectsDocumentIncludedTwice() throws IOException {
+		write("index.adoc", """
+			include::auth.adoc[]
+			include::auth.adoc[]
+			""");
+		write("auth.adoc", "include::{snippets}/auth/login/request-fields.adoc[]\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("auth.adoc");
+	}
+
+	@Test
+	@DisplayName("스니펫·공통 스니펫·하위 문서 형태가 아닌 include 줄은 세지 않고 실패한다")
+	void rejectsUnsupportedIncludeForm() throws IOException {
+		write("index.adoc", "include::{snippets}/auth//login/request-fields.adoc[]\n");
+
+		assertThatThrownBy(() -> DocumentationCoverage.readIncludedSnippets(docs.resolve("index.adoc")))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("include::{snippets}/auth//login/request-fields.adoc[]");
+	}
+
+	@Test
 	@DisplayName("표 셀 안의 operation 매크로도 세지 않고 실패한다")
 	void rejectsOperationMacroInsideTableCell() throws IOException {
 		write("index.adoc", """
