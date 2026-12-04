@@ -3,7 +3,6 @@ package kr.kro.airbob.core.api.controller.v1.search;
 import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest.DEFAULT_PAGE_SIZE;
 import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest.MAX_PAGE_NUMBER;
 
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -54,15 +53,12 @@ public class AccommodationSearchController {
 	})
 	@GetMapping("/v1/search/accommodations")
 	public ResponseEntity<ApiResponse<AccommodationSearchResponse.AccommodationSearchInfos>> getSearchResults(
-		@ParameterObject
 		@Valid
 		@ModelAttribute
 		AccommodationSearchRequest.MapBounds mapBounds,
-		@ParameterObject
 		@Valid
 		@ModelAttribute
 		AccommodationSearchRequest.Condition searchRequest,
-		@ParameterObject
 		@PageableDefault(size = DEFAULT_PAGE_SIZE, page = 0)
 		Pageable pageable,
 		@CurrentMemberId(required = false)

@@ -45,8 +45,6 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 			.addPathPatterns("/**")
 			.excludePathPatterns(
 				"/actuator/**",
-				"/swagger-ui/**",
-				"/v3/api-docs/**",
 				"/docs/**",
 				"/error",
 				"/favicon.ico",
