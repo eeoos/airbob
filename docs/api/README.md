@@ -53,7 +53,7 @@ JDK 21에서 실행한다. 문서 테스트는 실제 Controller, DTO, Jackson �
 
 ## 검증 범위
 
-문서 테스트는 실제 MVC 요청으로 응답 상태·필드·값과 오류 코드를 단언한다. 모든 `/api/v1` API가 문서에 있어야 하고, 핸들러가 읽는 요청 입력(경로·쿼리 매개변수, 헤더, 쿠키, 파일 파트의 이름과 요청 본문 유무)이 그 API의 스니펫과 같아야 한다(`ApiDocumentationCoverageTest`). 세션 쿠키는 인터셉터도 읽으므로 쿠키만 핸들러가 읽지 않아도 문서에 둘 수 있다. 요청 본문 필드는 본문이 있는지만 비교하므로, 테스트가 보내지 않는 선택 필드는 서술자를 직접 챙긴다. 인증·관리자 권한·JSON 본문·Content-Type·커서 오류는 공통 오류 검사(`CommonErrorsDocumentationTest`)가 모든 API에 실제 요청으로 확인한다. 회원 식별자를 쿼리 입력으로 받지 않는지도 검사한다(`MemberIdentityInputTest`). 서비스는 테스트 대역이므로 아래 테스트가 업무 동작을 확인한다.
+문서 테스트는 실제 MVC 요청으로 응답 상태·필드·값과 오류 코드를 단언한다. 모든 `/api/v1` API가 문서에 있어야 하고, 핸들러가 읽는 요청 입력(경로·쿼리 매개변수, 헤더, 쿠키, 파일 파트의 이름과 요청 본문 유무)이 그 API 절이 include한 입력 표와 같아야 한다(`ApiDocumentationCoverageTest`). 표를 만들어도 include하지 않으면 문서에 없는 것으로 본다. 핸들러 밖에서 `SessionAuthFilter`가 읽는 세션 쿠키(`SESSION_ID`)만 핸들러가 읽지 않아도 문서에 둘 수 있다. 요청 본문 필드는 본문이 있는지만 비교하므로, 테스트가 보내지 않는 선택 필드는 서술자를 직접 챙긴다. 인증·관리자 권한·JSON 본문·Content-Type·커서 오류는 공통 오류 검사(`CommonErrorsDocumentationTest`)가 모든 API에 실제 요청으로 확인한다. 회원 식별자를 쿼리 입력으로 받지 않는지도 검사한다(`MemberIdentityInputTest`). 서비스는 테스트 대역이므로 아래 테스트가 업무 동작을 확인한다.
 
 | 영역 | 추가 검증 |
 |---|---|
