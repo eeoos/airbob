@@ -15,7 +15,8 @@ paths:
   subclasses, run by `restDocsTest`) write snippets from real MVC requests, and
   `core/core-api/src/docs/asciidoc/index.adoc` turns them into HTML. Every `/api/v1` handler must be
   documented, every input table its documentation test writes must be included once and whole (`[]`, no
-  `lines` or other options, on document includes too), and the request inputs its handler reads (path, query, header, cookie, and file part names,
+  `lines` or other options, on document includes too; the check accepts only snippet, common-snippet, and
+  document includes, each document once), and the request inputs its handler reads (path, query, header, cookie, and file part names,
   and whether it takes a body) must match those tables, optional ones the test never sends included; only the
   session cookie, which `SessionAuthFilter` reads outside handlers, may be documented without the handler
   reading it (`ApiDocumentationCoverageTest`, run by `restDocsCoverageTest` after `restDocsTest`). When the check cannot
