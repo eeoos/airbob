@@ -18,9 +18,9 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(scope.classify(['config/formatter/naver-eclipse-formatter.xml']),
             dict(app=True, infrastructure=False, data=False, oci=False))
 
-    def test_api_guides_and_old_snapshots_are_documentation_only(self):
-        # The REST Docs HTML comes from core/core-api/src/docs; docs/api holds the guides and, until removed, old snapshots.
-        for path in ('docs/api/README.md', 'docs/api/openapi/client.yaml'):
+    def test_api_guides_are_documentation_only(self):
+        # REST Docs HTML의 원본은 core/core-api/src/docs, docs/api에는 사용 가이드만 존재
+        for path in ('docs/api/README.md', 'docs/api/settlements.md'):
             with self.subTest(path=path):
                 self.assertEqual(scope.classify([path]), dict(app=False, infrastructure=False, data=False, oci=False))
 
@@ -31,13 +31,13 @@ class ScopeTests(unittest.TestCase):
             dict(app=True, infrastructure=False, data=False, oci=False))
 
     def test_rest_docs_source_ships_but_documentation_tests_wait_for_the_next_deployment(self):
-        # bootJar packages the asciidoctor HTML under static/docs, so the AsciiDoc source deploys like main code.
+        # bootJar가 asciidoctor HTML을 static/docs에 넣어 AsciiDoc 원본은 main 코드처럼 배포
         self.assertEqual(scope.classify(['core/core-api/src/docs/asciidoc/index.adoc']),
             dict(app=True, infrastructure=False, data=False, oci=True))
-        # Only core-api packages documentation into the JAR.
+        # 문서를 JAR에 넣는 모듈은 core-api뿐
         self.assertEqual(scope.classify(['support/logging/src/docs/asciidoc/index.adoc']),
             dict(app=True, infrastructure=False, data=False, oci=False))
-        # Documentation tests change only the published wording; it ships with the next deployment (user decision).
+        # 문서 테스트는 공개 문구만 바꿔 다음 배포 때 함께 반영(사용자 결정)
         self.assertEqual(scope.classify([
             'core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/settlement/SettlementControllerTest.java',
             'core/core-api/src/test/resources/org/springframework/restdocs/templates/asciidoctor/response-fields.snippet',
@@ -51,7 +51,7 @@ class ScopeTests(unittest.TestCase):
                 self.assertTrue(scope.classify([path])['oci'])
         self.assertEqual(scope.classify(['tests/api-docs/src/main/java/example/RestDocsTest.java']),
             dict(app=True, infrastructure=False, data=False, oci=False))
-        # A test support module's build file runs every check like any build file, but nothing of it ships.
+        # 테스트 지원 모듈의 빌드 파일은 다른 빌드 파일처럼 모든 검사를 실행하지만 배포 대상 없음
         self.assertEqual(scope.classify(['tests/api-docs/build.gradle']),
             dict(app=True, infrastructure=True, data=True, oci=False))
 
