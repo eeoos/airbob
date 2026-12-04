@@ -1,6 +1,6 @@
 # 숙소 검색 API 사용 안내
 
-`GET /api/v1/search/accommodations`는 로그인 없이 호출할 수 있다. 요청 본문은 없고 쿼리 이름은 **camelCase**, 응답 필드는 **snake_case**다. 필드와 오류 스키마는 [client.yaml](openapi/client.yaml)의 `검색` 태그에서 확인한다.
+`GET /api/v1/search/accommodations`는 로그인 없이 호출할 수 있다. 요청 본문은 없고 쿼리 이름은 **camelCase**, 응답 필드는 **snake_case**다. 필드와 오류는 [API 문서의 숙소 검색](https://api.airbob.cloud/docs/index.html#search)에서 확인한다.
 
 유효한 `SESSION_ID` 쿠키가 있으면 본인의 활성 위시리스트 저장 여부를 함께 반환한다. 세션이 없거나 만료됐어도 검색은 가능하며 `is_in_wishlist`는 모두 `false`다. 회원 ID를 직접 입력하지 않는다.
 

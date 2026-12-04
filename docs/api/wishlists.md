@@ -1,6 +1,6 @@
 # 위시리스트 API 사용 흐름
 
-모든 위시리스트 API는 로그인이 필요하다. 로그인 응답의 HttpOnly `SESSION_ID` 쿠키를 브라우저가 자동으로 전송한다. 회원 ID나 세션 값을 요청 폼에 직접 넣지 않는다. 자세한 요청·응답 스키마와 오류 예시는 [client.yaml](openapi/client.yaml)의 `위시리스트` 태그에서 확인한다.
+모든 위시리스트 API는 로그인이 필요하다. 로그인 응답의 HttpOnly `SESSION_ID` 쿠키를 브라우저가 자동으로 전송한다. 회원 ID나 세션 값을 요청에 직접 넣지 않는다. 자세한 요청·응답 필드와 오류 예시는 [API 문서의 위시리스트](https://api.airbob.cloud/docs/index.html#wishlist)에서 확인한다.
 
 ## 목록 ID와 저장된 숙소 연결 ID
 
