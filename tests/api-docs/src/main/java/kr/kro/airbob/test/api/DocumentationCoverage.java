@@ -71,7 +71,8 @@ public final class DocumentationCoverage {
 	 * 문서화 인정(성공 요청 스니펫)과 오류 표 include 판정은 {@link #findProblems}
 	 * index.adoc에서 시작해 include한 문서를 따라가고, 주석 처리한 줄은 제외
 	 * asciidoctor처럼 줄 맨 앞의 include와 주석만 인정, 조건부 구문(ifdef 등)은 해석하지 않고 실패
-	 * 스니펫 include는 옵션 없는 []만 인정, lines 등 옵션은 표의 일부만 실을 수 있어 실패
+	 * 스니펫·문서 include는 옵션 없는 []만 인정, lines 등 옵션은 일부만 실을 수 있어 실패
+	 * 같은 operation 스니펫을 두 번 include하면 다른 API 절에 실렸을 수 있어 실패
 	 * 스니펫은 include로만 싣고, REST Docs의 operation 매크로는 줄 어디에 있든(표 셀, 소스 예제 포함) 세지 않고 실패
 	 */
 	public static Map<String, Set<String>> readIncludedSnippets(Path index) throws IOException {
@@ -107,15 +108,25 @@ public final class DocumentationCoverage {
 			Matcher operation = OPERATION_INCLUDE.matcher(line);
 			Matcher include = DOCUMENT_INCLUDE.matcher(line);
 			if (operation.lookingAt()) {
-				if (!line.substring(operation.end()).stripTrailing().equals("]")) {
-					throw new IllegalStateException("Include attributes can publish only part of a snippet and are not "
-						+ "supported by the coverage check; include the whole snippet with []: " + line + " in "
-						+ document);
+				requireWholeInclude(line, operation.end(), document);
+				if (!snippets.computeIfAbsent(operation.group(1), id -> new TreeSet<>()).add(operation.group(2))) {
+					throw new IllegalStateException("An operation snippet is included more than once, so it may appear "
+						+ "in another API's section: " + line + " in " + document);
 				}
-				snippets.computeIfAbsent(operation.group(1), id -> new TreeSet<>()).add(operation.group(2));
 			} else if (include.lookingAt()) {
+				requireWholeInclude(line, include.end(), document);
 				readDocument(document.resolveSibling(include.group(1)).normalize(), snippets, visited);
 			}
+		}
+	}
+
+	/**
+	 * {@code end}는 include 대상 뒤 여는 괄호 다음 위치, 옵션 없이 닫히지 않으면 실패
+	 */
+	private static void requireWholeInclude(String line, int end, Path document) {
+		if (!line.substring(end).stripTrailing().equals("]")) {
+			throw new IllegalStateException("Include attributes can publish only part of the included file and are not "
+				+ "supported by the coverage check; include the whole file with []: " + line + " in " + document);
 		}
 	}
 
