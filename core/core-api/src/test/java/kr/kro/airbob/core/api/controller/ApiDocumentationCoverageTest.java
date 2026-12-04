@@ -1,24 +1,42 @@
 package kr.kro.airbob.core.api.controller;
 
+import static kr.kro.airbob.test.api.RequestInputCoverage.QUERY_PARAMETERS;
+import static kr.kro.airbob.test.api.RequestInputCoverage.REQUEST_COOKIES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.MethodParameter;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import jakarta.servlet.http.HttpServletResponse;
+import kr.kro.airbob.core.api.security.CurrentMemberId;
+import kr.kro.airbob.core.api.security.SessionCookie;
+import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.test.api.DocumentationCoverage;
+import kr.kro.airbob.test.api.DocumentedErrorsExtension;
+import kr.kro.airbob.test.api.RequestInputCoverage;
 import kr.kro.airbob.test.api.RestDocsUtils;
 
+/**
+ * 문서 원본과 문서 테스트가 쓴 스니펫을 핸들러와 비교
+ * 스니펫을 읽어 {@code restDocsTest} 뒤의 {@code restDocsCoverageTest} 태스크에서 실행
+ */
+@Tag("restdocs-coverage")
 class ApiDocumentationCoverageTest extends ControllerDocsTest {
 
 	/**
@@ -33,20 +51,60 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	@DisplayName("모든 /api/v1 API는 문서(성공 요청 스니펫 include)에 있다")
 	void everyApiIsDocumented() throws IOException {
 		// 모든 API를 옮겨 문서 대기 목록 없음
-		assertThat(DocumentationCoverage.findProblems(findHandlers(),
+		assertThat(DocumentationCoverage.findProblems(findSnippetIds(),
 			DocumentationCoverage.readIncludedSnippets(DOCS.resolve("index.adoc")), Set.of())).isEmpty();
+	}
+
+	@Test
+	@DisplayName("모든 /api/v1 API의 스니펫에 핸들러가 읽는 요청 입력이 빠짐없이 있다")
+	void everyRequestInputIsDocumented() throws IOException {
+		Path snippets = DocumentedErrorsExtension.getSnippetsDirectory();
+		List<String> problems = new ArrayList<>();
+		for (HandlerMethod handler : findHandlers()) {
+			String operation = RestDocsUtils.toSnippetId(handler);
+			problems.addAll(RequestInputCoverage.findProblems(operation,
+				RequestInputCoverage.readHandlerInputs(handler, ApiDocumentationCoverageTest::readProjectInputs),
+				RequestInputCoverage.readDocumentedInputs(snippets.resolve(operation))));
+		}
+
+		assertThat(problems).isEmpty();
+	}
+
+	/**
+	 * 표준 어노테이션이 아닌 핸들러 매개변수의 요청 입력
+	 * {@code Pageable}은 검색만 쓰고 정렬은 읽지 않아 page·size만 입력
+	 */
+	private static Optional<Map<String, Set<String>>> readProjectInputs(MethodParameter parameter) {
+		CursorParam cursor = parameter.getParameterAnnotation(CursorParam.class);
+		if (cursor != null) {
+			return Optional.of(Map.of(QUERY_PARAMETERS, Set.of(cursor.sizeParam(), cursor.cursorParam())));
+		}
+		if (parameter.hasParameterAnnotation(CurrentMemberId.class)) {
+			return Optional.of(Map.of(REQUEST_COOKIES, Set.of(SessionCookie.NAME)));
+		}
+		if (parameter.getParameterType() == Pageable.class) {
+			return Optional.of(Map.of(QUERY_PARAMETERS, Set.of("page", "size")));
+		}
+		if (parameter.getParameterType() == HttpServletResponse.class) {
+			return Optional.of(Map.of());
+		}
+		return Optional.empty();
 	}
 
 	/**
 	 * /api/v1 핸들러의 스니펫 id
 	 * 서로 다른 핸들러가 같은 id를 만들면 하나만 문서화해도 통과하므로 실패 처리
 	 */
-	private Set<String> findHandlers() {
-		List<HandlerMethod> handlers = handlerMapping.getHandlerMethods().entrySet().stream()
+	private Set<String> findSnippetIds() {
+		List<HandlerMethod> handlers = findHandlers();
+		assertThat(DocumentationCoverage.findSharedSnippetIds(handlers)).isEmpty();
+		return handlers.stream().map(RestDocsUtils::toSnippetId).collect(Collectors.toCollection(TreeSet::new));
+	}
+
+	private List<HandlerMethod> findHandlers() {
+		return handlerMapping.getHandlerMethods().entrySet().stream()
 			.filter(entry -> entry.getKey().getPatternValues().stream().anyMatch(path -> path.startsWith("/api/v1/")))
 			.map(Map.Entry::getValue)
 			.toList();
-		assertThat(DocumentationCoverage.findSharedSnippetIds(handlers)).isEmpty();
-		return handlers.stream().map(RestDocsUtils::toSnippetId).collect(Collectors.toCollection(TreeSet::new));
 	}
 }
