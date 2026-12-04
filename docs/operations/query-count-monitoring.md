@@ -59,7 +59,7 @@ Airbob는 HTTP 요청 단위로 Hibernate/JPA SQL 실행 횟수를 수집해 Pro
 
 - 포함: Spring MVC 요청 스레드에서 Hibernate가 실행하는 JPA/QueryDSL SQL
 - 제외: `JdbcTemplate`, native JDBC, `@Async`, Kafka consumer, scheduler, 요청 밖 background job
-- 제외 path: `/actuator/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/error`, static resource
+- 제외 path: `/actuator/**`, `/docs/**`, `/error`, static resource
 
 Spring MVC async 요청은 최초 dispatch에서 센 쿼리와 종료 ASYNC redispatch에서 센 쿼리를 같은 request 상태로 합쳐 한 번만 기록한다. Handoff 때 컨테이너 스레드의 `ThreadLocal`은 즉시 제거하며 async worker로 전파하지 않으므로, worker 내부에서 실행한 SQL은 포함되지 않는다. Timeout/error가 Spring의 종료 redispatch로 이어지면 같은 상태를 복원하고, redispatch 없이 container가 바로 완료하면 `AsyncListener.onComplete`가 분리된 상태를 한 번 기록한다. `onTimeout`/`onError`에서는 이후 redispatch보다 먼저 표본을 확정하지 않고, 실제 terminal callback에서만 atomic하게 완료한다.
 

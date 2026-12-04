@@ -114,7 +114,7 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 | 17i | Google Geocoding HTTP 전송을 `clients/client-google-geocoding`으로(client-toss-payments 방식). URL 조립·호출·응답 DTO는 모듈로, 키·활성화·`OK` 판정·실패 매핑은 `GoogleGeocodingAdapter`에 | CI scope, 모듈 테스트 | 완료 |
 | 17j | 마무리: ArchUnit의 레거시 패키지 참조와 엄격 규칙의 `allowEmptyShould` 정리, 현재 상태·목표 구조·CLAUDE.md 갱신 | 동결 저장소 | 완료 |
 | 18 | S3 전송을 `clients/client-aws-s3`로 분리(17i와 같은 방식). 업로드·삭제는 모듈의 `S3StorageClient`로, 쓰기 허용·키 이름·CloudFront URL 변환은 `S3ImageUploader`에 | 이미지 업로드·삭제 동작 불변 | 완료 |
-| 이후 | Spring REST Docs 전환과 `tests/api-docs` 모듈. springdoc 스냅샷 태스크, `ApiDocumentationTest`, `api-docs.md`, CI scope를 대체한다 | 문서 산출물 경로를 CI·문서와 함께 바꾼다 | |
+| 이후 | Spring REST Docs 전환과 `tests/api-docs` 모듈. springdoc 스냅샷 태스크, `ApiDocumentationTest`, `api-docs.md`, CI scope를 대체한다 | 문서는 JAR의 `static/docs`로 옮겨 `/docs/index.html`로 제공한다 | 진행 중(swagger 어노테이션과 OpenAPI yaml 삭제가 남음) |
 | 선택 | `core-enum`과 `storage/db-core`로 엔티티 분리. 분리 전에 목표를 먼저 정한다(아래 "엔티티 분리 방식") | 마이그레이션의 JAR 경로 계약 | |
 | 보류 | 예외를 템플릿의 `ErrorType`으로 통합 | [코드 구조](code-structure.md)의 "템플릿과 다르게 가는 부분"의 예외 항목 참고 | |
 
@@ -179,10 +179,10 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 4. 경로 참조를 고친다.
    - `.claude/rules`의 `paths`: `**/src/**/domain/<도메인>/**/*`는 `core/domain/<도메인>`도 잡지만 컨트롤러는 잡지 못한다. 규칙 파일이 있는 도메인이면 `**/src/**/controller/v1/<도메인>/**/*`를 추가한다.
    - `docs/`의 소스 링크.
-   - `ApiDocumentationTest`의 컨트롤러 스캔은 `core.api.controller.v1`을 이미 포함한다.
+   - 옮긴 컨트롤러의 REST Docs 테스트도 같은 패키지로 옮긴다. 문서에 없는 API는 `ApiDocumentationCoverageTest`가 잡는다.
    - 직렬화된 값에 클래스 이름이 들어가는지 확인한다. 들어가면 배포 시 이미 저장된 값을 읽지 못한다.
      현재 일반 Redis 템플릿(`GenericJackson2JsonRedisSerializer`, `@class` 저장)에는 세션의 `Long`·`Boolean`·`String`만 저장된다. 최근 본 숙소는 문자열 템플릿을 쓴다.
      숙소 상세 캐시는 `AccommodationDetailCacheValue` 타입을 지정해 읽으므로 클래스 이름을 저장하지 않는다.
 5. 전체 빌드로 확인한다.
-   - 전체 테스트와 `verifyOpenApi`(스냅샷 불변)
+   - 전체 테스트와 REST Docs 문서 생성(`restDocsTest`·`asciidoctor`)
    - ArchUnit: 엄격 규칙이 이 도메인에 적용되고 통과하는지, 동결 저장소에 새 위반이 없는지

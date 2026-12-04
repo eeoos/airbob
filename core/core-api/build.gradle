@@ -35,7 +35,9 @@ dependencies {
 
 	// Spring Web
 	implementation 'org.springframework.boot:spring-boot-starter-web'
-	implementation libs.springdoc.webmvc.ui
+	// Swagger annotations left on controllers and DTOs until they are removed; nothing reads them at runtime.
+	compileOnly libs.swagger.annotations
+	testCompileOnly libs.swagger.annotations
 
 	//Spring Validation
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -121,7 +123,6 @@ dependencies {
 
 	// 테스트
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	testImplementation libs.json.schema.validator
 	// Controller documentation tests (Spring REST Docs) and the Asciidoctor extension for their snippets
 	testImplementation project(':tests:api-docs')
 	asciidoctorExt 'org.springframework.restdocs:spring-restdocs-asciidoctor'
@@ -138,10 +139,9 @@ dependencies {
 }
 
 // Deployment, CI, and archived tooling read these artifacts from the repository root
-// (build/libs/airbob.jar, build/openapi, build/growth-b-contract-test-runtime), so core-api keeps
+// (build/libs/airbob.jar, build/growth-b-contract-test-runtime), so core-api keeps
 // writing them there instead of core/core-api/build.
 def rootBuildDirectory = rootProject.layout.buildDirectory
-def versionedOpenApiDirectory = rootProject.layout.projectDirectory.dir('docs/api/openapi')
 
 tasks.register('prepareGrowthBContractTestRuntime', Sync) {
 	group = 'verification'
@@ -159,8 +159,6 @@ tasks.withType(Test).matching { it.name != 'restDocsTest' }.configureEach {
 tasks.named('test') {
 	// Full local builds ran out of the default 512 MiB test JVM heap while ArchUnit imported kr.kro.airbob classes.
 	maxHeapSize = '1g'
-	// The same tests run in isolation through the OpenAPI tasks below.
-	exclude '**/apidocs/**'
 	// REST Docs tests run in restDocsTest, which also writes their snippets.
 	useJUnitPlatform {
 		excludeTags 'restdocs'
@@ -233,45 +231,6 @@ tasks.named('bootJar') {
 	}
 }
 
-// Generate with real MVC controllers and mocked services, without application infrastructure.
-tasks.register('generateOpenApi', Test) {
-	group = 'documentation'
-	description = 'Generate and validate API contracts in build/openapi without changing source files.'
-	testClassesDirs = sourceSets.test.output.classesDirs
-	classpath = sourceSets.test.runtimeClasspath
-	include '**/apidocs/**'
-	systemProperty 'airbob.openapi.output', rootBuildDirectory.dir('openapi').get().asFile.absolutePath
-	outputs.dir rootBuildDirectory.dir('openapi')
-}
-
-tasks.register('updateOpenApi', Sync) {
-	group = 'documentation'
-	description = 'Explicitly replace the versioned OpenAPI snapshots with validated generated contracts.'
-	dependsOn tasks.named('generateOpenApi')
-	from rootBuildDirectory.dir('openapi')
-	into versionedOpenApiDirectory
-}
-
-tasks.register('verifyOpenApi') {
-	mustRunAfter tasks.named('updateOpenApi')
-	group = 'verification'
-	description = 'Reject stale, missing, or unexpected versioned OpenAPI contracts.'
-	dependsOn tasks.named('generateOpenApi')
-	inputs.dir versionedOpenApiDirectory
-	inputs.dir rootBuildDirectory.dir('openapi')
-	doLast {
-		def generated = rootBuildDirectory.dir('openapi').get().asFile
-		def versioned = versionedOpenApiDirectory.asFile
-		def names = generated.listFiles().findAll { it.isFile() }.collect { it.name }.toSet()
-		def savedNames = versioned.listFiles()?.findAll { it.isFile() }?.collect { it.name }?.toSet() ?: [] as Set
-		if (names.isEmpty() || names != savedNames || names.any {
-			!java.util.Arrays.equals(new File(generated, it).bytes, new File(versioned, it).bytes)
-		}) {
-			throw new GradleException('OpenAPI snapshots are stale. Run ./gradlew updateOpenApi and commit docs/api/openapi/.')
-		}
-	}
-}
-
 tasks.named('check') {
-	dependsOn tasks.named('verifyOpenApi'), restDocsTest, tasks.named('asciidoctor')
+	dependsOn restDocsTest, tasks.named('asciidoctor')
 }

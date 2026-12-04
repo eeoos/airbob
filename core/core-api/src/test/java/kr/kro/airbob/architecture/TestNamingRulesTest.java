@@ -19,9 +19,9 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 /**
- * Naming rules for core-api test code. See docs/development/coding-convention.md ("이름").
- * The violation fixtures of {@link NamingRulesFixtureTest} are left out. Test method names are a Spotless lint
- * (build.gradle), which also covers the other modules and API-documentation-only changes.
+ * core-api 테스트 코드의 이름 규칙, docs/development/coding-convention.md("이름") 참고
+ * {@link NamingRulesFixtureTest}의 위반 픽스처는 제외
+ * 테스트 메서드 이름은 Spotless lint(build.gradle)가 맡아 다른 모듈까지 검사
  */
 @AnalyzeClasses(packages = ArchitectureSlices.ROOT_PACKAGE, importOptions = ImportOption.OnlyIncludeTests.class,
 	// Release the imported classes after this class; the default keeps them for the whole test JVM.

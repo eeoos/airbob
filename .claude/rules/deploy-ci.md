@@ -21,8 +21,6 @@ paths:
 - `scripts/README.md` identifies deployment, dataset, and archived tools. OCI CD and asset sync
   include only the five named deployment/operations scripts; local dataset and archived tools
   must not trigger an OCI deployment or be copied to its deployment directory.
-- API-documentation-only CI must validate contracts without requesting OCI deployment. Required
-  `CI result` includes documentation job outcomes; app builds already validate contracts via `check`.
 - `bootJar` packages the REST Docs HTML as `/docs/index.html` and fails without it. Its AsciiDoc source
   (`core/core-api/src/docs/`) deploys like main code; a change to only REST Docs tests, snippet templates,
   or `tests/*` modules (build files included) does not deploy, and its documentation ships with the next deployment.

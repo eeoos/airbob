@@ -26,20 +26,15 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 	 */
 	private static final Path DOCS = Path.of("src/docs/asciidoc");
 
-	/**
-	 * 아직 REST Docs로 옮기지 않은 API
-	 * 도메인 PR마다 감소, 모두 옮기면 삭제
-	 */
-	private static final Set<String> PENDING = Set.of();
-
 	@Autowired
 	private RequestMappingHandlerMapping handlerMapping;
 
 	@Test
-	@DisplayName("모든 /api/v1 API는 문서(성공 요청 스니펫 include)나 대기 목록 중 한쪽에만 있다")
-	void everyApiIsDocumentedOrPending() throws IOException {
+	@DisplayName("모든 /api/v1 API는 문서(성공 요청 스니펫 include)에 있다")
+	void everyApiIsDocumented() throws IOException {
+		// 모든 API를 옮겨 문서 대기 목록 없음
 		assertThat(DocumentationCoverage.findProblems(findHandlers(),
-			DocumentationCoverage.readIncludedSnippets(DOCS.resolve("index.adoc")), PENDING)).isEmpty();
+			DocumentationCoverage.readIncludedSnippets(DOCS.resolve("index.adoc")), Set.of())).isEmpty();
 	}
 
 	/**

@@ -2,20 +2,24 @@
 paths:
   - "**/src/**/api/**/*"
   - "**/src/**/dto/**/*"
-  - "**/src/**/apidocs/**/*"
   - "**/src/**/core/support/response/**/*"
+  - "core/core-api/src/docs/**/*"
+  - "**/src/test/resources/org/springframework/restdocs/**/*"
+  - "tests/api-docs/**/*"
   - "docs/api/**/*"
 ---
 
 # API documentation
 
-- Controller/DTO annotations and `core/api/config/apidocs/` are the source of the V1 OpenAPI contracts.
-  Keep summaries, success statuses, headers, examples, `@ApiErrors`, and unique nested DTO schema
-  names aligned with actual behavior. Do not infer authentication from `@CurrentMemberId` alone.
+- The V1 API reference is Spring REST Docs. Controller documentation tests (`ControllerDocsTest`
+  subclasses, run by `restDocsTest`) write snippets from real MVC requests, and
+  `core/core-api/src/docs/asciidoc/index.adoc` turns them into HTML. Every `/api/v1` handler must be
+  documented (`ApiDocumentationCoverageTest`); `CommonErrorsDocumentationTest` documents the shared
+  session, admin, JSON body, Content-Type, and cursor errors of every API.
+- Keep field descriptions, nullability (`optional()` with a `nullValue()` assertion), error tables, and the
+  AsciiDoc text aligned with actual behavior. Do not infer authentication from `@CurrentMemberId` alone.
 - Update `docs/api/` guides when authentication, pagination, time semantics, or workflows change.
   Use synthetic examples and keep API-facing payment states distinct from internal operation states.
-- Run `./gradlew updateOpenApi verifyOpenApi` after API changes and include generated YAML snapshots
-  in the same change. Never hand-edit `docs/api/openapi/*.yaml`; ordinary builds only verify them.
-- Keep Swagger UI and live OpenAPI endpoints disabled when `test` is active unless documentation
-  tests explicitly enable them. The shared documentation URL is
-  `https://api.airbob.cloud/swagger-ui/index.html`.
+- `bootJar` packages the HTML and fails without it; production serves it without login at
+  `https://api.airbob.cloud/docs/index.html`. A change to `core/core-api/src/docs/` deploys; a change to
+  only documentation tests, snippet templates, or `tests/*` modules ships with the next deployment.

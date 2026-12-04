@@ -495,14 +495,18 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("재고 잠금 경합은 Retry-After: 1과 함께 503(R025)으로 응답한다")
+		@DisplayName("재고 잠금 경합은 Retry-After: 1과 함께 503(R025)으로 응답하고 운영 프런트엔드 origin에 CORS를 허용한다")
 		void answersInventoryContentionWithRetryAfter() throws Exception {
 			willThrow(new ReservationInventoryBusyException(new IllegalStateException("documentation contention")))
 				.given(reservationCheckoutService).checkout(any(), anyLong(), anyString());
 
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
+				.header("Origin", "https://www.airbob.cloud")
 				.contentType(MediaType.APPLICATION_JSON).content(CHECKOUT_BODY))
-				.andExpect(header().string("Retry-After", "1")), ErrorCode.RESERVATION_INVENTORY_BUSY,
+				.andExpect(header().string("Retry-After", "1"))
+				.andExpect(header().string("Access-Control-Allow-Origin", "https://www.airbob.cloud"))
+				.andExpect(header().string("Access-Control-Allow-Credentials", "true")),
+				ErrorCode.RESERVATION_INVENTORY_BUSY,
 				"숙소나 날짜 재고 잠금 경합. Retry-After: 1 뒤 같은 키와 같은 요청으로 재시도");
 		}
 	}

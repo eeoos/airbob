@@ -21,8 +21,6 @@ SHIPPED_DOCS = 'core/core-api/src/docs/'
 TEST_MODULES = 'tests/'
 MODULE_MAIN_RESOURCES = re.compile(MODULE + r'src/main/resources/')
 MODULE_SOURCES = re.compile(MODULE + r'src/')
-API_DOCS_PREFIXES = ('docs/api/', 'core/core-api/src/test/java/kr/kro/airbob/apidocs/',
-                     'core/core-api/src/test/resources/apidocs/')
 OCI_PREFIXES = ('gradle/', 'docker/app/', 'docker/debezium/',
                 'docker/elasticsearch/', 'docker/kafka/', 'docker/mysql/init/',
                 'docker/logstash/', 'docker/nginx/', 'monitoring/')
@@ -35,15 +33,12 @@ def is_build_file(path):
 
 
 def classify(paths, force_app=False):
-    selected = dict(app=force_app, infrastructure=False, data=False, oci=False, api_docs=False)
+    selected = dict(app=force_app, infrastructure=False, data=False, oci=False)
     for path in paths:
         # A test-only module's build file runs the checks below but changes nothing in the JAR.
         oci = (path in OCI_FILES or (is_build_file(path) and not path.startswith(TEST_MODULES))
                or path.startswith(OCI_PREFIXES) or bool(SHIPPED_MAIN.match(path)) or path.startswith(SHIPPED_DOCS))
         selected['oci'] |= oci
-        if path.startswith(API_DOCS_PREFIXES):
-            selected['api_docs'] = True
-            continue
         if path.startswith(('docs/', 'load-test/', 'scripts/archive/', '.claude/rules/')) or path in {
             'README.md', 'AGENTS.md', 'CLAUDE.md', 'scripts/README.md', '.gitattributes', '.gitignore', 'LICENSE',
             '.editorconfig', '.git-blame-ignore-revs',
@@ -68,9 +63,6 @@ def classify(paths, force_app=False):
             # New code locations are checked until their dependencies are classified.
             selected.update(app=True, infrastructure=True, data=True)
         selected['app'] |= oci
-    # Application builds already run verifyOpenApi through check; avoid running it twice.
-    if selected['app']:
-        selected['api_docs'] = False
     return selected
 
 
@@ -118,7 +110,7 @@ def main():
         expected = require_sha(event['inputs']['expected_execution_commit'])
         if not force or os.environ['GITHUB_REF'] != 'refs/heads/main' or git('rev-parse', 'HEAD') != sha or expected != sha:
             raise ValueError('manual publication requires the reviewed main commit')
-        selected = dict(app=True, infrastructure=True, data=True, oci=False, api_docs=False)
+        selected = dict(app=True, infrastructure=True, data=True, oci=False)
     else:
         selected = classify(changed_paths(name, event, sha), force)
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
