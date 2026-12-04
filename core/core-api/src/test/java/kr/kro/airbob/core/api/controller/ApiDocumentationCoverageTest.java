@@ -5,6 +5,7 @@ import static kr.kro.airbob.test.api.RequestInputCoverage.REQUEST_COOKIES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +25,7 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import jakarta.servlet.http.HttpServletResponse;
+import kr.kro.airbob.core.api.controller.v1.search.AccommodationSearchController;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.api.security.SessionCookie;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
@@ -70,6 +72,11 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 		for (HandlerMethod handler : findHandlers()) {
 			String operation = RestDocsUtils.toSnippetId(handler);
 			Path directory = snippets.resolve(operation);
+			if (!Files.isDirectory(directory)) {
+				// 문서 테스트가 없는 API, 문서 누락은 documentsEveryApi도 보고
+				problems.add("Request inputs not checked, no snippets written: " + operation);
+				continue;
+			}
 			problems.addAll(RequestInputCoverage.findUnincludedInputs(operation, directory,
 				included.getOrDefault(operation, Set.of())));
 			problems.addAll(RequestInputCoverage.findProblems(operation,
@@ -82,7 +89,8 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 
 	/**
 	 * 표준 어노테이션이 아닌 핸들러 매개변수의 요청 입력
-	 * {@code Pageable}은 검색만 쓰고 정렬은 읽지 않아 page·size만 입력
+	 * {@code Pageable}은 정렬을 읽지 않는 검색 핸들러만 page·size
+	 * 다른 핸들러의 {@code Pageable}은 sort도 읽을 수 있어 해석 불가로 실패
 	 */
 	private static Optional<Map<String, Set<String>>> readProjectInputs(MethodParameter parameter) {
 		CursorParam cursor = parameter.getParameterAnnotation(CursorParam.class);
@@ -92,7 +100,8 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 		if (parameter.hasParameterAnnotation(CurrentMemberId.class)) {
 			return Optional.of(Map.of(REQUEST_COOKIES, Set.of(SessionCookie.NAME)));
 		}
-		if (parameter.getParameterType() == Pageable.class) {
+		if (parameter.getParameterType() == Pageable.class
+			&& parameter.getDeclaringClass() == AccommodationSearchController.class) {
 			return Optional.of(Map.of(QUERY_PARAMETERS, Set.of("page", "size")));
 		}
 		if (parameter.getParameterType() == HttpServletResponse.class) {
