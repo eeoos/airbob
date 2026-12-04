@@ -89,8 +89,8 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 
 	/**
 	 * 표준 어노테이션이 아닌 핸들러 매개변수의 요청 입력
-	 * {@code Pageable}은 정렬을 읽지 않는 검색 핸들러만 page·size
-	 * 다른 핸들러의 {@code Pageable}은 sort도 읽을 수 있어 해석 불가로 실패
+	 * {@code Pageable}은 정렬을 읽지 않는 검색 핸들러({@code AccommodationSearchController#getSearchResults})만 page·size
+	 * 다른 핸들러(같은 컨트롤러 포함)의 {@code Pageable}은 sort도 읽을 수 있어 해석 불가로 실패
 	 */
 	private static Optional<Map<String, Set<String>>> readProjectInputs(MethodParameter parameter) {
 		CursorParam cursor = parameter.getParameterAnnotation(CursorParam.class);
@@ -101,7 +101,8 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 			return Optional.of(Map.of(REQUEST_COOKIES, Set.of(SessionCookie.NAME)));
 		}
 		if (parameter.getParameterType() == Pageable.class
-			&& parameter.getDeclaringClass() == AccommodationSearchController.class) {
+			&& parameter.getDeclaringClass() == AccommodationSearchController.class
+			&& parameter.getMethod().getName().equals("getSearchResults")) {
 			return Optional.of(Map.of(QUERY_PARAMETERS, Set.of("page", "size")));
 		}
 		if (parameter.getParameterType() == HttpServletResponse.class) {
