@@ -24,7 +24,7 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
+import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
@@ -57,7 +57,7 @@ class CursorArgumentResolverMvcTest {
 		mockMvc = MockMvcBuilders.standaloneSetup(new CursorTestController())
 			.setCustomArgumentResolvers(argumentResolver, reviewArgumentResolver, campaignArgumentResolver)
 			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
-			.setControllerAdvice(new GlobalExceptionHandler())
+			.setControllerAdvice(new ApiControllerAdvice())
 			.build();
 	}
 

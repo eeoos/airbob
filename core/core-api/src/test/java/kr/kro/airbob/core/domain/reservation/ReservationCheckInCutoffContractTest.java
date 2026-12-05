@@ -44,7 +44,7 @@ import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.review.repository.ReviewRepository;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationCheckInCutoffContractTest {
@@ -193,10 +193,10 @@ class ReservationCheckInCutoffContractTest {
 	}
 
 	private void assertCheckInClosedContract(Throwable thrown) {
-		assertThat(thrown).isInstanceOf(BaseException.class);
+		assertThat(thrown).isInstanceOf(CoreException.class);
 		assertThat(thrown.getClass().getSimpleName())
 			.isEqualTo("ReservationCheckInClosedException");
-		BaseException exception = (BaseException)thrown;
+		CoreException exception = (CoreException)thrown;
 		assertThat(exception.getErrorType().name()).isEqualTo("RESERVATION_CHECK_IN_CLOSED");
 		assertThat(exception.getErrorType().getCode().name()).isEqualTo("R014");
 		assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.CONFLICT);

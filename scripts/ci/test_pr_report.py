@@ -69,6 +69,7 @@ class AreaTests(unittest.TestCase):
             MAIN + 'domain/payment/PaymentService.java': 'domain:payment',
             MAIN + 'api/controller/v1/payment/PaymentController.java': 'domain:payment',
             TEST + 'java/kr/kro/airbob/core/domain/coupon/CouponTest.java': 'domain:coupon',
+            MAIN + 'api/controller/ApiControllerAdvice.java': 'api:errors',
             MAIN + 'api/controller/GlobalExceptionHandler.java': 'api:errors',
             MAIN + 'support/error/ErrorCode.java': 'api:errors',
             'core/core-api/src/docs/asciidoc/index.adoc': 'api-docs',
@@ -188,6 +189,16 @@ class FactsTests(unittest.TestCase):
         for base, head in ((legacy, legacy_again), (legacy_again, split)):
             self.assertEqual(pr_report.error_code_signal(pr_report.Repo(r.root), base, head),
                              dict(count=3, added=[], removed=[], changed=[], reassigned=[]))
+
+    def test_error_codes_compare_across_the_log_level_argument(self):
+        r = self.repo
+        r.write(pr_report.ERROR_CODES, ERROR_CODE)
+        without_log_level = r.commit('three arguments')
+        r.write(pr_report.ERROR_CODES, re.sub(r'("(?:[^"\\]|\\.)*")(\)[,;])', r'\1, LogLevel.INFO\2', ERROR_CODE))
+        with_log_level = r.commit('LogLevel as the fourth argument')
+
+        self.assertEqual(pr_report.error_code_signal(pr_report.Repo(r.root), without_log_level, with_log_level),
+                         dict(count=3, added=[], removed=[], changed=[], reassigned=[]))
 
     def test_signals_report_what_changed_between_base_and_head(self):
         base = self.base_commit()

@@ -44,7 +44,8 @@ import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchW
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 
 @ExtendWith(MockitoExtension.class)
@@ -225,7 +226,8 @@ class PaymentCancellationCommandServiceTest {
 
 		assertThatThrownBy(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), new PaymentCancellation("부분 환불", 50_000L), GUEST_ID)))
-			.isInstanceOf(InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 
 		assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
 		then(operationRepository).should(never()).save(any());

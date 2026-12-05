@@ -12,6 +12,7 @@ import org.springframework.core.MethodParameter;
 
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("현재 회원 ID argument resolver 테스트")
@@ -39,7 +40,7 @@ class CurrentMemberIdArgumentResolverTest {
 	void rejectsMissingRequiredMember() throws Exception {
 		assertThatThrownBy(() -> resolver.resolveArgument(
 			parameter("required", Long.class), null, null, null))
-			.isInstanceOfSatisfying(AuthenticationRequiredException.class,
+			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 	}

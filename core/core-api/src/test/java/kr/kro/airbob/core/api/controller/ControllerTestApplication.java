@@ -40,7 +40,7 @@ import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 @ImportAutoConfiguration({PropertyPlaceholderAutoConfiguration.class, WebMvcAutoConfiguration.class,
 	JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class, ValidationAutoConfiguration.class,
 	SpringDataWebAutoConfiguration.class})
-@Import({WebMvcConfiguration.class, GlobalExceptionHandler.class, SessionAuthFilter.class,
+@Import({WebMvcConfiguration.class, ApiControllerAdvice.class, SessionAuthFilter.class,
 	SessionAuthenticationService.class, SessionReader.class, SessionRedisRepository.class, ClockConfiguration.class,
 	AdminAuthInterceptor.class, QueryCountInterceptor.class, CurrentMemberIdArgumentResolver.class, CursorDecoder.class,
 	CursorParamArgumentResolver.class, CouponCampaignCursorParamArgumentResolver.class,

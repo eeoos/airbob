@@ -24,7 +24,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
-import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 
@@ -120,7 +121,8 @@ class MemberAdminServiceTest {
 
 		assertThatThrownBy(() -> service.changeRole(
 			10L, 1L, MemberRole.ADMIN, "운영 관리자 지정"))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 
 		InOrder order = inOrder(memberRepository, actor);
 		then(memberRepository).should(order).refreshWithWriteLock(target);
@@ -136,7 +138,8 @@ class MemberAdminServiceTest {
 
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 10L, MemberRole.ADMIN, "운영 관리자 지정"))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 	}
 
 	@Test
@@ -148,7 +151,8 @@ class MemberAdminServiceTest {
 
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 10L, MemberRole.ADMIN, "운영 관리자 지정"))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 	}
 
 	@Test
@@ -160,7 +164,8 @@ class MemberAdminServiceTest {
 
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 10L, MemberRole.ADMIN, "운영 관리자 지정"))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 	}
 
 	@Test
@@ -208,7 +213,8 @@ class MemberAdminServiceTest {
 
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 1L, MemberRole.MEMBER, "자기 권한 회수"))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 
 		then(memberHistoryRepository).shouldHaveNoInteractions();
 	}

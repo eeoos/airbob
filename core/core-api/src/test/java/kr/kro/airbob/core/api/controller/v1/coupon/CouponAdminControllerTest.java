@@ -46,7 +46,7 @@ import kr.kro.airbob.core.domain.coupon.CouponStockPreparationNotAllowedExceptio
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.NewCoupon;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("쿠폰 관리 API")
@@ -194,7 +194,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 설정을 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponService).createCoupon(any());
 
 			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -282,7 +282,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponService).updateCoupon(any(), eq(101L));
 
 			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -362,7 +362,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponService).changeQuantity(101L, 100);
 
 			documentError(mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -404,7 +404,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponService).deleteCoupon(101L);
 
 			documentError(mockMvc.perform(delete(COUPON, 101).cookie(SESSION)), expected, situation);
@@ -449,7 +449,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(couponStockPreparationService).prepare(101L);
 
 			documentError(mockMvc.perform(post(PREPARE, 101).cookie(SESSION)), expected, situation);

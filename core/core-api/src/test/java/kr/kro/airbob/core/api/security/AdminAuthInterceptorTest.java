@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
-import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("관리자 인가 인터셉터 단위 테스트")
 class AdminAuthInterceptorTest {
@@ -33,30 +34,33 @@ class AdminAuthInterceptorTest {
 	}
 
 	@Test
-	@DisplayName("일반 회원이면 403(AdminAccessDeniedException)")
+	@DisplayName("일반 회원이면 403(ADMIN_ACCESS_DENIED)")
 	void memberRejected() {
 		UserContext.set(new UserInfo(1L));
 		given(memberService.isActiveAdmin(1L)).willReturn(false);
 
 		assertThatThrownBy(() -> interceptor.preHandle(null, null, new Object()))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 	}
 
 	@Test
-	@DisplayName("비활성 관리자면 403(AdminAccessDeniedException)")
+	@DisplayName("비활성 관리자면 403(ADMIN_ACCESS_DENIED)")
 	void inactiveAdminRejected() {
 		UserContext.set(new UserInfo(1L));
 		given(memberService.isActiveAdmin(1L)).willReturn(false);
 
 		assertThatThrownBy(() -> interceptor.preHandle(null, null, new Object()))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 	}
 
 	@Test
 	@DisplayName("인증 컨텍스트가 없으면 거부한다")
 	void noContextRejected() {
 		assertThatThrownBy(() -> interceptor.preHandle(null, null, new Object()))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 	}
 
 	@Test
@@ -66,6 +70,7 @@ class AdminAuthInterceptorTest {
 		given(memberService.isActiveAdmin(99L)).willReturn(false);
 
 		assertThatThrownBy(() -> interceptor.preHandle(null, null, new Object()))
-			.isInstanceOf(AdminAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 	}
 }

@@ -62,7 +62,7 @@ import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
+import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationCommandController;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationGuestController;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationHostController;
@@ -174,7 +174,7 @@ class GlobalTemporalFlowIntegrationTest {
 			.nickname("temporal-guest").build());
 		UserContext.set(new UserInfo(guest.getId()));
 		mvc = MockMvcBuilders.standaloneSetup(commandController, guestController, hostController)
-			.setControllerAdvice(new GlobalExceptionHandler())
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper)).build();
 	}

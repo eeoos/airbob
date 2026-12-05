@@ -68,7 +68,7 @@ import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
@@ -405,18 +405,18 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 		assertThat(attempts).filteredOn(CheckoutAttempt::succeeded).hasSize(1);
 		assertThat(attempts).filteredOn(attempt -> !attempt.succeeded()).singleElement()
 			.satisfies(attempt -> {
-				assertThat(attempt.failure()).isInstanceOf(BaseException.class);
+				assertThat(attempt.failure()).isInstanceOf(CoreException.class);
 				assertThat(domainCode(attempt.failure())).isIn("R002", "R025");
 			});
 	}
 
 	private void assertDomainCode(Throwable failure, String expectedCode) {
-		assertThat(failure).isInstanceOf(BaseException.class);
+		assertThat(failure).isInstanceOf(CoreException.class);
 		assertThat(domainCode(failure)).isEqualTo(expectedCode);
 	}
 
 	private String domainCode(Throwable failure) {
-		return ((BaseException)failure).getErrorType().getCode().name();
+		return ((CoreException)failure).getErrorType().getCode().name();
 	}
 
 	private ReservationCreateCommand request(LocalDate checkIn, LocalDate checkOut) {

@@ -40,7 +40,7 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationQueryService;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentOperationType;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("결제 작업 API")
@@ -179,7 +179,7 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(paymentOperationQueryService).get(OPERATION_UID, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(OPERATION, OPERATION_UID).cookie(SESSION)), expected, situation);

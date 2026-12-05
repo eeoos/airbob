@@ -9,6 +9,8 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @Component
 public class CurrentMemberIdArgumentResolver implements HandlerMethodArgumentResolver {
@@ -39,7 +41,7 @@ public class CurrentMemberIdArgumentResolver implements HandlerMethodArgumentRes
 		}
 
 		if (annotation != null && annotation.required()) {
-			throw new AuthenticationRequiredException();
+			throw new CoreException(ErrorType.UNAUTHORIZED_ACCESS);
 		}
 
 		return null;

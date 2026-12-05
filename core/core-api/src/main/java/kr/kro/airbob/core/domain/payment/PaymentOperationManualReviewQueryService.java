@@ -5,7 +5,8 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -26,7 +27,7 @@ public class PaymentOperationManualReviewQueryService {
 
 	private void validateLimit(int limit) {
 		if (limit < 1 || limit > MAX_LIMIT) {
-			throw new InvalidInputException("limit must be between 1 and " + MAX_LIMIT);
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 }

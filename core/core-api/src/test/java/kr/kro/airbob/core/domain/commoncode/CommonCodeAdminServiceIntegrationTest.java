@@ -29,7 +29,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
@@ -404,7 +404,7 @@ class CommonCodeAdminServiceIntegrationTest {
 						throw new IllegalStateException("race start timeout");
 					try {
 						return action.get();
-					} catch (BaseException exception) {
+					} catch (CoreException exception) {
 						return exception;
 					}
 				}));

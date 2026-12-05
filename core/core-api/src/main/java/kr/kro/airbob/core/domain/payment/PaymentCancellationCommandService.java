@@ -17,7 +17,8 @@ import kr.kro.airbob.core.domain.reservation.ReservationHistoryWriter;
 import kr.kro.airbob.core.domain.reservation.ReservationReader;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 
@@ -119,7 +120,7 @@ public class PaymentCancellationCommandService {
 		Reservation reservation,
 		PaymentCancellation request) {
 		if (request.cancelAmount() != null) {
-			throw new InvalidInputException("0원 예약에는 환불 금액을 지정할 수 없습니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		if (!reservation.cancelComplimentary()) {
 			return PaymentOperationReceipt.completedWithoutOperation();
@@ -185,10 +186,10 @@ public class PaymentCancellationCommandService {
 			&& payment.getAmount().equals(payment.getBalanceAmount())
 			&& payment.getBalanceAmount() > 0L;
 		if (!fullyActive) {
-			throw new InvalidInputException("전액 결제가 유지 중인 예약만 취소할 수 있습니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		if (requestedAmount != null && !requestedAmount.equals(payment.getBalanceAmount())) {
-			throw new InvalidInputException("예약 취소는 현재 결제 잔액 전액만 가능합니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 
@@ -196,7 +197,7 @@ public class PaymentCancellationCommandService {
 		try {
 			return UUID.fromString(reservationUid);
 		} catch (IllegalArgumentException exception) {
-			throw new InvalidInputException("예약 번호가 UUID 형식이 아닙니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 }

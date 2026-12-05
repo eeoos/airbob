@@ -56,9 +56,8 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationNotFoundException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationResolutionReason;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentOperationType;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("결제 운영 관리자 API")
 class PaymentOperationAdminControllerTest extends ControllerDocsTest {
@@ -84,7 +83,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 			.description("수동 확인 목록의 operation_uid. UUID가 아니면 400(C004)"));
 	}
 
-	private static Arguments error(BaseException exception, ErrorType expected, String situation) {
+	private static Arguments error(CoreException exception, ErrorType expected, String situation) {
 		return Arguments.of(exception, expected, situation);
 	}
 
@@ -154,7 +153,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@ValueSource(ints = {0, 101})
 		@DisplayName("범위 밖 limit은 서비스가 거절한 400(C001)으로 응답한다")
 		void writesLimitOutOfRange(int limit) throws Exception {
-			willThrow(new InvalidInputException("limit")).given(queryService).getManualReviewQueue(limit);
+			willThrow(new CoreException(ErrorType.INVALID_INPUT_VALUE)).given(queryService).getManualReviewQueue(limit);
 
 			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).param("limit", Integer.toString(limit))),
 				ErrorType.INVALID_INPUT_VALUE, "limit이 1~100 밖");
@@ -243,7 +242,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(commandService).requestReconciliation(any(), anyLong(), anyLong());
 
 			documentError(mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION)
@@ -390,7 +389,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답하고 Retry-After 헤더는 주지 않는다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(commandService).markNotPaid(any(), anyLong(), anyLong(), any(), any());
 
 			documentError(mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION)

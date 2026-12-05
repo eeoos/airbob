@@ -15,7 +15,8 @@ import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationHistoryWriter;
 import kr.kro.airbob.core.domain.reservation.ReservationReader;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +41,7 @@ public class PaymentOperationCommandService {
 			throw new PaymentAccessDeniedException();
 		}
 		if (!reservation.matchesPaymentRequest(request.orderId(), request.amount().longValue())) {
-			throw new InvalidInputException("결제 승인 요청이 예약 정보와 일치하지 않습니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		reservation.validatePaymentAttempt(request.paymentAttemptId());
 
@@ -84,7 +85,7 @@ public class PaymentOperationCommandService {
 		try {
 			return UUID.fromString(orderId);
 		} catch (IllegalArgumentException e) {
-			throw new InvalidInputException("결제 승인 주문 번호가 UUID 형식이 아닙니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 }

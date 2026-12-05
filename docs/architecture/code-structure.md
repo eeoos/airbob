@@ -51,7 +51,7 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
 | `messaging.event`, `messaging.outbox`, `messaging.infrastructure.kafka` | `core.support.messaging.event`, `.outbox`, `.kafka` (PR 17f. 모든 도메인이 쓰는 기술 인프라이고 도메인에 의존하지 않는다. 배포·스크립트 계약 테스트는 `core.support.messaging.infrastructure`) |
 | `messaging.alert` | `core.domain.operatoralert` (PR 17g. 수동 확인·DLT 사고를 Slack까지 전달하는 업무 기능이라 도메인으로 둔다. `application`은 도메인 루트로, `event`·`infrastructure.{kafka,outbox,slack}`·`monitoring`은 하위 패키지로) |
 | `geo`(지오코딩·시간대 포트와 구현) | `core.domain.accommodation.location` (PR 17h. 유일한 사용처인 accommodation이 포트를 갖는다. `GeocodingService` → `GeocodingGateway`, `GoogleGeocodingService`(`@Service`) → `GoogleGeocodingAdapter`(`@Component`). 도메인 결과 `GeocodeResult`에서 Google 응답 타입 viewport를 빼고, viewport 보정에만 쓰이던 `ViewportAdjuster`·`Coordinate`를 삭제) |
-| `common.exception.GlobalExceptionHandler` | `core.api.controller` (Presentation이 도메인 예외를 아는 정방향 의존이 되어 `common` ↔ 도메인 순환이 사라졌다) |
+| `common.exception.GlobalExceptionHandler` | `core.api.controller`의 `ApiControllerAdvice`(템플릿 이름) (Presentation이 도메인 예외를 아는 정방향 의존이 되어 `common` ↔ 도메인 순환이 사라졌다) |
 | `domain.auth`의 웹 보안(`SessionAuthFilter`, `AdminAuthInterceptor`, `@CurrentMemberId`와 리졸버, `AuthenticationRequiredException`, `SessionUtil` → `SessionCookie`) | `core.api.security` (PR 10a. 모든 Controller가 쓰는 웹 인프라라서 auth 도메인에서 뺐다. 이 때문에 생기던 member → auth 간선이 사라져 순환이 끊겼다) |
 
 #### auth와 member의 경계 (PR 10a)
@@ -216,7 +216,7 @@ kr.kro.airbob
 ├─ core.domain.<도메인>                    @Service(Business), @Component(Implement),
 │   │                                      엔티티, 도메인 enum·예외·record
 │   └─ repository/                         Spring Data, QueryDSL, projection (Data Access)
-└─ core.support.{error,response,cursor,  BaseException·ErrorType·ErrorCode, ApiResponse, 커서 페이징,
+└─ core.support.{error,response,cursor,  CoreException·ErrorType·ErrorCode, ApiResponse, 커서 페이징,
        context,persistence,monitoring,    요청 사용자, BaseEntity·이력 기반, 쿼리 수 측정, 검증,
        validation,messaging}              통합 이벤트·outbox·Kafka 인프라(PR 17f)
 ```
@@ -311,6 +311,10 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **spring-javaformat, Spring Boot 4/Java 25 업그레이드, 테스트 태그 체계는 템플릿 구조 이전([이전 기록](migration-history.md))에 넣지 않았다.**
 - **API 응답 포맷(`ApiResponse`)과 OpenAPI 스냅샷은 구조를 옮기는 동안 바꾸지 않았다.**
   응답 포맷은 예외 통합이 끝난 뒤 템플릿 형식(`result`, `ErrorMessage`)으로 바꿀 예정이다. 프론트엔드와 함께 배포해야 하는 계약 변경이라 시점을 따로 정한다([이전 기록](migration-history.md)).
-- **예외는 템플릿 모델(`CoreException(ErrorType)`)로 옮기는 중이다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지)은 템플릿 모양이 되었고, 템플릿의 네 번째 값 `LogLevel`(로그 정책)은 E2에서 더한다.
-  남은 일은 `BaseException`을 상속한 도메인 예외 클래스(85개)를 `CoreException(ErrorType)` 하나로 합치는 것이다([이전 기록](migration-history.md)).
-  합칠 때 템플릿과 달리 `CoreException`에 원인 예외를 받는 생성자를 하나 더 둔다. 로그가 스택 트레이스를 찍을 때 바꿔 던진 예외의 원인이 함께 보이게 하기 위해서다.
+- **예외는 템플릿 모델(`CoreException(ErrorType)`)로 옮기는 중이다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지, `LogLevel`), `CoreException`, `ApiControllerAdvice`는 템플릿 모양이 되었다.
+  남은 일은 `BaseException`을 상속한 도메인 예외 클래스(79개)를 `CoreException(ErrorType)` 하나로 합치는 것이다([이전 기록](migration-history.md)). 그동안 `BaseException`은 `CoreException`을 상속하는 다리라서 처리기 하나가 둘 다 받는다.
+  템플릿과 다른 점은 세 가지다.
+  - `CoreException`에 원인 예외를 받는 생성자를 하나 더 둔다. 로그가 스택 트레이스를 찍을 때 바꿔 던진 예외의 원인이 함께 보이게 하기 위해서다.
+  - `LogLevel`은 HTTP 상태로 정한다. 500은 ERROR(서버 결함, 사람이 바로 봄), 503은 WARN(일시적인 의존성 장애·경합), 4xx는 INFO(클라이언트 오류는 정상 흐름)다. `ErrorCodeContractTest`가 확인한다.
+  - INFO는 스택 트레이스 없이 코드와 메시지 한 줄만 남긴다. 템플릿은 모든 레벨에서 남기지만, 예상된 4xx의 스택 트레이스는 원인을 알려 주지 않고 운영 로그만 키운다. WARN은 원인 예외가 있을 때만(ES 장애처럼) 원인까지 스택 트레이스를 남기고, 원인 없는 경합·준비 중 거절(CP011·CP012·R026·P007)은 한 줄만 남긴다. ERROR는 템플릿처럼 언제나 남긴다.
+  - 이 로그 정책은 `ApiControllerAdvice`의 공통 `CoreException` 처리기의 것이다. 전환 기간에는 전용 처리기 둘이 옛 로그를 유지한다. A009(`PublishingFieldRequiredException`)는 필드와 사유를 WARN으로 남기고(E4까지), R025(`ReservationInventoryBusyException`)는 로그 없이 `Retry-After: 1`을 붙인다(E6까지).

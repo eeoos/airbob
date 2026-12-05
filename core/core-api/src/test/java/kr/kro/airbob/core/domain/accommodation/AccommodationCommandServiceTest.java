@@ -47,7 +47,8 @@ import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.domain.reservation.ReservationReader;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventorySeeder;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 명령 서비스 단위 테스트")
@@ -184,7 +185,7 @@ class AccommodationCommandServiceTest {
 		given(geocodingService.getCoordinates(anyString())).willReturn(GeocodeResult.fail());
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A008");
 			});
@@ -223,7 +224,7 @@ class AccommodationCommandServiceTest {
 		given(timeZoneResolver.resolve(37.5665, 126.9780)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A008");
 			});
@@ -280,7 +281,7 @@ class AccommodationCommandServiceTest {
 			.willReturn(Optional.of(accommodation));
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
 			});
@@ -298,7 +299,7 @@ class AccommodationCommandServiceTest {
 			.willReturn(Optional.of(accommodation));
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
 			});
@@ -317,7 +318,7 @@ class AccommodationCommandServiceTest {
 		lenient().when(accommodationImageRepository.countByAccommodationId(1L)).thenReturn(1L);
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
 			});
@@ -335,7 +336,7 @@ class AccommodationCommandServiceTest {
 			.willReturn(Optional.of(accommodation));
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
 			});
@@ -357,7 +358,7 @@ class AccommodationCommandServiceTest {
 			.willReturn(false);
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A004");
 			});
@@ -381,7 +382,7 @@ class AccommodationCommandServiceTest {
 			.willReturn(Optional.of(accommodation));
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOfSatisfying(BaseException.class,
+			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType().getCode().name()).isEqualTo("C001"));
 
 		assertThat(accommodation.getCheckInTime()).isEqualTo(LocalTime.of(15, 0));
@@ -406,7 +407,7 @@ class AccommodationCommandServiceTest {
 			.willReturn(Optional.of(accommodation));
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOfSatisfying(BaseException.class,
+			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType().getCode().name()).isEqualTo("C001"));
 
 		assertThat(accommodation.getCheckInTime()).isEqualTo(LocalTime.of(15, 0));
@@ -424,7 +425,7 @@ class AccommodationCommandServiceTest {
 			.willReturn(Optional.of(accommodation));
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
-			.isInstanceOfSatisfying(BaseException.class,
+			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009"));
 
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
@@ -450,7 +451,7 @@ class AccommodationCommandServiceTest {
 			.willAnswer(invocation -> "WIFI".equals(invocation.getArgument(1)));
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A007");
 			});
@@ -510,7 +511,7 @@ class AccommodationCommandServiceTest {
 			.willReturn(Optional.of(accommodation));
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, update, 2L))
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("C001");
 			});
@@ -577,7 +578,8 @@ class AccommodationCommandServiceTest {
 		given(reservationReader.existsFutureInventoryReservation(1L, NOW)).willReturn(true);
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOf(kr.kro.airbob.core.support.error.InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 
 		assertThat(accommodation.getCheckInTime()).isEqualTo(LocalTime.of(15, 0));
 	}
@@ -602,7 +604,8 @@ class AccommodationCommandServiceTest {
 		given(reservationReader.existsFutureInventoryReservation(1L, NOW)).willReturn(true);
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOf(kr.kro.airbob.core.support.error.InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 
 		assertThat(accommodation.getCheckOutTime()).isEqualTo(LocalTime.of(11, 0));
 	}
@@ -641,7 +644,8 @@ class AccommodationCommandServiceTest {
 		given(reservationReader.existsFutureInventoryReservation(1L, NOW)).willReturn(true);
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
-			.isInstanceOf(kr.kro.airbob.core.support.error.InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 
 		assertThat(accommodation.getAddress()).isSameAs(currentAddress);
 		assertThat(accommodation.getTimeZoneId()).isEqualTo("Asia/Seoul");

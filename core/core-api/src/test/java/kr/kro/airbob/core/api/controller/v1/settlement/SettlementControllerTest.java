@@ -51,7 +51,7 @@ import kr.kro.airbob.core.domain.settlement.SettlementNotFoundException;
 import kr.kro.airbob.core.domain.settlement.SettlementService;
 import kr.kro.airbob.core.domain.settlement.SettlementStatus;
 import kr.kro.airbob.core.domain.settlement.SettlementSummary;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("정산 API")
@@ -126,7 +126,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 			.description("정산 목록 응답의 settlement_id. 64비트 정수가 아니면 400(C004)"));
 	}
 
-	private static Arguments error(BaseException exception, ErrorType expected, String situation) {
+	private static Arguments error(CoreException exception, ErrorType expected, String situation) {
 		return Arguments.of(exception, expected, situation);
 	}
 
@@ -387,7 +387,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{1}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스 예외를 상태와 오류 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(settlementService).getSettlementDetail(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(HOST_DETAIL, 101L).cookie(SESSION)), expected, situation);
@@ -647,7 +647,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{1}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스 예외를 상태와 오류 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(settlementService).markPaid(101L);
 
 			documentError(mockMvc.perform(post(PAY, 101L).cookie(SESSION)), expected, situation);

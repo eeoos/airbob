@@ -6,7 +6,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 import kr.kro.airbob.core.domain.reservation.ReservationCheckout;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public record ReservationCheckoutIdentity(
 	String keyHash,
@@ -18,7 +19,7 @@ public record ReservationCheckoutIdentity(
 	public static ReservationCheckoutIdentity from(String rawKey, ReservationCheckout request) {
 		validateKey(rawKey);
 		if (request == null) {
-			throw new InvalidInputException("예약 요청은 필수입니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		return create(rawKey, canonicalCheckoutRequest(request));
 	}
@@ -28,7 +29,7 @@ public record ReservationCheckoutIdentity(
 			|| rawKey.length() < MIN_KEY_LENGTH
 			|| rawKey.length() > MAX_KEY_LENGTH
 			|| !rawKey.matches(SAFE_KEY_PATTERN)) {
-			throw new InvalidInputException("Idempotency-Key 형식이 유효하지 않습니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 

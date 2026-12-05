@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.http.HttpStatus;
 
 class ErrorCodeContractTest {
 
@@ -18,5 +20,20 @@ class ErrorCodeContractTest {
 	@Test
 	void publishingValidationUsesItsOwnAccommodationErrorCode() {
 		assertThat(ErrorType.PUBLISHING_VALIDATION_FAILED.getCode().name()).isEqualTo("A009");
+	}
+
+	@Test
+	@DisplayName("ErrorType의 로그 레벨은 HTTP 상태로 정한다: 500은 ERROR, 503은 WARN, 4xx는 INFO")
+	void assignsTheLogLevelByHttpStatus() {
+		assertThat(ErrorType.values()).allSatisfy(errorType -> assertThat(errorType.getLogLevel())
+			.as(errorType.name())
+			.isEqualTo(expectedLogLevel(errorType.getStatus())));
+	}
+
+	private static LogLevel expectedLogLevel(HttpStatus status) {
+		if (status == HttpStatus.SERVICE_UNAVAILABLE) {
+			return LogLevel.WARN;
+		}
+		return status.is5xxServerError() ? LogLevel.ERROR : LogLevel.INFO;
 	}
 }

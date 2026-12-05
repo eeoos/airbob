@@ -12,7 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import kr.kro.airbob.core.api.controller.v1.statistics.response.RevenueStatsResponse;
 import kr.kro.airbob.core.domain.statistics.RevenueStatsService;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
 
@@ -55,7 +56,7 @@ public class RevenueStatsController {
 	private void validateDateRange(LocalDate from, LocalDate to) {
 		if (from.isAfter(to) || from.getYear() < 1000 || from.getYear() > 9999
 			|| to.getYear() < 1000 || to.getYear() > 9999) {
-			throw new InvalidInputException("시작일은 종료일 이하여야 하며 연도는 1000~9999여야 합니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 }

@@ -36,7 +36,7 @@ import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchW
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 
 @ExtendWith(MockitoExtension.class)
@@ -300,10 +300,10 @@ class ReservationCancellationCutoffContractTest {
 	}
 
 	private void assertCancellationDeadlineContract(Throwable thrown) {
-		assertThat(thrown).isInstanceOf(BaseException.class);
+		assertThat(thrown).isInstanceOf(CoreException.class);
 		assertThat(thrown.getClass().getSimpleName())
 			.isEqualTo("ReservationCancellationDeadlinePassedException");
-		BaseException exception = (BaseException)thrown;
+		CoreException exception = (CoreException)thrown;
 		assertThat(exception.getErrorType().name())
 			.isEqualTo("RESERVATION_CANCELLATION_DEADLINE_PASSED");
 		assertThat(exception.getErrorType().getCode().name()).isEqualTo("R015");

@@ -21,8 +21,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
@@ -36,6 +40,8 @@ import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 검색 서비스 테스트")
@@ -119,6 +125,32 @@ class AccommodationSearchServiceTest {
 			null))
 			.isInstanceOf(SearchUnavailableException.class);
 		then(wishlistReader).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("검색 장애는 리더가 로그하지 않고 원인을 담아 넘긴다(처리기가 WARN 한 건으로 기록)")
+	void leavesLoggingTheSearchFailureToTheAdvice() throws IOException {
+		Logger readerLogger = (Logger)LoggerFactory.getLogger(AccommodationDocumentReader.class);
+		ListAppender<ILoggingEvent> logs = new ListAppender<>();
+		logs.start();
+		readerLogger.addAppender(logs);
+		IOException cause = new IOException("connection refused");
+		willThrow(cause).given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		AccommodationSearchRequest.Condition request = new AccommodationSearchRequest.Condition();
+		request.setDestination("Seoul");
+
+		try {
+			assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
+				request.toCondition(new AccommodationSearchRequest.MapBounds()),
+				PageRequest.of(0, 18),
+				null))
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE))
+				.hasCause(cause);
+			assertThat(logs.list).isEmpty();
+		} finally {
+			readerLogger.detachAppender(logs);
+		}
 	}
 
 	@Test

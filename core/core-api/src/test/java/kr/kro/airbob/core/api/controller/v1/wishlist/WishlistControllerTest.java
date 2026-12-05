@@ -51,7 +51,7 @@ import kr.kro.airbob.core.domain.wishlist.WishlistSummaryPage;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("위시리스트 API")
@@ -200,7 +200,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource(WISHLIST_ERRORS)
 		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, ErrorType expected, String situation) throws Exception {
+		void rejectsUnavailableWishlist(CoreException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).updateWishlist(42L, "부산 여행", MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(WISHLIST, 42).cookie(SESSION)
@@ -239,7 +239,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource(WISHLIST_ERRORS)
 		@DisplayName("없거나 이미 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, ErrorType expected, String situation) throws Exception {
+		void rejectsUnavailableWishlist(CoreException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).deleteWishlist(42L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(WISHLIST, 42).cookie(SESSION)), expected, situation);

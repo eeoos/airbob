@@ -91,9 +91,8 @@ import kr.kro.airbob.core.domain.reservation.ReservationQuoteService;
 import kr.kro.airbob.core.domain.reservation.ReservationQuoteStaleException;
 import kr.kro.airbob.core.domain.reservation.ReservationReady;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("예약 명령 API")
 class ReservationCommandControllerTest extends ControllerDocsTest {
@@ -125,7 +124,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			parameterWithName("reservationUid").description("예약 생성 응답의 reservation_uid. " + notFound));
 	}
 
-	private static Arguments error(BaseException exception, ErrorType expected, String situation) {
+	private static Arguments error(CoreException exception, ErrorType expected, String situation) {
 		return Arguments.of(exception, expected, situation);
 	}
 
@@ -281,7 +280,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationQuoteService).createQuote(any(), anyLong());
 
 			documentError(mockMvc.perform(post(QUOTES).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(
@@ -307,7 +306,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.concat(Stream.of(
-				error(new InvalidInputException("Idempotency-Key 형식이 유효하지 않습니다."), ErrorType.INVALID_INPUT_VALUE,
+				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"Idempotency-Key가 8~128자의 영문자·숫자·.·_·:·- 조합이 아님"),
 				error(new ReservationQuoteNotFoundException(), ErrorType.RESERVATION_QUOTE_NOT_FOUND,
 					"견적이 없거나 다른 회원의 것, 보관 기간이 지나 삭제됨. 새 견적이 필요"),
@@ -486,7 +485,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 Retry-After 없이 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationCheckoutService).checkout(any(), anyLong(), anyString());
 
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
@@ -563,7 +562,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationHoldCommandService).releaseHold(RESERVATION_UID, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(HOLD, RESERVATION_UID).cookie(SESSION)), expected, situation);
@@ -619,7 +618,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationHoldCommandService).beginPaymentAttempt(RESERVATION_UID, MEMBER_ID);
 
 			documentError(mockMvc.perform(post(PAYMENT_ATTEMPTS, RESERVATION_UID).cookie(SESSION)), expected,
@@ -643,7 +642,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new InvalidInputException("예약 UID 형식이 올바르지 않습니다."), ErrorType.INVALID_INPUT_VALUE,
+				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"예약 UID를 해석할 수 없음, 유료 예약의 새 취소에서 전액 결제가 유지되지 않았거나 결제 잔액과 다른 금액(부분 취소)을 보냄, 0원 예약에 금액을 보냄"),
 				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND, "예약이 없음"),
 				error(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
@@ -768,7 +767,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(paymentCancellationCommandService).requestCancellation(anyString(), any(),
 				anyLong());
 

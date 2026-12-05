@@ -18,7 +18,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponse.AvailableAction;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponse.ManualReviewQueue;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationManualReviewQueryRepository;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentOperationManualReviewQueryServiceTest {
@@ -70,9 +71,11 @@ class PaymentOperationManualReviewQueryServiceTest {
 	@Test
 	void rejectsLimitsOutsideThePublicOneToOneHundredRangeWithoutQuerying() {
 		assertThatThrownBy(() -> service.getManualReviewQueue(0))
-			.isInstanceOf(InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 		assertThatThrownBy(() -> service.getManualReviewQueue(101))
-			.isInstanceOf(InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 
 		then(repository).shouldHaveNoInteractions();
 	}

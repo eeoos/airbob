@@ -1,24 +1,19 @@
 package kr.kro.airbob.core.support.error;
 
-import lombok.Getter;
+// 도메인 예외 클래스를 CoreException으로 옮기는 동안의 다리
+// 모든 하위 클래스를 옮긴 뒤 삭제
+public class BaseException extends CoreException {
 
-@Getter
-public class BaseException extends RuntimeException {
-	public static final String COLON = ":";
-	private final ErrorType errorType;
-
+	// 상세 메시지는 응답과 로그 어디에도 쓰이지 않아 버림
 	public BaseException(String message, ErrorType errorType) {
-		super(errorType.getMessage() + COLON + message);
-		this.errorType = errorType;
+		super(errorType);
 	}
 
 	public BaseException(ErrorType errorType) {
-		super(errorType.getMessage());
-		this.errorType = errorType;
+		super(errorType);
 	}
 
 	public BaseException(Throwable cause, ErrorType errorType) {
-		super(cause);
-		this.errorType = errorType;
+		super(errorType, cause);
 	}
 }

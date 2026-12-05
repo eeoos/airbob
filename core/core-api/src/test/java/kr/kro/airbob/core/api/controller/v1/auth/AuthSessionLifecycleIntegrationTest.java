@@ -33,7 +33,7 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.config.RedisConfiguration;
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
+import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.auth.AuthService;
@@ -104,7 +104,7 @@ class AuthSessionLifecycleIntegrationTest {
 		MemberService profiles = new MemberService(new MemberReader(members),
 			new MemberWriter(members, mock(MemberHistoryRepository.class), Clock.systemUTC()), sessionWriter);
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(authentication, profiles))
-			.setControllerAdvice(new GlobalExceptionHandler())
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
 			.addFilter(new SessionAuthFilter(new SessionAuthenticationService(new SessionReader(sessions)), mapper),

@@ -41,7 +41,7 @@ import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 
 @DataJpaTest(showSql = false)
 @Testcontainers
@@ -261,7 +261,7 @@ class WishlistMutationIntegrationTest {
 					throw new AssertionError("start timeout");
 				try {
 					return action.call();
-				} catch (BaseException exception) {
+				} catch (CoreException exception) {
 					return exception.getErrorType().getCode().name();
 				} catch (Exception exception) {
 					return exception.getClass().getSimpleName();
