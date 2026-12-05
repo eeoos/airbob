@@ -137,7 +137,7 @@ payment(결제할 예약의 잠금과 상태 전이), search(검색 문서의 �
 | 계층 | wishlist 위치 |
 |---|---|
 | Presentation | `core.api.controller.v1.wishlist`(Controller), `.request`, `.response` |
-| Business·Implement·도메인 모델 | `core.domain.wishlist`(`WishlistService`, `WishlistReader`, `WishlistWriter`, 엔티티, enum, 예외, 도메인 레코드) |
+| Business·Implement·도메인 모델 | `core.domain.wishlist`(`WishlistService`, `WishlistReader`, `WishlistWriter`, 엔티티, enum, 도메인 레코드). 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다 |
 | Data Access | `core.domain.wishlist.repository`(Spring Data, `querydsl`, `projection`) |
 
 commoncode도 같은 배치다. 공개 조회 `CommonCodeService`와 관리 `CommonCodeAdminService`가 `CommonCodeReader`(활성 코드 1분 캐시 포함)와 `CommonCodeWriter`를 쓴다.
