@@ -157,7 +157,14 @@ public class ApiControllerAdvice {
 		final ErrorType errorType = e.getErrorType();
 		switch (errorType.getLogLevel()) {
 			case ERROR -> log.error("CoreException : {} {}", errorType.getCode(), e.getMessage(), e);
-			case WARN -> log.warn("CoreException : {} {}", errorType.getCode(), e.getMessage(), e);
+			// 원인 없는 일시적 거절(경합·준비 중)은 던진 위치만 보여 주므로 원인이 있을 때만 스택 트레이스(템플릿과 다른 부분)
+			case WARN -> {
+				if (e.getCause() != null) {
+					log.warn("CoreException : {} {}", errorType.getCode(), e.getMessage(), e);
+				} else {
+					log.warn("CoreException : {} {}", errorType.getCode(), e.getMessage());
+				}
+			}
 			// 클라이언트 오류는 정상 흐름이라 스택 트레이스 없이 한 줄(템플릿과 다른 부분)
 			default -> log.info("CoreException : {} {}", errorType.getCode(), e.getMessage());
 		}

@@ -110,6 +110,20 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
+	@DisplayName("원인이 없는 일시적 거절(경합 등)은 WARN으로 코드와 메시지만 한 줄 남긴다")
+	void logsUnavailableWithoutCauseAtWarnWithoutStackTrace() throws Exception {
+		mockMvc.perform(get("/test/errors/core-contended"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.error.code").value("CP012"));
+
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.WARN);
+			assertThat(event.getFormattedMessage()).contains("CP012");
+			assertThat(event.getThrowableProxy()).isNull();
+		});
+	}
+
+	@Test
 	@DisplayName("서버 결함은 ERROR로 스택 트레이스를 남긴다")
 	void logsServerFailuresAtErrorWithStackTrace() throws Exception {
 		mockMvc.perform(get("/test/errors/core-server"))
@@ -232,6 +246,11 @@ class ApiControllerAdviceMvcTest {
 		@GetMapping("/test/errors/core-unavailable")
 		void throwSearchUnavailable() {
 			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, new IOException("connection refused"));
+		}
+
+		@GetMapping("/test/errors/core-contended")
+		void throwContended() {
+			throw new CoreException(ErrorType.COUPON_ISSUE_CONTENDED);
 		}
 
 		@GetMapping("/test/errors/core-server")
