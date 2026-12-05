@@ -8,19 +8,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import kr.kro.airbob.core.domain.image.EmptyImageFileException;
-import kr.kro.airbob.core.domain.image.ImageFileSizeExceededException;
-import kr.kro.airbob.core.domain.image.ImageUploadException;
-import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
 public class ReviewImageService {
 
@@ -47,8 +41,7 @@ public class ReviewImageService {
 				String dirName = "reviews/" + reviewId;
 				imageUrls.add(s3ImageUploader.upload(image, dirName));
 			} catch (IOException e) {
-				log.error("리뷰 이미지 업로드 실패: reviewId={}, fileName={}", reviewId, image.getOriginalFilename(), e);
-				throw new ImageUploadException(image.getOriginalFilename());
+				throw new CoreException(ErrorType.IMAGE_UPLOAD_FAILED, e);
 			}
 		}
 
@@ -70,14 +63,14 @@ public class ReviewImageService {
 
 	private void validateImageFile(MultipartFile file) {
 		if (file.isEmpty()) {
-			throw new EmptyImageFileException();
+			throw new CoreException(ErrorType.EMPTY_IMAGE_FILE);
 		}
 		if (file.getSize() > MAX_IMAGE_SIZE) {
-			throw new ImageFileSizeExceededException();
+			throw new CoreException(ErrorType.IMAGE_FILE_SIZE_EXCEEDED);
 		}
 		String contentType = file.getContentType();
 		if (contentType == null || (!contentType.equals(IMAGE_JPEG) && !contentType.equals(IMAGE_PNG))) {
-			throw new InvalidImageFormatException();
+			throw new CoreException(ErrorType.INVALID_IMAGE_FORMAT);
 		}
 	}
 }

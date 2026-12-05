@@ -34,12 +34,12 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
-import kr.kro.airbob.core.domain.accommodation.PublishingFieldRequiredException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationConflictException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.domain.reservation.ReservationConflictException;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
 import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 
@@ -176,11 +176,21 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	void mapsPublishingFieldErrorsToTheirDedicatedCode() throws Exception {
+	@DisplayName("필드 오류 data는 응답의 errors[]로 옮기고 INFO 한 줄에 함께 남긴다")
+	void mapsFieldErrorDataToErrorsAndLogsIt() throws Exception {
 		mockMvc.perform(get("/test/errors/publishing-field"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.error.code").value("A009"))
-			.andExpect(jsonPath("$.error.status").value(400));
+			.andExpect(jsonPath("$.error.status").value(400))
+			.andExpect(jsonPath("$.error.errors[0].field").value("title"))
+			.andExpect(jsonPath("$.error.errors[0].value").value("N/A"))
+			.andExpect(jsonPath("$.error.errors[0].reason").value("title은(는) 필수 입력 항목입니다."));
+
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage()).contains("A009").contains("title");
+			assertThat(event.getThrowableProxy()).isNull();
+		});
 	}
 
 	@Test
@@ -272,7 +282,8 @@ class ApiControllerAdviceMvcTest {
 
 		@GetMapping("/test/errors/publishing-field")
 		void publishingField() {
-			throw new PublishingFieldRequiredException("title");
+			throw new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED,
+				new ErrorField("title", "title은(는) 필수 입력 항목입니다."));
 		}
 
 		@GetMapping("/test/errors/reservation-inventory-busy")

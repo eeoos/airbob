@@ -12,21 +12,15 @@ import org.springframework.web.multipart.MultipartFile;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationSearchRefreshRequester;
-import kr.kro.airbob.core.domain.image.EmptyImageFileException;
-import kr.kro.airbob.core.domain.image.ImageFileSizeExceededException;
 import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageDeletionRequested;
 import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageUploaded;
-import kr.kro.airbob.core.domain.image.ImageUploadException;
-import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
 public class AccommodationImageService {
 
@@ -60,9 +54,7 @@ public class AccommodationImageService {
 				String dirName = "accommodationInfos/" + accommodationId;
 				imageUrl = s3ImageUploader.upload(image, dirName);
 			} catch (IOException e) {
-				log.error("이미지 업로드 실패: accommodationId={}, fileName={}", accommodation.getId(),
-					image.getOriginalFilename(), e);
-				throw new ImageUploadException(image.getOriginalFilename());
+				throw new CoreException(ErrorType.IMAGE_UPLOAD_FAILED, e);
 			}
 			// 이후 DB 저장이나 outbox 발행이 실패하면 방금 업로드한 객체를 롤백 시 정리한다.
 			applicationEventPublisher.publishEvent(new ImageUploaded(imageUrl));
@@ -104,16 +96,16 @@ public class AccommodationImageService {
 
 	private void validateImageFile(MultipartFile file) {
 		if (file.isEmpty()) {
-			throw new EmptyImageFileException();
+			throw new CoreException(ErrorType.EMPTY_IMAGE_FILE);
 		}
 
 		if (file.getSize() > MAX_IMAGE_SIZE) {
-			throw new ImageFileSizeExceededException();
+			throw new CoreException(ErrorType.IMAGE_FILE_SIZE_EXCEEDED);
 		}
 
 		String contentType = file.getContentType();
 		if (contentType == null || (!contentType.equals(IMAGE_JPEG) && !contentType.equals(IMAGE_PNG))) {
-			throw new InvalidImageFormatException();
+			throw new CoreException(ErrorType.INVALID_IMAGE_FORMAT);
 		}
 	}
 

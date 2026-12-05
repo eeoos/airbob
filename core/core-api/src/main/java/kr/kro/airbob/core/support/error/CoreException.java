@@ -7,9 +7,18 @@ public class CoreException extends RuntimeException {
 
 	private final ErrorType errorType;
 
+	private final Object data;
+
 	public CoreException(ErrorType errorType) {
 		super(errorType.getMessage());
 		this.errorType = errorType;
+		this.data = null;
+	}
+
+	public CoreException(ErrorType errorType, Object data) {
+		super(errorType.getMessage());
+		this.errorType = errorType;
+		this.data = data;
 	}
 
 	// 템플릿에 없는 생성자
@@ -17,5 +26,6 @@ public class CoreException extends RuntimeException {
 	public CoreException(ErrorType errorType, Throwable cause) {
 		super(errorType.getMessage(), cause);
 		this.errorType = errorType;
+		this.data = null;
 	}
 }

@@ -11,6 +11,8 @@ import kr.kro.airbob.core.domain.accommodation.repository.AccommodationImageRepo
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.projection.PublicAccommodationDetailProjection;
 import kr.kro.airbob.core.domain.image.StoredImage;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -26,7 +28,7 @@ public class AccommodationDetailReader {
 	public AccommodationDetailSnapshot read(Long accommodationId) {
 		PublicAccommodationDetailProjection projection = accommodationRepository
 			.findWithDetailsByAccommodationIdAndStatus(accommodationId, AccommodationStatus.PUBLISHED)
-			.orElseThrow(AccommodationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 		return toSnapshot(accommodationId, projection);
 	}
 

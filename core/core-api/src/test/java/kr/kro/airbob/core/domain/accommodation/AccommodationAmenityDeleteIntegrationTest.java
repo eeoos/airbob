@@ -47,6 +47,8 @@ import kr.kro.airbob.core.domain.accommodation.location.GeocodingGateway;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationAmenityRepository;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.monitoring.QueryCountContext;
 import kr.kro.airbob.core.support.monitoring.QueryCountContextHolder;
 import kr.kro.airbob.core.support.monitoring.QueryCountSnapshot;
@@ -220,7 +222,8 @@ class AccommodationAmenityDeleteIntegrationTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(
 			fixture.targetAccommodationId(), request.toUpdate(), ownerId))
-			.isInstanceOf(InvalidAccommodationAmenityException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_INVALID_AMENITY));
 
 		assertThat(amenityMap(fixture.targetAccommodationId())).isEqualTo(targetBefore);
 		assertThat(parentSnapshot(fixture.targetAccommodationId())).isEqualTo(parentBefore);
@@ -350,7 +353,8 @@ class AccommodationAmenityDeleteIntegrationTest {
 		Map<String, Object> parent = parentSnapshot(fixture.targetAccommodationId());
 		Map<String, Integer> amenities = amenityMap(fixture.targetAccommodationId());
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(
-			Long.MAX_VALUE, update(List.of()), ownerId)).isInstanceOf(AccommodationNotFoundException.class);
+			Long.MAX_VALUE, update(List.of()), ownerId)).isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		assertThat(parentSnapshot(fixture.targetAccommodationId())).isEqualTo(parent);
 		assertThat(amenityMap(fixture.targetAccommodationId())).isEqualTo(amenities);
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM outbox", Long.class)).isZero();

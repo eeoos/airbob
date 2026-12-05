@@ -27,10 +27,11 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheJitter;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRedisClient;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -218,10 +219,12 @@ public class AccommodationDetailCache {
 			redisStore.writeFound(accommodationId, loadPermit, snapshot);
 			metricRecorder.recordRequest(LOADED);
 			return snapshot;
-		} catch (AccommodationNotFoundException exception) {
-			// 존재하지 않는 ID도 짧게 캐시해 반복적인 404 조회가 DB까지 도달하지 않게 함
-			redisStore.writeNotFound(accommodationId, loadPermit);
-			metricRecorder.recordRequest(NEGATIVE_LOADED);
+		} catch (CoreException exception) {
+			if (exception.getErrorType() == ErrorType.ACCOMMODATION_NOT_FOUND) {
+				// 존재하지 않는 ID도 짧게 캐시해 반복적인 404 조회가 DB까지 도달하지 않게 함
+				redisStore.writeNotFound(accommodationId, loadPermit);
+				metricRecorder.recordRequest(NEGATIVE_LOADED);
+			}
 			throw exception;
 		} finally {
 			redisStore.releaseLoadPermit(accommodationId, loadPermit);
@@ -246,8 +249,10 @@ public class AccommodationDetailCache {
 			AccommodationDetailSnapshot snapshot = loader.get();
 			result = FOUND;
 			return snapshot;
-		} catch (AccommodationNotFoundException exception) {
-			result = NOT_FOUND;
+		} catch (CoreException exception) {
+			if (exception.getErrorType() == ErrorType.ACCOMMODATION_NOT_FOUND) {
+				result = NOT_FOUND;
+			}
 			throw exception;
 		} finally {
 			metricRecorder.recordLoad(result, System.nanoTime() - startedAt);
@@ -263,7 +268,7 @@ public class AccommodationDetailCache {
 
 	private AccommodationDetailSnapshot resolveNegativeHit() {
 		metricRecorder.recordRequest(NEGATIVE_HIT);
-		throw new AccommodationNotFoundException();
+		throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
 	}
 
 	private void release(RLock lock, Long accommodationId) {

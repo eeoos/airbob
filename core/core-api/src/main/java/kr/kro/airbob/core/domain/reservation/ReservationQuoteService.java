@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
@@ -17,6 +16,8 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManag
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationStayPricePolicy;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -37,7 +38,7 @@ public class ReservationQuoteService {
 
 		Accommodation accommodation = accommodationReader.findQuoteSnapshotByIdAndStatus(
 			request.accommodationId(), AccommodationStatus.PUBLISHED)
-			.orElseThrow(AccommodationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 		validateOccupancy(accommodation, request.guestCount());
 		if (!request.checkOutDate().isAfter(request.checkInDate())) {
 			throw new InvalidReservationDateException();

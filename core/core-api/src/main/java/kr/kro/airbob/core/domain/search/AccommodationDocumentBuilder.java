@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationAmenity;
 import kr.kro.airbob.core.domain.accommodation.AccommodationAmenityReader;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummary;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummaryReader;
@@ -17,6 +16,8 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.reservation.ReservationReader;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationIndexingWindow;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -31,7 +32,7 @@ public class AccommodationDocumentBuilder {
 
 	public AccommodationDocument buildAccommodationDocument(UUID accommodationUid) {
 		Accommodation accommodation = accommodationReader.findWithDetailsByAccommodationUid(accommodationUid)
-			.orElseThrow(AccommodationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 		if (accommodation.getStatus() != AccommodationStatus.PUBLISHED) {
 			return AccommodationDocument.builder()
 				.id(accommodationUid.toString())
@@ -94,8 +95,8 @@ public class AccommodationDocumentBuilder {
 				window.endExclusive())
 			.stream()
 			.map(dateRange -> AccommodationDocument.DateRange.builder()
-				.gte(dateRange.checkIn()) // Check-in (gte)
-				.lt(dateRange.checkOut()) // Check-out (lt)
+				.gte(dateRange.checkIn()) // 체크인(gte)
+				.lt(dateRange.checkOut()) // 체크아웃(lt)
 				.build())
 			.toList();
 	}

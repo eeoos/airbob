@@ -54,6 +54,8 @@ import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Testcontainers
@@ -205,7 +207,8 @@ class AccommodationDetailQueryCountTest {
 		assertThatThrownBy(
 			() -> AccommodationResponse.HostDetail.from(accommodationQueryService.getHostAccommodationDetail(
 				missing ? Long.MAX_VALUE : accommodation.getId(), other.getId())))
-			.isInstanceOf(AccommodationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		assertThat(statistics.getPrepareStatementCount()).isOne();
 	}
 

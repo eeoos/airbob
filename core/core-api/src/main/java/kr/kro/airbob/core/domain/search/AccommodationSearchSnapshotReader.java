@@ -6,8 +6,9 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -24,7 +25,10 @@ public class AccommodationSearchSnapshotReader {
 				return Optional.empty();
 			}
 			return Optional.of(document);
-		} catch (AccommodationNotFoundException ignored) {
+		} catch (CoreException exception) {
+			if (exception.getErrorType() != ErrorType.ACCOMMODATION_NOT_FOUND) {
+				throw exception;
+			}
 			return Optional.empty();
 		}
 	}

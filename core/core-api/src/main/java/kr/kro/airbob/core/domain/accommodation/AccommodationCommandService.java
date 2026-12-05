@@ -13,6 +13,8 @@ import kr.kro.airbob.core.domain.accommodation.port.AccommodationInventorySeeder
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationSearchRefreshRequester;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberReader;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import lombok.RequiredArgsConstructor;
 
@@ -96,7 +98,7 @@ public class AccommodationCommandService {
 		Accommodation accommodation = accommodationReader.readOwnedForUpdate(accommodationId, memberId);
 
 		if (accommodation.getStatus() != AccommodationStatus.PUBLISHED) {
-			throw new AccommodationStateException();
+			throw new CoreException(ErrorType.ACCOMMODATION_NOT_PUBLISHED);
 		}
 
 		accommodationWriter.unpublish(accommodation);

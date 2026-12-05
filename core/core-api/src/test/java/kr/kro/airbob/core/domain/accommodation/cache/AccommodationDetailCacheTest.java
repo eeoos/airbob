@@ -40,10 +40,11 @@ import org.springframework.data.redis.core.script.RedisScript;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheJitter;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRedisClient;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 상세 Cache-Aside 단위 테스트")
@@ -218,7 +219,8 @@ class AccommodationDetailCacheTest {
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
 			secondLoads.incrementAndGet();
 			return snapshot(1L, "unexpected-database");
-		})).isInstanceOf(AccommodationNotFoundException.class);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		releaseFallback.countDown();
 
 		assertThat(secondLoads).hasValue(0);
@@ -277,7 +279,8 @@ class AccommodationDetailCacheTest {
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
 			loads.incrementAndGet();
 			return snapshot(1L, "database");
-		})).isInstanceOf(AccommodationNotFoundException.class);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		assertThat(loads).hasValue(0);
 		then(redissonClient).shouldHaveNoInteractions();
@@ -296,7 +299,8 @@ class AccommodationDetailCacheTest {
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
 			loads.incrementAndGet();
 			return snapshot(1L, "database");
-		})).isInstanceOf(AccommodationNotFoundException.class);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		assertThat(loads).hasValue(0);
 		then(redisClient).should(never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
@@ -331,8 +335,9 @@ class AccommodationDetailCacheTest {
 		given(jitter.nextMillis(15_001L)).willReturn(5_000L);
 
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
-			throw new AccommodationNotFoundException();
-		})).isInstanceOf(AccommodationNotFoundException.class);
+			throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		then(redisClient).should(atLeastOnce()).execute(
 			any(RedisScript.class),
@@ -555,7 +560,8 @@ class AccommodationDetailCacheTest {
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
 			loads.incrementAndGet();
 			return snapshot(1L, "database");
-		})).isInstanceOf(AccommodationNotFoundException.class);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		assertThat(loads).hasValue(0);
 	}
@@ -663,7 +669,7 @@ class AccommodationDetailCacheTest {
 				oldLoads.incrementAndGet();
 				oldLoadStarted.countDown();
 				await(releaseOldLoad);
-				throw new AccommodationNotFoundException();
+				throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
 			}));
 		assertThat(oldLoadStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
@@ -674,7 +680,9 @@ class AccommodationDetailCacheTest {
 		assertThat(fresh.name()).isEqualTo("published");
 		assertThatThrownBy(() -> oldLoad.get(5, TimeUnit.SECONDS))
 			.isInstanceOf(ExecutionException.class)
-			.hasCauseInstanceOf(AccommodationNotFoundException.class);
+			.cause()
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		assertThat(oldLoads).hasValue(1);
 	}
 

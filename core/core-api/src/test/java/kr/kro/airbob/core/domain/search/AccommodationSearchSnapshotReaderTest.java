@@ -12,7 +12,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 검색 스냅샷 리더")
@@ -47,7 +48,7 @@ class AccommodationSearchSnapshotReaderTest {
 			.build();
 		given(documentBuilder.buildAccommodationDocument(ACCOMMODATION_UID))
 			.willReturn(unpublished)
-			.willThrow(new AccommodationNotFoundException());
+			.willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		assertThat(reader.findPublished(ACCOMMODATION_UID)).isEmpty();
 		assertThat(reader.findPublished(ACCOMMODATION_UID)).isEmpty();

@@ -19,12 +19,12 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import kr.kro.airbob.core.domain.accommodation.PublishingFieldRequiredException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.domain.payment.TossErrorCode;
 import kr.kro.airbob.core.domain.payment.TossPaymentException;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
 import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import kr.kro.airbob.core.support.response.ErrorResponse;
@@ -135,14 +135,6 @@ public class ApiControllerAdvice {
 		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
-	@ExceptionHandler(PublishingFieldRequiredException.class)
-	protected ResponseEntity<ApiResponse<?>> handlePublishingFieldRequiredException(
-		PublishingFieldRequiredException e) {
-		log.warn("handlePublishingFieldRequiredException: field={}, reason={}", e.getFieldName(), e.getReason());
-		final ErrorResponse response = ErrorResponse.of(e.getErrorType(), e.getFieldName(), e.getReason());
-		return new ResponseEntity<>(ApiResponse.error(response), e.getErrorType().getStatus());
-	}
-
 	@ExceptionHandler(ReservationInventoryBusyException.class)
 	protected ResponseEntity<ApiResponse<?>> handleReservationInventoryBusy(
 		ReservationInventoryBusyException exception) {
@@ -155,21 +147,35 @@ public class ApiControllerAdvice {
 	@ExceptionHandler(CoreException.class)
 	protected ResponseEntity<ApiResponse<?>> handleCoreException(final CoreException e) {
 		final ErrorType errorType = e.getErrorType();
+		final String summary = summarize(e);
 		switch (errorType.getLogLevel()) {
-			case ERROR -> log.error("CoreException : {} {}", errorType.getCode(), e.getMessage(), e);
+			case ERROR -> log.error("CoreException : {}", summary, e);
 			// 원인 없는 일시적 거절(경합·준비 중)은 던진 위치만 보여 주므로 원인이 있을 때만 스택 트레이스(템플릿과 다른 부분)
 			case WARN -> {
 				if (e.getCause() != null) {
-					log.warn("CoreException : {} {}", errorType.getCode(), e.getMessage(), e);
+					log.warn("CoreException : {}", summary, e);
 				} else {
-					log.warn("CoreException : {} {}", errorType.getCode(), e.getMessage());
+					log.warn("CoreException : {}", summary);
 				}
 			}
 			// 클라이언트 오류는 정상 흐름이라 스택 트레이스 없이 한 줄(템플릿과 다른 부분)
-			default -> log.info("CoreException : {} {}", errorType.getCode(), e.getMessage());
+			default -> log.info("CoreException : {}", summary);
 		}
-		final ErrorResponse response = ErrorResponse.of(errorType);
-		return new ResponseEntity<>(ApiResponse.error(response), errorType.getStatus());
+		return new ResponseEntity<>(ApiResponse.error(toErrorResponse(e)), errorType.getStatus());
+	}
+
+	// 코드와 메시지, data가 있으면 data까지(data는 응답에도 실리는 값)
+	private static String summarize(CoreException e) {
+		final String summary = e.getErrorType().getCode() + " " + e.getMessage();
+		return e.getData() == null ? summary : summary + " " + e.getData();
+	}
+
+	// 필드 오류 data는 응답의 errors[]로(응답 형식을 템플릿으로 바꾸기 전까지 지금 형식 유지)
+	private static ErrorResponse toErrorResponse(CoreException e) {
+		if (e.getData() instanceof ErrorField field) {
+			return ErrorResponse.of(e.getErrorType(), field.field(), field.reason());
+		}
+		return ErrorResponse.of(e.getErrorType());
 	}
 
 	@ExceptionHandler(PaymentOperationInvariantViolationException.class)

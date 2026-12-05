@@ -23,7 +23,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummaryWriter;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
@@ -88,7 +87,8 @@ class ReviewServiceTest {
 			.willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> reviewService.createReview(1L, 5, "후기", 2L))
-			.isInstanceOf(AccommodationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		then(reservationRepository).shouldHaveNoInteractions();
 		then(reviewRepository).shouldHaveNoInteractions();
 		then(summaryRepository).shouldHaveNoInteractions();
