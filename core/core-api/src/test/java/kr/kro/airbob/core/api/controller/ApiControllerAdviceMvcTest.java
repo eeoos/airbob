@@ -87,7 +87,9 @@ class ApiControllerAdviceMvcTest {
 
 		assertThat(logs.list).singleElement().satisfies(event -> {
 			assertThat(event.getLevel()).isEqualTo(Level.INFO);
-			assertThat(event.getFormattedMessage()).contains("W001");
+			assertThat(event.getFormattedMessage())
+				.contains("W001")
+				.contains(ErrorType.WISHLIST_NOT_FOUND.getMessage());
 			assertThat(event.getThrowableProxy()).isNull();
 		});
 	}
@@ -223,17 +225,17 @@ class ApiControllerAdviceMvcTest {
 		}
 
 		@GetMapping("/test/errors/core-client")
-		void coreClientError() {
+		void throwClientError() {
 			throw new CoreException(ErrorType.WISHLIST_NOT_FOUND);
 		}
 
 		@GetMapping("/test/errors/core-unavailable")
-		void coreUnavailable() {
+		void throwSearchUnavailable() {
 			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, new IOException("connection refused"));
 		}
 
 		@GetMapping("/test/errors/core-server")
-		void coreServerError() {
+		void throwServerError() {
 			throw new CoreException(ErrorType.RESERVATION_STATE_CHANGE_FAILED);
 		}
 
