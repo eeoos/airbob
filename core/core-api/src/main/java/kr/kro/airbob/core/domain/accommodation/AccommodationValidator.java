@@ -110,10 +110,10 @@ public class AccommodationValidator {
 	/** 게시에 필요한 항목(이름, 설명, 주소·좌표, 가격, 유형, 시간대, 인원 정책, 체크인·체크아웃, 이미지 1개 이상)이 모두 있는지. */
 	public void validateForPublishing(Accommodation accommodation) {
 		if (accommodation.getName() == null || accommodation.getName().isBlank()) {
-			throw publishingFieldRequired("name");
+			throw createPublishingFieldError("name");
 		}
 		if (accommodation.getDescription() == null || accommodation.getDescription().isBlank()) {
-			throw publishingFieldRequired("description");
+			throw createPublishingFieldError("description");
 		}
 
 		Address address = accommodation.getAddress();
@@ -124,38 +124,38 @@ public class AccommodationValidator {
 			|| address.getPostalCode() == null
 			|| address.getLatitude() == null
 			|| address.getLongitude() == null) {
-			throw publishingFieldRequired("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다.");
+			throw createPublishingFieldError("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다.");
 		}
 
 		if (accommodation.getBasePrice() == null || accommodation.getBasePrice() < 1) {
-			throw publishingFieldRequired("basePrice", "기본 가격은 1원 이상이어야 합니다.");
+			throw createPublishingFieldError("basePrice", "기본 가격은 1원 이상이어야 합니다.");
 		}
 		if (accommodation.getType() == null) {
-			throw publishingFieldRequired("type");
+			throw createPublishingFieldError("type");
 		}
 
 		String timeZoneId = accommodation.getTimeZoneId();
 		if (timeZoneId == null || timeZoneId.isBlank()) {
-			throw publishingFieldRequired("timeZoneId");
+			throw createPublishingFieldError("timeZoneId");
 		}
 		if (!ZoneId.getAvailableZoneIds().contains(timeZoneId)) {
-			throw publishingFieldRequired("timeZoneId", "유효한 IANA 시간대 식별자가 필요합니다.");
+			throw createPublishingFieldError("timeZoneId", "유효한 IANA 시간대 식별자가 필요합니다.");
 		}
 
 		OccupancyPolicy policy = accommodation.getOccupancyPolicy();
 		if (policy == null || policy.getMaxOccupancy() == null
 			|| policy.getInfantOccupancy() == null
 			|| policy.getPetOccupancy() == null) {
-			throw publishingFieldRequired(
+			throw createPublishingFieldError(
 				"occupancyPolicyInfo", "수용 인원 정책(세부 항목 포함)이 누락되었습니다.");
 		}
 
 		if (accommodation.getCheckInTime() == null || accommodation.getCheckOutTime() == null) {
-			throw publishingFieldRequired(
+			throw createPublishingFieldError(
 				"checkInTime/checkOutTime", "체크인/체크아웃 시간은 필수입니다.");
 		}
 		if (accommodation.getCheckOutTime().isAfter(accommodation.getCheckInTime())) {
-			throw publishingFieldRequired(
+			throw createPublishingFieldError(
 				"checkInTime/checkOutTime", "체크아웃 시간은 체크인 시간보다 늦을 수 없습니다.");
 		}
 
@@ -166,12 +166,12 @@ public class AccommodationValidator {
 		}
 	}
 
-	private static CoreException publishingFieldRequired(String field) {
-		return publishingFieldRequired(field, field + "은(는) 필수 입력 항목입니다.");
+	private static CoreException createPublishingFieldError(String field) {
+		return createPublishingFieldError(field, field + "은(는) 필수 입력 항목입니다.");
 	}
 
 	// 게시 필드 누락(A009)은 어느 필드인지와 사유를 data로 넘겨 응답의 errors[]에 담음
-	private static CoreException publishingFieldRequired(String field, String reason) {
+	private static CoreException createPublishingFieldError(String field, String reason) {
 		return new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED, new ErrorField(field, reason));
 	}
 
