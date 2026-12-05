@@ -40,8 +40,8 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManag
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchWriter;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
-import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 
 @ExtendWith(MockitoExtension.class)
@@ -302,7 +302,8 @@ class PaymentOperationCommandServiceTest {
 
 		assertThatThrownBy(() -> PaymentOperationResponse.Accepted
 			.from(service.requestConfirmation(malformed.toConfirmation(), GUEST_ID)))
-			.isInstanceOf(InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 
 		then(reservationRepository).shouldHaveNoInteractions();
 		then(inventoryManager).shouldHaveNoInteractions();
@@ -336,8 +337,8 @@ class PaymentOperationCommandServiceTest {
 		Throwable thrown = catchThrowable(() -> PaymentOperationResponse.Accepted
 			.from(service.requestConfirmation(request.toConfirmation(), GUEST_ID)));
 
-		assertThat(thrown).isInstanceOf(BaseException.class);
-		assertThat(((BaseException)thrown).getErrorType().getCode().name()).isEqualTo("R024");
+		assertThat(thrown).isInstanceOf(CoreException.class);
+		assertThat(((CoreException)thrown).getErrorType().getCode().name()).isEqualTo("R024");
 	}
 
 	private PaymentOperation existingOperation(String paymentKey, long amount) {

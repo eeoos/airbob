@@ -11,7 +11,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import kr.kro.airbob.core.domain.reservation.ReservationCheckout;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 class ReservationCheckoutIdentityTest {
 
@@ -31,13 +32,15 @@ class ReservationCheckoutIdentityTest {
 	})
 	void rejectsMissingShortOrUnsafeKeys(String rawKey) {
 		assertThatThrownBy(() -> ReservationCheckoutIdentity.from(rawKey, BASE_REQUEST))
-			.isInstanceOf(InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 	}
 
 	@Test
 	void rejectsKeysLongerThan128Characters() {
 		assertThatThrownBy(() -> ReservationCheckoutIdentity.from("a".repeat(129), BASE_REQUEST))
-			.isInstanceOf(InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 	}
 
 	@Test
@@ -53,7 +56,8 @@ class ReservationCheckoutIdentityTest {
 	void rejectsMissingReservationRequest() {
 		assertThatThrownBy(() -> ReservationCheckoutIdentity.from(
 			IDEMPOTENCY_KEY, (ReservationCheckout)null))
-			.isInstanceOf(InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 	}
 
 	@Test

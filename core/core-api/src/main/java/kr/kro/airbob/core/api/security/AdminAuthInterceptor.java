@@ -8,7 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
-import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -28,11 +29,11 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
 		UserInfo userInfo = UserContext.get();
 		if (userInfo == null || userInfo.id() == null) {
-			throw new AdminAccessDeniedException();
+			throw new CoreException(ErrorType.ADMIN_ACCESS_DENIED);
 		}
 
 		if (!memberService.isActiveAdmin(userInfo.id())) {
-			throw new AdminAccessDeniedException();
+			throw new CoreException(ErrorType.ADMIN_ACCESS_DENIED);
 		}
 		return true;
 	}

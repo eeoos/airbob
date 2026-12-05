@@ -35,9 +35,8 @@ import kr.kro.airbob.core.domain.image.ImageUploadException;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 이미지 서비스 단위 테스트")
@@ -153,7 +152,7 @@ class AccommodationImageServiceTest {
 			.willReturn(Optional.of(accommodation(1L, null)));
 
 		assertThatThrownBy(() -> accommodationImageService.uploadImages(1L, List.of(file), 2L))
-			.isInstanceOfSatisfying(BaseException.class,
+			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(errorType));
 
 		then(s3ImageUploader).shouldHaveNoInteractions();
@@ -281,7 +280,8 @@ class AccommodationImageServiceTest {
 		given(accommodationImageRepository.findById(10L)).willReturn(Optional.of(otherImage));
 
 		assertThatThrownBy(() -> accommodationImageService.deleteImage(1L, 10L, 2L))
-			.isInstanceOf(InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT));
 
 		then(s3ImageUploader).shouldHaveNoInteractions();
 		then(accommodationImageRepository).should(never()).delete(any());

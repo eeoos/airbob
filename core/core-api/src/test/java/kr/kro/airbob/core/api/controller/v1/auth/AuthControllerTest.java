@@ -37,7 +37,7 @@ import kr.kro.airbob.core.domain.auth.InvalidPasswordException;
 import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberProfile;
 import kr.kro.airbob.core.domain.member.MemberService;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("인증 API")
@@ -115,7 +115,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("loginErrors")
 		@DisplayName("활성 회원이 없으면 404(M001), 비밀번호가 틀리면 401(M003)로 세션 없이 응답한다")
-		void rejectsUnknownMemberOrWrongPassword(BaseException error, ErrorType expected, String situation)
+		void rejectsUnknownMemberOrWrongPassword(CoreException error, ErrorType expected, String situation)
 			throws Exception {
 			willThrow(error).given(authService).login("docs@example.invalid", "example-password");
 

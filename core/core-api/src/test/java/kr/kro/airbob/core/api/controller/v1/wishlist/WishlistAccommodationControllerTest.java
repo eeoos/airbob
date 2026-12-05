@@ -56,7 +56,7 @@ import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("위시리스트 숙소 API")
@@ -235,7 +235,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("creationErrors")
 		@DisplayName("목록·숙소를 쓸 수 없거나 이미 저장했으면 서비스 예외의 상태와 코드로 응답한다")
-		void rejectsUnavailableWishlistOrAccommodation(BaseException error, ErrorType expected, String situation)
+		void rejectsUnavailableWishlistOrAccommodation(CoreException error, ErrorType expected, String situation)
 			throws Exception {
 			willThrow(error).given(wishlistService).createWishlistAccommodation(42L, 101L, MEMBER_ID);
 
@@ -500,7 +500,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("wishlistErrors")
 		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, ErrorType expected, String situation) throws Exception {
+		void rejectsUnavailableWishlist(CoreException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID));
 
 			documentError(mockMvc.perform(get(ITEMS, 42).cookie(SESSION)), expected, situation);

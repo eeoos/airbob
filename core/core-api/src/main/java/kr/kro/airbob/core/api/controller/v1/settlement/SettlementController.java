@@ -17,7 +17,8 @@ import kr.kro.airbob.core.api.controller.v1.settlement.response.SettlementRespon
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.settlement.SettlementService;
 import kr.kro.airbob.core.domain.settlement.SettlementStatus;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
 
@@ -102,7 +103,7 @@ public class SettlementController {
 		YearMonth first = parseMonth(from);
 		YearMonth last = parseMonth(to);
 		if (first.isAfter(last)) {
-			throw new InvalidInputException("시작 월은 종료 월 이하여야 합니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		settlementService.backfill(first, last);
 		return ResponseEntity.ok(ApiResponse.success());
@@ -119,7 +120,7 @@ public class SettlementController {
 
 	private YearMonth parseMonth(String value) {
 		if (!value.matches(MONTH_PATTERN)) {
-			throw new InvalidInputException("월은 YYYY-MM 형식이며 연도는 1000~9999여야 합니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		return YearMonth.parse(value);
 	}
@@ -127,7 +128,7 @@ public class SettlementController {
 	private void validateDateRange(LocalDate from, LocalDate to) {
 		if (from.isAfter(to) || from.getYear() < 1000 || from.getYear() > 9999
 			|| to.getYear() < 1000 || to.getYear() > 9999) {
-			throw new InvalidInputException("시작일은 종료일 이하여야 하며 연도는 1000~9999여야 합니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 }

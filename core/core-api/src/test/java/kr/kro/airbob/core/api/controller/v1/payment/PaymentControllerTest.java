@@ -49,9 +49,8 @@ import kr.kro.airbob.core.domain.payment.PaymentStatus;
 import kr.kro.airbob.core.domain.reservation.ExpiredReservationConfirmationException;
 import kr.kro.airbob.core.domain.reservation.InvalidReservationPaymentAttemptException;
 import kr.kro.airbob.core.domain.reservation.ReservationNotFoundException;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("결제 API")
 class PaymentControllerTest extends ControllerDocsTest {
@@ -71,7 +70,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 	@Autowired
 	private PaymentQueryService paymentQueryService;
 
-	private static Arguments error(BaseException exception, ErrorType expected, String situation) {
+	private static Arguments error(CoreException exception, ErrorType expected, String situation) {
 		return Arguments.of(exception, expected, situation);
 	}
 
@@ -98,7 +97,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new InvalidInputException("mismatch"), ErrorType.INVALID_INPUT_VALUE,
+				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"주문 ID를 UUID로 해석할 수 없음, 본인 예약의 UID 문자열이나 금액과 다름"),
 				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND, "주문 ID를 해석한 UUID의 예약이 없음"),
 				error(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 게스트의 예약"),
@@ -193,7 +192,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(paymentOperationCommandService).requestConfirmation(any(), anyLong());
 
 			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -277,7 +276,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("kr.kro.airbob.core.api.controller.v1.payment.PaymentControllerTest#lookupErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(paymentQueryService).getPaymentByPaymentKey(PAYMENT_KEY, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(BY_PAYMENT_KEY, PAYMENT_KEY).cookie(SESSION)), expected, situation);
@@ -335,7 +334,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("kr.kro.airbob.core.api.controller.v1.payment.PaymentControllerTest#lookupErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(paymentQueryService).getPaymentByOrderId(ORDER_ID, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION)), expected, situation);

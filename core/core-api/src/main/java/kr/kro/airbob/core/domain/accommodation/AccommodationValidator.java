@@ -18,7 +18,8 @@ import kr.kro.airbob.core.domain.accommodation.repository.AccommodationImageRepo
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroups;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeReader;
 import kr.kro.airbob.core.domain.image.InsufficientImageCountException;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /** 숙소 수정과 게시의 입력·상태 검증. */
@@ -52,7 +53,7 @@ public class AccommodationValidator {
 		LocalTime checkOutTime = patch.checkOutTime() != null
 			? patch.checkOutTime() : accommodation.getCheckOutTime();
 		if (checkInTime != null && checkOutTime != null && checkOutTime.isAfter(checkInTime)) {
-			throw new InvalidInputException("체크아웃 시간은 체크인 시간보다 늦을 수 없습니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 
@@ -101,8 +102,7 @@ public class AccommodationValidator {
 		if (temporalSettingsChanged
 			&& reservationReader.existsFutureInventoryReservation(
 				accommodation.getId(), clock.instant())) {
-			throw new InvalidInputException(
-				"미래 유효 예약이 있는 숙소의 체크인 시간, 체크아웃 시간, 시간대는 변경할 수 없습니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 
@@ -170,7 +170,7 @@ public class AccommodationValidator {
 		try {
 			return Math.addExact(first, second);
 		} catch (ArithmeticException exception) {
-			throw new InvalidInputException("같은 편의시설의 개수 합계는 2147483647 이하여야 합니다.");
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 }

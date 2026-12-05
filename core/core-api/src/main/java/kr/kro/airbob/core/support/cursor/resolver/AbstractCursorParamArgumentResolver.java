@@ -8,8 +8,9 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.dto.CursorPayload;
-import kr.kro.airbob.core.support.cursor.exception.CursorPageSizeException;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -60,11 +61,11 @@ public abstract class AbstractCursorParamArgumentResolver<C extends CursorPayloa
 				? Integer.parseInt(sizeParam)
 				: annotation.defaultSize();
 		} catch (NumberFormatException exception) {
-			throw new CursorPageSizeException();
+			throw new CoreException(ErrorType.CURSOR_PAGE_SIZE_INVALID);
 		}
 
 		if (size < 1 || size > annotation.maxSize()) {
-			throw new CursorPageSizeException();
+			throw new CoreException(ErrorType.CURSOR_PAGE_SIZE_INVALID);
 		}
 
 		return size;

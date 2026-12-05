@@ -14,7 +14,8 @@ import kr.kro.airbob.core.domain.image.ImageUploadException;
 import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
-import kr.kro.airbob.core.support.error.InvalidInputException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -59,7 +60,7 @@ public class ReviewImageService {
 		ReviewImage image = reviewImageReader.readByAuthor(imageId, memberId);
 
 		if (!image.getReview().getId().equals(reviewId)) {
-			throw new InvalidInputException();
+			throw new CoreException(ErrorType.INVALID_INPUT);
 		}
 
 		s3ImageUploader.delete(image.getImageUrl());

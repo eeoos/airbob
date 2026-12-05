@@ -70,9 +70,8 @@ import kr.kro.airbob.core.domain.review.ReviewUpdateForbiddenException;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("리뷰 API")
 class ReviewControllerTest extends ControllerDocsTest {
@@ -204,7 +203,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reviewService).createReview(101L, 5, CONTENT, MEMBER_ID);
 
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
@@ -322,7 +321,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reviewService).updateReviewContent(201L, "수정 본문", null, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -459,7 +458,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				Arguments.of(new ReviewAccessDeniedException(), ErrorType.REVIEW_ACCESS_DENIED,
 					"이미지가 없거나 다른 회원의 것, 이미 삭제함"),
-				Arguments.of(new InvalidInputException(), ErrorType.INVALID_INPUT, "본인 이미지지만 경로의 리뷰 ID가 실제 소속 리뷰와 다름"));
+				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT,
+					"본인 이미지지만 경로의 리뷰 ID가 실제 소속 리뷰와 다름"));
 		}
 
 		static Stream<Arguments> nonNumericIdPairs() {
@@ -483,7 +483,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reviewImageService).deleteReviewImage(201L, 301L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(IMAGE, 201, 301).cookie(SESSION)), expected, situation);

@@ -59,7 +59,8 @@ import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DataJpaTest(showSql = false)
 @Testcontainers
@@ -328,7 +329,8 @@ class ReviewApiIntegrationTest {
 		assertThatThrownBy(() -> imageService.deleteReviewImage(id, imageId, 20L))
 			.isInstanceOf(kr.kro.airbob.core.domain.review.ReviewAccessDeniedException.class);
 		assertThatThrownBy(() -> imageService.deleteReviewImage(id + 100, imageId, 10L))
-			.isInstanceOf(kr.kro.airbob.core.support.error.InvalidInputException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT));
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_image", Long.class)).isEqualTo(1);
 		imageService.deleteReviewImage(id, imageId, 10L);
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_image", Long.class)).isZero();
@@ -346,7 +348,7 @@ class ReviewApiIntegrationTest {
 					throw new IllegalStateException("start timeout");
 				try {
 					return action.call();
-				} catch (BaseException e) {
+				} catch (CoreException e) {
 					return e.getErrorType().getCode().name();
 				}
 			})).toList();

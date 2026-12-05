@@ -9,7 +9,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.support.cursor.dto.CursorPayload;
-import kr.kro.airbob.core.support.cursor.exception.CursorDecodingException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -37,7 +38,7 @@ public class CursorDecoder {
 			cursorData.validate();
 			return cursorData;
 		} catch (IOException | IllegalArgumentException exception) {
-			throw new CursorDecodingException(exception);
+			throw new CoreException(ErrorType.CURSOR_DECODING_ERROR, exception);
 		}
 	}
 }

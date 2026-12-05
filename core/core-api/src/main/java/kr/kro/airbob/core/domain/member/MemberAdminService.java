@@ -6,7 +6,8 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -41,7 +42,7 @@ public class MemberAdminService {
 		if (member == null
 			|| member.getStatus() != MemberStatus.ACTIVE
 			|| member.getRole() != MemberRole.ADMIN) {
-			throw new AdminAccessDeniedException();
+			throw new CoreException(ErrorType.ADMIN_ACCESS_DENIED);
 		}
 		return member;
 	}

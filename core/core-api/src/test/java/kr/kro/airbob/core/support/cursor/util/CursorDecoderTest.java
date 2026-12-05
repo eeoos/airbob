@@ -26,8 +26,7 @@ import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorPayload;
 import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
-import kr.kro.airbob.core.support.cursor.exception.CursorEncodingException;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("커서 인코딩과 디코딩 테스트")
@@ -104,7 +103,8 @@ class CursorDecoderTest {
 			null);
 
 		assertThatThrownBy(() -> cursorEncoder.encode(incompleteCursor))
-			.isInstanceOf(CursorEncodingException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CURSOR_ENCODING_ERROR));
 	}
 
 	@ParameterizedTest
@@ -112,7 +112,8 @@ class CursorDecoderTest {
 	@DisplayName("모든 커서 종류는 필수 경계 값이 유효하지 않으면 인코딩하지 않는다")
 	void rejectsInvalidTypedCursorWhenEncoding(CursorPayload cursor) {
 		assertThatThrownBy(() -> cursorEncoder.encode(cursor))
-			.isInstanceOf(CursorEncodingException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CURSOR_ENCODING_ERROR));
 	}
 
 	private static Stream<CursorPayload> invalidTypedCursors() {
@@ -270,7 +271,7 @@ class CursorDecoderTest {
 
 	private void assertBadRequestCursor(ThrowingCallable callable) {
 		assertThatThrownBy(callable)
-			.isInstanceOfSatisfying(BaseException.class, exception -> {
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.CURSOR_DECODING_ERROR);
 				assertThat(exception.getErrorType().getStatus().is4xxClientError())

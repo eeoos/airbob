@@ -40,7 +40,8 @@ import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
-import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
@@ -149,7 +150,8 @@ class MemberRoleManagementIntegrationTest {
 		try {
 			UserContext.set(new UserInfo(target.getId()));
 			assertThatThrownBy(() -> adminAuthInterceptor.preHandle(null, null, new Object()))
-				.isInstanceOf(AdminAccessDeniedException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 		} finally {
 			UserContext.clear();
 		}
@@ -181,7 +183,8 @@ class MemberRoleManagementIntegrationTest {
 			assertThat(results).filteredOn(result -> result == null).hasSize(1);
 			assertThat(results)
 				.filteredOn(result -> result != null)
-				.allSatisfy(result -> assertThat(result).isInstanceOf(AdminAccessDeniedException.class));
+				.allSatisfy(result -> assertThat(result).isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED)));
 		} finally {
 			executor.shutdown();
 			if (!executor.awaitTermination(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
@@ -214,7 +217,8 @@ class MemberRoleManagementIntegrationTest {
 
 			assertThat(revokeB.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNull();
 			assertThat(revokeA.get(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-				.isInstanceOf(AdminAccessDeniedException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
 		} finally {
 			executor.shutdown();
 			if (!executor.awaitTermination(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {

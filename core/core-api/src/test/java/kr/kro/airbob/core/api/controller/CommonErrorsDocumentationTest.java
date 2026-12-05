@@ -67,9 +67,7 @@ import kr.kro.airbob.core.api.security.SessionCookie;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
-import kr.kro.airbob.core.support.cursor.exception.CursorDecodingException;
-import kr.kro.airbob.core.support.cursor.exception.CursorPageSizeException;
-import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 import kr.kro.airbob.test.api.CommonErrors;
@@ -159,7 +157,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		}
 		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(false);
 		if (access == Access.ADMIN) {
-			expectError(api.request().cookie(SESSION), ErrorType.ADMIN_ACCESS_DENIED, AdminAccessDeniedException.class);
+			expectCoreError(api.request().cookie(SESSION), ErrorType.ADMIN_ACCESS_DENIED);
 			errors.add(toRow(ErrorType.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
 			given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
 		}
@@ -195,13 +193,13 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				.as("cursorParameters() 설명과 같은 커서 설정")
 				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
 			for (String size : List.of("0", "-1", String.valueOf(cursor.maxSize() + 1), "2147483648", "abc", "")) {
-				expectError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
-					ErrorType.CURSOR_PAGE_SIZE_INVALID, CursorPageSizeException.class);
+				expectCoreError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
+					ErrorType.CURSOR_PAGE_SIZE_INVALID);
 			}
 			errors.add(toRow(ErrorType.CURSOR_PAGE_SIZE_INVALID,
 				cursor.sizeParam() + "가 1~" + cursor.maxSize() + "의 정수가 아님"));
-			expectError(api.request().cookie(SESSION).param(cursor.cursorParam(), "not-a-cursor!"),
-				ErrorType.CURSOR_DECODING_ERROR, CursorDecodingException.class);
+			expectCoreError(api.request().cookie(SESSION).param(cursor.cursorParam(), "not-a-cursor!"),
+				ErrorType.CURSOR_DECODING_ERROR);
 			errors.add(toRow(ErrorType.CURSOR_DECODING_ERROR, cursor.cursorParam() + "를 풀 수 없음"));
 		}
 		CommonErrors.write(DocumentedErrorsExtension.getSnippetsDirectory(), api.operation(), access.sentence,
@@ -267,6 +265,16 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	private void expectError(MockHttpServletRequestBuilder request, ErrorType errorType,
 		Class<? extends Exception> cause) throws Exception {
 		assertThat(expectError(request, errorType).getResolvedException()).isInstanceOf(cause);
+	}
+
+	/**
+	 * 상태와 코드에 더해 MVC가 처리한 예외가 그 ErrorType의 CoreException인지까지 단언
+	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등 스프링 MVC 예외)으로 대신 통과하지 않게 하려는 것
+	 */
+	private void expectCoreError(MockHttpServletRequestBuilder request, ErrorType errorType) throws Exception {
+		assertThat(expectError(request, errorType).getResolvedException())
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(errorType));
 	}
 
 	private static ErrorRow toRow(ErrorType errorType, String situation) {

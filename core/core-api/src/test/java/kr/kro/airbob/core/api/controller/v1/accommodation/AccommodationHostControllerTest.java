@@ -81,9 +81,8 @@ import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("숙소 관리 API")
 class AccommodationHostControllerTest extends ControllerDocsTest {
@@ -196,7 +195,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 					ErrorType.ACCOMMODATION_LOCATION_RESOLUTION_FAILED, "주소로 좌표나 시간대를 계산하지 못함"),
 				Arguments.of(new CommonCodeGroupNotFoundException(), ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
 					"ACCOMMODATION_TYPE이나 AMENITY_TYPE 공통 코드 그룹이 없음"),
-				Arguments.of(new InvalidInputException("체크아웃 시간은 체크인 시간보다 늦을 수 없습니다."),
+				Arguments.of(new CoreException(ErrorType.INVALID_INPUT_VALUE),
 					ErrorType.INVALID_INPUT_VALUE,
 					"체크아웃 시간이 체크인 시간보다 늦음, 미래 예약이 있는데 체크인·체크아웃 시간이나 시간대가 바뀜, 같은 편의시설 개수 합계가 2147483647 초과"));
 		}
@@ -310,7 +309,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationCommandService).updateAccommodation(eq(101L), any(), eq(MEMBER_ID));
 
 			documentError(
@@ -371,7 +370,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationCommandService).publishAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION)), expected, situation);
@@ -415,7 +414,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationCommandService).unpublishAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(UNPUBLISH, 101).cookie(SESSION)), expected, situation);
@@ -560,7 +559,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
 				Arguments.of(new ImageNotFoundException(), ErrorType.IMAGE_NOT_FOUND, "이미지가 없음"),
-				Arguments.of(new InvalidInputException(), ErrorType.INVALID_INPUT, "이미지가 다른 숙소의 것"));
+				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT, "이미지가 다른 숙소의 것"));
 		}
 
 		@Test
@@ -581,7 +580,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
+		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationImageService).deleteImage(101L, 301L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(IMAGE, 101, 301).cookie(SESSION)), expected, situation);
