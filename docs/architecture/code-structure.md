@@ -311,6 +311,6 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **spring-javaformat, Spring Boot 4/Java 25 업그레이드, 테스트 태그 체계는 템플릿 구조 이전([이전 기록](migration-history.md))에 넣지 않았다.**
 - **API 응답 포맷(`ApiResponse`)과 OpenAPI 스냅샷은 구조를 옮기는 동안 바꾸지 않았다.**
   응답 포맷은 예외 통합이 끝난 뒤 템플릿 형식(`result`, `ErrorMessage`)으로 바꿀 예정이다. 프론트엔드와 함께 배포해야 하는 계약 변경이라 시점을 따로 정한다([이전 기록](migration-history.md)).
-- **예외는 템플릿 모델(`CoreException(ErrorType)`)로 옮기는 중이다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지)은 템플릿 모양이 되었다.
+- **예외는 템플릿 모델(`CoreException(ErrorType)`)로 옮기는 중이다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지)은 템플릿 모양이 되었고, 템플릿의 네 번째 값 `LogLevel`(로그 정책)은 E2에서 더한다.
   남은 일은 `BaseException`을 상속한 도메인 예외 클래스(85개)를 `CoreException(ErrorType)` 하나로 합치는 것이다([이전 기록](migration-history.md)).
   합칠 때 템플릿과 달리 `CoreException`에 원인 예외를 받는 생성자를 하나 더 둔다. 로그가 스택 트레이스를 찍을 때 바꿔 던진 예외의 원인이 함께 보이게 하기 위해서다.
