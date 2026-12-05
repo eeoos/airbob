@@ -36,7 +36,7 @@ import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @ExtendWith(MockitoExtension.class)
@@ -140,21 +140,21 @@ class AccommodationImageServiceTest {
 	static Stream<Arguments> invalidImageFiles() {
 		return Stream.of(
 			Arguments.of(new MockMultipartFile("images", "empty.png", "image/png", new byte[0]),
-				ErrorCode.EMPTY_IMAGE_FILE),
+				ErrorType.EMPTY_IMAGE_FILE),
 			Arguments.of(new MockMultipartFile("images", "image.jpg", "image/gif", new byte[] {1}),
-				ErrorCode.INVALID_IMAGE_FORMAT));
+				ErrorType.INVALID_IMAGE_FORMAT));
 	}
 
 	@ParameterizedTest(name = "{1}")
 	@MethodSource("invalidImageFiles")
 	@DisplayName("빈 파일은 I007, jpeg·png가 아닌 파일은 I003으로 저장소 업로드 전에 거부한다")
-	void rejectInvalidImageFileBeforeUpload(MockMultipartFile file, ErrorCode errorCode) {
+	void rejectInvalidImageFileBeforeUpload(MockMultipartFile file, ErrorType errorType) {
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNot(1L, 2L, AccommodationStatus.DELETED))
 			.willReturn(Optional.of(accommodation(1L, null)));
 
 		assertThatThrownBy(() -> accommodationImageService.uploadImages(1L, List.of(file), 2L))
 			.isInstanceOfSatisfying(BaseException.class,
-				exception -> assertThat(exception.getErrorCode()).isEqualTo(errorCode));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(errorType));
 
 		then(s3ImageUploader).shouldHaveNoInteractions();
 		then(accommodationImageRepository).shouldHaveNoInteractions();

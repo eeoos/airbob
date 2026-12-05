@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.domain.search;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class SearchUnavailableException extends BaseException {
 
 	public SearchUnavailableException(Throwable cause) {
-		super(cause, ErrorCode.SEARCH_UNAVAILABLE);
+		super(cause, ErrorType.SEARCH_UNAVAILABLE);
 	}
 }

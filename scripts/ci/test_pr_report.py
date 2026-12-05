@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -121,16 +122,18 @@ class AreaTests(unittest.TestCase):
                  rules=['messaging.md', 'payment.md'])])
 
 
-ERROR_CODE = '''public enum ErrorCode {
-	// R018 (quote expiry) is retired; do not reuse it.
-	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "M001", "없는 사용자입니다."),
+ERROR_CODE = '''public enum ErrorType {
+	// 구역 주석
+	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.M001, "없는 사용자입니다."),
 	RESERVATION_INVENTORY_BUSY(
 		HttpStatus.SERVICE_UNAVAILABLE,
-		"R025",
+		ErrorCode.R025,
 		"잠시 후 다시 시도해 주세요; 재고 확인 중"),
-	QUOTED("x", HttpStatus.BAD_REQUEST),
-	LAST(HttpStatus.FORBIDDEN, "S004", "마지막 \\"코드\\"");
+	QUOTED(ErrorCode.C001, HttpStatus.BAD_REQUEST),
+	LAST(HttpStatus.FORBIDDEN, ErrorCode.S004, "마지막 \\"코드\\"");
 }'''
+# ErrorType 도입 전 형식: 같은 목록을 ErrorCode.java에 문자열 코드로 선언
+LEGACY_ERROR_CODE = re.sub(r'ErrorCode\.([A-Z0-9]+)', r'"\1"', ERROR_CODE).replace('enum ErrorType', 'enum ErrorCode')
 
 
 class ErrorCodeTests(unittest.TestCase):
@@ -140,7 +143,11 @@ class ErrorCodeTests(unittest.TestCase):
         self.assertEqual(codes['RESERVATION_INVENTORY_BUSY'],
                          dict(status='SERVICE_UNAVAILABLE', code='R025', message='잠시 후 다시 시도해 주세요; 재고 확인 중'))
 
-    @unittest.skipUnless(Path(pr_report.ERROR_CODES).is_file(), 'ErrorCode is not in this checkout')
+    def test_string_codes_before_the_error_type_split_are_parsed(self):
+        self.assertEqual(pr_report.error_codes(LEGACY_ERROR_CODE, pr_report.LEGACY_ERROR_CODE),
+                         pr_report.error_codes(ERROR_CODE))
+
+    @unittest.skipUnless(Path(pr_report.ERROR_CODES).is_file(), 'ErrorType is not in this checkout')
     def test_every_real_error_code_is_found(self):
         text = Path(pr_report.ERROR_CODES).read_text()
         self.assertEqual(len(pr_report.error_codes(text)), text.count('HttpStatus.'))
@@ -168,13 +175,27 @@ class FactsTests(unittest.TestCase):
         r.write('.claude/rules/payment.md', '---\npaths:\n  - "**/src/**/domain/payment/**/*"\n---\n# Payment\n')
         return r.commit('base')
 
+    def test_error_codes_compare_before_and_across_the_error_type_split(self):
+        r = self.repo
+        r.write(pr_report.LEGACY_ERROR_CODES, LEGACY_ERROR_CODE)
+        legacy = r.commit('string codes')
+        r.write('README.md', 'unrelated')
+        legacy_again = r.commit('unrelated change')
+        r.write(pr_report.LEGACY_ERROR_CODES, 'public enum ErrorCode {\n\tM001, R025, S004\n}')
+        r.write(pr_report.ERROR_CODES, ERROR_CODE)
+        split = r.commit('ErrorType with ErrorCode constants')
+
+        for base, head in ((legacy, legacy_again), (legacy_again, split)):
+            self.assertEqual(pr_report.error_code_signal(pr_report.Repo(r.root), base, head),
+                             dict(count=3, added=[], removed=[], changed=[], reassigned=[]))
+
     def test_signals_report_what_changed_between_base_and_head(self):
         base = self.base_commit()
         r = self.repo
         r.write('settings.gradle', "include 'core:core-api'\ninclude 'clients:client-new'\n")
         r.write('gradle/libs.versions.toml', '[versions]\nspring-boot = "3.5.9"\n\n[libraries]\nx = { module = "a:b" }\n')
-        r.write(pr_report.ERROR_CODES, ERROR_CODE.replace('"M001"', '"M009"').replace(
-            'LAST(', 'NEW_CODE(HttpStatus.CONFLICT, "S004", "재사용"),\n\tLAST2('))
+        r.write(pr_report.ERROR_CODES, ERROR_CODE.replace('ErrorCode.M001', 'ErrorCode.M009').replace(
+            'LAST(', 'NEW_CODE(HttpStatus.CONFLICT, ErrorCode.S004, "재사용"),\n\tLAST2('))
         r.write(contracts.MIGRATION_DIR + 'V1__init.sql', 'create table a (id bigint, b int);')
         r.write(contracts.MIGRATION_DIR + 'V1__again.sql', 'select 1;')
         r.write(contracts.MIGRATION_DIR + 'V2__add_b.sql', 'create table b (id bigint);')

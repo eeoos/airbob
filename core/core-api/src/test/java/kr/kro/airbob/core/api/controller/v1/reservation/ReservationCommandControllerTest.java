@@ -92,7 +92,7 @@ import kr.kro.airbob.core.domain.reservation.ReservationQuoteStaleException;
 import kr.kro.airbob.core.domain.reservation.ReservationReady;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("예약 명령 API")
@@ -125,31 +125,31 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			parameterWithName("reservationUid").description("예약 생성 응답의 reservation_uid. " + notFound));
 	}
 
-	private static Arguments error(BaseException exception, ErrorCode expected, String situation) {
+	private static Arguments error(BaseException exception, ErrorType expected, String situation) {
 		return Arguments.of(exception, expected, situation);
 	}
 
 	private static Stream<Arguments> stayAndCouponErrors() {
 		return Stream.of(
-			error(new MemberNotFoundException(), ErrorCode.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
-			error(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 게시 상태가 아님"),
-			error(new InvalidReservationDateException(), ErrorCode.INVALID_RESERVATION_DATE, "체크아웃일이 체크인일보다 뒤가 아님"),
-			error(new ReservationOutsideBookingWindowException(), ErrorCode.RESERVATION_OUTSIDE_BOOKING_WINDOW,
+			error(new MemberNotFoundException(), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
+			error(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 게시 상태가 아님"),
+			error(new InvalidReservationDateException(), ErrorType.INVALID_RESERVATION_DATE, "체크아웃일이 체크인일보다 뒤가 아님"),
+			error(new ReservationOutsideBookingWindowException(), ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW,
 				"숙소 현지 오늘부터 3개월의 예약 가능 기간 밖(마지막 경계 날짜는 체크아웃일로만 가능)"),
-			error(new InvalidReservationLocalTimeException(), ErrorCode.RESERVATION_LOCAL_TIME_INVALID,
+			error(new InvalidReservationLocalTimeException(), ErrorType.RESERVATION_LOCAL_TIME_INVALID,
 				"체크인·체크아웃 날짜와 숙소 시각을 숙소 시간대의 실제 시각으로 바꿀 수 없음"),
-			error(new ReservationOccupancyExceededException(), ErrorCode.RESERVATION_OCCUPANCY_EXCEEDED,
+			error(new ReservationOccupancyExceededException(), ErrorType.RESERVATION_OCCUPANCY_EXCEEDED,
 				"인원이 숙소의 최대 수용 인원을 넘음"),
-			error(new ReservationCheckInClosedException(), ErrorCode.RESERVATION_CHECK_IN_CLOSED,
+			error(new ReservationCheckInClosedException(), ErrorType.RESERVATION_CHECK_IN_CLOSED,
 				"당일 예약인데 숙소 체크인 시각이 지남"),
-			error(new ReservationConflictException(), ErrorCode.RESERVATION_CONFLICT,
+			error(new ReservationConflictException(), ErrorType.RESERVATION_CONFLICT,
 				"날짜가 다른 예약에 점유되었거나 만료 전 임시 확보 중. 날짜를 다시 선택"),
-			error(new ReservationInventoryNotReadyException(), ErrorCode.RESERVATION_INVENTORY_NOT_READY,
+			error(new ReservationInventoryNotReadyException(), ErrorType.RESERVATION_INVENTORY_NOT_READY,
 				"날짜 재고를 준비하는 중. 잠시 뒤 다시 시도"),
-			error(new MemberCouponNotFoundException(), ErrorCode.MEMBER_COUPON_NOT_FOUND,
+			error(new MemberCouponNotFoundException(), ErrorType.MEMBER_COUPON_NOT_FOUND,
 				"적용할 쿠폰(견적 요청의 coupon_id)을 보유하지 않음"),
-			error(new CouponAlreadyUsedException(), ErrorCode.COUPON_ALREADY_USED, "이미 사용한 쿠폰"),
-			error(new CouponNotApplicableException(), ErrorCode.COUPON_NOT_APPLICABLE,
+			error(new CouponAlreadyUsedException(), ErrorType.COUPON_ALREADY_USED, "이미 사용한 쿠폰"),
+			error(new CouponNotApplicableException(), ErrorType.COUPON_NOT_APPLICABLE,
 				"쿠폰을 지금 적용할 수 없음(사용 기간 밖, 비활성, 최소 금액 미달, 할인액 0)"));
 	}
 
@@ -272,7 +272,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@DisplayName("필수 값이 없거나 1 미만이거나 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidQuote(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(QUOTES).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"숙소 ID·날짜·인원 누락, 숙소 ID·인원·쿠폰 ID가 1 미만, 없는 날짜, 숫자·날짜 해석 실패, 요청 본문이 JSON null");
 
 			then(reservationQuoteService).shouldHaveNoInteractions();
@@ -281,7 +281,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationQuoteService).createQuote(any(), anyLong());
 
 			documentError(mockMvc.perform(post(QUOTES).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(
@@ -307,16 +307,16 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.concat(Stream.of(
-				error(new InvalidInputException("Idempotency-Key 형식이 유효하지 않습니다."), ErrorCode.INVALID_INPUT_VALUE,
+				error(new InvalidInputException("Idempotency-Key 형식이 유효하지 않습니다."), ErrorType.INVALID_INPUT_VALUE,
 					"Idempotency-Key가 8~128자의 영문자·숫자·.·_·:·- 조합이 아님"),
-				error(new ReservationQuoteNotFoundException(), ErrorCode.RESERVATION_QUOTE_NOT_FOUND,
+				error(new ReservationQuoteNotFoundException(), ErrorType.RESERVATION_QUOTE_NOT_FOUND,
 					"견적이 없거나 다른 회원의 것, 보관 기간이 지나 삭제됨. 새 견적이 필요"),
-				error(new ReservationQuoteStaleException(), ErrorCode.RESERVATION_QUOTE_STALE,
+				error(new ReservationQuoteStaleException(), ErrorType.RESERVATION_QUOTE_STALE,
 					"견적 뒤 가격·할인이 바뀜. 새 견적이 필요"),
-				error(new ReservationQuoteAlreadyCheckedOutException(), ErrorCode.RESERVATION_QUOTE_ALREADY_CHECKED_OUT,
+				error(new ReservationQuoteAlreadyCheckedOutException(), ErrorType.RESERVATION_QUOTE_ALREADY_CHECKED_OUT,
 					"다른 키의 요청에 이미 쓴 견적. 기존 예약 상태를 확인"),
 				error(new ReservationCheckoutIdempotencyConflictException(),
-					ErrorCode.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT,
+					ErrorType.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT,
 					"같은 키로 다른 요청(견적 UID·요청 사항)을 보냄")),
 				stayAndCouponErrors());
 		}
@@ -467,7 +467,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@DisplayName("Idempotency-Key 헤더가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMissingIdempotencyKey() throws Exception {
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(CHECKOUT_BODY)), ErrorCode.INVALID_INPUT_VALUE, "Idempotency-Key 헤더가 없음");
+				.content(CHECKOUT_BODY)), ErrorType.INVALID_INPUT_VALUE, "Idempotency-Key 헤더가 없음");
 
 			then(reservationCheckoutService).shouldHaveNoInteractions();
 		}
@@ -477,7 +477,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@DisplayName("견적 UID가 없거나 해석할 수 없거나 요청 사항이 길면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidCheckout(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
-				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"견적 UID 누락·UUID 아님(옛 직접 생성 본문 포함), 요청 사항 255자 초과, 요청 본문이 JSON null");
 
 			then(reservationCheckoutService).shouldHaveNoInteractions();
@@ -486,7 +486,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 Retry-After 없이 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationCheckoutService).checkout(any(), anyLong(), anyString());
 
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
@@ -506,7 +506,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(header().string("Retry-After", "1"))
 				.andExpect(header().string("Access-Control-Allow-Origin", "https://www.airbob.cloud"))
 				.andExpect(header().string("Access-Control-Allow-Credentials", "true")),
-				ErrorCode.RESERVATION_INVENTORY_BUSY,
+				ErrorType.RESERVATION_INVENTORY_BUSY,
 				"숙소나 날짜 재고 잠금 경합. Retry-After: 1 뒤 같은 키와 같은 요청으로 재시도");
 		}
 	}
@@ -517,9 +517,9 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND,
+				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND,
 					"예약 UID를 해석할 수 없거나 예약이 없거나 다른 회원의 것"),
-				error(new ReservationHoldReleaseNotAllowedException(), ErrorCode.RESERVATION_HOLD_RELEASE_NOT_ALLOWED,
+				error(new ReservationHoldReleaseNotAllowedException(), ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED,
 					"결제 처리 중·확정·취소 등 결제 대기가 아닌 상태. 결제된 예약은 취소 API를 사용"));
 		}
 
@@ -563,7 +563,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationHoldCommandService).releaseHold(RESERVATION_UID, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(HOLD, RESERVATION_UID).cookie(SESSION)), expected, situation);
@@ -576,12 +576,12 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND,
+				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND,
 					"예약 UID를 해석할 수 없거나 예약이 없거나 다른 회원의 것"),
-				error(new ReservationPaymentAttemptTooLateException(), ErrorCode.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE,
+				error(new ReservationPaymentAttemptTooLateException(), ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE,
 					"최초 발급에 필요한 보유 시간(기본 90초)이 남지 않았거나 보유가 만료됨"),
 				error(new ReservationPaymentAttemptNotAllowedException(),
-					ErrorCode.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED,
+					ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED,
 					"0원 예약, 이미 쓴 시도, 결제 대기가 아닌 상태"));
 		}
 
@@ -619,7 +619,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationHoldCommandService).beginPaymentAttempt(RESERVATION_UID, MEMBER_ID);
 
 			documentError(mockMvc.perform(post(PAYMENT_ATTEMPTS, RESERVATION_UID).cookie(SESSION)), expected,
@@ -643,19 +643,19 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new InvalidInputException("예약 UID 형식이 올바르지 않습니다."), ErrorCode.INVALID_INPUT_VALUE,
+				error(new InvalidInputException("예약 UID 형식이 올바르지 않습니다."), ErrorType.INVALID_INPUT_VALUE,
 					"예약 UID를 해석할 수 없음, 유료 예약의 새 취소에서 전액 결제가 유지되지 않았거나 결제 잔액과 다른 금액(부분 취소)을 보냄, 0원 예약에 금액을 보냄"),
-				error(new ReservationNotFoundException(), ErrorCode.RESERVATION_NOT_FOUND, "예약이 없음"),
-				error(new PaymentAccessDeniedException(), ErrorCode.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
-				error(new PaymentNotFoundException(), ErrorCode.PAYMENT_NOT_FOUND,
+				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND, "예약이 없음"),
+				error(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
+				error(new PaymentNotFoundException(), ErrorType.PAYMENT_NOT_FOUND,
 					"유료 결제 기록이 없음. 결제 대기 해제에는 보유 해제 API를 사용"),
-				error(new InvalidReservationStatusException(ErrorCode.CANNOT_CANCEL_RESERVATION),
-					ErrorCode.CANNOT_CANCEL_RESERVATION,
+				error(new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION),
+					ErrorType.CANNOT_CANCEL_RESERVATION,
 					"새 취소를 받을 수 없는 상태(유료는 CONFIRMED·CANCELLATION_FAILED만)"),
 				error(new ReservationCancellationDeadlinePassedException(),
-					ErrorCode.RESERVATION_CANCELLATION_DEADLINE_PASSED,
+					ErrorType.RESERVATION_CANCELLATION_DEADLINE_PASSED,
 					"체크인 시각이 지나 새 취소를 받을 수 없음"),
-				error(new PaymentOperationConflictException(), ErrorCode.PAYMENT_OPERATION_CONFLICT,
+				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,
 					"이미 취소 중이거나 취소된 예약에 다른 사유·금액으로 요청"));
 		}
 
@@ -759,7 +759,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@DisplayName("사유가 없거나 앞뒤 공백을 빼면 비었거나 200자를 넘거나 금액이 1 미만이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidCancel(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"사유 누락·trim() 뒤 빈 사유·200자 초과, 금액 1 미만, 요청 본문이 JSON null");
 
 			then(paymentCancellationCommandService).shouldHaveNoInteractions();
@@ -768,7 +768,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(paymentCancellationCommandService).requestCancellation(anyString(), any(),
 				anyLong());
 

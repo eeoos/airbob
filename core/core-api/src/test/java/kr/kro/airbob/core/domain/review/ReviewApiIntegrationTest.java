@@ -347,7 +347,7 @@ class ReviewApiIntegrationTest {
 				try {
 					return action.call();
 				} catch (BaseException e) {
-					return e.getErrorCode().getCode();
+					return e.getErrorType().getCode().name();
 				}
 			})).toList();
 			assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();

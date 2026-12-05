@@ -52,7 +52,7 @@ import kr.kro.airbob.core.domain.settlement.SettlementService;
 import kr.kro.airbob.core.domain.settlement.SettlementStatus;
 import kr.kro.airbob.core.domain.settlement.SettlementSummary;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("정산 API")
 class SettlementControllerTest extends ControllerDocsTest {
@@ -126,7 +126,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 			.description("정산 목록 응답의 settlement_id. 64비트 정수가 아니면 400(C004)"));
 	}
 
-	private static Arguments error(BaseException exception, ErrorCode expected, String situation) {
+	private static Arguments error(BaseException exception, ErrorType expected, String situation) {
 		return Arguments.of(exception, expected, situation);
 	}
 
@@ -235,7 +235,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@MethodSource("invalidRanges")
 		@DisplayName("기간이 없거나 뒤집혔거나 연도 범위 밖이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidRange(String label, MockHttpServletRequestBuilder request) throws Exception {
-			documentError(mockMvc.perform(request.cookie(SESSION)), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(request.cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
 				"from·to 누락이나 빈 값, from이 to보다 늦음, 연도가 1000~9999 밖");
 
 			then(settlementService).shouldHaveNoInteractions();
@@ -246,7 +246,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@DisplayName("날짜로 해석할 수 없으면 서비스 호출 없이 400(C004)으로 거절한다")
 		void rejectsMalformedDate(String from) throws Exception {
 			documentError(mockMvc.perform(get(HOST_SETTLEMENTS).cookie(SESSION).param("from", from)
-				.param("to", "2027-03-01")), ErrorCode.INVALID_TYPE_VALUE,
+				.param("to", "2027-03-01")), ErrorType.INVALID_TYPE_VALUE,
 				"from·to를 YYYY-MM-DD 날짜로 해석할 수 없거나 없는 날짜");
 
 			then(settlementService).shouldHaveNoInteractions();
@@ -297,8 +297,8 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new SettlementNotFoundException(), ErrorCode.SETTLEMENT_NOT_FOUND, "정산이 없음"),
-				error(new SettlementAccessDeniedException(), ErrorCode.SETTLEMENT_ACCESS_DENIED, "다른 회원의 정산"));
+				error(new SettlementNotFoundException(), ErrorType.SETTLEMENT_NOT_FOUND, "정산이 없음"),
+				error(new SettlementAccessDeniedException(), ErrorType.SETTLEMENT_ACCESS_DENIED, "다른 회원의 정산"));
 		}
 
 		@Test
@@ -379,7 +379,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@DisplayName("정산 ID가 64비트 정수가 아니면 서비스 호출 없이 400(C004)으로 거절한다")
 		void rejectsMalformedSettlementId(String settlementId) throws Exception {
 			documentError(mockMvc.perform(get(HOST_DETAIL, settlementId).cookie(SESSION)),
-				ErrorCode.INVALID_TYPE_VALUE, "settlementId가 64비트 정수가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "settlementId가 64비트 정수가 아님");
 
 			then(settlementService).shouldHaveNoInteractions();
 		}
@@ -387,7 +387,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{1}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스 예외를 상태와 오류 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(settlementService).getSettlementDetail(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(HOST_DETAIL, 101L).cookie(SESSION)), expected, situation);
@@ -462,7 +462,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@DisplayName("월이 YYYY-MM 형식이 아니거나 연도 범위 밖이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMalformedMonth(String month) throws Exception {
 			documentError(mockMvc.perform(get(SETTLEMENTS).cookie(SESSION).param("month", month)),
-				ErrorCode.INVALID_INPUT_VALUE, "month 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖");
+				ErrorType.INVALID_INPUT_VALUE, "month 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖");
 
 			then(settlementService).shouldHaveNoInteractions();
 		}
@@ -470,7 +470,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("월이 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMissingMonth() throws Exception {
-			documentError(mockMvc.perform(get(SETTLEMENTS).cookie(SESSION)), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(get(SETTLEMENTS).cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
 				"month 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖");
 
 			then(settlementService).shouldHaveNoInteractions();
@@ -481,7 +481,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@DisplayName("정의되지 않은 상태는 서비스 호출 없이 400(C004)으로 거절한다")
 		void rejectsUnknownStatus(String status) throws Exception {
 			documentError(mockMvc.perform(get(SETTLEMENTS).cookie(SESSION).param("month", "2027-01")
-				.param("status", status)), ErrorCode.INVALID_TYPE_VALUE, "status가 PENDING·PAID가 아님(소문자 포함)");
+				.param("status", status)), ErrorType.INVALID_TYPE_VALUE, "status가 PENDING·PAID가 아님(소문자 포함)");
 
 			then(settlementService).shouldHaveNoInteractions();
 		}
@@ -524,7 +524,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@DisplayName("월이 YYYY-MM 형식이 아니거나 연도 범위 밖이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMalformedMonth(String month) throws Exception {
 			documentError(mockMvc.perform(post(GENERATE).cookie(SESSION).queryParam("month", month)),
-				ErrorCode.INVALID_INPUT_VALUE, "month 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖");
+				ErrorType.INVALID_INPUT_VALUE, "month 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖");
 
 			then(settlementService).shouldHaveNoInteractions();
 		}
@@ -532,7 +532,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("월이 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMissingMonth() throws Exception {
-			documentError(mockMvc.perform(post(GENERATE).cookie(SESSION)), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(post(GENERATE).cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
 				"month 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖");
 
 			then(settlementService).shouldHaveNoInteractions();
@@ -588,7 +588,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@DisplayName("시작 월이 YYYY-MM 형식이 아니거나 연도 범위 밖이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMalformedFromMonth(String from) throws Exception {
 			documentError(mockMvc.perform(post(BACKFILL).cookie(SESSION).queryParam("from", from)
-				.queryParam("to", "2027-02")), ErrorCode.INVALID_INPUT_VALUE,
+				.queryParam("to", "2027-02")), ErrorType.INVALID_INPUT_VALUE,
 				"from·to 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖, from이 to보다 늦음");
 
 			then(settlementService).shouldHaveNoInteractions();
@@ -598,7 +598,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@MethodSource("invalidRanges")
 		@DisplayName("월이 없거나 형식이 틀렸거나 구간이 뒤집혔으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidRange(String label, MockHttpServletRequestBuilder request) throws Exception {
-			documentError(mockMvc.perform(request.cookie(SESSION)), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(request.cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
 				"from·to 누락, YYYY-MM 형식이 아니거나 앞뒤 공백, 연도가 1000~9999 밖, from이 to보다 늦음");
 
 			then(settlementService).shouldHaveNoInteractions();
@@ -611,10 +611,10 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new SettlementNotFoundException(), ErrorCode.SETTLEMENT_NOT_FOUND, "정산이 없음"),
-				error(new SettlementAlreadyPaidException(), ErrorCode.SETTLEMENT_ALREADY_PAID,
+				error(new SettlementNotFoundException(), ErrorType.SETTLEMENT_NOT_FOUND, "정산이 없음"),
+				error(new SettlementAlreadyPaidException(), ErrorType.SETTLEMENT_ALREADY_PAID,
 					"이미 PAID. 같은 정산의 지급 요청이 겹치면 하나만 성공하고 나머지도 이 오류"),
-				error(new SettlementMonthNotClosedException(), ErrorCode.SETTLEMENT_MONTH_NOT_CLOSED,
+				error(new SettlementMonthNotClosedException(), ErrorType.SETTLEMENT_MONTH_NOT_CLOSED,
 					"정산 월이 UTC 기준 현재 월이거나 그 뒤"));
 		}
 
@@ -638,7 +638,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@MethodSource("kr.kro.airbob.core.api.controller.v1.settlement.SettlementControllerTest#malformedSettlementIds")
 		@DisplayName("정산 ID가 64비트 정수가 아니면 서비스 호출 없이 400(C004)으로 거절한다")
 		void rejectsMalformedSettlementId(String settlementId) throws Exception {
-			documentError(mockMvc.perform(post(PAY, settlementId).cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(post(PAY, settlementId).cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"settlementId가 64비트 정수가 아님");
 
 			then(settlementService).shouldHaveNoInteractions();
@@ -647,7 +647,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{1}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스 예외를 상태와 오류 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(settlementService).markPaid(101L);
 
 			documentError(mockMvc.perform(post(PAY, 101L).cookie(SESSION)), expected, situation);

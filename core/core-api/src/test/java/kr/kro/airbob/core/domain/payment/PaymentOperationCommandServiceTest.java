@@ -337,7 +337,7 @@ class PaymentOperationCommandServiceTest {
 			.from(service.requestConfirmation(request.toConfirmation(), GUEST_ID)));
 
 		assertThat(thrown).isInstanceOf(BaseException.class);
-		assertThat(((BaseException)thrown).getErrorCode().getCode()).isEqualTo("R024");
+		assertThat(((BaseException)thrown).getErrorType().getCode().name()).isEqualTo("R024");
 	}
 
 	private PaymentOperation existingOperation(String paymentKey, long amount) {

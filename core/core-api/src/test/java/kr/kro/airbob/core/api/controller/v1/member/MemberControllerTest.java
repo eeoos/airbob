@@ -34,7 +34,7 @@ import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.member.DuplicatedEmailException;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.member.NewMember;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("회원 API")
 class MemberControllerTest extends ControllerDocsTest {
@@ -108,7 +108,7 @@ class MemberControllerTest extends ControllerDocsTest {
 			ResultActions actions = mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
 				.content(objectMapper.writeValueAsString(signup)));
 
-			documentError(actions, ErrorCode.INVALID_INPUT_VALUE,
+			documentError(actions, ErrorType.INVALID_INPUT_VALUE,
 				"필수 값 누락, 닉네임 1~20자·비밀번호 8~20자·이메일 형식과 255자·썸네일 255자 위반");
 			JsonNode errors = objectMapper.readTree(actions.andReturn().getResponse().getContentAsString())
 				.at("/error/errors");
@@ -128,7 +128,7 @@ class MemberControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
 				.content(
 					"{\"nickname\":\"여행자\",\"email\":\"docs@example.invalid\",\"password\":\"example-password\"}")),
-				ErrorCode.EMAIL_DUPLICATION, "탈퇴·휴면을 포함한 기존 회원의 이메일(동시 가입 포함)");
+				ErrorType.EMAIL_DUPLICATION, "탈퇴·휴면을 포함한 기존 회원의 이메일(동시 가입 포함)");
 		}
 	}
 }

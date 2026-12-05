@@ -26,13 +26,15 @@ import jakarta.persistence.MappedSuperclass;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 
 /**
- * Coding rules for application code. See docs/development/coding-convention.md ("코드 규칙").
- * {@link CodingRulesFixtureTest} checks that each rule reports the violation it is meant to catch.
- * The library conditions check direct calls only, so the custom conditions below match accesses, which also
- * cover method and constructor references such as {@code Instant::now} or {@code RuntimeException::new}.
+ * 애플리케이션 코드의 코딩 규칙
+ * 규칙 원문은 docs/development/coding-convention.md의 "코드 규칙"
+ * 규칙마다 잡아야 할 위반을 보고하는지는 {@link CodingRulesFixtureTest}가 확인
+ * 라이브러리 조건은 직접 호출만 보므로 아래 사용자 정의 조건은 접근을 검사해
+ * {@code Instant::now}, {@code RuntimeException::new} 같은 메서드·생성자 참조까지 포함
  */
 @AnalyzeClasses(packages = ArchitectureSlices.ROOT_PACKAGE, importOptions = ImportOption.DoNotIncludeTests.class,
-	// Release the imported classes after this class; the default keeps them for the whole test JVM.
+	// 이 클래스가 끝나면 가져온 클래스 해제
+	// 기본값은 테스트 JVM이 끝날 때까지 유지
 	cacheMode = CacheMode.PER_CLASS)
 class CodingRulesTest {
 
@@ -41,16 +43,16 @@ class CodingRulesTest {
 	private static final String MAPPED_SUPERCLASS = MappedSuperclass.class.getName();
 	private static final Set<String> GENERIC_EXCEPTIONS = Set.of(
 		"java.lang.Throwable", "java.lang.Exception", "java.lang.RuntimeException");
-	/** Static methods of Clock and InstantSource that create a clock on the system time. */
+	/** 시스템 시각으로 시계를 만드는 Clock·InstantSource의 정적 메서드 */
 	private static final Set<String> SYSTEM_CLOCK_FACTORIES = Set.of(
 		"system", "systemUTC", "systemDefaultZone", "tickSeconds", "tickMinutes", "tickMillis");
 
-	/** Covers @Value as well as @Autowired, @Inject and @Resource fields. */
+	/** @Autowired·@Inject·@Resource 필드와 함께 @Value 필드도 대상 */
 	@ArchTest
 	static final ArchRule noFieldInjection = NO_CLASSES_SHOULD_USE_FIELD_INJECTION
 		.because("dependencies and configuration values should be constructor parameters");
 
-	/** The library condition misses printStackTrace() called through a subclass such as IllegalStateException. */
+	/** 라이브러리 조건이 놓치는, IllegalStateException 같은 하위 클래스를 거친 printStackTrace() 호출까지 검사 */
 	@ArchTest
 	static final ArchRule noStandardStreams = noClasses()
 		.should(ACCESS_STANDARD_STREAMS)
@@ -61,9 +63,9 @@ class CodingRulesTest {
 	static final ArchRule noGenericExceptions = noClasses()
 		.should(THROW_GENERIC_EXCEPTIONS)
 		.orShould().accessTargetWhere(referencesAGenericExceptionConstructor())
-		.because("errors should use a specific exception type, usually a BaseException with an ErrorCode");
+		.because("errors should use a specific exception type, usually a BaseException with an ErrorType");
 
-	/** The library rule only reports fields of java.util.logging types, not Logger.getGlobal().info(...). */
+	/** 라이브러리 규칙은 java.util.logging 타입 필드만 보고하고 Logger.getGlobal().info(...)는 놓침 */
 	@ArchTest
 	static final ArchRule noJavaUtilLogging = noClasses()
 		.should().dependOnClassesThat().resideInAPackage("java.util.logging..")
@@ -98,7 +100,7 @@ class CodingRulesTest {
 				&& target.getName().equals("printStackTrace") && target.getRawParameterTypes().isEmpty());
 	}
 
-	/** Constructor calls are covered by THROW_GENERIC_EXCEPTIONS, which allows super(...) in subclasses. */
+	/** 생성자 호출은 하위 클래스의 super(...)를 허용하는 THROW_GENERIC_EXCEPTIONS가 검사 */
 	private static DescribedPredicate<JavaAccess<?>> referencesAGenericExceptionConstructor() {
 		return DescribedPredicate.describe("reference a generic exception constructor",
 			access -> access instanceof JavaConstructorReference
@@ -106,8 +108,8 @@ class CodingRulesTest {
 	}
 
 	/**
-	 * java.time {@code now()} or {@code now(ZoneId)}, {@code System.currentTimeMillis()}, and a system Clock or
-	 * InstantSource created outside ClockConfiguration, which defines the Clock bean.
+	 * java.time의 {@code now()}·{@code now(ZoneId)}, {@code System.currentTimeMillis()},
+	 * Clock 빈을 정의하는 ClockConfiguration 밖에서 만든 시스템 Clock·InstantSource
 	 */
 	private static DescribedPredicate<JavaAccess<?>> readsTheSystemClock() {
 		return DescribedPredicate.describe("read the current time without the Clock bean", access -> {

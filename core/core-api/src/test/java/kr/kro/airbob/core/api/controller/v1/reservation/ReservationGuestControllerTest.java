@@ -49,7 +49,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("게스트 예약 조회 API")
 class ReservationGuestControllerTest extends ControllerDocsTest {
@@ -245,7 +245,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.getMyReservationDetail("not-a-uuid", MEMBER_ID);
 
 			documentError(mockMvc.perform(get(RESERVATION, "not-a-uuid").cookie(SESSION)),
-				ErrorCode.RESERVATION_NOT_FOUND, "예약 UID를 해석할 수 없음, 예약이 없음, 다른 회원의 예약");
+				ErrorType.RESERVATION_NOT_FOUND, "예약 UID를 해석할 수 없음, 예약이 없음, 다른 회원의 예약");
 		}
 	}
 
@@ -400,7 +400,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 		@DisplayName("정의되지 않은 필터는 조회 없이 400(C004)으로 거절한다")
 		void rejectsUnknownFilter(String filter) throws Exception {
 			documentError(mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("filterType", filter)),
-				ErrorCode.INVALID_TYPE_VALUE, "filterType이 UPCOMING·PAST·CANCELLED가 아님(대소문자 구분)");
+				ErrorType.INVALID_TYPE_VALUE, "filterType이 UPCOMING·PAST·CANCELLED가 아님(대소문자 구분)");
 
 			then(reservationQueryService).shouldHaveNoInteractions();
 		}

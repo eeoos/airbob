@@ -1,6 +1,6 @@
 package kr.kro.airbob.core.domain.reservation;
 
-import static kr.kro.airbob.core.support.error.ErrorCode.*;
+import static kr.kro.airbob.core.support.error.ErrorType.*;
 
 import kr.kro.airbob.core.support.error.BaseException;
 

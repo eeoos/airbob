@@ -57,7 +57,7 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationResolutionReason;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentOperationType;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("결제 운영 관리자 API")
@@ -84,7 +84,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 			.description("수동 확인 목록의 operation_uid. UUID가 아니면 400(C004)"));
 	}
 
-	private static Arguments error(BaseException exception, ErrorCode expected, String situation) {
+	private static Arguments error(BaseException exception, ErrorType expected, String situation) {
 		return Arguments.of(exception, expected, situation);
 	}
 
@@ -157,7 +157,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 			willThrow(new InvalidInputException("limit")).given(queryService).getManualReviewQueue(limit);
 
 			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).param("limit", Integer.toString(limit))),
-				ErrorCode.INVALID_INPUT_VALUE, "limit이 1~100 밖");
+				ErrorType.INVALID_INPUT_VALUE, "limit이 1~100 밖");
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -165,7 +165,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("정수가 아닌 limit은 조회 없이 400(C004)으로 거절한다")
 		void rejectsNonIntegerLimit(String limit) throws Exception {
 			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).param("limit", limit)),
-				ErrorCode.INVALID_TYPE_VALUE, "limit이 32비트 정수가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "limit이 32비트 정수가 아님");
 
 			then(queryService).shouldHaveNoInteractions();
 		}
@@ -177,8 +177,8 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new PaymentOperationNotFoundException(), ErrorCode.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
-				error(new PaymentOperationConflictException(), ErrorCode.PAYMENT_OPERATION_CONFLICT,
+				error(new PaymentOperationNotFoundException(), ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
+				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,
 					"버전이 바뀌었거나 수동 확인 상태가 아니거나 이미 대사 중. 목록을 다시 조회"));
 		}
 
@@ -224,7 +224,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("기대 버전이 없거나 음수면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidReconciliation(String body) throws Exception {
 			documentError(mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"expected_version 누락, 소수점 아래를 버린 뒤에도 음수인 버전, 요청 본문이 JSON null");
 
 			then(commandService).shouldHaveNoInteractions();
@@ -235,7 +235,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		void rejectsMalformedOperationId() throws Exception {
 			documentError(mockMvc.perform(post(RECONCILIATION, "invalid").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"expected_version\":7}")),
-				ErrorCode.INVALID_TYPE_VALUE, "operationId가 UUID가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "operationId가 UUID가 아님");
 
 			then(commandService).shouldHaveNoInteractions();
 		}
@@ -243,7 +243,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(commandService).requestReconciliation(any(), anyLong(), anyLong());
 
 			documentError(mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION)
@@ -274,11 +274,11 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new PaymentOperationNotFoundException(), ErrorCode.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
-				error(new PaymentOperationConflictException(), ErrorCode.PAYMENT_OPERATION_CONFLICT,
+				error(new PaymentOperationNotFoundException(), ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
+				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,
 					"버전이 바뀜, 수동 확인 상태의 CONFIRM 작업이 아님, 대사 중, 결제 미존재 증거가 없음. 목록을 다시 조회"),
 				error(new PaymentOperationExecutionFenceUnavailableException(),
-					ErrorCode.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE,
+					ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE,
 					"작업을 시작하지 못함(실행 펜스를 얻지 못함). 상태·버전을 다시 확인한 뒤 재시도"));
 		}
 
@@ -352,7 +352,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("필수 값이 없거나 사유·증거 형식이 맞지 않으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidMark(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"필드 누락, 소수점 아래를 버린 뒤에도 음수인 버전, 정의되지 않은 사유나 정수 0·1·2가 아닌 숫자 사유, 증거가 비었거나 허용하지 않는 문자·공백이 있거나 256자 초과, 요청 본문이 JSON null");
 
 			then(commandService).shouldHaveNoInteractions();
@@ -367,7 +367,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(MARK_NOT_PAID_BODY.replace("incident/ABC-123", secret)))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorCode.INVALID_INPUT_VALUE.getCode())))
+				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
 				.andExpect(jsonPath("$.error.errors[0].field").value(is("evidenceReference")))
 				.andExpect(jsonPath("$.error.errors[0].value").value(is("[REDACTED]")))
 				.andExpect(content().string(not(containsString(secret))));
@@ -382,7 +382,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		void rejectsMalformedOperationId() throws Exception {
 			documentError(mockMvc.perform(post(MARK_NOT_PAID, "invalid").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(MARK_NOT_PAID_BODY)),
-				ErrorCode.INVALID_TYPE_VALUE, "operationId가 UUID가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "operationId가 UUID가 아님");
 
 			then(commandService).shouldHaveNoInteractions();
 		}
@@ -390,7 +390,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답하고 Retry-After 헤더는 주지 않는다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(commandService).markNotPaid(any(), anyLong(), anyLong(), any(), any());
 
 			documentError(mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION)

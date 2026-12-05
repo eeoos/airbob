@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class CouponAlreadyUsedException extends BaseException {
 
 	public CouponAlreadyUsedException() {
-		super(ErrorCode.COUPON_ALREADY_USED);
+		super(ErrorType.COUPON_ALREADY_USED);
 	}
 }

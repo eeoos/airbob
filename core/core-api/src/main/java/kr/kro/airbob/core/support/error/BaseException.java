@@ -5,20 +5,20 @@ import lombok.Getter;
 @Getter
 public class BaseException extends RuntimeException {
 	public static final String COLON = ":";
-	private final ErrorCode errorCode;
+	private final ErrorType errorType;
 
-	public BaseException(String message, ErrorCode errorCode) {
-		super(errorCode.getMessage() + COLON + message);
-		this.errorCode = errorCode;
+	public BaseException(String message, ErrorType errorType) {
+		super(errorType.getMessage() + COLON + message);
+		this.errorType = errorType;
 	}
 
-	public BaseException(ErrorCode errorCode) {
-		super(errorCode.getMessage());
-		this.errorCode = errorCode;
+	public BaseException(ErrorType errorType) {
+		super(errorType.getMessage());
+		this.errorType = errorType;
 	}
 
-	public BaseException(Throwable cause, ErrorCode errorCode) {
+	public BaseException(Throwable cause, ErrorType errorType) {
 		super(cause);
-		this.errorCode = errorCode;
+		this.errorType = errorType;
 	}
 }

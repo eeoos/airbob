@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.domain.member.MemberService;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.test.api.DocumentedErrors;
 import kr.kro.airbob.test.api.RestDocsTest;
 import kr.kro.airbob.test.api.RestDocsUtils;
@@ -150,13 +150,13 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	 * 응답의 상태, 실패 표시, 오류 코드를 단언한 뒤에만 그 요청을 처리한 operation의 오류 표에 기록
 	 * 이 기록이 증명하는 범위는 "서비스가 이 예외를 던지면 이 상태와 코드로 응답"까지
 	 */
-	protected void documentError(ResultActions actions, ErrorCode errorCode, String situation) throws Exception {
+	protected void documentError(ResultActions actions, ErrorType errorType, String situation) throws Exception {
 		MvcResult result = actions
-			.andExpect(status().is(errorCode.getStatus().value()))
+			.andExpect(status().is(errorType.getStatus().value()))
 			.andExpect(jsonPath("$.success").value(is(false)))
-			.andExpect(jsonPath("$.error.code").value(is(errorCode.getCode())))
+			.andExpect(jsonPath("$.error.code").value(is(errorType.getCode().name())))
 			.andReturn();
-		DocumentedErrors.record(RestDocsUtils.toSnippetId(result.getHandler()), errorCode.getCode(),
-			errorCode.getStatus().value(), errorCode.getMessage(), situation);
+		DocumentedErrors.record(RestDocsUtils.toSnippetId(result.getHandler()), errorType.getCode().name(),
+			errorType.getStatus().value(), errorType.getMessage(), situation);
 	}
 }

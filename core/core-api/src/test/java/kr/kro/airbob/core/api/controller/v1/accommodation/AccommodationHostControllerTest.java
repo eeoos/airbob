@@ -82,7 +82,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("숙소 관리 API")
@@ -134,7 +134,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		void rejectsInactiveMember() throws Exception {
 			willThrow(new MemberNotFoundException()).given(accommodationCommandService).createAccommodation(MEMBER_ID);
 
-			documentError(mockMvc.perform(post(ACCOMMODATIONS).cookie(SESSION)), ErrorCode.MEMBER_NOT_FOUND,
+			documentError(mockMvc.perform(post(ACCOMMODATIONS).cookie(SESSION)), ErrorType.MEMBER_NOT_FOUND,
 				"세션 회원이 없거나 활성 상태가 아님");
 		}
 	}
@@ -186,18 +186,18 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new InvalidAccommodationTypeException(), ErrorCode.ACCOMMODATION_INVALID_TYPE,
+				Arguments.of(new InvalidAccommodationTypeException(), ErrorType.ACCOMMODATION_INVALID_TYPE,
 					"type이 ACCOMMODATION_TYPE의 활성 코드가 아님"),
-				Arguments.of(new InvalidAccommodationAmenityException(), ErrorCode.ACCOMMODATION_INVALID_AMENITY,
+				Arguments.of(new InvalidAccommodationAmenityException(), ErrorType.ACCOMMODATION_INVALID_AMENITY,
 					"amenity_infos[].name이 AMENITY_TYPE의 활성 코드가 아님"),
 				Arguments.of(new AccommodationLocationResolutionException(),
-					ErrorCode.ACCOMMODATION_LOCATION_RESOLUTION_FAILED, "주소로 좌표나 시간대를 계산하지 못함"),
-				Arguments.of(new CommonCodeGroupNotFoundException(), ErrorCode.COMMON_CODE_GROUP_NOT_FOUND,
+					ErrorType.ACCOMMODATION_LOCATION_RESOLUTION_FAILED, "주소로 좌표나 시간대를 계산하지 못함"),
+				Arguments.of(new CommonCodeGroupNotFoundException(), ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
 					"ACCOMMODATION_TYPE이나 AMENITY_TYPE 공통 코드 그룹이 없음"),
 				Arguments.of(new InvalidInputException("체크아웃 시간은 체크인 시간보다 늦을 수 없습니다."),
-					ErrorCode.INVALID_INPUT_VALUE,
+					ErrorType.INVALID_INPUT_VALUE,
 					"체크아웃 시간이 체크인 시간보다 늦음, 미래 예약이 있는데 체크인·체크아웃 시간이나 시간대가 바뀜, 같은 편의시설 개수 합계가 2147483647 초과"));
 		}
 
@@ -301,7 +301,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 			documentError(
 				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 					.content(body)),
-				ErrorCode.INVALID_INPUT_VALUE,
+				ErrorType.INVALID_INPUT_VALUE,
 				"이름·설명이 공백만(유니코드 공백 포함), 이름 50자·설명 5000자·유형 50자·우편번호 12자·주소 항목 255자 초과, 요금 1 미만, KRW 아닌 통화, 시간 형식, 주소·인원 정책 하위 필수값 누락과 범위, 편의시설 null 원소·이름·개수 누락·음수, 본문 null, 필드 타입 불일치");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
@@ -310,7 +310,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationCommandService).updateAccommodation(eq(101L), any(), eq(MEMBER_ID));
 
 			documentError(
@@ -323,7 +323,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(patch(ACCOMMODATION, "abc").cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorCode.INVALID_TYPE_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 숫자가 아님");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
@@ -336,10 +336,10 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
 				Arguments.of(new InsufficientImageCountException("이미지는 최소 1개 이상 등록해야 게시할 수 있습니다. 현재: 0개"),
-					ErrorCode.ACCOMMODATION_IMAGE_COUNT_TOO_LOW, "이미지가 한 장도 없음"));
+					ErrorType.ACCOMMODATION_IMAGE_COUNT_TOO_LOW, "이미지가 한 장도 없음"));
 		}
 
 		@Test
@@ -364,14 +364,14 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION))
 				.andExpect(jsonPath("$.error.errors[0].field").value(is("addressInfo")))
 				.andExpect(jsonPath("$.error.errors[0].reason").value(is("주소 정보(세부 항목 포함)가 누락되었습니다."))),
-				ErrorCode.PUBLISHING_VALIDATION_FAILED,
+				ErrorType.PUBLISHING_VALIDATION_FAILED,
 				"이름·설명·주소와 좌표·1원 이상 요금·유형·시간대·인원 정책·체크인/체크아웃 시간 중 빠지거나 맞지 않는 것이 있음, error.errors[0]의 field·reason으로 확인");
 		}
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationCommandService).publishAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION)), expected, situation);
@@ -380,7 +380,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(patch(PUBLISH, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(patch(PUBLISH, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 숫자가 아님");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
@@ -393,9 +393,9 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new AccommodationStateException(), ErrorCode.ACCOMMODATION_NOT_PUBLISHED,
+				Arguments.of(new AccommodationStateException(), ErrorType.ACCOMMODATION_NOT_PUBLISHED,
 					"게시 상태(PUBLISHED)가 아님"));
 		}
 
@@ -415,7 +415,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationCommandService).unpublishAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(UNPUBLISH, 101).cookie(SESSION)), expected, situation);
@@ -424,7 +424,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(patch(UNPUBLISH, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(patch(UNPUBLISH, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 숫자가 아님");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
@@ -455,13 +455,13 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.deleteAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(ACCOMMODATION, 101).cookie(SESSION)),
-				ErrorCode.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 이미 삭제됐거나 다른 회원의 것");
+				ErrorType.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 이미 삭제됐거나 다른 회원의 것");
 		}
 
 		@Test
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(delete(ACCOMMODATION, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(delete(ACCOMMODATION, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 숫자가 아님");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
@@ -479,14 +479,14 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new EmptyImageFileException(), ErrorCode.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
-				Arguments.of(new InvalidImageFormatException(), ErrorCode.INVALID_IMAGE_FORMAT,
+				Arguments.of(new EmptyImageFileException(), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
+				Arguments.of(new InvalidImageFormatException(), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
-				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorCode.UPLOAD_SIZE_EXCEEDED,
+				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
 					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
-				Arguments.of(new ImageUploadException("room.png"), ErrorCode.IMAGE_UPLOAD_FAILED,
+				Arguments.of(new ImageUploadException("room.png"), ErrorType.IMAGE_UPLOAD_FAILED,
 					"업로드할 파일의 입력 스트림을 열지 못함"));
 		}
 
@@ -521,7 +521,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("images 파트가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMissingImagePart() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGES, 101).cookie(SESSION)), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(multipart(IMAGES, 101).cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
 				"images 파트가 없음");
 
 			then(accommodationImageService).shouldHaveNoInteractions();
@@ -530,7 +530,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스나 multipart 처리가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(Exception exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(Exception exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationImageService).uploadImages(eq(101L), anyList(), eq(MEMBER_ID));
 
 			documentError(mockMvc.perform(multipart(IMAGES, 101).file(image("room.png")).cookie(SESSION)), expected,
@@ -541,7 +541,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(multipart(IMAGES, "abc").file(image("room.png")).cookie(SESSION)),
-				ErrorCode.INVALID_TYPE_VALUE, "경로의 숙소 ID가 숫자가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "경로의 숙소 ID가 숫자가 아님");
 
 			then(accommodationImageService).shouldHaveNoInteractions();
 		}
@@ -557,10 +557,10 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new ImageNotFoundException(), ErrorCode.IMAGE_NOT_FOUND, "이미지가 없음"),
-				Arguments.of(new InvalidInputException(), ErrorCode.INVALID_INPUT, "이미지가 다른 숙소의 것"));
+				Arguments.of(new ImageNotFoundException(), ErrorType.IMAGE_NOT_FOUND, "이미지가 없음"),
+				Arguments.of(new InvalidInputException(), ErrorType.INVALID_INPUT, "이미지가 다른 숙소의 것"));
 		}
 
 		@Test
@@ -581,7 +581,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(accommodationImageService).deleteImage(101L, 301L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(IMAGE, 101, 301).cookie(SESSION)), expected, situation);
@@ -592,7 +592,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@DisplayName("숙소 ID나 이미지 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericIds(String accommodationId, String imageId) throws Exception {
 			documentError(mockMvc.perform(delete(IMAGE, accommodationId, imageId).cookie(SESSION)),
-				ErrorCode.INVALID_TYPE_VALUE, "경로의 숙소 ID나 이미지 ID가 숫자가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "경로의 숙소 ID나 이미지 ID가 숫자가 아님");
 
 			then(accommodationImageService).shouldHaveNoInteractions();
 		}
@@ -734,7 +734,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@DisplayName("status가 숙소 상태 이름으로 변환되지 않으면 400(C004)으로 거절한다")
 		void rejectsUnknownStatus(String status) throws Exception {
 			documentError(mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status)),
-				ErrorCode.INVALID_TYPE_VALUE, "status가 DRAFT·PUBLISHED·UNPUBLISHED·DELETED 중 하나로 변환되지 않음(대소문자 구분)");
+				ErrorType.INVALID_TYPE_VALUE, "status가 DRAFT·PUBLISHED·UNPUBLISHED·DELETED 중 하나로 변환되지 않음(대소문자 구분)");
 
 			then(accommodationQueryService).shouldHaveNoInteractions();
 		}
@@ -845,7 +845,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(get(HOST_ACCOMMODATION, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(get(HOST_ACCOMMODATION, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 숫자가 아님");
 
 			then(accommodationQueryService).shouldHaveNoInteractions();
@@ -858,7 +858,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.getHostAccommodationDetail(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(HOST_ACCOMMODATION, 101).cookie(SESSION)),
-				ErrorCode.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 다른 회원의 것(삭제된 본인 숙소는 조회됨)");
+				ErrorType.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 다른 회원의 것(삭제된 본인 숙소는 조회됨)");
 		}
 	}
 }

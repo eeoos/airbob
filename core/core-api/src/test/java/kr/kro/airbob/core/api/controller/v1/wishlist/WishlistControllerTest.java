@@ -52,7 +52,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("위시리스트 API")
 class WishlistControllerTest extends ControllerDocsTest {
@@ -75,8 +75,8 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 	static Stream<Arguments> wishlistErrors() {
 		return Stream.of(
-			Arguments.of(new WishlistNotFoundException(), ErrorCode.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
-			Arguments.of(new WishlistAccessDeniedException(), ErrorCode.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"));
+			Arguments.of(new WishlistNotFoundException(), ErrorType.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
+			Arguments.of(new WishlistAccessDeniedException(), ErrorType.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"));
 	}
 
 	private static String toNameJson(String name) {
@@ -127,7 +127,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		void rejectsInvalidName(String body) throws Exception {
 			documentError(mockMvc.perform(post(WISHLISTS).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE, "이름이 없거나 공백뿐이거나 255자 초과");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "이름이 없거나 공백뿐이거나 255자 초과");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -139,7 +139,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			documentError(mockMvc.perform(post(WISHLISTS).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(toNameJson("서울 여행"))), ErrorCode.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님");
+				.content(toNameJson("서울 여행"))), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님");
 		}
 	}
 
@@ -182,7 +182,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		void rejectsInvalidName(String body) throws Exception {
 			documentError(mockMvc.perform(patch(WISHLIST, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE, "이름이 없거나 공백뿐이거나 255자 초과");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "이름이 없거나 공백뿐이거나 255자 초과");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -192,7 +192,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		void rejectsNonNumericWishlistId() throws Exception {
 			documentError(mockMvc.perform(patch(WISHLIST, "abc").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(toNameJson("부산 여행"))), ErrorCode.INVALID_TYPE_VALUE, "wishlistId가 숫자가 아님");
+				.content(toNameJson("부산 여행"))), ErrorType.INVALID_TYPE_VALUE, "wishlistId가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -200,7 +200,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource(WISHLIST_ERRORS)
 		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, ErrorCode expected, String situation) throws Exception {
+		void rejectsUnavailableWishlist(BaseException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).updateWishlist(42L, "부산 여행", MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(WISHLIST, 42).cookie(SESSION)
@@ -230,7 +230,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("위시리스트 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericWishlistId() throws Exception {
-			documentError(mockMvc.perform(delete(WISHLIST, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(delete(WISHLIST, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"wishlistId가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
@@ -239,7 +239,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource(WISHLIST_ERRORS)
 		@DisplayName("없거나 이미 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
-		void rejectsUnavailableWishlist(BaseException error, ErrorCode expected, String situation) throws Exception {
+		void rejectsUnavailableWishlist(BaseException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).deleteWishlist(42L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(WISHLIST, 42).cookie(SESSION)), expected, situation);
@@ -351,7 +351,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@DisplayName("accommodationId가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericAccommodationId() throws Exception {
 			documentError(mockMvc.perform(get(WISHLISTS).cookie(SESSION).param("accommodationId", "abc")),
-				ErrorCode.INVALID_TYPE_VALUE, "accommodationId가 숫자가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "accommodationId가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}

@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.api.security;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class AuthenticationRequiredException extends BaseException {
 
 	public AuthenticationRequiredException() {
-		super(ErrorCode.UNAUTHORIZED_ACCESS);
+		super(ErrorType.UNAUTHORIZED_ACCESS);
 	}
 }

@@ -38,7 +38,7 @@ import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberProfile;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("인증 API")
 class AuthControllerTest extends ControllerDocsTest {
@@ -60,8 +60,8 @@ class AuthControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> loginErrors() {
 			return Stream.of(
-				Arguments.of(new MemberNotFoundException(), ErrorCode.MEMBER_NOT_FOUND, "이메일에 해당하는 활성 회원이 없음"),
-				Arguments.of(new InvalidPasswordException(), ErrorCode.INVALID_PASSWORD, "비밀번호가 틀림"));
+				Arguments.of(new MemberNotFoundException(), ErrorType.MEMBER_NOT_FOUND, "이메일에 해당하는 활성 회원이 없음"),
+				Arguments.of(new InvalidPasswordException(), ErrorType.INVALID_PASSWORD, "비밀번호가 틀림"));
 		}
 
 		@Test
@@ -97,7 +97,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		void rejectsMissingOrBlankCredentials(String body) throws Exception {
 			ResultActions actions = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(body));
 
-			documentError(actions, ErrorCode.INVALID_INPUT_VALUE, "이메일이나 비밀번호가 없거나 공백뿐");
+			documentError(actions, ErrorType.INVALID_INPUT_VALUE, "이메일이나 비밀번호가 없거나 공백뿐");
 			actions.andExpect(cookie().doesNotExist("SESSION_ID"));
 			then(authService).shouldHaveNoInteractions();
 		}
@@ -115,7 +115,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("loginErrors")
 		@DisplayName("활성 회원이 없으면 404(M001), 비밀번호가 틀리면 401(M003)로 세션 없이 응답한다")
-		void rejectsUnknownMemberOrWrongPassword(BaseException error, ErrorCode expected, String situation)
+		void rejectsUnknownMemberOrWrongPassword(BaseException error, ErrorType expected, String situation)
 			throws Exception {
 			willThrow(error).given(authService).login("docs@example.invalid", "example-password");
 
@@ -189,7 +189,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		void rejectsInactiveMember() throws Exception {
 			willThrow(new MemberNotFoundException()).given(memberService).getMemberInfo(MEMBER_ID);
 
-			documentError(mockMvc.perform(get(ME).cookie(SESSION)), ErrorCode.MEMBER_NOT_FOUND,
+			documentError(mockMvc.perform(get(ME).cookie(SESSION)), ErrorType.MEMBER_NOT_FOUND,
 				"세션은 유효하지만 활성 회원이 없음");
 		}
 	}

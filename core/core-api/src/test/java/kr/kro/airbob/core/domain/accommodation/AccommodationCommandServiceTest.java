@@ -185,8 +185,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("A008");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A008");
 			});
 		assertThat(accommodation.getName()).isEqualTo("기존 이름");
 		assertThat(accommodation.getAddress()).isSameAs(currentAddress);
@@ -224,8 +224,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("A008");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A008");
 			});
 		assertThat(accommodation.getName()).isEqualTo("공개 중인 숙소");
 		assertThat(accommodation.getAddress()).isSameAs(currentAddress);
@@ -281,8 +281,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("A009");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
 			});
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 		then(searchRefreshPublisher).shouldHaveNoInteractions();
@@ -299,8 +299,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("A009");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
 			});
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 	}
@@ -318,8 +318,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("A009");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
 			});
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 		then(searchRefreshPublisher).shouldHaveNoInteractions();
@@ -336,8 +336,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("A009");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
 			});
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 		then(searchRefreshPublisher).shouldHaveNoInteractions();
@@ -358,8 +358,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("A004");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A004");
 			});
 	}
 
@@ -382,7 +382,7 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
 			.isInstanceOfSatisfying(BaseException.class,
-				exception -> assertThat(exception.getErrorCode().getCode()).isEqualTo("C001"));
+				exception -> assertThat(exception.getErrorType().getCode().name()).isEqualTo("C001"));
 
 		assertThat(accommodation.getCheckInTime()).isEqualTo(LocalTime.of(15, 0));
 		assertThat(accommodation.getCheckOutTime()).isEqualTo(LocalTime.of(11, 0));
@@ -407,7 +407,7 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
 			.isInstanceOfSatisfying(BaseException.class,
-				exception -> assertThat(exception.getErrorCode().getCode()).isEqualTo("C001"));
+				exception -> assertThat(exception.getErrorType().getCode().name()).isEqualTo("C001"));
 
 		assertThat(accommodation.getCheckInTime()).isEqualTo(LocalTime.of(15, 0));
 		assertThat(accommodation.getCheckOutTime()).isEqualTo(LocalTime.of(11, 0));
@@ -425,7 +425,7 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.publishAccommodation(1L, 2L))
 			.isInstanceOfSatisfying(BaseException.class,
-				exception -> assertThat(exception.getErrorCode().getCode()).isEqualTo("A009"));
+				exception -> assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009"));
 
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 		then(searchRefreshPublisher).shouldHaveNoInteractions();
@@ -451,8 +451,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, request.toUpdate(), 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("A007");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A007");
 			});
 
 		then(accommodation).should(never()).updateAccommodation(any());
@@ -511,8 +511,8 @@ class AccommodationCommandServiceTest {
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(1L, update, 2L))
 			.isInstanceOfSatisfying(BaseException.class, exception -> {
-				assertThat(exception.getErrorCode().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-				assertThat(exception.getErrorCode().getCode()).isEqualTo("C001");
+				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+				assertThat(exception.getErrorType().getCode().name()).isEqualTo("C001");
 			});
 
 		then(accommodation).should(never()).updateAccommodation(any());

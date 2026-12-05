@@ -70,7 +70,7 @@ import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.exception.CursorDecodingException;
 import kr.kro.airbob.core.support.cursor.exception.CursorPageSizeException;
 import kr.kro.airbob.core.support.error.AdminAccessDeniedException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 import kr.kro.airbob.test.api.CommonErrors;
 import kr.kro.airbob.test.api.DocumentedErrorsExtension;
@@ -120,7 +120,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		mockMvc.perform(get("/api/v1/members/wishlists").cookie(SESSION))
 			.andExpect(status().isInternalServerError())
 			.andExpect(jsonPath("$.success").value(is(false)))
-			.andExpect(jsonPath("$.error.code").value(is(ErrorCode.INTERNAL_SERVER_ERROR.getCode())));
+			.andExpect(jsonPath("$.error.code").value(is(ErrorType.INTERNAL_SERVER_ERROR.getCode().name())));
 	}
 
 	/**
@@ -148,19 +148,19 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			assertThat(findRequiredSessionCookies(api)).as("필수 세션 쿠키를 받는 API는 공개 API가 아님").isEmpty();
 			// 그 밖의 수단 보조 확인, 본문·필수 입력 검증에서 먼저 끝나는 API는 이 요청으로 확인하지 못함
 			assertThat(mockMvc.perform(api.request()).andReturn().getResponse().getStatus())
-				.isNotEqualTo(ErrorCode.UNAUTHORIZED_ACCESS.getStatus().value());
+				.isNotEqualTo(ErrorType.UNAUTHORIZED_ACCESS.getStatus().value());
 		} else {
 			// 거절한 요청이 서비스까지 가지 않았는지 보려고 앞선 호출 기록 삭제
 			clearInvocations(guardedServices());
 			clearInvocations(memberService);
-			expectError(api.request(), ErrorCode.UNAUTHORIZED_ACCESS);
-			expectError(api.request().cookie(EXPIRED_SESSION), ErrorCode.UNAUTHORIZED_ACCESS);
-			errors.add(toRow(ErrorCode.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
+			expectError(api.request(), ErrorType.UNAUTHORIZED_ACCESS);
+			expectError(api.request().cookie(EXPIRED_SESSION), ErrorType.UNAUTHORIZED_ACCESS);
+			errors.add(toRow(ErrorType.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
 		}
 		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(false);
 		if (access == Access.ADMIN) {
-			expectError(api.request().cookie(SESSION), ErrorCode.ADMIN_ACCESS_DENIED, AdminAccessDeniedException.class);
-			errors.add(toRow(ErrorCode.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
+			expectError(api.request().cookie(SESSION), ErrorType.ADMIN_ACCESS_DENIED, AdminAccessDeniedException.class);
+			errors.add(toRow(ErrorType.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
 			given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
 		}
 		if (access != Access.PUBLIC) {
@@ -176,17 +176,17 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		if (hasParameter(api, RequestBody.class)) {
 			for (String body : List.of("", "{")) {
 				expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body),
-					ErrorCode.INVALID_INPUT_VALUE, HttpMessageNotReadableException.class);
+					ErrorType.INVALID_INPUT_VALUE, HttpMessageNotReadableException.class);
 			}
-			errors.add(toRow(ErrorCode.INVALID_INPUT_VALUE, "본문이 비었거나 JSON 형식이 아님"));
+			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE, "본문이 비었거나 JSON 형식이 아님"));
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
-				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
-			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 ``text/plain``으로 보냄"));
+				ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
+			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 ``text/plain``으로 보냄"));
 		}
 		if (hasMultipartArgument(api)) {
 			expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"),
-				ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
-			errors.add(toRow(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content-Type이 ``multipart/form-data``가 아님(JSON 등)"));
+				ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
+			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE, "Content-Type이 ``multipart/form-data``가 아님(JSON 등)"));
 		}
 		Optional<CursorParam> cursorParam = findCursorParam(api);
 		if (cursorParam.isPresent()) {
@@ -196,13 +196,13 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
 			for (String size : List.of("0", "-1", String.valueOf(cursor.maxSize() + 1), "2147483648", "abc", "")) {
 				expectError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
-					ErrorCode.CURSOR_PAGE_SIZE_INVALID, CursorPageSizeException.class);
+					ErrorType.CURSOR_PAGE_SIZE_INVALID, CursorPageSizeException.class);
 			}
-			errors.add(toRow(ErrorCode.CURSOR_PAGE_SIZE_INVALID,
+			errors.add(toRow(ErrorType.CURSOR_PAGE_SIZE_INVALID,
 				cursor.sizeParam() + "가 1~" + cursor.maxSize() + "의 정수가 아님"));
 			expectError(api.request().cookie(SESSION).param(cursor.cursorParam(), "not-a-cursor!"),
-				ErrorCode.CURSOR_DECODING_ERROR, CursorDecodingException.class);
-			errors.add(toRow(ErrorCode.CURSOR_DECODING_ERROR, cursor.cursorParam() + "를 풀 수 없음"));
+				ErrorType.CURSOR_DECODING_ERROR, CursorDecodingException.class);
+			errors.add(toRow(ErrorType.CURSOR_DECODING_ERROR, cursor.cursorParam() + "를 풀 수 없음"));
 		}
 		CommonErrors.write(DocumentedErrorsExtension.getSnippetsDirectory(), api.operation(), access.sentence,
 			errors);
@@ -225,11 +225,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	/**
 	 * 세션 필터가 직접 쓰는 응답처럼 MVC 예외가 없는 오류의 상태와 코드
 	 */
-	private MvcResult expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode) throws Exception {
+	private MvcResult expectError(MockHttpServletRequestBuilder request, ErrorType errorType) throws Exception {
 		return mockMvc.perform(request)
-			.andExpect(status().is(errorCode.getStatus().value()))
+			.andExpect(status().is(errorType.getStatus().value()))
 			.andExpect(jsonPath("$.success").value(is(false)))
-			.andExpect(jsonPath("$.error.code").value(is(errorCode.getCode())))
+			.andExpect(jsonPath("$.error.code").value(is(errorType.getCode().name())))
 			.andReturn();
 	}
 
@@ -264,13 +264,14 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	 * 상태와 코드에 더해 MVC가 처리한 원인 예외의 타입까지 단언
 	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등)으로 대신 통과하지 않게 하려는 것
 	 */
-	private void expectError(MockHttpServletRequestBuilder request, ErrorCode errorCode,
+	private void expectError(MockHttpServletRequestBuilder request, ErrorType errorType,
 		Class<? extends Exception> cause) throws Exception {
-		assertThat(expectError(request, errorCode).getResolvedException()).isInstanceOf(cause);
+		assertThat(expectError(request, errorType).getResolvedException()).isInstanceOf(cause);
 	}
 
-	private static ErrorRow toRow(ErrorCode errorCode, String situation) {
-		return new ErrorRow(errorCode.getStatus().value(), errorCode.getCode(), errorCode.getMessage(), situation);
+	private static ErrorRow toRow(ErrorType errorType, String situation) {
+		return new ErrorRow(errorType.getStatus().value(), errorType.getCode().name(), errorType.getMessage(),
+			situation);
 	}
 
 	private static boolean hasParameter(Api api, Class<? extends Annotation> annotation) {

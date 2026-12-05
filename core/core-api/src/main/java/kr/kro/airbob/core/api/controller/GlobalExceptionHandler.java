@@ -25,7 +25,7 @@ import kr.kro.airbob.core.domain.payment.TossErrorCode;
 import kr.kro.airbob.core.domain.payment.TossPaymentException;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import kr.kro.airbob.core.support.response.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -40,45 +40,45 @@ public class GlobalExceptionHandler {
 		log.warn("handleBindException (Validation Failed): fields={}, constraints={}",
 			validationFields(bindingResult), validationConstraints(bindingResult));
 		final ErrorResponse response = ErrorResponse.of(
-			ErrorCode.INVALID_INPUT_VALUE, bindingResult);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorCode.INVALID_INPUT_VALUE.getStatus());
+			ErrorType.INVALID_INPUT_VALUE, bindingResult);
+		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	protected ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException() {
 		log.warn("handleHttpMessageNotReadableException: malformed request body");
-		final ErrorResponse response = ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorCode.INVALID_INPUT_VALUE.getStatus());
+		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
+		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(MissingServletRequestPartException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestPart(MissingServletRequestPartException exception) {
 		log.warn("Missing multipart request part: {}", exception.getRequestPartName());
-		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE)));
+		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE)));
 	}
 
 	@ExceptionHandler(MissingServletRequestParameterException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestParameter(
 		MissingServletRequestParameterException exception) {
 		log.warn("Missing required request parameter: {}", exception.getParameterName());
-		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE)));
+		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE)));
 	}
 
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
 	protected ResponseEntity<ApiResponse<?>> handleUploadSizeExceeded() {
-		ErrorCode error = ErrorCode.UPLOAD_SIZE_EXCEEDED;
+		ErrorType error = ErrorType.UPLOAD_SIZE_EXCEEDED;
 		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(ErrorResponse.of(error)));
 	}
 
 	@ExceptionHandler(HttpMediaTypeNotSupportedException.class)
 	protected ResponseEntity<ApiResponse<?>> handleUnsupportedMediaType() {
-		ErrorCode error = ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+		ErrorType error = ErrorType.UNSUPPORTED_MEDIA_TYPE;
 		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(ErrorResponse.of(error)));
 	}
 
 	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
 	protected ResponseEntity<ApiResponse<?>> handleUnsupportedMethod(HttpRequestMethodNotSupportedException exception) {
-		ErrorCode error = ErrorCode.METHOD_NOT_ALLOWED;
+		ErrorType error = ErrorType.METHOD_NOT_ALLOWED;
 		return ResponseEntity.status(error.getStatus()).headers(exception.getHeaders())
 			.body(ApiResponse.error(ErrorResponse.of(error)));
 	}
@@ -89,7 +89,7 @@ public class GlobalExceptionHandler {
 		log.error("Toss Payment Error: type={}, code={}, message={}",
 			tossErrorCode.getClass().getSimpleName(), tossErrorCode.name(), tossErrorCode.getErrorCode());
 
-		final ErrorResponse response = ErrorResponse.of(ErrorCode.TOSS_PAYMENT_ERROR);
+		final ErrorResponse response = ErrorResponse.of(ErrorType.TOSS_PAYMENT_ERROR);
 		return new ResponseEntity<>(ApiResponse.error(response), tossErrorCode.getStatusCode());
 	}
 
@@ -99,22 +99,22 @@ public class GlobalExceptionHandler {
 		log.warn("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}' but value was '{}'",
 			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A", e.getValue());
 
-		final ErrorResponse response = ErrorResponse.of(ErrorCode.INVALID_TYPE_VALUE);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorCode.INVALID_TYPE_VALUE.getStatus());
+		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_TYPE_VALUE);
+		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_TYPE_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e) {
 		log.warn("No Resource Found: {}", e.getResourcePath());
-		final ErrorResponse response = ErrorResponse.of(ErrorCode.RESOURCE_NOT_FOUND);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorCode.RESOURCE_NOT_FOUND.getStatus());
+		final ErrorResponse response = ErrorResponse.of(ErrorType.RESOURCE_NOT_FOUND);
+		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(NoHandlerFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoHandlerFoundException(NoHandlerFoundException e) {
 		log.warn("No Handler Found: method={}, path={}", e.getHttpMethod(), e.getRequestURL());
-		final ErrorResponse response = ErrorResponse.of(ErrorCode.RESOURCE_NOT_FOUND);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorCode.RESOURCE_NOT_FOUND.getStatus());
+		final ErrorResponse response = ErrorResponse.of(ErrorType.RESOURCE_NOT_FOUND);
+		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(MissingRequestCookieException.class)
@@ -122,8 +122,8 @@ public class GlobalExceptionHandler {
 		MissingRequestCookieException e) {
 		log.warn("handleMissingRequestCookieException: {} - Required cookie '{}' is missing.",
 			e.getMessage(), e.getCookieName());
-		final ErrorResponse response = ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorCode.INVALID_INPUT_VALUE.getStatus());
+		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
+		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(MissingRequestHeaderException.class)
@@ -131,36 +131,36 @@ public class GlobalExceptionHandler {
 		MissingRequestHeaderException exception) {
 		log.warn("handleMissingRequestHeaderException: required header '{}' is missing",
 			exception.getHeaderName());
-		final ErrorResponse response = ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorCode.INVALID_INPUT_VALUE.getStatus());
+		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
+		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(PublishingFieldRequiredException.class)
 	protected ResponseEntity<ApiResponse<?>> handlePublishingFieldRequiredException(
 		PublishingFieldRequiredException e) {
 		log.warn("handlePublishingFieldRequiredException: field={}, reason={}", e.getFieldName(), e.getReason());
-		final ErrorResponse response = ErrorResponse.of(e.getErrorCode(), e.getFieldName(), e.getReason());
-		return new ResponseEntity<>(ApiResponse.error(response), e.getErrorCode().getStatus());
+		final ErrorResponse response = ErrorResponse.of(e.getErrorType(), e.getFieldName(), e.getReason());
+		return new ResponseEntity<>(ApiResponse.error(response), e.getErrorType().getStatus());
 	}
 
 	@ExceptionHandler(ReservationInventoryBusyException.class)
 	protected ResponseEntity<ApiResponse<?>> handleReservationInventoryBusy(
 		ReservationInventoryBusyException exception) {
-		ErrorCode errorCode = exception.getErrorCode();
-		return ResponseEntity.status(errorCode.getStatus())
+		ErrorType errorType = exception.getErrorType();
+		return ResponseEntity.status(errorType.getStatus())
 			.header("Retry-After", "1")
-			.body(ApiResponse.error(ErrorResponse.of(errorCode)));
+			.body(ApiResponse.error(ErrorResponse.of(errorType)));
 	}
 
 	@ExceptionHandler(BaseException.class)
 	protected ResponseEntity<ApiResponse<?>> handleBaseException(final BaseException e) {
-		final ErrorCode errorCode = e.getErrorCode();
-		if (errorCode != ErrorCode.RESERVATION_CONFLICT) {
+		final ErrorType errorType = e.getErrorType();
+		if (errorType != ErrorType.RESERVATION_CONFLICT) {
 			log.warn("handleBaseException: Code={}, Message={}",
-				errorCode.getCode(), errorCode.getMessage());
+				errorType.getCode().name(), errorType.getMessage());
 		}
-		final ErrorResponse response = ErrorResponse.of(errorCode);
-		return new ResponseEntity<>(ApiResponse.error(response), errorCode.getStatus());
+		final ErrorResponse response = ErrorResponse.of(errorType);
+		return new ResponseEntity<>(ApiResponse.error(response), errorType.getStatus());
 	}
 
 	@ExceptionHandler(PaymentOperationInvariantViolationException.class)
@@ -177,8 +177,8 @@ public class GlobalExceptionHandler {
 	}
 
 	private ResponseEntity<ApiResponse<?>> internalServerError() {
-		final ErrorResponse response = ErrorResponse.of(ErrorCode.INTERNAL_SERVER_ERROR);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorCode.INTERNAL_SERVER_ERROR.getStatus());
+		final ErrorResponse response = ErrorResponse.of(ErrorType.INTERNAL_SERVER_ERROR);
+		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INTERNAL_SERVER_ERROR.getStatus());
 	}
 
 	private static List<String> validationFields(BindingResult bindingResult) {

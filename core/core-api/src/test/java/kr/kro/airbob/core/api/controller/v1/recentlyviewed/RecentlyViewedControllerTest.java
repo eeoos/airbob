@@ -33,7 +33,7 @@ import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedAccommodation;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedService;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("최근 본 숙소 API")
 class RecentlyViewedControllerTest extends ControllerDocsTest {
@@ -77,7 +77,7 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		@ValueSource(strings = {"invalid", "9223372036854775808"})
 		@DisplayName("숙소 ID가 64비트 정수가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId(String accommodationId) throws Exception {
-			documentError(mockMvc.perform(post(ITEM, accommodationId).cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(post(ITEM, accommodationId).cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 64비트 정수가 아님");
 
 			then(recentlyViewedService).shouldHaveNoInteractions();
@@ -112,7 +112,7 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		@ValueSource(strings = {"invalid", "9223372036854775808"})
 		@DisplayName("숙소 ID가 64비트 정수가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId(String accommodationId) throws Exception {
-			documentError(mockMvc.perform(delete(ITEM, accommodationId).cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(delete(ITEM, accommodationId).cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 64비트 정수가 아님");
 
 			then(recentlyViewedService).shouldHaveNoInteractions();

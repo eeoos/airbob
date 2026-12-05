@@ -416,7 +416,7 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 	}
 
 	private String domainCode(Throwable failure) {
-		return ((BaseException)failure).getErrorCode().getCode();
+		return ((BaseException)failure).getErrorType().getCode().name();
 	}
 
 	private ReservationCreateCommand request(LocalDate checkIn, LocalDate checkOut) {

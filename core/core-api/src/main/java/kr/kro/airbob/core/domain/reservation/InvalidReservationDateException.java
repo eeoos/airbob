@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.domain.reservation;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class InvalidReservationDateException extends BaseException {
 
 	public InvalidReservationDateException() {
-		super(ErrorCode.INVALID_RESERVATION_DATE);
+		super(ErrorType.INVALID_RESERVATION_DATE);
 	}
 }

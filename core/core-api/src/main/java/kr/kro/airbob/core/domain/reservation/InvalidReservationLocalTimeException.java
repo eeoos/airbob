@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.domain.reservation;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class InvalidReservationLocalTimeException extends BaseException {
 
 	public InvalidReservationLocalTimeException() {
-		super(ErrorCode.RESERVATION_LOCAL_TIME_INVALID);
+		super(ErrorType.RESERVATION_LOCAL_TIME_INVALID);
 	}
 }

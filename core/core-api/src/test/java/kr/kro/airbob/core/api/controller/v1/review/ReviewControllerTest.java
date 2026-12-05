@@ -71,7 +71,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.error.InvalidInputException;
 
 @DisplayName("리뷰 API")
@@ -122,12 +122,12 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new MemberNotFoundException(), ErrorCode.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
-				Arguments.of(new AccommodationNotFoundException(), ErrorCode.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new MemberNotFoundException(), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
+				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 게시 상태가 아님"),
-				Arguments.of(new ReviewCreationForbiddenException(), ErrorCode.REVIEW_CREATION_DENIED,
+				Arguments.of(new ReviewCreationForbiddenException(), ErrorType.REVIEW_CREATION_DENIED,
 					"이 숙소에 본인의 CONFIRMED·CANCELLATION_FAILED 예약이 없거나 체크아웃 시각 전"),
-				Arguments.of(new ReviewAlreadyExistsException(), ErrorCode.REVIEW_ALREADY_EXISTS,
+				Arguments.of(new ReviewAlreadyExistsException(), ErrorType.REVIEW_ALREADY_EXISTS,
 					"이 숙소에 본인의 게시된 리뷰가 이미 있음(삭제·숨김 리뷰는 세지 않음)"));
 		}
 
@@ -195,7 +195,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("평점이나 본문이 없거나 범위·형식이 맞지 않으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidReview(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"평점 누락·null·1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 본문 누락·공백만·1024자 초과, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
@@ -204,7 +204,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reviewService).createReview(101L, 5, CONTENT, MEMBER_ID);
 
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
@@ -217,7 +217,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, "abc").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"rating\":5,\"content\":\"" + CONTENT + "\"}")),
-				ErrorCode.INVALID_TYPE_VALUE, "경로의 숙소 ID가 숫자가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "경로의 숙소 ID가 숫자가 아님");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -244,8 +244,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new ReviewNotFoundException(), ErrorCode.REVIEW_NOT_FOUND, "리뷰가 없거나 다른 회원의 것"),
-				Arguments.of(new ReviewUpdateForbiddenException(), ErrorCode.REVIEW_UPDATE_FORBIDDEN,
+				Arguments.of(new ReviewNotFoundException(), ErrorType.REVIEW_NOT_FOUND, "리뷰가 없거나 다른 회원의 것"),
+				Arguments.of(new ReviewUpdateForbiddenException(), ErrorType.REVIEW_UPDATE_FORBIDDEN,
 					"본인 리뷰지만 삭제·숨김 상태"));
 		}
 
@@ -313,7 +313,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("본문이 없거나 공백·길이·평점 범위가 맞지 않으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidUpdate(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorCode.INVALID_INPUT_VALUE,
+				.content(body)), ErrorType.INVALID_INPUT_VALUE,
 				"본문 누락·null·빈 값·공백만·1024자 초과, 평점 1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
@@ -322,7 +322,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reviewService).updateReviewContent(201L, "수정 본문", null, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -333,7 +333,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("리뷰 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"content\":\"수정 본문\"}")), ErrorCode.INVALID_TYPE_VALUE, "경로의 리뷰 ID가 숫자가 아님");
+				.content("{\"content\":\"수정 본문\"}")), ErrorType.INVALID_TYPE_VALUE, "경로의 리뷰 ID가 숫자가 아님");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -359,14 +359,14 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsUnavailableReview() throws Exception {
 			willThrow(new ReviewNotFoundException()).given(reviewService).deleteReview(201L, MEMBER_ID);
 
-			documentError(mockMvc.perform(delete(REVIEW, 201).cookie(SESSION)), ErrorCode.REVIEW_NOT_FOUND,
+			documentError(mockMvc.perform(delete(REVIEW, 201).cookie(SESSION)), ErrorType.REVIEW_NOT_FOUND,
 				"리뷰가 없거나 다른 회원의 것, 이미 삭제·숨김 상태");
 		}
 
 		@Test
 		@DisplayName("리뷰 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(delete(REVIEW, "abc").cookie(SESSION)), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(delete(REVIEW, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 리뷰 ID가 숫자가 아님");
 
 			then(reviewService).shouldHaveNoInteractions();
@@ -384,13 +384,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new ReviewNotFoundException(), ErrorCode.REVIEW_NOT_FOUND, "리뷰가 없거나 다른 회원의 것"),
-				Arguments.of(new EmptyImageFileException(), ErrorCode.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
-				Arguments.of(new InvalidImageFormatException(), ErrorCode.INVALID_IMAGE_FORMAT,
+				Arguments.of(new ReviewNotFoundException(), ErrorType.REVIEW_NOT_FOUND, "리뷰가 없거나 다른 회원의 것"),
+				Arguments.of(new EmptyImageFileException(), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
+				Arguments.of(new InvalidImageFormatException(), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
-				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorCode.UPLOAD_SIZE_EXCEEDED,
+				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
 					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
-				Arguments.of(new ImageUploadException("review.png"), ErrorCode.IMAGE_UPLOAD_FAILED,
+				Arguments.of(new ImageUploadException("review.png"), ErrorType.IMAGE_UPLOAD_FAILED,
 					"업로드할 파일의 입력 스트림을 열지 못함"));
 		}
 
@@ -425,7 +425,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("images 파트가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMissingImagePart() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGES, 201).cookie(SESSION)), ErrorCode.INVALID_INPUT_VALUE,
+			documentError(mockMvc.perform(multipart(IMAGES, 201).cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
 				"images 파트가 없음");
 
 			then(reviewImageService).shouldHaveNoInteractions();
@@ -434,7 +434,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스나 multipart 처리가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(Exception exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(Exception exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reviewImageService).uploadReviewImages(eq(201L), anyList(), eq(MEMBER_ID));
 
 			documentError(mockMvc.perform(multipart(IMAGES, 201).file(image("room.png")).cookie(SESSION)), expected,
@@ -445,7 +445,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("리뷰 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(multipart(IMAGES, "abc").file(image("room.png")).cookie(SESSION)),
-				ErrorCode.INVALID_TYPE_VALUE, "경로의 리뷰 ID가 숫자가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "경로의 리뷰 ID가 숫자가 아님");
 
 			then(reviewImageService).shouldHaveNoInteractions();
 		}
@@ -457,9 +457,9 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new ReviewAccessDeniedException(), ErrorCode.REVIEW_ACCESS_DENIED,
+				Arguments.of(new ReviewAccessDeniedException(), ErrorType.REVIEW_ACCESS_DENIED,
 					"이미지가 없거나 다른 회원의 것, 이미 삭제함"),
-				Arguments.of(new InvalidInputException(), ErrorCode.INVALID_INPUT, "본인 이미지지만 경로의 리뷰 ID가 실제 소속 리뷰와 다름"));
+				Arguments.of(new InvalidInputException(), ErrorType.INVALID_INPUT, "본인 이미지지만 경로의 리뷰 ID가 실제 소속 리뷰와 다름"));
 		}
 
 		static Stream<Arguments> nonNumericIdPairs() {
@@ -483,7 +483,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(BaseException exception, ErrorCode expected, String situation) throws Exception {
+		void writesServiceErrors(BaseException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reviewImageService).deleteReviewImage(201L, 301L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(IMAGE, 201, 301).cookie(SESSION)), expected, situation);
@@ -494,7 +494,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("리뷰 ID나 이미지 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericIds(String reviewId, String imageId) throws Exception {
 			documentError(mockMvc.perform(delete(IMAGE, reviewId, imageId).cookie(SESSION)),
-				ErrorCode.INVALID_TYPE_VALUE, "경로의 리뷰 ID나 이미지 ID가 숫자가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "경로의 리뷰 ID나 이미지 ID가 숫자가 아님");
 
 			then(reviewImageService).shouldHaveNoInteractions();
 		}
@@ -626,7 +626,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("sortType이 정렬 이름으로 변환되지 않으면 400(C004)으로 거절한다")
 		void rejectsUnknownSortType(String sortType) throws Exception {
 			documentError(mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("sortType", sortType)),
-				ErrorCode.INVALID_TYPE_VALUE, "sortType이 LATEST·HIGHEST_RATING·LOWEST_RATING 중 하나로 변환되지 않음(대소문자 구분)");
+				ErrorType.INVALID_TYPE_VALUE, "sortType이 LATEST·HIGHEST_RATING·LOWEST_RATING 중 하나로 변환되지 않음(대소문자 구분)");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -634,7 +634,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("숙소 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(get(ACCOMMODATION_REVIEWS, "abc")), ErrorCode.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(get(ACCOMMODATION_REVIEWS, "abc")), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 숙소 ID가 숫자가 아님");
 
 			then(reviewService).shouldHaveNoInteractions();

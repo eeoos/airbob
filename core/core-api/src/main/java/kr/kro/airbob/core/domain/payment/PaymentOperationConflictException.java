@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.domain.payment;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class PaymentOperationConflictException extends BaseException {
 
 	public PaymentOperationConflictException() {
-		super(ErrorCode.PAYMENT_OPERATION_CONFLICT);
+		super(ErrorType.PAYMENT_OPERATION_CONFLICT);
 	}
 }

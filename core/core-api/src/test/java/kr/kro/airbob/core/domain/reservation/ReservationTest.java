@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.member.Member;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("Reservation 엔티티 테스트")
 class ReservationTest {
@@ -124,8 +124,8 @@ class ReservationTest {
 			// when & then
 			assertThatThrownBy(() -> Reservation.createPendingReservation(accommodation, guest, request, "ABC123", NOW))
 				.isInstanceOf(InvalidReservationDateException.class)
-				.extracting(e -> ((InvalidReservationDateException)e).getErrorCode())
-				.isEqualTo(ErrorCode.INVALID_RESERVATION_DATE);
+				.extracting(e -> ((InvalidReservationDateException)e).getErrorType())
+				.isEqualTo(ErrorType.INVALID_RESERVATION_DATE);
 		}
 
 		@Test
@@ -354,8 +354,8 @@ class ReservationTest {
 			// when & then
 			assertThatThrownBy(reservation::expire)
 				.isInstanceOf(InvalidReservationStatusException.class)
-				.extracting(e -> ((InvalidReservationStatusException)e).getErrorCode())
-				.isEqualTo(ErrorCode.CANNOT_EXPIRE_RESERVATION);
+				.extracting(e -> ((InvalidReservationStatusException)e).getErrorType())
+				.isEqualTo(ErrorType.CANNOT_EXPIRE_RESERVATION);
 		}
 
 		@Test
@@ -368,8 +368,8 @@ class ReservationTest {
 			// when & then
 			assertThatThrownBy(reservation::confirm)
 				.isInstanceOf(InvalidReservationStatusException.class)
-				.extracting(e -> ((InvalidReservationStatusException)e).getErrorCode())
-				.isEqualTo(ErrorCode.CANNOT_CONFIRM_RESERVATION);
+				.extracting(e -> ((InvalidReservationStatusException)e).getErrorType())
+				.isEqualTo(ErrorType.CANNOT_CONFIRM_RESERVATION);
 		}
 
 		@Test
@@ -381,8 +381,8 @@ class ReservationTest {
 			// when & then
 			assertThatThrownBy(reservation::requestCancellation)
 				.isInstanceOf(InvalidReservationStatusException.class)
-				.extracting(e -> ((InvalidReservationStatusException)e).getErrorCode())
-				.isEqualTo(ErrorCode.CANNOT_CANCEL_RESERVATION);
+				.extracting(e -> ((InvalidReservationStatusException)e).getErrorType())
+				.isEqualTo(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 
 		@Test
@@ -397,8 +397,8 @@ class ReservationTest {
 			// when & then
 			assertThatThrownBy(reservation::confirm)
 				.isInstanceOf(InvalidReservationStatusException.class)
-				.extracting(e -> ((InvalidReservationStatusException)e).getErrorCode())
-				.isEqualTo(ErrorCode.CANNOT_CONFIRM_RESERVATION);
+				.extracting(e -> ((InvalidReservationStatusException)e).getErrorType())
+				.isEqualTo(ErrorType.CANNOT_CONFIRM_RESERVATION);
 		}
 
 		@Test
@@ -455,8 +455,8 @@ class ReservationTest {
 			assertThatThrownBy(() -> Reservation.createPendingReservation(
 				newYorkAccommodation, guest, request, "ABC123", NOW))
 				.isInstanceOf(InvalidReservationLocalTimeException.class)
-				.extracting(e -> ((InvalidReservationLocalTimeException)e).getErrorCode())
-				.isEqualTo(ErrorCode.RESERVATION_LOCAL_TIME_INVALID);
+				.extracting(e -> ((InvalidReservationLocalTimeException)e).getErrorType())
+				.isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID);
 		}
 
 		@Test

@@ -2,10 +2,10 @@ package kr.kro.airbob.core.support.error;
 
 public class InvalidInputException extends BaseException {
 	public InvalidInputException() {
-		super(ErrorCode.INVALID_INPUT);
+		super(ErrorType.INVALID_INPUT);
 	}
 
 	public InvalidInputException(String message) {
-		super(message, ErrorCode.INVALID_INPUT_VALUE);
+		super(message, ErrorType.INVALID_INPUT_VALUE);
 	}
 }

@@ -1,15 +1,15 @@
 package kr.kro.airbob.core.domain.commoncode;
 
 import kr.kro.airbob.core.support.error.BaseException;
-import kr.kro.airbob.core.support.error.ErrorCode;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public class CommonCodeGroupDuplicateException extends BaseException {
 
 	public CommonCodeGroupDuplicateException() {
-		super(ErrorCode.COMMON_CODE_GROUP_DUPLICATE);
+		super(ErrorType.COMMON_CODE_GROUP_DUPLICATE);
 	}
 
 	public CommonCodeGroupDuplicateException(Throwable cause) {
-		super(cause, ErrorCode.COMMON_CODE_GROUP_DUPLICATE);
+		super(cause, ErrorType.COMMON_CODE_GROUP_DUPLICATE);
 	}
 }
