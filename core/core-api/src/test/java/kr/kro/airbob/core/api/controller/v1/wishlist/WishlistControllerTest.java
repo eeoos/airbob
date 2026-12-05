@@ -42,9 +42,6 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
-import kr.kro.airbob.core.domain.wishlist.WishlistAccessDeniedException;
-import kr.kro.airbob.core.domain.wishlist.WishlistNotFoundException;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.domain.wishlist.WishlistSummary;
 import kr.kro.airbob.core.domain.wishlist.WishlistSummaryPage;
@@ -75,8 +72,9 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 	static Stream<Arguments> wishlistErrors() {
 		return Stream.of(
-			Arguments.of(new WishlistNotFoundException(), ErrorType.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
-			Arguments.of(new WishlistAccessDeniedException(), ErrorType.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"));
+			Arguments.of(new CoreException(ErrorType.WISHLIST_NOT_FOUND), ErrorType.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
+			Arguments.of(new CoreException(ErrorType.WISHLIST_ACCESS_DENIED), ErrorType.WISHLIST_ACCESS_DENIED,
+				"다른 회원의 목록"));
 	}
 
 	private static String toNameJson(String name) {
@@ -135,7 +133,8 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("세션 회원이 활성 회원이 아니면 404(M001)로 응답한다")
 		void rejectsInactiveMember() throws Exception {
-			willThrow(new MemberNotFoundException()).given(wishlistService).createWishlist("서울 여행", MEMBER_ID);
+			willThrow(new CoreException(ErrorType.MEMBER_NOT_FOUND)).given(wishlistService).createWishlist("서울 여행",
+				MEMBER_ID);
 
 			documentError(mockMvc.perform(post(WISHLISTS).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)

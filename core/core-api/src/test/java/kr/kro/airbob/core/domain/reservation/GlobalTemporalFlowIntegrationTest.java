@@ -88,7 +88,10 @@ import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
-/** Real MySQL/services/MVC serialization; authentication is preset and Elasticsearch transport is mocked. */
+/**
+ * 실제 MySQL·서비스·MVC 직렬화
+ * 인증은 미리 설정하고 Elasticsearch 전송만 목
+ */
 @Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
@@ -216,7 +219,7 @@ class GlobalTemporalFlowIntegrationTest {
 		assertOwnedLocalNights(accommodation, persisted.getId(), expected, "HOLD");
 		assertGuestAndHostDetail(reservationUid, expected);
 
-		// Complimentary checkout exercises the actual confirmed path without an external payment gateway.
+		// 무료 체크아웃으로 외부 결제사 없이 실제 확정 경로를 거침
 		Accommodation complimentary = fixture(expected, 0L);
 		String freeQuote = quote(complimentary, expected, 0L);
 		String freeReservationUid = checkout(freeQuote, expected, "free-" + expected.label(), "CONFIRMED");

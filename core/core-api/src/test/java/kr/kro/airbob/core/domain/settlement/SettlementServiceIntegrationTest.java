@@ -25,6 +25,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.core.api.controller.v1.settlement.response.SettlementResponse;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
@@ -79,8 +81,8 @@ class SettlementServiceIntegrationTest {
 		acc2 = insertAccommodation(host1);
 		acc3 = insertAccommodation(host2);
 
-		// 5월: host1 = (acc1 100000 + acc2 50000) gross 150000, acc1 부분취소 20000 → net 130000
-		//      host2 = acc3 80000 → net 80000
+		// 5월: host1 = (acc1 100000 + acc2 50000) 총액 150000, acc1 부분취소 20000 → 순액 130000
+		//      host2 = acc3 80000 → 순액 80000
 		long r1 = insertReservation("R1", acc1, host2);
 		long r2 = insertReservation("R2", acc2, host2);
 		long r3 = insertReservation("R3", acc3, host1);
@@ -100,9 +102,9 @@ class SettlementServiceIntegrationTest {
 	void generateMonthCreatesPendingSettlements() {
 		settlementService.generateMonth(MAY);
 
-		// host1: gross 150000, refund 20000, net 130000, commission 3900, payout 126100
+		// host1: 총액 150000, 환불 20000, 순액 130000, 수수료 3900, 지급액 126100
 		assertSettlement(host1, 150000, 20000, 130000, 3900, 126100, "PENDING");
-		// host2: gross 80000, net 80000, commission 2400, payout 77600
+		// host2: 총액 80000, 순액 80000, 수수료 2400, 지급액 77600
 		assertSettlement(host2, 80000, 0, 80000, 2400, 77600, "PENDING");
 
 		assertThat(commissionRate(host1)).isEqualByComparingTo("0.03");
@@ -175,7 +177,8 @@ class SettlementServiceIntegrationTest {
 			Long.class, host1, currentMonthStart);
 
 		assertThatThrownBy(() -> settlementService.markPaid(id))
-			.isInstanceOf(SettlementMonthNotClosedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SETTLEMENT_MONTH_NOT_CLOSED));
 	}
 
 	@Test
@@ -206,7 +209,8 @@ class SettlementServiceIntegrationTest {
 		long host1SettlementId = settlementId(host1);
 
 		assertThatThrownBy(() -> settlementService.getSettlementDetail(host1SettlementId, host2))
-			.isInstanceOf(SettlementAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SETTLEMENT_ACCESS_DENIED));
 	}
 
 	@Test
@@ -281,7 +285,7 @@ class SettlementServiceIntegrationTest {
 		assertThat(historyCount(id)).isEqualTo(2);
 	}
 
-	// ===== helpers =====
+	// ===== 도우미 =====
 
 	private void assertSettlement(long hostId, long gross, long refund, long net,
 		long commission, long payout, String status) {

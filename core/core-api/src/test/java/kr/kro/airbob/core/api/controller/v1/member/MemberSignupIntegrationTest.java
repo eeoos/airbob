@@ -157,7 +157,7 @@ class MemberSignupIntegrationTest {
 		var repositoryDelegate = mockingDetails(memberRepository).getMockCreationSettings().getDefaultAnswer();
 		willAnswer(call -> {
 			beforeInsert.await(10, TimeUnit.SECONDS);
-			// Spring Data's interface spy delegates to the real repository proxy.
+			// Spring Data 인터페이스 스파이가 실제 Repository 프록시에 위임
 			return repositoryDelegate.answer(call);
 		}).given(memberRepository).save(any(Member.class));
 

@@ -45,7 +45,7 @@ import kr.kro.airbob.core.domain.search.AccommodationSearchCondition;
 import kr.kro.airbob.core.domain.search.AccommodationSearchItem;
 import kr.kro.airbob.core.domain.search.AccommodationSearchPage;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
-import kr.kro.airbob.core.domain.search.SearchUnavailableException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("숙소 검색 API")
@@ -302,7 +302,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 	@Test
 	@DisplayName("검색 엔진에 연결하지 못하면 Retry-After 없이 503(SE001)으로 응답한다")
 	void rejectsWhenSearchIsUnavailable() throws Exception {
-		willThrow(new SearchUnavailableException(new IOException("synthetic unavailable")))
+		willThrow(new CoreException(ErrorType.SEARCH_UNAVAILABLE, new IOException("synthetic unavailable")))
 			.given(accommodationSearchService).getSearchResults(any(), any(), isNull());
 
 		documentError(mockMvc.perform(get(SEARCH).param("destination", "서울"))

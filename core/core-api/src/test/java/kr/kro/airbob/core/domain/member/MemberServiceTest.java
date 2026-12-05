@@ -6,12 +6,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
+import org.hibernate.exception.ConstraintViolationException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mindrot.jbcrypt.BCrypt;
@@ -25,6 +28,8 @@ import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequest;
 import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 
 @ExtendWith(MockitoExtension.class)
@@ -82,9 +87,29 @@ class MemberServiceTest {
 		given(memberRepository.existsByEmail(request.getEmail())).willReturn(true);
 
 		assertThatThrownBy(() -> service.createMember(request.toNewMember()))
-			.isInstanceOf(DuplicatedEmailException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.EMAIL_DUPLICATION));
 
 		then(memberRepository).should(org.mockito.Mockito.never()).save(any(Member.class));
+		then(historyRepository).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("저장 중 이메일 고유 키 위반은 원인 예외를 이은 EMAIL_DUPLICATION으로 바꾼다")
+	void translatesConcurrentDuplicateEmailWithItsCause() {
+		MemberService service = new MemberService(new MemberReader(memberRepository),
+			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
+		MemberRequest.Signup request = MemberRequest.Signup.builder()
+			.email("docs@example.invalid").nickname("여행자").password("example-password").build();
+		DataIntegrityViolationException failure = new DataIntegrityViolationException("duplicate email",
+			new ConstraintViolationException("Duplicate entry",
+				new SQLException("Duplicate entry", "23000", 1062), "uk_member_email"));
+		given(memberRepository.save(any(Member.class))).willThrow(failure);
+
+		assertThatThrownBy(() -> service.createMember(request.toNewMember()))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.EMAIL_DUPLICATION))
+			.hasCause(failure);
 		then(historyRepository).shouldHaveNoInteractions();
 	}
 
@@ -174,6 +199,7 @@ class MemberServiceTest {
 			.willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getMemberInfo(10L))
-			.isInstanceOf(MemberNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
 	}
 }

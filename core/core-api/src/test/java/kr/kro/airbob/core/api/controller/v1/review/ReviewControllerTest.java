@@ -56,17 +56,11 @@ import kr.kro.airbob.core.domain.image.EmptyImageFileException;
 import kr.kro.airbob.core.domain.image.ImageUploadException;
 import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.StoredImage;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
-import kr.kro.airbob.core.domain.review.ReviewAccessDeniedException;
-import kr.kro.airbob.core.domain.review.ReviewAlreadyExistsException;
-import kr.kro.airbob.core.domain.review.ReviewCreationForbiddenException;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewItem;
-import kr.kro.airbob.core.domain.review.ReviewNotFoundException;
 import kr.kro.airbob.core.domain.review.ReviewPage;
 import kr.kro.airbob.core.domain.review.ReviewService;
 import kr.kro.airbob.core.domain.review.ReviewSortType;
-import kr.kro.airbob.core.domain.review.ReviewUpdateForbiddenException;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
@@ -121,12 +115,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new MemberNotFoundException(), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
+				Arguments.of(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND,
+					"세션 회원이 없거나 활성 상태가 아님"),
 				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 게시 상태가 아님"),
-				Arguments.of(new ReviewCreationForbiddenException(), ErrorType.REVIEW_CREATION_DENIED,
+				Arguments.of(new CoreException(ErrorType.REVIEW_CREATION_DENIED), ErrorType.REVIEW_CREATION_DENIED,
 					"이 숙소에 본인의 CONFIRMED·CANCELLATION_FAILED 예약이 없거나 체크아웃 시각 전"),
-				Arguments.of(new ReviewAlreadyExistsException(), ErrorType.REVIEW_ALREADY_EXISTS,
+				Arguments.of(new CoreException(ErrorType.REVIEW_ALREADY_EXISTS), ErrorType.REVIEW_ALREADY_EXISTS,
 					"이 숙소에 본인의 게시된 리뷰가 이미 있음(삭제·숨김 리뷰는 세지 않음)"));
 		}
 
@@ -243,8 +238,9 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new ReviewNotFoundException(), ErrorType.REVIEW_NOT_FOUND, "리뷰가 없거나 다른 회원의 것"),
-				Arguments.of(new ReviewUpdateForbiddenException(), ErrorType.REVIEW_UPDATE_FORBIDDEN,
+				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
+					"리뷰가 없거나 다른 회원의 것"),
+				Arguments.of(new CoreException(ErrorType.REVIEW_UPDATE_FORBIDDEN), ErrorType.REVIEW_UPDATE_FORBIDDEN,
 					"본인 리뷰지만 삭제·숨김 상태"));
 		}
 
@@ -356,7 +352,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없거나 다른 회원의 리뷰, 이미 삭제·숨김 상태인 리뷰면 404(V001)로 응답한다")
 		void rejectsUnavailableReview() throws Exception {
-			willThrow(new ReviewNotFoundException()).given(reviewService).deleteReview(201L, MEMBER_ID);
+			willThrow(new CoreException(ErrorType.REVIEW_NOT_FOUND)).given(reviewService).deleteReview(201L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(REVIEW, 201).cookie(SESSION)), ErrorType.REVIEW_NOT_FOUND,
 				"리뷰가 없거나 다른 회원의 것, 이미 삭제·숨김 상태");
@@ -383,7 +379,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new ReviewNotFoundException(), ErrorType.REVIEW_NOT_FOUND, "리뷰가 없거나 다른 회원의 것"),
+				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
+					"리뷰가 없거나 다른 회원의 것"),
 				Arguments.of(new EmptyImageFileException(), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
 				Arguments.of(new InvalidImageFormatException(), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
@@ -456,7 +453,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new ReviewAccessDeniedException(), ErrorType.REVIEW_ACCESS_DENIED,
+				Arguments.of(new CoreException(ErrorType.REVIEW_ACCESS_DENIED), ErrorType.REVIEW_ACCESS_DENIED,
 					"이미지가 없거나 다른 회원의 것, 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT,
 					"본인 이미지지만 경로의 리뷰 ID가 실제 소속 리뷰와 다름"));

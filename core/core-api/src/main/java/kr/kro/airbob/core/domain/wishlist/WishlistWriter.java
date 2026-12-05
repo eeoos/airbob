@@ -8,11 +8,14 @@ import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistAccommodationRepository;
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Implement component for wishlist writes. It keeps the denormalized count and representative accommodation in
- * step with the saved accommodations. Callers pass a wishlist locked by {@link WishlistReader}.
+ * 위시리스트 쓰기 Implement 컴포넌트
+ * 비정규화한 개수와 대표 숙소를 저장된 숙소와 맞춤
+ * 호출자는 {@link WishlistReader}로 잠근 위시리스트를 넘김
  */
 @Component
 @RequiredArgsConstructor
@@ -28,7 +31,7 @@ public class WishlistWriter {
 			.build());
 	}
 
-	/** Deletes the saved accommodations in one batch and marks the wishlist deleted. */
+	/** 저장된 숙소를 한 번에 지우고 위시리스트를 삭제 상태로 표시 */
 	public void delete(Wishlist wishlist) {
 		List<WishlistAccommodation> wishlistAccommodations = wishlistAccommodationRepository
 			.findAllByWishlistId(wishlist.getId());
@@ -39,7 +42,7 @@ public class WishlistWriter {
 	public WishlistAccommodation addAccommodation(Wishlist wishlist, Accommodation accommodation) {
 		if (wishlistAccommodationRepository.existsByWishlistIdAndAccommodationId(
 			wishlist.getId(), accommodation.getId())) {
-			throw new WishlistAccommodationDuplicateException();
+			throw new CoreException(ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE);
 		}
 
 		WishlistAccommodation saved = wishlistAccommodationRepository.save(WishlistAccommodation.builder()

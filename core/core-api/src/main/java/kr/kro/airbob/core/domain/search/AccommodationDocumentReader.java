@@ -19,9 +19,14 @@ import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
-/** 숙소 색인 검색 구현 컴포넌트. 검색 엔진 장애는 빈 결과가 아니라 {@link SearchUnavailableException}으로 알린다. */
+/**
+ * 숙소 색인 검색 구현 컴포넌트
+ * 검색 엔진 장애는 빈 결과가 아니라 SEARCH_UNAVAILABLE(503)로 알림
+ */
 @Component
 @RequiredArgsConstructor
 public class AccommodationDocumentReader {
@@ -45,7 +50,7 @@ public class AccommodationDocumentReader {
 		try {
 			res = esClient.search(searchReq, AccommodationDocument.class);
 		} catch (IOException | ElasticsearchException e) {
-			throw new SearchUnavailableException(e);
+			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
 		}
 
 		List<AccommodationDocument> docs = res.hits().hits()

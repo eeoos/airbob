@@ -26,9 +26,8 @@ import org.springframework.http.MediaType;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.member.MemberAdminService;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberRole;
-import kr.kro.airbob.core.domain.member.MemberRoleChangeNotAllowedException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("회원 관리 API")
@@ -119,7 +118,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("대상 회원이 없거나 탈퇴·휴면 상태면 404(M001)로 응답한다")
 		void rejectsUnavailableTarget() throws Exception {
-			willThrow(new MemberNotFoundException()).given(memberAdminService)
+			willThrow(new CoreException(ErrorType.MEMBER_NOT_FOUND)).given(memberAdminService)
 				.changeRole(MEMBER_ID, 20L, MemberRole.MEMBER, "관리자 권한 회수");
 
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -129,7 +128,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("자신을 MEMBER로 바꾸면 409(M007)로 응답한다")
 		void rejectsSelfDemotion() throws Exception {
-			willThrow(new MemberRoleChangeNotAllowedException()).given(memberAdminService)
+			willThrow(new CoreException(ErrorType.MEMBER_ROLE_CHANGE_NOT_ALLOWED)).given(memberAdminService)
 				.changeRole(MEMBER_ID, MEMBER_ID, MemberRole.MEMBER, "관리자 권한 회수");
 
 			documentError(mockMvc.perform(patch(ROLE, MEMBER_ID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)

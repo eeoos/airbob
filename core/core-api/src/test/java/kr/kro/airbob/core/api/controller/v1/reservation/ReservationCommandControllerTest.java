@@ -54,7 +54,6 @@ import kr.kro.airbob.core.domain.coupon.CouponAlreadyUsedException;
 import kr.kro.airbob.core.domain.coupon.CouponNotApplicableException;
 import kr.kro.airbob.core.domain.coupon.MemberCouponNotFoundException;
 import kr.kro.airbob.core.domain.member.Member;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.payment.PaymentAccessDeniedException;
 import kr.kro.airbob.core.domain.payment.PaymentCancellation;
 import kr.kro.airbob.core.domain.payment.PaymentCancellationCommandService;
@@ -130,7 +129,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 	private static Stream<Arguments> stayAndCouponErrors() {
 		return Stream.of(
-			error(new MemberNotFoundException(), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
+			error(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
 			error(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 게시 상태가 아님"),
 			error(new InvalidReservationDateException(), ErrorType.INVALID_RESERVATION_DATE, "체크아웃일이 체크인일보다 뒤가 아님"),
 			error(new ReservationOutsideBookingWindowException(), ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW,

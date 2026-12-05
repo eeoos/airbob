@@ -5,6 +5,8 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -60,7 +62,7 @@ public class CommonCodeAdminService {
 
 	private void requireGroupExists(String groupCode) {
 		if (!commonCodeReader.existsGroup(groupCode)) {
-			throw new CommonCodeGroupNotFoundException();
+			throw new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND);
 		}
 	}
 }

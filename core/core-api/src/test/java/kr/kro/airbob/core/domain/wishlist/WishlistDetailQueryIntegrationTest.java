@@ -53,6 +53,8 @@ import kr.kro.airbob.core.support.cursor.dto.CursorResponse.PageInfo;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Testcontainers
@@ -410,7 +412,8 @@ class WishlistDetailQueryIntegrationTest {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(() -> service.getWishlistAccommodations(
 			WISHLIST_ID, CursorPageRequest.builder().size(20).build(), OTHER_MEMBER_ID))
-			.isInstanceOf(WishlistAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCESS_DENIED));
 		assertHeaderOnlyRead(statistics);
 	}
 
@@ -420,19 +423,22 @@ class WishlistDetailQueryIntegrationTest {
 		jdbc.update("UPDATE wishlist SET status = 'DELETED' WHERE id = ?", WISHLIST_ID);
 
 		Statistics statistics = prepareMeasurement();
-		assertThatThrownBy(() -> findFirstPage(20)).isInstanceOf(WishlistNotFoundException.class);
+		assertThatThrownBy(() -> findFirstPage(20)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertHeaderOnlyRead(statistics);
 
 		statistics = prepareMeasurement();
 		assertThatThrownBy(() -> service.getWishlistAccommodations(
 			999L, CursorPageRequest.builder().size(20).build(), OWNER_ID))
-			.isInstanceOf(WishlistNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertHeaderOnlyRead(statistics);
 
 		statistics = prepareMeasurement();
 		assertThatThrownBy(() -> service.getWishlistAccommodations(
 			WISHLIST_ID, CursorPageRequest.builder().size(20).build(), OTHER_MEMBER_ID))
-			.isInstanceOf(WishlistNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertHeaderOnlyRead(statistics);
 	}
 

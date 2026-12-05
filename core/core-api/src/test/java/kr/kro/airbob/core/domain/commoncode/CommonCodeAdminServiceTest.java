@@ -17,6 +17,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공통 코드 관리 서비스 단위 테스트")
@@ -39,12 +41,15 @@ class CommonCodeAdminServiceTest {
 	@DisplayName("그룹 INSERT 중 중복 키가 발생하면 CC004 예외로 변환한다")
 	void translateDuplicateKeyOnCreateGroup() {
 		given(groupRepository.existsById("RACE_GROUP")).willReturn(false);
-		willThrow(new DataIntegrityViolationException("duplicate key"))
+		DataIntegrityViolationException duplicateKey = new DataIntegrityViolationException("duplicate key");
+		willThrow(duplicateKey)
 			.given(groupRepository).insert(any());
 
 		assertThatThrownBy(() -> adminService.createGroup(
 			new NewCommonCodeGroup("race_group", "경쟁 그룹", null, true)))
-			.isInstanceOf(CommonCodeGroupDuplicateException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_DUPLICATE))
+			.hasCause(duplicateKey);
 	}
 
 	@Test
@@ -58,7 +63,8 @@ class CommonCodeAdminServiceTest {
 
 		assertThatThrownBy(() -> adminService.create("AMENITY_TYPE",
 			new NewCommonCode("WIFI", "무선 인터넷", null, 1, true)))
-			.isInstanceOf(CommonCodeDuplicateException.class)
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_DUPLICATE))
 			.hasCause(duplicateKey);
 	}
 

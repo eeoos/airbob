@@ -28,7 +28,7 @@ public class MemberAdminService {
 		requireActiveAdmin(locked.get(actorId));
 		Member target = requireActiveTarget(locked.get(targetId));
 		if (actorId.equals(targetId) && role == MemberRole.MEMBER) {
-			throw new MemberRoleChangeNotAllowedException();
+			throw new CoreException(ErrorType.MEMBER_ROLE_CHANGE_NOT_ALLOWED);
 		}
 		if (target.getRole() == role) {
 			return target.getRole();
@@ -49,7 +49,7 @@ public class MemberAdminService {
 
 	private Member requireActiveTarget(Member member) {
 		if (member == null || member.getStatus() != MemberStatus.ACTIVE) {
-			throw new MemberNotFoundException();
+			throw new CoreException(ErrorType.MEMBER_NOT_FOUND);
 		}
 		return member;
 	}

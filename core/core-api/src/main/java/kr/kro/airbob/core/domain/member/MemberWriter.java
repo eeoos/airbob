@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 import lombok.RequiredArgsConstructor;
@@ -27,16 +29,17 @@ public class MemberWriter {
 
 	public Member create(NewMember newMember) {
 		if (memberRepository.existsByEmail(newMember.email())) {
-			throw new DuplicatedEmailException();
+			throw new CoreException(ErrorType.EMAIL_DUPLICATION);
 		}
 
 		Member member = Member.create(newMember, Member.hashPassword(newMember.password()));
 		try {
-			// IDENTITY inserts immediately; the unique index also guards concurrent signups.
+			// IDENTITY 전략이라 저장 즉시 INSERT
+			// 동시 가입은 이메일 고유 인덱스가 막음
 			memberRepository.save(member);
 		} catch (DataIntegrityViolationException exception) {
 			if (isDuplicateEmail(exception)) {
-				throw new DuplicatedEmailException(exception);
+				throw new CoreException(ErrorType.EMAIL_DUPLICATION, exception);
 			}
 			throw exception;
 		}

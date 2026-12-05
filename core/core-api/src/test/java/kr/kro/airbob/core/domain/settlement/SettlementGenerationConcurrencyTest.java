@@ -32,6 +32,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
@@ -209,7 +211,10 @@ class SettlementGenerationConcurrencyTest {
 		try {
 			settlementService.markPaid(id);
 			return "PAID";
-		} catch (kr.kro.airbob.core.domain.settlement.SettlementAlreadyPaidException duplicate) {
+		} catch (CoreException exception) {
+			if (exception.getErrorType() != ErrorType.SETTLEMENT_ALREADY_PAID) {
+				throw exception;
+			}
 			return "ALREADY_PAID";
 		}
 	}
@@ -244,7 +249,7 @@ class SettlementGenerationConcurrencyTest {
 		}
 	}
 
-	// ===== helpers =====
+	// ===== 도우미 =====
 
 	private void clean() {
 		jdbc.update("DELETE FROM settlement_history");

@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
-import kr.kro.airbob.core.domain.search.SearchUnavailableException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 
 @DisplayName("검색 서비스 장애 응답 계약 테스트")
@@ -21,7 +22,7 @@ class SearchUnavailableExceptionHandlerTest {
 		ApiControllerAdvice handler = new ApiControllerAdvice();
 
 		ResponseEntity<ApiResponse<?>> response = handler.handleCoreException(
-			new SearchUnavailableException(new IOException("connection refused")));
+			new CoreException(ErrorType.SEARCH_UNAVAILABLE, new IOException("connection refused")));
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 		assertThat(response.getBody()).isNotNull();

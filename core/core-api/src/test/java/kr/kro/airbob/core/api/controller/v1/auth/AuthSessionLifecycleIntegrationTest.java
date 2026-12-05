@@ -52,7 +52,8 @@ import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.context.UserContext;
 
-// Exercise real MVC, authentication, session storage and Redis serialization; only MySQL repositories are mocked.
+// 실제 MVC, 인증, 세션 저장소, Redis 직렬화를 거침
+// MySQL Repository만 목
 @Testcontainers
 class AuthSessionLifecycleIntegrationTest {
 	private static final String EMAIL = "docs@example.invalid";

@@ -33,7 +33,6 @@ import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
 import kr.kro.airbob.core.domain.member.Member;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.domain.member.MemberStatus;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
@@ -50,6 +49,8 @@ import kr.kro.airbob.core.domain.review.ReviewReader;
 import kr.kro.airbob.core.domain.review.repository.ReviewRepository;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 
 @ExtendWith(MockitoExtension.class)
@@ -350,10 +351,10 @@ class ReservationCheckoutServiceTest {
 			then(accommodationRepository).should().findBookingSnapshotForShare(
 				validRequest.accommodationId(), AccommodationStatus.PUBLISHED);
 
-			// verify reservation saved
+			// 예약 저장 확인
 			then(reservationRepository).should().saveAndFlush(any(Reservation.class));
 
-			// verify history saved
+			// 이력 저장 확인
 			then(historyRepository).should().save(historyCaptor.capture());
 			ReservationHistory savedHistory = historyCaptor.getValue();
 			assertThat(savedHistory.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
@@ -439,7 +440,7 @@ class ReservationCheckoutServiceTest {
 		}
 
 		@Test
-		@DisplayName("회원이 존재하지 않으면 MemberNotFoundException이 발생한다")
+		@DisplayName("회원이 존재하지 않으면 MEMBER_NOT_FOUND로 예약 생성을 거부한다")
 		void throwsWhenMemberMissing() {
 			// given
 			given(memberRepository.findByIdAndStatus(memberId, MemberStatus.ACTIVE))
@@ -447,7 +448,8 @@ class ReservationCheckoutServiceTest {
 
 			// when & then
 			assertThatThrownBy(() -> checkoutService.createPendingReservationInTx(validRequest, memberId, "사용자 예약 생성"))
-				.isInstanceOf(MemberNotFoundException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
 
 			then(reservationRepository).should(never()).saveAndFlush(any());
 		}

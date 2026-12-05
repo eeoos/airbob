@@ -111,8 +111,8 @@ class AccommodationUploadHttpTest {
 
 	@Test
 	void declaredRequestOverTwentyMiBIsRejectedBeforeReadingFiles() throws Exception {
-		// Send only headers: streaming an oversized body can trigger Tomcat's separate swallow limit
-		// and reset the connection before an HTTP client observes the multipart error response.
+		// 헤더만 전송
+		// 큰 본문을 실제로 보내면 Tomcat의 별도 swallow 한도가 연결을 끊어 HTTP 클라이언트가 multipart 오류 응답을 받기 전에 끊길 수 있음
 		try (Socket socket = new Socket("127.0.0.1", port)) {
 			socket.setSoTimeout(5000);
 			String headers = "POST /api/v1/accommodations/101/images HTTP/1.1\r\n"

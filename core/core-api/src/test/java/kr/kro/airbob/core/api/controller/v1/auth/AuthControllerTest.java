@@ -33,8 +33,6 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.auth.AuthService;
-import kr.kro.airbob.core.domain.auth.InvalidPasswordException;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberProfile;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -60,8 +58,9 @@ class AuthControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> loginErrors() {
 			return Stream.of(
-				Arguments.of(new MemberNotFoundException(), ErrorType.MEMBER_NOT_FOUND, "이메일에 해당하는 활성 회원이 없음"),
-				Arguments.of(new InvalidPasswordException(), ErrorType.INVALID_PASSWORD, "비밀번호가 틀림"));
+				Arguments.of(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND,
+					"이메일에 해당하는 활성 회원이 없음"),
+				Arguments.of(new CoreException(ErrorType.INVALID_PASSWORD), ErrorType.INVALID_PASSWORD, "비밀번호가 틀림"));
 		}
 
 		@Test
@@ -187,7 +186,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("세션은 유효하지만 활성 회원이 없으면 404(M001)로 응답한다")
 		void rejectsInactiveMember() throws Exception {
-			willThrow(new MemberNotFoundException()).given(memberService).getMemberInfo(MEMBER_ID);
+			willThrow(new CoreException(ErrorType.MEMBER_NOT_FOUND)).given(memberService).getMemberInfo(MEMBER_ID);
 
 			documentError(mockMvc.perform(get(ME).cookie(SESSION)), ErrorType.MEMBER_NOT_FOUND,
 				"세션은 유효하지만 활성 회원이 없음");
