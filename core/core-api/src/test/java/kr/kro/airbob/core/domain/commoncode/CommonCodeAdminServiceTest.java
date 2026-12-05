@@ -41,13 +41,15 @@ class CommonCodeAdminServiceTest {
 	@DisplayName("그룹 INSERT 중 중복 키가 발생하면 CC004 예외로 변환한다")
 	void translateDuplicateKeyOnCreateGroup() {
 		given(groupRepository.existsById("RACE_GROUP")).willReturn(false);
-		willThrow(new DataIntegrityViolationException("duplicate key"))
+		DataIntegrityViolationException duplicateKey = new DataIntegrityViolationException("duplicate key");
+		willThrow(duplicateKey)
 			.given(groupRepository).insert(any());
 
 		assertThatThrownBy(() -> adminService.createGroup(
 			new NewCommonCodeGroup("race_group", "경쟁 그룹", null, true)))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_DUPLICATE));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_DUPLICATE))
+			.hasCause(duplicateKey);
 	}
 
 	@Test

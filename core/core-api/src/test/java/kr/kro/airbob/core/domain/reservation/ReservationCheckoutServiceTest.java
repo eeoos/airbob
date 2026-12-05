@@ -440,7 +440,7 @@ class ReservationCheckoutServiceTest {
 		}
 
 		@Test
-		@DisplayName("회원이 존재하지 않으면 MemberNotFoundException이 발생한다")
+		@DisplayName("회원이 존재하지 않으면 MEMBER_NOT_FOUND로 예약 생성을 거부한다")
 		void throwsWhenMemberMissing() {
 			// given
 			given(memberRepository.findByIdAndStatus(memberId, MemberStatus.ACTIVE))
