@@ -151,7 +151,7 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	@DisplayName("이미 예약된 날짜는 409로 응답하고, 옛 예외도 클라이언트 오류처럼 INFO 한 줄만 남긴다")
+	@DisplayName("이미 예약된 날짜는 409/R002로 응답하고 INFO 한 줄만 남긴다")
 	void mapsOccupiedReservationDatesToConflictAndLogsThemAtInfo() throws Exception {
 		mockMvc.perform(get("/test/errors/reservation-conflict"))
 			.andExpect(status().isConflict())

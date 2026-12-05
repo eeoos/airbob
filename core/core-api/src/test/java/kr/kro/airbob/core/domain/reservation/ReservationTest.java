@@ -182,6 +182,18 @@ class ReservationTest {
 		}
 
 		@Test
+		@DisplayName("확정 전 0원 예약의 즉시 취소는 CANNOT_CANCEL_RESERVATION으로 거부하고 상태를 유지한다")
+		void rejectsComplimentaryCancellationBeforeConfirmation() {
+			Reservation reservation = createPendingReservation();
+			reservation.applyDiscount(reservation.getTotalPrice());
+
+			assertThatThrownBy(reservation::cancelComplimentary)
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_CANCEL_RESERVATION));
+			assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
+		}
+
+		@Test
 		@DisplayName("미만료 PAYMENT_PENDING 예약은 결제 처리를 선점한다")
 		void startsPaymentBeforeExpiry() {
 			Reservation reservation = createPendingReservation();
