@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 
 import java.util.UUID;
@@ -52,5 +53,14 @@ class AccommodationSearchSnapshotReaderTest {
 
 		assertThat(reader.findPublished(ACCOMMODATION_UID)).isEmpty();
 		assertThat(reader.findPublished(ACCOMMODATION_UID)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("숙소 없음이 아닌 오류는 빈 스냅샷으로 바꾸지 않고 그대로 던진다(ES 문서를 지우지 않음)")
+	void rethrowsOtherFailuresInsteadOfAnEmptySnapshot() {
+		CoreException failure = new CoreException(ErrorType.INTERNAL_SERVER_ERROR);
+		given(documentBuilder.buildAccommodationDocument(ACCOMMODATION_UID)).willThrow(failure);
+
+		assertThatThrownBy(() -> reader.findPublished(ACCOMMODATION_UID)).isSameAs(failure);
 	}
 }

@@ -48,6 +48,7 @@ import kr.kro.airbob.core.domain.reservation.ReservationReader;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventorySeeder;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
@@ -284,6 +285,7 @@ class AccommodationCommandServiceTest {
 			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
+				assertThat(exception.getData()).isEqualTo(new ErrorField("timeZoneId", "timeZoneId은(는) 필수 입력 항목입니다."));
 			});
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 		then(searchRefreshPublisher).shouldHaveNoInteractions();
@@ -302,6 +304,7 @@ class AccommodationCommandServiceTest {
 			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
+				assertThat(exception.getData()).isEqualTo(new ErrorField("timeZoneId", "유효한 IANA 시간대 식별자가 필요합니다."));
 			});
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 	}

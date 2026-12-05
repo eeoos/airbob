@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -488,6 +489,28 @@ class AccommodationDetailCacheTest {
 
 		assertThat(follower.name()).isEqualTo("fallback");
 		assertThat(leader.get(5, TimeUnit.SECONDS).name()).isEqualTo("slow");
+	}
+
+	@Test
+	@DisplayName("숙소 없음이 아닌 CoreException은 부정 캐시를 쓰지 않고 그대로 전파하며 조회 결과는 ERROR로 기록한다")
+	void otherCoreExceptionIsNotCachedAsNotFound() throws Exception {
+		given(redisClient.get(CACHE_KEY)).willReturn(null, (String)null);
+		given(redissonClient.getLock(LOCK_KEY)).willReturn(lock);
+		given(lock.tryLock(2_000L, TimeUnit.MILLISECONDS)).willReturn(true);
+		CoreException failure = new CoreException(ErrorType.INTERNAL_SERVER_ERROR);
+
+		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
+			throw failure;
+		})).isSameAs(failure);
+
+		then(redisClient).should(never()).execute(
+			any(RedisScript.class),
+			eq(List.of(LOAD_PERMIT_KEY, CACHE_KEY)),
+			any(String.class), eq("50000"), any(String.class));
+		then(metricRecorder).should().recordLoad(eq(AccommodationDetailCacheMetricRecorder.LoadResult.ERROR),
+			anyLong());
+		then(metricRecorder).should(never())
+			.recordRequest(AccommodationDetailCacheMetricRecorder.RequestResult.NEGATIVE_LOADED);
 	}
 
 	@Test
