@@ -8,6 +8,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /** 결제 operation 조회 구현 컴포넌트. */
@@ -27,10 +29,13 @@ public class PaymentOperationReader {
 			reservationId, PaymentOperationType.CANCEL);
 	}
 
-	/** 회원 조회용 operation과 예약 상태를 한 쿼리로 읽는다. 없으면 {@link PaymentOperationNotFoundException}. */
+	/**
+	 * 회원 조회용 operation과 예약 상태를 한 쿼리로 조회
+	 * 없으면 PAYMENT_OPERATION_NOT_FOUND
+	 */
 	public PaymentOperationDetailRow readDetail(UUID operationUid) {
 		return operationRepository.findDetailByOperationUid(operationUid)
-			.orElseThrow(PaymentOperationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 	}
 
 	public Optional<PaymentOperation> findForUpdate(UUID operationUid) {

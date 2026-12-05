@@ -34,7 +34,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
-import kr.kro.airbob.core.domain.payment.PaymentOperationConflictException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
@@ -276,7 +275,7 @@ class ApiControllerAdviceMvcTest {
 
 		@GetMapping("/test/errors/payment-conflict")
 		void paymentConflict() {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 
 		@GetMapping("/test/errors/publishing-field")

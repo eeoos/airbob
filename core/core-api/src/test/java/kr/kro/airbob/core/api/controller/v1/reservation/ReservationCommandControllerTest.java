@@ -50,11 +50,8 @@ import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationReque
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.member.Member;
-import kr.kro.airbob.core.domain.payment.PaymentAccessDeniedException;
 import kr.kro.airbob.core.domain.payment.PaymentCancellation;
 import kr.kro.airbob.core.domain.payment.PaymentCancellationCommandService;
-import kr.kro.airbob.core.domain.payment.PaymentNotFoundException;
-import kr.kro.airbob.core.domain.payment.PaymentOperationConflictException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationReceipt;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.reservation.NewReservationQuote;
@@ -629,8 +626,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"예약 UID를 해석할 수 없음, 유료 예약의 새 취소에서 전액 결제가 유지되지 않았거나 결제 잔액과 다른 금액(부분 취소)을 보냄, 0원 예약에 금액을 보냄"),
 				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND, "예약이 없음"),
-				error(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
-				error(new PaymentNotFoundException(), ErrorType.PAYMENT_NOT_FOUND,
+				error(new CoreException(ErrorType.PAYMENT_ACCESS_DENIED), ErrorType.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
+				error(new CoreException(ErrorType.PAYMENT_NOT_FOUND), ErrorType.PAYMENT_NOT_FOUND,
 					"유료 결제 기록이 없음. 결제 대기 해제에는 보유 해제 API를 사용"),
 				error(new CoreException(ErrorType.CANNOT_CANCEL_RESERVATION),
 					ErrorType.CANNOT_CANCEL_RESERVATION,
@@ -638,7 +635,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				error(new CoreException(ErrorType.RESERVATION_CANCELLATION_DEADLINE_PASSED),
 					ErrorType.RESERVATION_CANCELLATION_DEADLINE_PASSED,
 					"체크인 시각이 지나 새 취소를 받을 수 없음"),
-				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,
+				error(new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT), ErrorType.PAYMENT_OPERATION_CONFLICT,
 					"이미 취소 중이거나 취소된 예약에 다른 사유·금액으로 요청"));
 		}
 

@@ -26,7 +26,8 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import kr.kro.airbob.core.domain.payment.PaymentOperationExecutionFenceUnavailableException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @Testcontainers
 class MysqlPaymentOperationExecutionFenceIntegrationTest {
@@ -65,7 +66,9 @@ class MysqlPaymentOperationExecutionFenceIntegrationTest {
 			assertThatThrownBy(() -> singlePermitFence.execute(UUID.randomUUID(), () -> {
 				competingActionRan.set(true);
 				return null;
-			})).isInstanceOf(PaymentOperationExecutionFenceUnavailableException.class);
+			})).isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE));
 			assertThat(competingActionRan).isFalse();
 			assertThat(countingDataSource.borrowCount()).isOne();
 		} finally {
@@ -98,7 +101,9 @@ class MysqlPaymentOperationExecutionFenceIntegrationTest {
 			assertThatThrownBy(() -> fence.execute(OPERATION_UID, () -> {
 				competingActionRan.set(true);
 				return null;
-			})).isInstanceOf(PaymentOperationExecutionFenceUnavailableException.class);
+			})).isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE));
 			assertThat(competingActionRan).isFalse();
 		} finally {
 			releaseFirst.countDown();
@@ -128,7 +133,9 @@ class MysqlPaymentOperationExecutionFenceIntegrationTest {
 		TransactionSynchronizationManager.setActualTransactionActive(true);
 		try {
 			assertThatThrownBy(() -> fence.execute(OPERATION_UID, () -> null))
-				.isInstanceOf(PaymentOperationExecutionFenceUnavailableException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType())
+						.isEqualTo(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE));
 		} finally {
 			TransactionSynchronizationManager.clear();
 		}

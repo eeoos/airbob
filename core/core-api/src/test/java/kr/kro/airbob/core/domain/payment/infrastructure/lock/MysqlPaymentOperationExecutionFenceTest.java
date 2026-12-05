@@ -29,7 +29,8 @@ import com.zaxxer.hikari.HikariDataSource;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import kr.kro.airbob.core.domain.payment.PaymentOperationExecutionFenceUnavailableException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 class MysqlPaymentOperationExecutionFenceTest {
 
@@ -105,7 +106,11 @@ class MysqlPaymentOperationExecutionFenceTest {
 		MysqlPaymentOperationExecutionFence fence = fence(jdbc.dataSource());
 
 		assertThatThrownBy(() -> fence.execute(OPERATION_UID, () -> "must-not-run"))
-			.isInstanceOf(PaymentOperationExecutionFenceUnavailableException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE))
+			// 원인이 없어야 처리기가 JDBC 메시지·스택 없이 WARN 한 줄만 남김
+			.hasNoCause();
 		assertThat(fence.execute(OPERATION_UID, () -> "next-action"))
 			.isEqualTo("next-action");
 	}

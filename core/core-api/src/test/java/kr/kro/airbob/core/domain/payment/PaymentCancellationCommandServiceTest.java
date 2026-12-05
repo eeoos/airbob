@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -130,6 +131,24 @@ class PaymentCancellationCommandServiceTest {
 	}
 
 	@Test
+	@DisplayName("유료 예약의 결제 행이 없으면 PAYMENT_NOT_FOUND로 거부하고 취소 작업을 만들지 않는다")
+	void rejectsPaidCancellationWhenPaymentRowIsMissing() {
+		Reservation reservation = reservation(ReservationStatus.CONFIRMED, 100_000L);
+		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
+			.willReturn(Optional.of(reservation));
+		given(operationRepository.findFirstByReservationIdAndOperationTypeOrderByIdDesc(
+			1L, PaymentOperationType.CANCEL)).willReturn(Optional.empty());
+		given(paymentRepository.findByReservationIdWithLock(1L)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.requestCancellation(
+			RESERVATION_UID.toString(), new PaymentCancellation("게스트 요청", null), GUEST_ID))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
+		then(operationRepository).should(never()).save(any());
+		then(outboxWriter).shouldHaveNoInteractions();
+	}
+
+	@Test
 	void duplicateWhileCancellationIsActiveReturnsTheExistingOperation() {
 		Reservation reservation = reservation(ReservationStatus.CANCELLATION_PENDING, 100_000L);
 		PaymentOperation existing = PaymentOperation.createCancellation(
@@ -161,10 +180,12 @@ class PaymentCancellationCommandServiceTest {
 
 		assertThatThrownBy(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), new PaymentCancellation("다른 요청", null), GUEST_ID)))
-			.isInstanceOf(kr.kro.airbob.core.domain.payment.PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 		assertThatThrownBy(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), new PaymentCancellation("첫 요청", 99_999L), GUEST_ID)))
-			.isInstanceOf(kr.kro.airbob.core.domain.payment.PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
 		then(paymentRepository).shouldHaveNoInteractions();
 		then(operationRepository).should(never()).save(any());
@@ -207,7 +228,8 @@ class PaymentCancellationCommandServiceTest {
 
 		assertThatThrownBy(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), new PaymentCancellation("공격자", null), 999L)))
-			.isInstanceOf(PaymentAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 
 		then(paymentRepository).shouldHaveNoInteractions();
 		then(operationRepository).shouldHaveNoInteractions();

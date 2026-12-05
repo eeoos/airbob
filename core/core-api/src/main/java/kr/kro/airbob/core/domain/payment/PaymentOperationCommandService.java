@@ -37,7 +37,7 @@ public class PaymentOperationCommandService {
 		UUID reservationUid = parseReservationUid(request.orderId());
 		Reservation reservation = reservationReader.readByUidForUpdate(reservationUid);
 		if (!reservation.belongsToGuest(memberId)) {
-			throw new PaymentAccessDeniedException();
+			throw new CoreException(ErrorType.PAYMENT_ACCESS_DENIED);
 		}
 		if (!reservation.matchesPaymentRequest(request.orderId(), request.amount().longValue())) {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
@@ -75,7 +75,7 @@ public class PaymentOperationCommandService {
 
 	private PaymentOperationReceipt replayOrConflict(PaymentOperation operation, PaymentConfirmation request) {
 		if (!operation.matchesConfirmation(request.paymentKey(), request.amount().longValue())) {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 		return PaymentOperationReceipt.accepted(operation);
 	}

@@ -55,6 +55,8 @@ import kr.kro.airbob.core.domain.reservation.inventory.AccommodationInventoryDay
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchWriter;
 import kr.kro.airbob.core.domain.search.messaging.outbox.OutboxAccommodationSearchRefreshPublisher;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
 
@@ -279,7 +281,8 @@ class PaymentOperationManualReviewCommandServiceIntegrationTest {
 		int outboxCount = jdbc.queryForObject("SELECT COUNT(*) FROM outbox", Integer.class);
 
 		assertThatThrownBy(() -> service.requestReconciliation(OPERATION_UID, adminMemberId, 0L))
-			.isInstanceOf(PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
 		assertThat(jdbc.queryForObject(
 			"SELECT COUNT(*) FROM payment_operation_resolution", Integer.class))
@@ -315,7 +318,9 @@ class PaymentOperationManualReviewCommandServiceIntegrationTest {
 				.isEqualTo(PaymentOperationStatus.QUEUED);
 			assertThatThrownBy(() -> second.get(5, TimeUnit.SECONDS))
 				.isInstanceOf(ExecutionException.class)
-				.hasRootCauseInstanceOf(PaymentOperationConflictException.class);
+				.rootCause()
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 			assertThat(jdbc.queryForObject(
 				"SELECT COUNT(*) FROM payment_operation_resolution", Integer.class)).isOne();
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox", Integer.class)).isEqualTo(2);

@@ -3,6 +3,8 @@ package kr.kro.airbob.core.domain.payment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -28,7 +30,7 @@ public class PaymentQueryService {
 
 	private void validateOwner(Payment payment, Long memberId) {
 		if (!payment.getReservation().getGuest().getId().equals(memberId)) {
-			throw new PaymentAccessDeniedException();
+			throw new CoreException(ErrorType.PAYMENT_ACCESS_DENIED);
 		}
 	}
 

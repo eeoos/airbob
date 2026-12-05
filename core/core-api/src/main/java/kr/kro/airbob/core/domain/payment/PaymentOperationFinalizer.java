@@ -20,6 +20,8 @@ import kr.kro.airbob.core.domain.reservation.ReservationHistoryWriter;
 import kr.kro.airbob.core.domain.reservation.ReservationReader;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 
 @Component
@@ -158,7 +160,7 @@ public class PaymentOperationFinalizer {
 			reservation.getCheckOutDate(),
 			reservation.getId());
 		Payment payment = paymentRepository.findByReservationIdWithLock(reservation.getId())
-			.orElseThrow(PaymentNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.PAYMENT_NOT_FOUND));
 		validateCancellationCorrelation(cancelled, operation, reservation, payment);
 
 		payment.applyFullCancellation(cancelled);
@@ -237,7 +239,7 @@ public class PaymentOperationFinalizer {
 		String normalizedCode,
 		String message) {
 		Payment payment = paymentRepository.findByReservationIdWithLock(reservation.getId())
-			.orElseThrow(PaymentNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.PAYMENT_NOT_FOUND));
 		validateActivePaymentForCancellation(operation, reservation, payment);
 		inventoryManager.verifyOccupied(
 			reservation.getAccommodation().getId(),
@@ -258,7 +260,7 @@ public class PaymentOperationFinalizer {
 
 	private PaymentOperation lockOperation(PaymentExecution execution) {
 		return operationRepository.findByOperationUidWithLock(execution.operationUid())
-			.orElseThrow(PaymentOperationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 	}
 
 	private Reservation lockReservation(PaymentOperation operation) {

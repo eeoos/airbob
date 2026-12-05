@@ -29,6 +29,8 @@ import kr.kro.airbob.core.domain.payment.config.TossPaymentClientProperties;
 import kr.kro.airbob.core.domain.payment.gateway.PaymentProviderCommand;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
 import kr.kro.airbob.core.domain.reservation.Reservation;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentOperationLeaseManagerTest {
@@ -239,7 +241,8 @@ class PaymentOperationLeaseManagerTest {
 		given(repository.findByOperationUidWithLock(OPERATION_UID)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.claim(OPERATION_UID, 1))
-			.isInstanceOf(PaymentOperationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 	}
 
 	@Test

@@ -45,14 +45,11 @@ import org.springframework.http.MediaType;
 import org.springframework.restdocs.request.PathParametersSnippet;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.payment.PaymentOperationConflictException;
-import kr.kro.airbob.core.domain.payment.PaymentOperationExecutionFenceUnavailableException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewCommandService;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewQueryService;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewQueue;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewQueueItem;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewResult;
-import kr.kro.airbob.core.domain.payment.PaymentOperationNotFoundException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationResolutionReason;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentOperationType;
@@ -176,8 +173,9 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new PaymentOperationNotFoundException(), ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
-				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,
+				error(new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND), ErrorType.PAYMENT_OPERATION_NOT_FOUND,
+					"작업이 없음"),
+				error(new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT), ErrorType.PAYMENT_OPERATION_CONFLICT,
 					"버전이 바뀌었거나 수동 확인 상태가 아니거나 이미 대사 중. 목록을 다시 조회"));
 		}
 
@@ -273,10 +271,11 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new PaymentOperationNotFoundException(), ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
-				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,
+				error(new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND), ErrorType.PAYMENT_OPERATION_NOT_FOUND,
+					"작업이 없음"),
+				error(new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT), ErrorType.PAYMENT_OPERATION_CONFLICT,
 					"버전이 바뀜, 수동 확인 상태의 CONFIRM 작업이 아님, 대사 중, 결제 미존재 증거가 없음. 목록을 다시 조회"),
-				error(new PaymentOperationExecutionFenceUnavailableException(),
+				error(new CoreException(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE),
 					ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE,
 					"작업을 시작하지 못함(실행 펜스를 얻지 못함). 상태·버전을 다시 확인한 뒤 재시도"));
 		}
