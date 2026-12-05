@@ -20,10 +20,8 @@ import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /** 숙소 색인 검색 구현 컴포넌트. 검색 엔진 장애는 빈 결과가 아니라 {@link SearchUnavailableException}으로 알린다. */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AccommodationDocumentReader {
@@ -47,7 +45,6 @@ public class AccommodationDocumentReader {
 		try {
 			res = esClient.search(searchReq, AccommodationDocument.class);
 		} catch (IOException | ElasticsearchException e) {
-			log.error("ES search failed", e);
 			throw new SearchUnavailableException(e);
 		}
 
