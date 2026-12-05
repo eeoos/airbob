@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 class CouponServiceTest {
 	@Test
@@ -30,7 +32,8 @@ class CouponServiceTest {
 		var request = new CouponPatch(null, null, null, null, null, null, now.plusDays(1).toInstant(ZoneOffset.UTC),
 			null, null, null, null, 20);
 		assertThatThrownBy(() -> service.updateCoupon(request, 1L))
-			.isInstanceOf(CouponConfigurationLockedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_CONFIGURATION_LOCKED));
 		assertThat(coupon.getTotalQuantity()).isEqualTo(10);
 		then(units).should(never()).insertRange(anyLong(), anyInt(), anyInt());
 	}

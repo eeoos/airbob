@@ -32,6 +32,8 @@ import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
@@ -129,11 +131,14 @@ class CouponUsageConcurrencyTest {
 					startLatch.await();
 					couponUsageManager.use(member.getId(), coupon.getId(), reservationId, 100_000L);
 					success.incrementAndGet();
-				} catch (CouponAlreadyUsedException e) {
-					alreadyUsed.incrementAndGet();
 				} catch (Exception e) {
-					unexpected.incrementAndGet();
-					System.err.println("Unexpected: " + e.getClass().getSimpleName() + " - " + e.getMessage());
+					if (e instanceof CoreException exception
+						&& exception.getErrorType() == ErrorType.COUPON_ALREADY_USED) {
+						alreadyUsed.incrementAndGet();
+					} else {
+						unexpected.incrementAndGet();
+						System.err.println("Unexpected: " + e.getClass().getSimpleName() + " - " + e.getMessage());
+					}
 				} finally {
 					doneLatch.countDown();
 				}

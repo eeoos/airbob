@@ -6,9 +6,14 @@ import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
-/** API commands carry instants; entity values and database comparisons use UTC. */
+/**
+ * API 명령은 Instant를 받음
+ * 엔티티 값과 DB 비교는 UTC
+ */
 @Service
 @RequiredArgsConstructor
 public class CouponService {
@@ -20,7 +25,7 @@ public class CouponService {
 		var coupon = Coupon.of(dto);
 		coupon.validateConfiguration();
 		if (!couponReader.readDatabaseNow().isBefore(coupon.getIssueStartAt()))
-			throw new CouponInvalidConfigurationException();
+			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		return couponWriter.create(coupon);
 	}
 
@@ -34,7 +39,7 @@ public class CouponService {
 		coupon.update(dto);
 		coupon.validateConfiguration();
 		if (dto.issueStartAt() != null && !now.isBefore(coupon.getIssueStartAt())) {
-			throw new CouponInvalidConfigurationException();
+			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
 		if (!Objects.equals(previous, coupon.getTotalQuantity()))
 			adjustPreparedUnits(coupon, previous);
@@ -57,14 +62,14 @@ public class CouponService {
 		requireBeforeStart(coupon, couponReader.readDatabaseNow());
 		if (coupon.isStockPrepared())
 			couponWriter.removeUnitsAbove(couponId, 0);
-		// Only an unstarted, never-issued campaign may be discarded.
+		// 시작 전이고 한 번도 발급하지 않은 쿠폰만 폐기 가능
 		couponWriter.delete(coupon);
 	}
 
 	private void requireBeforeStart(Coupon coupon, LocalDateTime now) {
 		if (!now.isBefore(coupon.getIssueStartAt())
 			|| couponReader.countIssued(coupon.getId()) != 0) {
-			throw new CouponConfigurationLockedException();
+			throw new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED);
 		}
 	}
 

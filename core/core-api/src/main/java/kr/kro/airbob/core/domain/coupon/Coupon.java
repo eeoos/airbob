@@ -9,6 +9,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.BaseEntity;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -49,7 +51,8 @@ public class Coupon extends BaseEntity {
 	// 정률 할인 시 최대 할인 금액 상한
 	private Integer maxDiscountAmount;
 
-	// Business timestamps are stored and compared as UTC; the API exposes UTC instants and the frontend formats them.
+	// 업무 시각은 UTC로 저장·비교
+	// API는 UTC 시각(Instant)을 내보내고 화면 표시는 프론트엔드가 맡음
 	@Column(nullable = false)
 	private LocalDateTime issueStartAt;
 
@@ -151,7 +154,7 @@ public class Coupon extends BaseEntity {
 
 	public static void validateQuantity(Integer quantity) {
 		if (quantity == null || quantity < 1) {
-			throw new CouponInvalidConfigurationException();
+			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
 	}
 
@@ -165,7 +168,7 @@ public class Coupon extends BaseEntity {
 			|| isActive == null || issueStartAt == null || issueEndAt == null
 			|| !issueEndAt.isAfter(issueStartAt) || usableFrom == null || usableUntil == null
 			|| !usableUntil.isAfter(usableFrom) || usableUntil.isBefore(issueEndAt)) {
-			throw new CouponInvalidConfigurationException();
+			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
 	}
 

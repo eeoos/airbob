@@ -59,7 +59,6 @@ import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepositor
 import kr.kro.airbob.core.domain.accommodation.repository.AddressRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.OccupancyPolicyRepository;
 import kr.kro.airbob.core.domain.coupon.Coupon;
-import kr.kro.airbob.core.domain.coupon.CouponNotApplicableException;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCoupon;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
@@ -72,6 +71,8 @@ import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationQuoteRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
@@ -395,7 +396,8 @@ class ReservationQuoteFlowIntegrationTest {
 		jdbcTemplate.update("UPDATE coupon SET is_active = FALSE WHERE id = ?", coupon.getId());
 
 		assertThatThrownBy(() -> checkout(quote, "delayed-quote-inactive-coupon", null))
-			.isInstanceOf(CouponNotApplicableException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_NOT_APPLICABLE));
 
 		assertQuoteAndCheckoutRemainUnconsumed(quote.quoteUid());
 		assertThat(memberCoupon(coupon).isUsed()).isFalse();

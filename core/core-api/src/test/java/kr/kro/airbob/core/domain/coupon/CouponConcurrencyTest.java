@@ -38,12 +38,13 @@ import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
-// The default retry budget (250 ms) bounds production latency, and a slow CI runner can spend it in the first
-// attempt and give up before a retry these tests rely on. The attempt limit, not the clock, should decide when
-// issuance gives up here, so the budget is the maximum the service accepts.
+// 기본 재시도 예산(250 ms)은 운영 지연을 묶어 두지만, 느린 CI 러너는 첫 시도에서 예산을 다 써 이 테스트가 기대는 재시도 전에 포기할 수 있음
+// 여기서는 시계가 아니라 시도 횟수가 포기 시점을 정해야 하므로 예산을 서비스가 받는 최댓값으로 둠
 @SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false", "spring.jpa.open-in-view=false",
 	"coupon.issue.retry-budget-ms=5000"})
 @ActiveProfiles("test")
@@ -117,7 +118,12 @@ class CouponConcurrencyTest {
 			try {
 				issue(coupon, users.get(index).getId());
 				successes.incrementAndGet();
-			} catch (CouponSoldOutException | CouponIssueContendedException expected) {}
+			} catch (CoreException exception) {
+				if (exception.getErrorType() != ErrorType.COUPON_SOLD_OUT
+					&& exception.getErrorType() != ErrorType.COUPON_ISSUE_CONTENDED) {
+					throw exception;
+				}
+			}
 		});
 		assertThat(successes.get()).isEqualTo(8);
 		assertInventory(coupon, 8);
@@ -129,11 +135,17 @@ class CouponConcurrencyTest {
 		concurrent(16, index -> {
 			try {
 				issue(coupon, users.getFirst().getId());
-			} catch (CouponAlreadyIssuedException | CouponIssueContendedException expected) {}
+			} catch (CoreException exception) {
+				if (exception.getErrorType() != ErrorType.COUPON_ALREADY_ISSUED
+					&& exception.getErrorType() != ErrorType.COUPON_ISSUE_CONTENDED) {
+					throw exception;
+				}
+			}
 		});
 		assertInventory(coupon, 1);
 		assertThatThrownBy(() -> issue(coupon, users.getFirst().getId()))
-			.isInstanceOf(CouponAlreadyIssuedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ALREADY_ISSUED));
 		assertInventory(coupon, 1);
 	}
 
@@ -156,12 +168,14 @@ class CouponConcurrencyTest {
 				remove.executeUpdate();
 			}
 			assertThatThrownBy(() -> issue(coupon, users.getFirst().getId()))
-				.isInstanceOf(CouponIssueContendedException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUE_CONTENDED));
 			owner.rollback();
 		}
 		assertInventory(coupon, 0);
 		issue(coupon, users.getFirst().getId());
-		assertThatThrownBy(() -> issue(coupon, users.get(1).getId())).isInstanceOf(CouponSoldOutException.class);
+		assertThatThrownBy(() -> issue(coupon, users.get(1).getId())).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_SOLD_OUT));
 		assertInventory(coupon, 1);
 	}
 
@@ -204,10 +218,12 @@ class CouponConcurrencyTest {
 				insert.executeUpdate();
 			}
 			assertThatThrownBy(() -> issue(coupon, users.get(1).getId()))
-				.isInstanceOf(CouponIssueContendedException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUE_CONTENDED));
 			owner.commit();
 		}
-		assertThatThrownBy(() -> issue(coupon, users.get(1).getId())).isInstanceOf(CouponSoldOutException.class);
+		assertThatThrownBy(() -> issue(coupon, users.get(1).getId())).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_SOLD_OUT));
 		assertInventory(coupon, 1);
 	}
 
@@ -222,11 +238,14 @@ class CouponConcurrencyTest {
 			coupon.getId())).isEqualTo(90L * 91 / 2);
 		open(coupon);
 		assertThatThrownBy(() -> administration.changeQuantity(coupon.getId(), 95))
-			.isInstanceOf(CouponConfigurationLockedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_CONFIGURATION_LOCKED));
 		assertThatThrownBy(() -> administration.changeQuantity(coupon.getId(), 50))
-			.isInstanceOf(CouponConfigurationLockedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_CONFIGURATION_LOCKED));
 		assertThatThrownBy(() -> administration.deleteCoupon(coupon.getId()))
-			.isInstanceOf(CouponConfigurationLockedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_CONFIGURATION_LOCKED));
 	}
 
 	@Test
@@ -263,7 +282,8 @@ class CouponConcurrencyTest {
 		willCallRealMethod().given(units).insertRange(coupon.getId(), 1, 5);
 		preparation.prepare(coupon.getId());
 		assertThatThrownBy(() -> preparation.prepare(coupon.getId()))
-			.isInstanceOf(CouponAlreadyPreparedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ALREADY_PREPARED));
 	}
 
 	@Test
@@ -283,12 +303,17 @@ class CouponConcurrencyTest {
 		Coupon coupon = unprepared(10);
 		for (Integer quantity : new Integer[] {null, 0, -1})
 			assertThatThrownBy(() -> administration.changeQuantity(coupon.getId(), quantity))
-				.isInstanceOf(CouponInvalidConfigurationException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType())
+						.isEqualTo(ErrorType.COUPON_INVALID_CONFIGURATION));
 		open(coupon);
 		assertThatThrownBy(() -> preparation.prepare(coupon.getId()))
-			.isInstanceOf(CouponStockPreparationNotAllowedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED));
 		assertThatThrownBy(() -> issue(coupon, users.getFirst().getId()))
-			.isInstanceOf(CouponStockNotPreparedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_STOCK_NOT_PREPARED));
 	}
 
 	@Test
@@ -323,7 +348,8 @@ class CouponConcurrencyTest {
 			assertThat(requestEntityManager.find(Coupon.class, coupon.getId()).getIsActive()).isTrue();
 			jdbc.update("update coupon set is_active=false where id=?", coupon.getId());
 			assertThatThrownBy(() -> issue(coupon, users.getFirst().getId()))
-				.isInstanceOf(CouponNotIssuableException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_NOT_ISSUABLE));
 			assertInventory(coupon, 0);
 		} finally {
 			org.springframework.transaction.support.TransactionSynchronizationManager
@@ -341,7 +367,8 @@ class CouponConcurrencyTest {
 	}
 
 	private void open(Coupon coupon) {
-		// Test-only clock boundary; production fixtures finish preparation before scheduling opening.
+		// 테스트 전용 시계 경계
+		// 운영 픽스처는 발급 시작을 예약하기 전에 준비를 마침
 		jdbc.update("update coupon set issue_start_at=? where id=?", units.databaseNow().minusSeconds(1),
 			coupon.getId());
 	}
