@@ -98,7 +98,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 |---|---|---|
 | 필드 주입. `@Autowired`, `@Inject`, `@Resource`, `@Value`가 붙은 필드 | main | 생성자 파라미터(`final` 필드 + `@RequiredArgsConstructor`). 설정값은 생성자나 `@Bean` 메서드 파라미터에 `@Value`를 붙인다 |
 | 표준 출력. `System.out`, `System.err`, `printStackTrace()` | main | `@Slf4j` 로거 |
-| 일반 예외 직접 생성. `Throwable`, `Exception`, `RuntimeException` | main | 구체적인 예외. 보통 `ErrorType`을 가진 `BaseException`의 하위 예외 |
+| 일반 예외 직접 생성. `Throwable`, `Exception`, `RuntimeException` | main | 구체적인 예외. 보통 `ErrorType`을 담은 `CoreException` |
 | `java.util.logging` | main | SLF4J(`@Slf4j`) |
 | `Clock` 빈 없이 현재 시각 읽기. java.time의 `now()`·`now(ZoneId)`, `System.currentTimeMillis()`, `ClockConfiguration` 밖에서 시스템 시계 만들기(`Clock.systemUTC()`·`systemDefaultZone()`·`system(ZoneId)`, `Clock.tickSeconds`·`tickMinutes`·`tickMillis`, `InstantSource.system()`) | main | `Clock` 빈을 주입받아 `clock.instant()`, `clock.millis()`, `LocalDate.now(clock)`를 쓴다. 저장할 `LocalDateTime`은 JPA 감사 시각처럼 `LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)`로 만든다. 주입받은 시계를 감싸는 `Clock.tick(clock, …)`, `Clock.offset(clock, …)`은 쓸 수 있다. 경과 시간은 `System.nanoTime()`으로 잰다 |
 | 단언 클래스. JUnit `org.junit.jupiter.api.Assertions`, JUnit 4 `org.junit.Assert`, JUnit 3 `junit.framework.Assert`, Hamcrest `org.hamcrest.MatcherAssert` | 모든 모듈의 test | AssertJ의 `assertThat`, `assertThatThrownBy`. MockMvc `jsonPath`에 넘기는 Hamcrest `Matchers`는 쓸 수 있다 |
@@ -209,7 +209,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 엔티티는 `@Getter`와 `@NoArgsConstructor(access = AccessLevel.PROTECTED)`를 쓴다. `@Setter`·`@Data`는 쓰지 않고, 상태는 바뀌는 뜻을 이름에 담은 엔티티 메서드로 바꾼다(`Reservation.confirm()`) | 엔티티 29개 모두 | public setter 금지는 ArchUnit, 나머지는 리뷰 |
 | 요청·응답 DTO와, 도메인 입출력에 따로 만드는 타입은 record로 쓴다. 단순 값을 넘기거나 엔티티 ID를 돌려줄 때는 그 값을 그대로 쓴다([코드 구조](../architecture/code-structure.md#business-입출력과-도메인-레코드)) | 응답 중첩 타입 73개 모두, 요청 28개 중 24개 | 리뷰 |
 | 정적 팩토리는 다른 타입 하나를 바꾸면 `from`, 값 여러 개를 모아 만들면 `of`로 짓는다 | 응답의 `from` 65, `of` 7 | 리뷰 |
-| 예외는 세 갈래로 나눈다. 클라이언트에 오류 코드로 알리는 실패는 `BaseException` 하위 예외와 `ErrorType`으로 던진다. 외부 연동·인프라 실패는 뜻을 담은 `RuntimeException` 하위 예외로 던진다(클라이언트 모듈은 core의 예외를 모른다). 내부 불변식 위반은 `IllegalStateException`(또는 그 하위), 잘못된 인자는 `IllegalArgumentException`이다 | 예외 99개 중 `BaseException` 하위 85 | 일반 예외 생성 금지는 ArchUnit, 나머지는 리뷰 |
+| 예외는 세 갈래로 나눈다. 클라이언트에 오류 코드로 알리는 실패는 `ErrorType`을 담은 `CoreException`으로 던지고, 실패마다 하위 클래스를 만들지 않는다(템플릿 방식, 남은 `BaseException` 하위 예외는 도메인별로 옮기는 중). 외부 연동·인프라 실패는 뜻을 담은 `RuntimeException` 하위 예외로 던진다(클라이언트 모듈은 core의 예외를 모른다). 내부 불변식 위반은 `IllegalStateException`(또는 그 하위), 잘못된 인자는 `IllegalArgumentException`이다 | 예외 99개 중 `BaseException` 하위 85(2026-12-04 템플릿 방식으로 바꾸기로 사용자 결정) | 일반 예외 생성 금지는 ArchUnit, 나머지는 리뷰 |
 | `@Transactional`은 트랜잭션을 소유하는 메서드 단위로 붙인다. 보통 Business 메서드이고, 단계마다 트랜잭션을 여는 흐름에서는 그 단계의 Implement 메서드다(예: 임대 트랜잭션을 여는 `PaymentOperationLeaseManager.claim()`, [코드 구조의 payment 계층](../architecture/code-structure.md#payment의-계층-pr-16a16d)). DB를 읽는 조회는 `readOnly = true`로 둔다. 트랜잭션 밖에서 단계를 조율하는 메서드에는 붙이지 않는다. 예: 결제 실행 펜스를 잡고 단계를 조율하는 `PaymentOperationExecutionService.execute()`, 시도마다 새 트랜잭션을 여는 흐름([Business 입출력](../architecture/code-structure.md#business-입출력과-도메인-레코드)) | 메서드 단위 114, 클래스 단위 2. Service `get…` 29개 중 `readOnly` 26(나머지 3개는 ES·캐시 조회) | 리뷰 |
 | `Optional`은 반환값과, "없을 수 있음"이 뜻인 record 컴포넌트에만 쓴다. 메서드 매개변수와 클래스 필드에는 쓰지 않는다 | 필드 0, 매개변수 1, record 컴포넌트 8 | 리뷰 |
 | 주석은 한국어 개조식으로 쓴다. 명사로 끝맺고 줄 끝에 마침표를 붙이지 않으며, 여러 문장은 줄을 나눈다(긴 문장은 여러 줄에 걸쳐도 된다). 기존 주석을 일부 고칠 때는 그 주석 블록(이어진 한 줄 주석, 블록 주석, Javadoc 하나) 전체를 개조식으로 맞춘다. 코드의 이름과 타입은 영어 그대로 적는다. 예: `// 스니펫 id 충돌 시 실패`, Javadoc의 `테스트 순차 실행 전제` | main 한국어 572·영어 121, test 영어 313·한국어 63(사용자 결정). 개조식은 2026-12-02 사용자 결정이다. 그때 main의 한국어 주석 줄 659개 중 `-다`로 끝난 줄은 218개, 그 밖에 마침표로 끝난 줄은 96개, 마침표 없이 끝난 줄은 345개였다(블록 주석·Javadoc의 각 줄, 한 줄짜리 Javadoc, 코드 뒤 주석을 포함하고, 여러 줄 문장의 중간 줄도 한 줄로 셈) | 리뷰 |
@@ -227,6 +227,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 새 테스트에는 동작을 설명하는 한국어 `@DisplayName`을 붙인다 | 테스트 메서드 1,623개 중 약 1,055개, 한국어 997·영어만 58(사용자 결정) | 리뷰 |
 | 범위에 맞는 테스트를 쓴다. 단위는 `@ExtendWith(MockitoExtension.class)`, 쿼리는 `@DataJpaTest`, 여러 계층과 MySQL 계약은 `@SpringBootTest`와 Testcontainers로 한다 | `MockitoExtension` 76, `@DataJpaTest` 33, `@SpringBootTest` 26개 파일 | 리뷰 |
 | 비동기 결과는 Awaitility로 기다린다. 고정 `Thread.sleep`으로 기다리지 않는다 | Awaitility 8, `Thread.sleep` 4개 파일(폴링 루프) | 리뷰 |
+| 클라이언트에 오류 코드로 알리는 실패는 예외 클래스가 아니라 `ErrorType`으로 단언한다: `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))` | 예외 클래스 단언 `isInstanceOf` 215·`getErrorCode` 43곳(2026-12-05 템플릿 예외 방식으로 바꾸며 사용자 결정, 도메인별로 바꾸는 중) | 리뷰 |
 | `@Nested`와 given/when/then 주석은 선택이다 | `@Nested` 7, 주석 6개 파일 | — |
 
 - **BDDMockito로 통일한 이유.** 테스트를 준비·실행·검증 순서로 읽히게 한다. 다수 관행이기도 했다. 기존 Mockito 코드는 이 규칙을 넣으며 함께 바꿨다(70개 파일, 동작 불변).

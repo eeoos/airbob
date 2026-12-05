@@ -63,7 +63,7 @@ class CodingRulesTest {
 	static final ArchRule noGenericExceptions = noClasses()
 		.should(THROW_GENERIC_EXCEPTIONS)
 		.orShould().accessTargetWhere(referencesAGenericExceptionConstructor())
-		.because("errors should use a specific exception type, usually a BaseException with an ErrorType");
+		.because("errors should use a specific exception type, usually a CoreException with an ErrorType");
 
 	/** 라이브러리 규칙은 java.util.logging 타입 필드만 보고하고 Logger.getGlobal().info(...)는 놓침 */
 	@ArchTest
