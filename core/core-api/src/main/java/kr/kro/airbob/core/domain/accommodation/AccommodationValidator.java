@@ -170,9 +170,9 @@ public class AccommodationValidator {
 		return createPublishingFieldError(field, field + "은(는) 필수 입력 항목입니다.");
 	}
 
-	// 게시 필드 누락(A009)은 어느 필드인지와 사유를 data로 넘겨 응답의 errors[]에 담음
+	// 게시 필드 누락(A009)은 어느 필드인지와 사유를 입력 검증 오류와 같은 목록 모양의 data로 넘김
 	private static CoreException createPublishingFieldError(String field, String reason) {
-		return new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED, new ErrorField(field, reason));
+		return new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED, List.of(new ErrorField(field, reason)));
 	}
 
 	private int sumAmenityCounts(int first, int second) {

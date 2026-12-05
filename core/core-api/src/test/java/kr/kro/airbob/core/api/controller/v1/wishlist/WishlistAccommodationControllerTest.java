@@ -93,7 +93,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).param("accommodationId", "101").param("wishlistId", "42"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(is(true)))
 				.andExpect(jsonPath("$.data.target_wishlist_contains").value(is(false)))
 				.andExpect(jsonPath("$.data.target_wishlist_found").value(is(true)))
@@ -199,7 +199,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"accommodation_id\":101}"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(501)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("숙소를 추가할 위시리스트 ID")),
@@ -256,7 +256,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(toMemoJson("역에서 가까운 숙소")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(501)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("메모를 바꿀 숙소 연결 ID(wishlistAccommodationId)")),
@@ -321,8 +321,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void deletesOwnItem() throws Exception {
 			mockMvc.perform(delete(ITEMS, 501).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("삭제할 숙소 연결 ID(wishlistAccommodationId)")),
 					emptySuccessResponse()));
@@ -376,7 +376,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ITEMS, 42).cookie(SESSION).param("size", "1"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.wishlist_name").value(is("서울 여행")))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.state").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(is(true)))

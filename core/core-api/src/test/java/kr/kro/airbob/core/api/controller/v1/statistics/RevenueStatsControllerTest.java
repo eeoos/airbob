@@ -92,11 +92,11 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(REVENUE).cookie(SESSION).param("from", "2027-01-01").param("to", "2027-01-31"))
 				.andExpect(status().isOk())
 				.andExpect(content().json("""
-					{"success":true,"data":{"from":"2027-01-01","to":"2027-01-31","source":"stats","items":[
+					{"result":"SUCCESS","data":{"from":"2027-01-01","to":"2027-01-31","source":"stats","items":[
 					  {"date":"2027-01-01","gross_amount":150000,"refund_amount":20000,"net_amount":130000,
 					   "payment_count":2,"refund_count":1},
 					  {"date":"2027-01-03","gross_amount":0,"refund_amount":50,"net_amount":-50,
-					   "payment_count":0,"refund_count":2}]}}
+					   "payment_count":0,"refund_count":2}]},"error":null}
 					""", true))
 				.andDo(documentHandler(sessionCookie(), dateRangeParameters("조회"),
 					successResponse(
@@ -125,7 +125,7 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(REVENUE).cookie(SESSION).param("from", "2027-01-01").param("to", "2027-01-01"))
 				.andExpect(status().isOk())
 				.andExpect(content().json(
-					"{\"success\":true,\"data\":{\"from\":\"2027-01-01\",\"to\":\"2027-01-01\",\"source\":\"stats\",\"items\":[]}}",
+					"{\"result\":\"SUCCESS\",\"data\":{\"from\":\"2027-01-01\",\"to\":\"2027-01-01\",\"source\":\"stats\",\"items\":[]},\"error\":null}",
 					true));
 		}
 
@@ -175,7 +175,7 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 				.perform(
 					post(RECOMPUTE).cookie(SESSION).queryParam("from", "2027-01-01").queryParam("to", "2027-01-31"))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), dateRangeParameters("재집계"), emptySuccessResponse()));
 
 			then(revenueStatsService).should().backfill(LocalDate.parse("2027-01-01"), LocalDate.parse("2027-01-31"));

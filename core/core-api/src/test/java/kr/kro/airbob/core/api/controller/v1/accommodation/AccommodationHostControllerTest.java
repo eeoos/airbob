@@ -109,7 +109,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(post(ACCOMMODATIONS).cookie(SESSION))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(101)))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
@@ -204,8 +204,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 					"amenity_infos":[{"name":"WIFI","count":1},{"name":"parking","count":2}],
 					"occupancy_policy_info":{"max_occupancy":4,"infant_occupancy":1,"pet_occupancy":0}}"""))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					requestFields(
 						fieldWithPath("name").optional().type(JsonFieldType.STRING)
@@ -338,8 +338,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		void publishes() throws Exception {
 			mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					emptySuccessResponse()));
 
@@ -347,17 +347,17 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("게시에 필요한 정보가 없으면 400(A009)과 빠진 항목 이름·이유를 error.errors로 응답한다")
+		@DisplayName("게시에 필요한 정보가 없으면 400(A009)과 빠진 항목 이름·이유를 error.data로 응답한다")
 		void rejectsMissingPublishingField() throws Exception {
 			willThrow(new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED,
-				new ErrorField("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다.")))
+				List.of(new ErrorField("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다."))))
 				.given(accommodationCommandService).publishAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION))
-				.andExpect(jsonPath("$.error.errors[0].field").value(is("addressInfo")))
-				.andExpect(jsonPath("$.error.errors[0].reason").value(is("주소 정보(세부 항목 포함)가 누락되었습니다."))),
+				.andExpect(jsonPath("$.error.data[0].field").value(is("addressInfo")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("주소 정보(세부 항목 포함)가 누락되었습니다."))),
 				ErrorType.PUBLISHING_VALIDATION_FAILED,
-				"이름·설명·주소와 좌표·1원 이상 요금·유형·시간대·인원 정책·체크인/체크아웃 시간 중 빠지거나 맞지 않는 것이 있음, error.errors[0]의 field·reason으로 확인");
+				"이름·설명·주소와 좌표·1원 이상 요금·유형·시간대·인원 정책·체크인/체크아웃 시간 중 빠지거나 맞지 않는 것이 있음, error.data[0]의 field·reason으로 확인");
 		}
 
 		@ParameterizedTest(name = "{2}")
@@ -397,8 +397,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		void unpublishes() throws Exception {
 			mockMvc.perform(patch(UNPUBLISH, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					emptySuccessResponse()));
 
@@ -433,8 +433,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		void deletes() throws Exception {
 			mockMvc.perform(delete(ACCOMMODATION, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					emptySuccessResponse()));
 
@@ -492,7 +492,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(multipart(IMAGES, 101).file(image("room.png")).file(image("bath.png")).cookie(SESSION))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.uploaded_images[0].id").value(is(301)))
 				.andExpect(jsonPath("$.data.uploaded_images[0].image_url")
 					.value(is("https://cdn.example.com/accommodation-301.png")))
@@ -561,8 +561,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		void deletesImage() throws Exception {
 			mockMvc.perform(delete(IMAGE, 101, 301).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(accommodationIdParameter(),
 						parameterWithName("imageId").description("삭제할 이미지 ID. 업로드 응답이나 내 숙소 상세의 images[].id")),
@@ -611,7 +611,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("size", "2"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.accommodations[0].id").value(is(101)))
 				.andExpect(jsonPath("$.data.accommodations[0].status").value(is("PUBLISHED")))
 				.andExpect(jsonPath("$.data.accommodations[0].created_at").value(is("2027-01-01T03:00:00Z")))
@@ -754,7 +754,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(HOST_ACCOMMODATION, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(101)))
 				.andExpect(jsonPath("$.data.check_out_time").value(is("11:00:00")))
 				.andExpect(jsonPath("$.data.address.street").value(is("가상로 123")))

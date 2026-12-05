@@ -121,7 +121,8 @@ class MemberSignupIntegrationTest {
 		var response = signup(request.toString());
 
 		assertThat(response.getStatus()).isEqualTo(201);
-		assertThat(mapper.readTree(response.getContentAsString())).isEqualTo(mapper.readTree("{\"success\":true}"));
+		assertThat(mapper.readTree(response.getContentAsString()))
+			.isEqualTo(mapper.readTree("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}"));
 		assertThat(response.getHeader("Set-Cookie")).isNull();
 		Member member = memberRepository.findByEmailAndStatus(EMAIL, MemberStatus.ACTIVE).orElseThrow();
 		assertThat(member.getRole()).isEqualTo(MemberRole.MEMBER);

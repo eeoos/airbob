@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,14 +68,23 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	@DisplayName("CoreException은 ErrorType의 상태·코드·메시지로 응답한다")
+	@DisplayName("성공 응답은 result SUCCESS와 data를 담고 null인 error도 키로 남긴다")
+	void wrapsSuccessfulResultsInTheResultEnvelope() throws Exception {
+		mockMvc.perform(get("/test/errors/success"))
+			.andExpect(status().isOk())
+			.andExpect(content().json("""
+				{"result":"SUCCESS","data":"ok","error":null}
+				""", true));
+	}
+
+	@Test
+	@DisplayName("CoreException은 ErrorType의 상태와 result ERROR, 코드·메시지로 응답하고 null인 data도 키로 남긴다")
 	void respondsWithTheErrorTypeOfACoreException() throws Exception {
 		mockMvc.perform(get("/test/errors/core-client"))
 			.andExpect(status().isNotFound())
-			.andExpect(jsonPath("$.success").value(false))
-			.andExpect(jsonPath("$.error.code").value("W001"))
-			.andExpect(jsonPath("$.error.status").value(404))
-			.andExpect(jsonPath("$.error.message").value(ErrorType.WISHLIST_NOT_FOUND.getMessage()));
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"W001","message":"%s","data":null}}
+				""".formatted(ErrorType.WISHLIST_NOT_FOUND.getMessage()), true));
 	}
 
 	@Test
@@ -141,9 +151,8 @@ class ApiControllerAdviceMvcTest {
 		CapturedOutput output) throws Exception {
 		mockMvc.perform(get("/test/errors/payment-invariant"))
 			.andExpect(status().isInternalServerError())
-			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.result").value("ERROR"))
 			.andExpect(jsonPath("$.error.code").value("C003"))
-			.andExpect(jsonPath("$.error.status").value(500))
 			.andExpect(content().string(not(containsString(SENSITIVE_PROVIDER_DETAIL))));
 
 		assertThat(output).doesNotContain(SENSITIVE_PROVIDER_DETAIL);
@@ -154,8 +163,7 @@ class ApiControllerAdviceMvcTest {
 	void mapsOccupiedReservationDatesToConflictAndLogsThemAtInfo() throws Exception {
 		mockMvc.perform(get("/test/errors/reservation-conflict"))
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.error.code").value("R002"))
-			.andExpect(jsonPath("$.error.status").value(409));
+			.andExpect(jsonPath("$.error.code").value("R002"));
 
 		assertThat(logs.list).singleElement().satisfies(event -> {
 			assertThat(event.getLevel()).isEqualTo(Level.INFO);
@@ -168,20 +176,18 @@ class ApiControllerAdviceMvcTest {
 	void keepsExpectedPaymentOperationRequestConflictsAsConflict() throws Exception {
 		mockMvc.perform(get("/test/errors/payment-conflict"))
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.error.code").value("P006"))
-			.andExpect(jsonPath("$.error.status").value(409));
+			.andExpect(jsonPath("$.error.code").value("P006"));
 	}
 
 	@Test
-	@DisplayName("필드 오류 data는 응답의 errors[]로 옮기고 INFO 한 줄에 함께 남긴다")
-	void mapsFieldErrorDataToErrorsAndLogsIt() throws Exception {
+	@DisplayName("CoreException의 필드 오류 data는 응답의 error.data로 그대로 옮기고 INFO 한 줄에 함께 남긴다")
+	void passesFieldErrorDataThroughAndLogsIt() throws Exception {
 		mockMvc.perform(get("/test/errors/publishing-field"))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("A009"))
-			.andExpect(jsonPath("$.error.status").value(400))
-			.andExpect(jsonPath("$.error.errors[0].field").value("title"))
-			.andExpect(jsonPath("$.error.errors[0].value").value("N/A"))
-			.andExpect(jsonPath("$.error.errors[0].reason").value("title은(는) 필수 입력 항목입니다."));
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"A009","message":"%s",
+				"data":[{"field":"title","reason":"title은(는) 필수 입력 항목입니다."}]}}
+				""".formatted(ErrorType.PUBLISHING_VALIDATION_FAILED.getMessage()), true));
 
 		assertThat(logs.list).singleElement().satisfies(event -> {
 			assertThat(event.getLevel()).isEqualTo(Level.INFO);
@@ -196,8 +202,7 @@ class ApiControllerAdviceMvcTest {
 		mockMvc.perform(get("/test/errors/reservation-inventory-busy"))
 			.andExpect(status().isServiceUnavailable())
 			.andExpect(header().string("Retry-After", "1"))
-			.andExpect(jsonPath("$.error.code").value("R025"))
-			.andExpect(jsonPath("$.error.status").value(503));
+			.andExpect(jsonPath("$.error.code").value("R025"));
 
 		assertThat(logs.list).singleElement().satisfies(event -> {
 			assertThat(event.getLevel()).isEqualTo(Level.WARN);
@@ -207,7 +212,8 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	void preservesUsefulMetadataForOrdinaryValidationWithoutLoggingRejectedValue(
+	@DisplayName("입력 검증 오류는 error.data에 필드와 사유만 담고 거절 값은 응답·로그 어디에도 남기지 않는다")
+	void returnsFieldAndReasonWithoutRejectedValueForValidation(
 		CapturedOutput output) throws Exception {
 		mockMvc.perform(post("/test/errors/validation/ordinary")
 			.contentType(MediaType.APPLICATION_JSON)
@@ -215,9 +221,13 @@ class ApiControllerAdviceMvcTest {
 				{"displayName":"%s"}
 				""".formatted(HARMLESS_REJECTED_VALUE)))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.errors[0].field").value("displayName"))
-			.andExpect(jsonPath("$.error.errors[0].value").value(HARMLESS_REJECTED_VALUE))
-			.andExpect(jsonPath("$.error.errors[0].reason").isNotEmpty());
+			.andExpect(jsonPath("$.result").value("ERROR"))
+			.andExpect(jsonPath("$.error.code").value("C001"))
+			.andExpect(jsonPath("$.error.data.length()").value(1))
+			.andExpect(jsonPath("$.error.data[0].field").value("displayName"))
+			.andExpect(jsonPath("$.error.data[0].reason").isNotEmpty())
+			.andExpect(jsonPath("$.error.data[0].value").doesNotExist())
+			.andExpect(content().string(not(containsString(HARMLESS_REJECTED_VALUE))));
 
 		assertThat(output)
 			.contains("fields=[displayName]")
@@ -231,8 +241,7 @@ class ApiControllerAdviceMvcTest {
 		mockMvc.perform(post("/test/errors/success"))
 			.andExpect(status().isMethodNotAllowed())
 			.andExpect(header().string("Allow", containsString("GET")))
-			.andExpect(jsonPath("$.error.code").value("C002"))
-			.andExpect(jsonPath("$.error.status").value(405));
+			.andExpect(jsonPath("$.error.code").value("C002"));
 	}
 
 	@Test
@@ -281,7 +290,7 @@ class ApiControllerAdviceMvcTest {
 		@GetMapping("/test/errors/publishing-field")
 		void publishingField() {
 			throw new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED,
-				new ErrorField("title", "title은(는) 필수 입력 항목입니다."));
+				List.of(new ErrorField("title", "title은(는) 필수 입력 항목입니다.")));
 		}
 
 		@GetMapping("/test/errors/reservation-inventory-busy")

@@ -70,8 +70,8 @@ class AuthControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(CREDENTIALS))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andExpect(cookie().value("SESSION_ID", "issued-session"))
 				.andExpect(cookie().httpOnly("SESSION_ID", true))
 				.andExpect(cookie().path("SESSION_ID", "/"))
@@ -102,13 +102,14 @@ class AuthControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("검증 오류의 비밀번호 값은 [REDACTED]로 가린다")
+		@DisplayName("검증 오류는 비밀번호 값을 돌려주지 않고 사유를 제약 이름으로 가린다")
 		void masksPasswordInValidationErrors() throws Exception {
 			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"docs@example.invalid\",\"password\":\"   \"}"))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.errors[0].field").value(is("password")))
-				.andExpect(jsonPath("$.error.errors[0].value").value(is("[REDACTED]")));
+				.andExpect(jsonPath("$.error.data[0].field").value(is("password")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("NotBlank")))
+				.andExpect(jsonPath("$.error.data[0].value").doesNotExist());
 		}
 
 		@ParameterizedTest(name = "{2}")
@@ -135,8 +136,8 @@ class AuthControllerTest extends ControllerDocsTest {
 		void invalidatesRequestedSession() throws Exception {
 			mockMvc.perform(post(LOGOUT).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andExpect(header().doesNotExist("Set-Cookie"))
 				.andDo(documentHandler(sessionCookie(), emptySuccessResponse()));
 
@@ -156,7 +157,7 @@ class AuthControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ME).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is((int)MEMBER_ID)))
 				.andExpect(jsonPath("$.data.email").value(is("docs@example.invalid")))
 				.andExpect(jsonPath("$.data.nickname").value(is("여행자")))
@@ -177,7 +178,7 @@ class AuthControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ME).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is((int)MEMBER_ID)))
 				.andExpect(jsonPath("$.data.email").value(nullValue()))
 				.andExpect(jsonPath("$.data.nickname").value(nullValue()));

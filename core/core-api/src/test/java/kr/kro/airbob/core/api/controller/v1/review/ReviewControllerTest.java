@@ -129,7 +129,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"rating\":5,\"content\":\"" + CONTENT + "\"}"))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(201)))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
@@ -248,7 +248,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"content\":\"수정한 리뷰 내용입니다.\",\"rating\":1}"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(201)))
 				.andDo(documentHandler(sessionCookie(), pathParameters(reviewIdParameter()),
 					requestFields(
@@ -339,7 +339,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void deletesReview() throws Exception {
 			mockMvc.perform(delete(REVIEW, 201).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), pathParameters(reviewIdParameter()), emptySuccessResponse()));
 
 			then(reviewService).should().deleteReview(201L, MEMBER_ID);
@@ -395,7 +395,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(multipart(IMAGES, 201).file(image("room.png")).file(image("view.png")).cookie(SESSION))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.uploaded_images[0].id").value(is(301)))
 				.andExpect(
 					jsonPath("$.data.uploaded_images[0].image_url").value(is("https://cdn.example.com/review-301.png")))
@@ -464,7 +464,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void deletesImage() throws Exception {
 			mockMvc.perform(delete(IMAGE, 201, 301).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("reviewId").description("이미지가 속한 리뷰 ID"),
 						parameterWithName("imageId").description("삭제할 이미지 ID. 업로드 응답이나 리뷰 목록의 images[].id")),
@@ -512,7 +512,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("size", "2"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reviews[0].id").value(is(201)))
 				.andExpect(jsonPath("$.data.reviews[0].rating").value(is(5)))
 				.andExpect(jsonPath("$.data.reviews[0].reviewed_at").value(is("2027-01-10T02:00:00.123456Z")))

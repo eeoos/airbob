@@ -58,7 +58,7 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		void recordsAccommodation() throws Exception {
 			mockMvc.perform(post(ITEM, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), accommodationIdParameter("기록할"), emptySuccessResponse()));
 
 			then(recentlyViewedService).should().addRecentlyViewed(101L, MEMBER_ID);
@@ -93,7 +93,7 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		void removesAccommodation() throws Exception {
 			mockMvc.perform(delete(ITEM, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), accommodationIdParameter("지울"), emptySuccessResponse()));
 
 			then(recentlyViewedService).should().removeRecentlyViewed(101L, MEMBER_ID);
@@ -138,7 +138,7 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(RECENTLY_VIEWED).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.total_count").value(is(2)))
 				.andExpect(jsonPath("$.data.accommodations[0].viewed_at").value(is("2027-01-10T02:00:00.123Z")))
 				.andExpect(jsonPath("$.data.accommodations[0].accommodation_id").value(is(101)))
@@ -193,7 +193,9 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(RECENTLY_VIEWED).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(
-					content().json("{\"success\":true,\"data\":{\"accommodations\":[],\"total_count\":0}}", true));
+					content().json(
+						"{\"result\":\"SUCCESS\",\"data\":{\"accommodations\":[],\"total_count\":0},\"error\":null}",
+						true));
 		}
 	}
 }

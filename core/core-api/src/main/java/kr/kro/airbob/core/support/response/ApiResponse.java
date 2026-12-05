@@ -1,32 +1,36 @@
 package kr.kro.airbob.core.support.response;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
+import kr.kro.airbob.core.support.error.ErrorMessage;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 @Getter
-@JsonInclude(JsonInclude.Include.NON_NULL)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class ApiResponse<T> {
 
-	private final boolean success;
+	private final ResultType result;
 	private final T data;
-	private final ErrorResponse error;
+	private final ErrorMessage error;
 
 	// 성공
 	public static <T> ApiResponse<T> success(T data) {
-		return new ApiResponse<>(true, data, null);
+		return new ApiResponse<>(ResultType.SUCCESS, data, null);
 	}
 
 	// 성공(데이터 X)
 	public static <T> ApiResponse<T> success() {
-		return new ApiResponse<>(true, null, null);
+		return new ApiResponse<>(ResultType.SUCCESS, null, null);
 	}
 
 	// 실패
-	public static ApiResponse<?> error(ErrorResponse errorResponse) {
-		return new ApiResponse<>(false, null, errorResponse);
+	public static ApiResponse<?> error(ErrorType errorType) {
+		return error(errorType, null);
+	}
+
+	// 실패(필드 오류 같은 추가 data)
+	public static ApiResponse<?> error(ErrorType errorType, Object errorData) {
+		return new ApiResponse<>(ResultType.ERROR, null, ErrorMessage.of(errorType, errorData));
 	}
 }

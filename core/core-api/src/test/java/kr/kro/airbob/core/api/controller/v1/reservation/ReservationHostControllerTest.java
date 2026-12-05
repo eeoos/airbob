@@ -99,7 +99,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "2").param("filterType", "UPCOMING"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_uid").value(is(OTHER_RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_code").value(is("CD34EF")))
 				.andExpect(jsonPath("$.data.reservations[0].total_price").value(is(190000)))
@@ -255,7 +255,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(RESERVATION, RESERVATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservation_uid").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.status").value(is("CONFIRMED")))
 				.andExpect(jsonPath("$.data.created_at").value(is("2027-01-01T00:00:00.123456Z")))

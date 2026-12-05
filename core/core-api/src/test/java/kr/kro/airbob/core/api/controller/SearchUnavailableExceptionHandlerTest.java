@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import kr.kro.airbob.core.support.response.ResultType;
 
 @DisplayName("검색 서비스 장애 응답 계약 테스트")
 class SearchUnavailableExceptionHandlerTest {
@@ -26,8 +27,7 @@ class SearchUnavailableExceptionHandlerTest {
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 		assertThat(response.getBody()).isNotNull();
-		assertThat(response.getBody().isSuccess()).isFalse();
-		assertThat(response.getBody().getError().getCode()).isEqualTo("SE001");
-		assertThat(response.getBody().getError().getStatus()).isEqualTo(503);
+		assertThat(response.getBody().getResult()).isEqualTo(ResultType.ERROR);
+		assertThat(response.getBody().getError().code()).isEqualTo("SE001");
 	}
 }

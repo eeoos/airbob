@@ -101,7 +101,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 						"issue_end_at":"2027-01-31T00:00:00Z","usable_from":"2027-01-01T00:00:00Z","usable_until":"2027-02-28T00:00:00Z",
 						"is_active":true,"total_quantity":100}"""))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(101)))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
@@ -218,7 +218,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
 				{"description":"쿠폰 안내 수정","issue_end_at":"2027-02-01T00:00:00+09:00","total_quantity":200}"""))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), couponIdParameter(),
 					requestFields(
 						fieldWithPath("name").optional().type(JsonFieldType.STRING)
@@ -328,7 +328,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"total_quantity\":100}"))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), couponIdParameter(),
 					requestFields(fieldWithPath("total_quantity")
 						.description("목표 전체 수량. 1 이상, 기존 수량에 더할 값이 아님. 준비된 캠페인은 재고도 맞춰 추가·삭제")),
@@ -396,7 +396,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		void deletesCoupon() throws Exception {
 			mockMvc.perform(delete(COUPON, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), couponIdParameter(), emptySuccessResponse()));
 
 			then(couponService).should().deleteCoupon(101L);
@@ -442,7 +442,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		void preparesStock() throws Exception {
 			mockMvc.perform(post(PREPARE, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), couponIdParameter(), emptySuccessResponse()));
 
 			then(couponStockPreparationService).should().prepare(101L);

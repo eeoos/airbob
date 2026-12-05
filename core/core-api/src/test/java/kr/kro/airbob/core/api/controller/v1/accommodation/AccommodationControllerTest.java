@@ -74,7 +74,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(ACCOMMODATION, 101).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(101)))
 				.andExpect(jsonPath("$.data.check_in_time").value(is("15:00:00")))
 				.andExpect(jsonPath("$.data.is_in_wishlist").value(is(true)))
@@ -220,7 +220,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(AVAILABILITY, 101))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.booking_window_start_inclusive").value(is("2027-01-01")))
 				.andExpect(jsonPath("$.data.booking_window_end_exclusive").value(is("2027-04-01")))
 				.andExpect(jsonPath("$.data.unavailable_ranges[0].start_date").value(is("2027-01-10")))

@@ -117,7 +117,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 
 		mockMvc.perform(get("/api/v1/members/wishlists").cookie(SESSION))
 			.andExpect(status().isInternalServerError())
-			.andExpect(jsonPath("$.success").value(is(false)))
+			.andExpect(jsonPath("$.result").value(is("ERROR")))
 			.andExpect(jsonPath("$.error.code").value(is(ErrorType.INTERNAL_SERVER_ERROR.getCode().name())));
 	}
 
@@ -226,7 +226,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	private MvcResult expectError(MockHttpServletRequestBuilder request, ErrorType errorType) throws Exception {
 		return mockMvc.perform(request)
 			.andExpect(status().is(errorType.getStatus().value()))
-			.andExpect(jsonPath("$.success").value(is(false)))
+			.andExpect(jsonPath("$.result").value(is("ERROR")))
 			.andExpect(jsonPath("$.error.code").value(is(errorType.getCode().name())))
 			.andReturn();
 	}

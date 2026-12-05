@@ -100,7 +100,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(QUEUE).cookie(SESSION).param("limit", "2"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.items[0].operation_uid").value(is(OPERATION_UID.toString())))
 				.andExpect(jsonPath("$.data.items[0].operation_type").value(is("CONFIRM")))
 				.andExpect(jsonPath("$.data.items[0].review_required_at").value(is("2027-01-01T00:00:00Z")))
@@ -188,7 +188,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"expected_version\":7}"))
 				.andExpect(status().isAccepted())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.operation_uid").value(is(OPERATION_UID.toString())))
 				.andExpect(jsonPath("$.data.status").value(is("QUEUED")))
 				.andExpect(jsonPath("$.data.version").value(is(8)))
@@ -290,7 +290,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(MARK_NOT_PAID_BODY))
 				.andExpect(status().isAccepted())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.operation_uid").value(is(OPERATION_UID.toString())))
 				.andExpect(jsonPath("$.data.status").value(is("DECLINED")))
 				.andExpect(jsonPath("$.data.version").value(is(8)))
@@ -366,8 +366,9 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				.content(MARK_NOT_PAID_BODY.replace("incident/ABC-123", secret)))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
-				.andExpect(jsonPath("$.error.errors[0].field").value(is("evidenceReference")))
-				.andExpect(jsonPath("$.error.errors[0].value").value(is("[REDACTED]")))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("evidenceReference")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("Pattern")))
+				.andExpect(jsonPath("$.error.data[0].value").doesNotExist())
 				.andExpect(content().string(not(containsString(secret))));
 
 			assertThat(output).contains("fields=[evidenceReference]").contains("constraints=[Pattern]")

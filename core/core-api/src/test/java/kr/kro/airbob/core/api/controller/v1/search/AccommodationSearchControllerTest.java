@@ -100,7 +100,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 			.param("topLeftLat", "37.7").param("topLeftLng", "126.8").param("bottomRightLat", "37.4")
 			.param("bottomRightLng", "127.2").param("page", "0").param("size", "18"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.success").value(is(true)))
+			.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 			.andExpect(jsonPath("$.data.stay_search_result_listing[0].id").value(is(101)))
 			.andExpect(jsonPath("$.data.stay_search_result_listing[0].base_price").value(is(150000)))
 			.andExpect(jsonPath("$.data.stay_search_result_listing[0].coordinate.latitude").isNumber())
@@ -288,7 +288,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 
 		mockMvc.perform(get(SEARCH))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.success").value(is(true)))
+			.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 			.andExpect(jsonPath("$.data.stay_search_result_listing").isArray())
 			.andExpect(jsonPath("$.data.stay_search_result_listing").isEmpty())
 			.andExpect(jsonPath("$.data.page_info.page_size").value(is(PAGE_SIZE)))

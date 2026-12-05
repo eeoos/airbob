@@ -95,7 +95,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(RESERVATION, RESERVATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservation_uid").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.status").value(is("CONFIRMED")))
 				.andExpect(jsonPath("$.data.payment_allowed").value(is(false)))
@@ -281,7 +281,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "2").param("filterType", "CANCELLED"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_id").value(is(201)))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_uid").value(is(OTHER_RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.reservations[0].status").value(is("EXPIRED")))
