@@ -59,9 +59,9 @@ Apply these to code you write or change; existing code is not rewritten for them
   values and return entity IDs as they are.
 - Name a static factory `from` when it converts one other type and `of` when it builds from several values.
 - Exceptions: a failure reported to clients with an error code is a `CoreException` carrying its `ErrorType`,
-  with no subclass per failure (the remaining `BaseException` subclasses are being migrated); an external or infrastructure failure is a `RuntimeException` subclass named for it (client
-  modules do not know core exceptions); a broken invariant is `IllegalStateException` (or a subclass) and a
-  bad argument is `IllegalArgumentException`.
+  with no subclass per failure; an external or infrastructure failure is a `RuntimeException` subclass named
+  for it (client modules do not know core exceptions); a broken invariant is `IllegalStateException` (or a
+  subclass) and a bad argument is `IllegalArgumentException`.
 - Put `@Transactional` on the method that owns the transaction, usually a business method and, in a flow
   that opens a transaction per step, that step's implement method (`PaymentOperationLeaseManager.claim()`);
   `readOnly = true` for queries that read the database. Do not put it on a method that coordinates steps
