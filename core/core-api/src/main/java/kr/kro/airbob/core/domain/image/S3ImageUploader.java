@@ -50,7 +50,7 @@ public class S3ImageUploader {
 				multipartFile.getSize());
 		} catch (IOException e) {
 			// 로그는 경계(ApiControllerAdvice)에서 한 번만 남기고, 어느 객체였는지는 원인 메시지로 전달
-			throw new IOException("S3 upload failed: " + s3FileName, e);
+			throw new IOException("Failed to read the file to upload to S3: " + s3FileName, e);
 		}
 		return cloudfrontDomain + "/" + s3FileName;
 	}

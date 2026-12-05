@@ -503,10 +503,11 @@ class AccommodationDetailCacheTest {
 			throw failure;
 		})).isSameAs(failure);
 
+		// 이 키 목록에 인자 3개를 넘기는 호출은 캐시 쓰기뿐이라 TTL과 관계없이 쓰기 자체를 막음
 		then(redisClient).should(never()).execute(
 			any(RedisScript.class),
 			eq(List.of(LOAD_PERMIT_KEY, CACHE_KEY)),
-			any(String.class), eq("50000"), any(String.class));
+			any(String.class), any(String.class), any(String.class));
 		then(metricRecorder).should().recordLoad(eq(AccommodationDetailCacheMetricRecorder.LoadResult.ERROR),
 			anyLong());
 		then(metricRecorder).should(never())
