@@ -35,7 +35,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
@@ -148,8 +147,10 @@ class WishlistMutationIntegrationTest {
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		jdbc.update("UPDATE accommodation SET status = 'UNPUBLISHED' WHERE id = 102");
-		assertThatThrownBy(() -> add(102)).isInstanceOf(AccommodationNotFoundException.class);
-		assertThatThrownBy(() -> add(Long.MAX_VALUE)).isInstanceOf(AccommodationNotFoundException.class);
+		assertThatThrownBy(() -> add(102)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
+		assertThatThrownBy(() -> add(Long.MAX_VALUE)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		jdbc.update("UPDATE member SET status = 'DORMANT' WHERE id = 10");
 		assertThatThrownBy(() -> service.createWishlist("새 목록", 10L))
 			.isInstanceOfSatisfying(CoreException.class,

@@ -1,7 +1,10 @@
 package kr.kro.airbob.core.domain.accommodation.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 
 import java.time.Duration;
 import java.util.List;
@@ -15,6 +18,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("숙소 상세 로컬 단일 조회 조정자 단위 테스트")
 class AccommodationDetailLocalLoadCoordinatorTest {
@@ -63,6 +68,44 @@ class AccommodationDetailLocalLoadCoordinatorTest {
 		assertThat(replacement.get(5, TimeUnit.SECONDS).name()).isEqualTo("replacement");
 		assertThat(follower.get(5, TimeUnit.SECONDS).name()).isEqualTo("replacement");
 		assertThat(unexpectedLoads).hasValue(0);
+	}
+
+	@Test
+	@DisplayName("숙소 없음이 아닌 CoreException은 대기 요청도 재조회 없이 같은 예외를 받고 부정 지표를 남기지 않는다")
+	void otherCoreExceptionReachesWaitersWithoutNegativeMetrics() throws Exception {
+		AccommodationDetailCacheMetricRecorder metricRecorder = mock(AccommodationDetailCacheMetricRecorder.class);
+		AccommodationDetailLocalLoadCoordinator coordinator = new AccommodationDetailLocalLoadCoordinator(
+			metricRecorder, Duration.ofSeconds(5));
+		CoreException failure = new CoreException(ErrorType.INTERNAL_SERVER_ERROR);
+		CountDownLatch leaderStarted = new CountDownLatch(1);
+		CountDownLatch releaseLeader = new CountDownLatch(1);
+		CompletableFuture<AccommodationDetailSnapshot> leader = CompletableFuture
+			.supplyAsync(() -> coordinator.loadOrJoin(1L, () -> {
+				leaderStarted.countDown();
+				await(releaseLeader);
+				throw failure;
+			}));
+		assertThat(leaderStarted.await(5, TimeUnit.SECONDS)).isTrue();
+		AtomicInteger followerLoads = new AtomicInteger();
+		AtomicReference<Thread> followerThread = new AtomicReference<>();
+		CompletableFuture<AccommodationDetailSnapshot> follower = CompletableFuture.supplyAsync(() -> {
+			followerThread.set(Thread.currentThread());
+			return coordinator.loadOrJoin(1L, () -> {
+				followerLoads.incrementAndGet();
+				return snapshot("unexpected");
+			});
+		});
+		awaitWaiting(followerThread);
+
+		releaseLeader.countDown();
+
+		assertThatThrownBy(() -> leader.get(5, TimeUnit.SECONDS)).hasCause(failure);
+		assertThatThrownBy(() -> follower.get(5, TimeUnit.SECONDS)).hasCause(failure);
+		assertThat(followerLoads).hasValue(0);
+		then(metricRecorder).should(never())
+			.recordRequest(AccommodationDetailCacheMetricRecorder.RequestResult.NEGATIVE_LOADED);
+		then(metricRecorder).should(never())
+			.recordRequest(AccommodationDetailCacheMetricRecorder.RequestResult.NEGATIVE_COALESCED);
 	}
 
 	private static AccommodationDetailSnapshot snapshot(String name) {

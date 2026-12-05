@@ -53,33 +53,23 @@ import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.AccommodationImageService;
-import kr.kro.airbob.core.domain.accommodation.AccommodationLocationResolutionException;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationPatch;
 import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
-import kr.kro.airbob.core.domain.accommodation.AccommodationStateException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.AccommodationUpdate;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetail;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationPage;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationProjection;
-import kr.kro.airbob.core.domain.accommodation.InvalidAccommodationAmenityException;
-import kr.kro.airbob.core.domain.accommodation.InvalidAccommodationTypeException;
 import kr.kro.airbob.core.domain.accommodation.NewAddress;
 import kr.kro.airbob.core.domain.accommodation.NewAmenity;
 import kr.kro.airbob.core.domain.accommodation.NewOccupancyPolicy;
-import kr.kro.airbob.core.domain.accommodation.PublishingFieldRequiredException;
-import kr.kro.airbob.core.domain.image.EmptyImageFileException;
-import kr.kro.airbob.core.domain.image.ImageNotFoundException;
-import kr.kro.airbob.core.domain.image.ImageUploadException;
-import kr.kro.airbob.core.domain.image.InsufficientImageCountException;
-import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("숙소 관리 API")
@@ -184,13 +174,15 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new InvalidAccommodationTypeException(), ErrorType.ACCOMMODATION_INVALID_TYPE,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_INVALID_TYPE),
+					ErrorType.ACCOMMODATION_INVALID_TYPE,
 					"type이 ACCOMMODATION_TYPE의 활성 코드가 아님"),
-				Arguments.of(new InvalidAccommodationAmenityException(), ErrorType.ACCOMMODATION_INVALID_AMENITY,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_INVALID_AMENITY),
+					ErrorType.ACCOMMODATION_INVALID_AMENITY,
 					"amenity_infos[].name이 AMENITY_TYPE의 활성 코드가 아님"),
-				Arguments.of(new AccommodationLocationResolutionException(),
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_LOCATION_RESOLUTION_FAILED),
 					ErrorType.ACCOMMODATION_LOCATION_RESOLUTION_FAILED, "주소로 좌표나 시간대를 계산하지 못함"),
 				Arguments.of(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND),
 					ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
@@ -335,9 +327,9 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new InsufficientImageCountException("이미지는 최소 1개 이상 등록해야 게시할 수 있습니다. 현재: 0개"),
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_IMAGE_COUNT_TOO_LOW),
 					ErrorType.ACCOMMODATION_IMAGE_COUNT_TOO_LOW, "이미지가 한 장도 없음"));
 		}
 
@@ -357,7 +349,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("게시에 필요한 정보가 없으면 400(A009)과 빠진 항목 이름·이유를 error.errors로 응답한다")
 		void rejectsMissingPublishingField() throws Exception {
-			willThrow(new PublishingFieldRequiredException("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다."))
+			willThrow(new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED,
+				new ErrorField("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다.")))
 				.given(accommodationCommandService).publishAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION))
@@ -392,9 +385,10 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new AccommodationStateException(), ErrorType.ACCOMMODATION_NOT_PUBLISHED,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_PUBLISHED),
+					ErrorType.ACCOMMODATION_NOT_PUBLISHED,
 					"게시 상태(PUBLISHED)가 아님"));
 		}
 
@@ -450,7 +444,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없거나 이미 삭제됐거나 다른 회원의 숙소면 404(A001)로 응답한다")
 		void rejectsUnavailableAccommodation() throws Exception {
-			willThrow(new AccommodationNotFoundException()).given(accommodationCommandService)
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(accommodationCommandService)
 				.deleteAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(ACCOMMODATION, 101).cookie(SESSION)),
@@ -478,14 +472,14 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new EmptyImageFileException(), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
-				Arguments.of(new InvalidImageFormatException(), ErrorType.INVALID_IMAGE_FORMAT,
+				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
+				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
 					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
-				Arguments.of(new ImageUploadException("room.png"), ErrorType.IMAGE_UPLOAD_FAILED,
+				Arguments.of(new CoreException(ErrorType.IMAGE_UPLOAD_FAILED), ErrorType.IMAGE_UPLOAD_FAILED,
 					"업로드할 파일의 입력 스트림을 열지 못함"));
 		}
 
@@ -556,9 +550,9 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new ImageNotFoundException(), ErrorType.IMAGE_NOT_FOUND, "이미지가 없음"),
+				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND, "이미지가 없음"),
 				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT, "이미지가 다른 숙소의 것"));
 		}
 
@@ -853,7 +847,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없거나 다른 회원의 숙소면 404(A001)로 응답한다")
 		void rejectsUnavailableAccommodation() throws Exception {
-			willThrow(new AccommodationNotFoundException()).given(accommodationQueryService)
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(accommodationQueryService)
 				.getHostAccommodationDetail(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(HOST_ACCOMMODATION, 101).cookie(SESSION)),

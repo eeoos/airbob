@@ -22,6 +22,8 @@ import kr.kro.airbob.core.domain.accommodation.repository.AccommodationAmenityRe
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationImageRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.projection.PublicAccommodationDetailProjection;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 상세 원본 조회기 단위 테스트")
@@ -68,7 +70,8 @@ class AccommodationDetailReaderTest {
 			1L, AccommodationStatus.PUBLISHED)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> reader.read(1L))
-			.isInstanceOf(AccommodationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		then(accommodationAmenityRepository).shouldHaveNoInteractions();
 		then(accommodationImageRepository).shouldHaveNoInteractions();

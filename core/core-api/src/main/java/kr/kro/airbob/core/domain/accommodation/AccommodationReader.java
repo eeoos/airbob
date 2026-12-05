@@ -11,11 +11,12 @@ import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Implement component through which other domains read accommodations, instead of using
- * AccommodationRepository.
+ * 다른 도메인이 AccommodationRepository 대신 숙소를 읽는 Implement 컴포넌트
  */
 @Component
 @RequiredArgsConstructor
@@ -25,26 +26,37 @@ public class AccommodationReader {
 
 	public Accommodation readPublished(Long accommodationId) {
 		return accommodationRepository.findByIdAndStatus(accommodationId, AccommodationStatus.PUBLISHED)
-			.orElseThrow(AccommodationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 	}
 
-	/** 호스트의 삭제되지 않은 숙소를 쓰기 잠금으로 읽는다. 없거나 다른 호스트의 숙소면 AccommodationNotFoundException. */
+	/**
+	 * 호스트의 삭제되지 않은 숙소를 쓰기 잠금으로 읽기
+	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
+	 */
 	public Accommodation readOwnedForUpdate(Long accommodationId, Long hostId) {
 		return accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(
-			accommodationId, hostId, AccommodationStatus.DELETED).orElseThrow(AccommodationNotFoundException::new);
+			accommodationId, hostId, AccommodationStatus.DELETED)
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 	}
 
-	/** 호스트의 삭제되지 않은 숙소. 잠그지 않는다. 없거나 다른 호스트의 숙소면 AccommodationNotFoundException. */
+	/**
+	 * 호스트의 삭제되지 않은 숙소(잠그지 않음)
+	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
+	 */
 	public Accommodation readOwned(Long accommodationId, Long hostId) {
 		return accommodationRepository.findByIdAndMemberIdAndStatusNot(
-			accommodationId, hostId, AccommodationStatus.DELETED).orElseThrow(AccommodationNotFoundException::new);
+			accommodationId, hostId, AccommodationStatus.DELETED)
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 	}
 
-	/** 게시 숙소의 시간대. 게시 숙소가 아니면 AccommodationNotFoundException. */
+	/**
+	 * 게시 숙소의 시간대
+	 * 게시 숙소가 아니면 ACCOMMODATION_NOT_FOUND
+	 */
 	public String readPublishedTimeZoneId(Long accommodationId) {
 		return accommodationRepository
 			.findBookingProjectionByIdAndStatus(accommodationId, AccommodationStatus.PUBLISHED)
-			.orElseThrow(AccommodationNotFoundException::new)
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND))
 			.timeZoneId();
 	}
 
@@ -59,10 +71,13 @@ public class AccommodationReader {
 			PageRequest.of(0, cursorRequest.size()));
 	}
 
-	/** 호스트의 숙소 상세. 없거나 다른 호스트의 숙소면 AccommodationNotFoundException. */
+	/**
+	 * 호스트의 숙소 상세
+	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
+	 */
 	public HostAccommodationDetailProjection readHostDetail(Long accommodationId, Long hostId) {
 		return accommodationRepository.findWithDetailsByIdAndHostId(accommodationId, hostId)
-			.orElseThrow(AccommodationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 	}
 
 	/** 예약 견적용 숙소와 숙박 인원 정책. 잠그지 않는다. */

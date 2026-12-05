@@ -22,16 +22,19 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationImageRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageDeletionRequested;
 import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageUploaded;
-import kr.kro.airbob.core.domain.image.ImageUploadException;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
@@ -124,12 +127,24 @@ class AccommodationImageServiceTest {
 			.willReturn(Optional.of(accommodation));
 		given(s3ImageUploader.upload(firstFile, "accommodationInfos/1"))
 			.willReturn(firstImageUrl);
+		IOException readFailure = new IOException("S3 unavailable");
 		given(s3ImageUploader.upload(secondFile, "accommodationInfos/1"))
-			.willThrow(new IOException("S3 unavailable"));
+			.willThrow(readFailure);
+		Logger serviceLogger = (Logger)LoggerFactory.getLogger(AccommodationImageService.class);
+		ListAppender<ILoggingEvent> logs = new ListAppender<>();
+		logs.start();
+		serviceLogger.addAppender(logs);
 
-		assertThatThrownBy(() -> accommodationImageService.uploadImages(
-			1L, List.of(firstFile, secondFile), 2L))
-			.isInstanceOf(ImageUploadException.class);
+		try {
+			assertThatThrownBy(() -> accommodationImageService.uploadImages(
+				1L, List.of(firstFile, secondFile), 2L))
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.IMAGE_UPLOAD_FAILED))
+				.hasCause(readFailure);
+			assertThat(logs.list).isEmpty();
+		} finally {
+			serviceLogger.detachAppender(logs);
+		}
 
 		then(applicationEventPublisher).should().publishEvent(new ImageUploaded(firstImageUrl));
 		then(accommodationImageRepository).should(never()).saveAll(anyList());

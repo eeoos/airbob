@@ -44,7 +44,6 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationItem;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationPage;
 import kr.kro.airbob.core.domain.wishlist.WishlistMembership;
@@ -187,7 +186,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE),
 					ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE,
 					"같은 목록에 이미 저장한 숙소(동시 요청 포함)"),
-				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 공개 상태가 아님"));
 		}
 

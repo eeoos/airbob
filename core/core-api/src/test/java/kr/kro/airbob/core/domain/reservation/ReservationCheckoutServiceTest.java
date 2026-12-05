@@ -26,7 +26,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
@@ -455,7 +454,7 @@ class ReservationCheckoutServiceTest {
 		}
 
 		@Test
-		@DisplayName("숙소가 존재하지 않으면 AccommodationNotFoundException이 발생한다")
+		@DisplayName("숙소가 존재하지 않으면 ACCOMMODATION_NOT_FOUND로 예약 생성을 거부한다")
 		void throwsWhenAccommodationMissing() {
 			// given
 			given(memberRepository.findByIdAndStatus(memberId, MemberStatus.ACTIVE))
@@ -466,7 +465,8 @@ class ReservationCheckoutServiceTest {
 
 			// when & then
 			assertThatThrownBy(() -> checkoutService.createPendingReservationInTx(validRequest, memberId, "사용자 예약 생성"))
-				.isInstanceOf(AccommodationNotFoundException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 			then(reservationRepository).should(never()).saveAndFlush(any());
 		}

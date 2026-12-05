@@ -151,7 +151,7 @@ auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`
 로그인은 비밀번호 비교를 트랜잭션 밖에서 하므로, `SessionIssuer.issue`는 Implement이지만 자기 트랜잭션에서 회원을 잠그고
 그 사이 탈퇴하거나 비밀번호가 바뀌지 않았는지 다시 확인한 뒤 세션을 만든다.
 image는 숙소·리뷰 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, S3 업로드·삭제(`S3ImageUploader`),
-트랜잭션 결과에 맞춘 저장소 정리(`ImageStorageTransactionEvents`와 리스너: 커밋 후 삭제, 롤백 후 업로드 객체 정리), 이미지 검증 예외가 `core.domain.image`에 있다.
+트랜잭션 결과에 맞춘 저장소 정리(`ImageStorageTransactionEvents`와 리스너: 커밋 후 삭제, 롤백 후 업로드 객체 정리)가 `core.domain.image`에 있다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
 숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 둔다.
 그래서 image는 accommodation과 review에 의존하지 않는다. 공통 응답 DTO `ImageResponse`는 `core.api.controller.v1.image.response`에 있다.
 Business가 돌려주는 저장된 이미지는 도메인 레코드 `StoredImage`(ID, 조회 주소)이고, Controller가 `ImageResponse.ImageInfo.from(StoredImage)`로 응답을 만든다.
@@ -312,9 +312,10 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **API 응답 포맷(`ApiResponse`)과 OpenAPI 스냅샷은 구조를 옮기는 동안 바꾸지 않았다.**
   응답 포맷은 예외 통합이 끝난 뒤 템플릿 형식(`result`, `ErrorMessage`)으로 바꿀 예정이다. 프론트엔드와 함께 배포해야 하는 계약 변경이라 시점을 따로 정한다([이전 기록](migration-history.md)).
 - **예외는 템플릿 모델(`CoreException(ErrorType)`)로 옮기는 중이다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지, `LogLevel`), `CoreException`, `ApiControllerAdvice`는 템플릿 모양이 되었다.
-  남은 일은 `BaseException`을 상속한 도메인 예외 클래스(55개)를 `CoreException(ErrorType)` 하나로 합치는 것이다([이전 기록](migration-history.md)). 그동안 `BaseException`은 `CoreException`을 상속하는 다리라서 처리기 하나가 둘 다 받는다.
+  남은 일은 `BaseException`을 상속한 도메인 예외 클래스(40개)를 `CoreException(ErrorType)` 하나로 합치는 것이다([이전 기록](migration-history.md)). 그동안 `BaseException`은 `CoreException`을 상속하는 다리라서 처리기 하나가 둘 다 받는다.
   템플릿과 다른 점은 세 가지다.
   - `CoreException`에 원인 예외를 받는 생성자를 하나 더 둔다. 로그가 스택 트레이스를 찍을 때 바꿔 던진 예외의 원인이 함께 보이게 하기 위해서다.
   - `LogLevel`은 HTTP 상태로 정한다. 500은 ERROR(서버 결함, 사람이 바로 봄), 503은 WARN(일시적인 의존성 장애·경합), 4xx는 INFO(클라이언트 오류는 정상 흐름)다. `ErrorCodeContractTest`가 확인한다.
   - INFO는 스택 트레이스 없이 코드와 메시지 한 줄만 남긴다. 템플릿은 모든 레벨에서 남기지만, 예상된 4xx의 스택 트레이스는 원인을 알려 주지 않고 운영 로그만 키운다. WARN은 원인 예외가 있을 때만(ES 장애처럼) 원인까지 스택 트레이스를 남기고, 원인 없는 경합·준비 중 거절(CP011·CP012·R026·P007)은 한 줄만 남긴다. ERROR는 템플릿처럼 언제나 남긴다.
-  - 이 로그 정책은 `ApiControllerAdvice`의 공통 `CoreException` 처리기의 것이다. 전환 기간에는 전용 처리기 둘이 옛 로그를 유지한다. A009(`PublishingFieldRequiredException`)는 필드와 사유를 WARN으로 남기고(E4까지), R025(`ReservationInventoryBusyException`)는 로그 없이 `Retry-After: 1`을 붙인다(E6까지).
+  - 이 로그 정책은 `ApiControllerAdvice`의 공통 `CoreException` 처리기의 것이다. 전환 기간에는 R025(`ReservationInventoryBusyException`) 전용 처리기만 로그 없이 `Retry-After: 1`을 붙인다(E6까지).
+  - 필드 오류(A009)는 템플릿의 `CoreException(ErrorType, Object data)`로 `ErrorField(field, reason)`를 넘긴다. 응답 형식을 바꾸기 전까지 처리기가 data를 응답의 `errors[]`로 옮기고, 로그 한 줄에도 data를 붙인다.

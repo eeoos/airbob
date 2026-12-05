@@ -30,12 +30,12 @@ import org.springframework.restdocs.request.PathParametersSnippet;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.accommodation.PublicAccommodationDetail;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationAvailability;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("숙소 공개 조회 API")
@@ -198,8 +198,9 @@ class AccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없거나 게시 상태가 아닌 숙소면 404(A001)로 응답한다")
 		void rejectsUnavailableAccommodation() throws Exception {
-			willThrow(new AccommodationNotFoundException()).given(accommodationQueryService).getAccommodation(101L,
-				null);
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(accommodationQueryService)
+				.getAccommodation(101L,
+					null);
 
 			documentError(mockMvc.perform(get(ACCOMMODATION, 101)), ErrorType.ACCOMMODATION_NOT_FOUND,
 				"숙소가 없거나 게시 상태가 아님(초안·게시 중단·삭제)");
@@ -261,7 +262,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없거나 게시 상태가 아닌 숙소면 404(A001)로 응답한다")
 		void rejectsUnavailableAccommodation() throws Exception {
-			willThrow(new AccommodationNotFoundException()).given(accommodationQueryService)
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(accommodationQueryService)
 				.getAccommodationAvailability(101L);
 
 			documentError(mockMvc.perform(get(AVAILABILITY, 101)), ErrorType.ACCOMMODATION_NOT_FOUND,

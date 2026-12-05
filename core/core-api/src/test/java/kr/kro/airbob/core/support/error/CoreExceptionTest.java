@@ -28,5 +28,18 @@ class CoreExceptionTest {
 
 		assertThat(exception.getMessage()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND.getMessage());
 		assertThat(exception.getCause()).isNull();
+		assertThat(exception.getData()).isNull();
+	}
+
+	@Test
+	@DisplayName("data를 담아 만들면 메시지는 ErrorType의 메시지이고 data를 그대로 돌려준다")
+	void keepsTheData() {
+		ErrorField field = new ErrorField("title", "title은(는) 필수 입력 항목입니다.");
+
+		CoreException exception = new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED, field);
+
+		assertThat(exception.getData()).isSameAs(field);
+		assertThat(exception.getMessage()).isEqualTo(ErrorType.PUBLISHING_VALIDATION_FAILED.getMessage());
+		assertThat(exception.getCause()).isNull();
 	}
 }

@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
@@ -24,6 +23,8 @@ import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationHoldPolicy;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationStayPricePolicy;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -176,7 +177,7 @@ public class ReservationCheckoutService {
 		try {
 			return accommodationReader.findBookingSnapshotForShare(
 				accommodationId, AccommodationStatus.PUBLISHED)
-				.orElseThrow(AccommodationNotFoundException::new);
+				.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 		} catch (RuntimeException exception) {
 			if (MysqlNowaitFailureClassifier.isNowait(exception)) {
 				throw new ReservationInventoryBusyException(exception);

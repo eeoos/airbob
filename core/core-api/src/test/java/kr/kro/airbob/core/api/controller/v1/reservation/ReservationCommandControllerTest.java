@@ -48,7 +48,6 @@ import org.springframework.restdocs.request.PathParametersSnippet;
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.coupon.CouponAlreadyUsedException;
 import kr.kro.airbob.core.domain.coupon.CouponNotApplicableException;
@@ -130,7 +129,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 	private static Stream<Arguments> stayAndCouponErrors() {
 		return Stream.of(
 			error(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
-			error(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 게시 상태가 아님"),
+			error(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
+				"숙소가 없거나 게시 상태가 아님"),
 			error(new InvalidReservationDateException(), ErrorType.INVALID_RESERVATION_DATE, "체크아웃일이 체크인일보다 뒤가 아님"),
 			error(new ReservationOutsideBookingWindowException(), ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW,
 				"숙소 현지 오늘부터 3개월의 예약 가능 기간 밖(마지막 경계 날짜는 체크아웃일로만 가능)"),

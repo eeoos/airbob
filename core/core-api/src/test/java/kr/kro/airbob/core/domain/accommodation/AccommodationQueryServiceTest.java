@@ -28,6 +28,8 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManag
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 조회 서비스 단위 테스트")
@@ -186,7 +188,8 @@ class AccommodationQueryServiceTest {
 
 		assertThatThrownBy(
 			() -> AccommodationResponse.Availability.from(accommodationQueryService.getAccommodationAvailability(1L)))
-			.isInstanceOf(AccommodationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		then(bookingWindowProvider).shouldHaveNoInteractions();
 		then(inventoryManager).shouldHaveNoInteractions();
 	}

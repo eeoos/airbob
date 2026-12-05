@@ -13,8 +13,8 @@ import kr.kro.airbob.client.s3.S3StorageClient;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Object transport lives in {@link S3StorageClient} (clients:client-aws-s3); this adapter owns the
- * write switch, key naming, and the mapping between keys and CloudFront URLs.
+ * 객체 전송은 {@link S3StorageClient}(clients:client-aws-s3)가 맡음
+ * 이 어댑터는 쓰기 허용 스위치, 키 이름, 키와 CloudFront URL 사이 변환을 맡음
  */
 @Slf4j
 @Component
@@ -49,8 +49,8 @@ public class S3ImageUploader {
 			s3StorageClient.upload(s3FileName, multipartFile.getInputStream(), multipartFile.getContentType(),
 				multipartFile.getSize());
 		} catch (IOException e) {
-			log.error("S3 파일 업로드 실패: {}", s3FileName, e);
-			throw new IOException("파일 업로드 중 오류가 발생했습니다.", e);
+			// 로그는 경계(ApiControllerAdvice)에서 한 번만 남기고, 어느 객체였는지는 원인 메시지로 전달
+			throw new IOException("Failed to read the file to upload to S3: " + s3FileName, e);
 		}
 		return cloudfrontDomain + "/" + s3FileName;
 	}

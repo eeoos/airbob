@@ -51,6 +51,8 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManag
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Testcontainers
@@ -229,7 +231,8 @@ class HostAccommodationDetailReadIntegrationTest {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(
 			() -> AccommodationResponse.HostDetail.from(service.getHostAccommodationDetail(31L, memberId)))
-			.isInstanceOf(AccommodationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		assertRejectedQuery(statistics);
 	}
 
@@ -237,7 +240,8 @@ class HostAccommodationDetailReadIntegrationTest {
 	void rejectsUnknownAccommodation() {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(() -> AccommodationResponse.HostDetail.from(service.getHostAccommodationDetail(999L, 202L)))
-			.isInstanceOf(AccommodationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		assertRejectedQuery(statistics);
 	}
 

@@ -51,10 +51,6 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
-import kr.kro.airbob.core.domain.image.EmptyImageFileException;
-import kr.kro.airbob.core.domain.image.ImageUploadException;
-import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewItem;
@@ -117,7 +113,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND,
 					"세션 회원이 없거나 활성 상태가 아님"),
-				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 게시 상태가 아님"),
 				Arguments.of(new CoreException(ErrorType.REVIEW_CREATION_DENIED), ErrorType.REVIEW_CREATION_DENIED,
 					"이 숙소에 본인의 CONFIRMED·CANCELLATION_FAILED 예약이 없거나 체크아웃 시각 전"),
@@ -381,12 +377,12 @@ class ReviewControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
 					"리뷰가 없거나 다른 회원의 것"),
-				Arguments.of(new EmptyImageFileException(), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
-				Arguments.of(new InvalidImageFormatException(), ErrorType.INVALID_IMAGE_FORMAT,
+				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
+				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
 					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
-				Arguments.of(new ImageUploadException("review.png"), ErrorType.IMAGE_UPLOAD_FAILED,
+				Arguments.of(new CoreException(ErrorType.IMAGE_UPLOAD_FAILED), ErrorType.IMAGE_UPLOAD_FAILED,
 					"업로드할 파일의 입력 스트림을 열지 못함"));
 		}
 

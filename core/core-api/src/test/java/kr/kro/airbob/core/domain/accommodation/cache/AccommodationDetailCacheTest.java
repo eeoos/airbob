@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -40,10 +41,11 @@ import org.springframework.data.redis.core.script.RedisScript;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheJitter;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRedisClient;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 상세 Cache-Aside 단위 테스트")
@@ -218,7 +220,8 @@ class AccommodationDetailCacheTest {
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
 			secondLoads.incrementAndGet();
 			return snapshot(1L, "unexpected-database");
-		})).isInstanceOf(AccommodationNotFoundException.class);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		releaseFallback.countDown();
 
 		assertThat(secondLoads).hasValue(0);
@@ -277,7 +280,8 @@ class AccommodationDetailCacheTest {
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
 			loads.incrementAndGet();
 			return snapshot(1L, "database");
-		})).isInstanceOf(AccommodationNotFoundException.class);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		assertThat(loads).hasValue(0);
 		then(redissonClient).shouldHaveNoInteractions();
@@ -296,7 +300,8 @@ class AccommodationDetailCacheTest {
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
 			loads.incrementAndGet();
 			return snapshot(1L, "database");
-		})).isInstanceOf(AccommodationNotFoundException.class);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		assertThat(loads).hasValue(0);
 		then(redisClient).should(never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
@@ -331,8 +336,9 @@ class AccommodationDetailCacheTest {
 		given(jitter.nextMillis(15_001L)).willReturn(5_000L);
 
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
-			throw new AccommodationNotFoundException();
-		})).isInstanceOf(AccommodationNotFoundException.class);
+			throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		then(redisClient).should(atLeastOnce()).execute(
 			any(RedisScript.class),
@@ -486,6 +492,29 @@ class AccommodationDetailCacheTest {
 	}
 
 	@Test
+	@DisplayName("숙소 없음이 아닌 CoreException은 부정 캐시를 쓰지 않고 그대로 전파하며 조회 결과는 ERROR로 기록한다")
+	void otherCoreExceptionIsNotCachedAsNotFound() throws Exception {
+		given(redisClient.get(CACHE_KEY)).willReturn(null, (String)null);
+		given(redissonClient.getLock(LOCK_KEY)).willReturn(lock);
+		given(lock.tryLock(2_000L, TimeUnit.MILLISECONDS)).willReturn(true);
+		CoreException failure = new CoreException(ErrorType.INTERNAL_SERVER_ERROR);
+
+		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
+			throw failure;
+		})).isSameAs(failure);
+
+		// 이 키 목록에 인자 3개를 넘기는 호출은 캐시 쓰기뿐이라 TTL과 관계없이 쓰기 자체를 막음
+		then(redisClient).should(never()).execute(
+			any(RedisScript.class),
+			eq(List.of(LOAD_PERMIT_KEY, CACHE_KEY)),
+			any(String.class), any(String.class), any(String.class));
+		then(metricRecorder).should().recordLoad(eq(AccommodationDetailCacheMetricRecorder.LoadResult.ERROR),
+			anyLong());
+		then(metricRecorder).should(never())
+			.recordRequest(AccommodationDetailCacheMetricRecorder.RequestResult.NEGATIVE_LOADED);
+	}
+
+	@Test
 	@DisplayName("DB 조회 예외 뒤 쓰기 허가를 정리해 다음 요청이 다시 캐시를 채운다")
 	void loaderFailureReleasesPermitForNextLoad() throws Exception {
 		AccommodationDetailSnapshot expected = snapshot(1L, "recovered");
@@ -555,7 +584,8 @@ class AccommodationDetailCacheTest {
 		assertThatThrownBy(() -> cache.getOrLoad(1L, () -> {
 			loads.incrementAndGet();
 			return snapshot(1L, "database");
-		})).isInstanceOf(AccommodationNotFoundException.class);
+		})).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
 		assertThat(loads).hasValue(0);
 	}
@@ -663,7 +693,7 @@ class AccommodationDetailCacheTest {
 				oldLoads.incrementAndGet();
 				oldLoadStarted.countDown();
 				await(releaseOldLoad);
-				throw new AccommodationNotFoundException();
+				throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
 			}));
 		assertThat(oldLoadStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
@@ -674,7 +704,9 @@ class AccommodationDetailCacheTest {
 		assertThat(fresh.name()).isEqualTo("published");
 		assertThatThrownBy(() -> oldLoad.get(5, TimeUnit.SECONDS))
 			.isInstanceOf(ExecutionException.class)
-			.hasCauseInstanceOf(AccommodationNotFoundException.class);
+			.cause()
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		assertThat(oldLoads).hasValue(1);
 	}
 

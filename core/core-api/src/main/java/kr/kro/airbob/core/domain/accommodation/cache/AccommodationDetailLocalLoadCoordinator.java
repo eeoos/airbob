@@ -15,7 +15,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
-import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 /**
  * Redis를 우회한 동일 JVM 요청의 DB 조회를 하나의 Future로 합침
@@ -57,12 +58,11 @@ final class AccommodationDetailLocalLoadCoordinator {
 			newLoad.complete(snapshot);
 			metricRecorder.recordRequest(LOADED);
 			return snapshot;
-		} catch (AccommodationNotFoundException exception) {
-			newLoad.completeExceptionally(exception);
-			metricRecorder.recordRequest(NEGATIVE_LOADED);
-			throw exception;
 		} catch (RuntimeException exception) {
 			newLoad.completeExceptionally(exception);
+			if (isAccommodationNotFound(exception)) {
+				metricRecorder.recordRequest(NEGATIVE_LOADED);
+			}
 			throw exception;
 		} finally {
 			localLoads.remove(accommodationId, newLoad);
@@ -74,8 +74,10 @@ final class AccommodationDetailLocalLoadCoordinator {
 			AccommodationDetailSnapshot snapshot = loader.get();
 			metricRecorder.recordRequest(LOADED);
 			return snapshot;
-		} catch (AccommodationNotFoundException exception) {
-			metricRecorder.recordRequest(NEGATIVE_LOADED);
+		} catch (CoreException exception) {
+			if (isAccommodationNotFound(exception)) {
+				metricRecorder.recordRequest(NEGATIVE_LOADED);
+			}
 			throw exception;
 		}
 	}
@@ -104,14 +106,19 @@ final class AccommodationDetailLocalLoadCoordinator {
 			localLoads.remove(accommodationId, load);
 			return loadDirect(loader);
 		} catch (ExecutionException exception) {
-			if (exception.getCause() instanceof AccommodationNotFoundException notFoundException) {
+			if (isAccommodationNotFound(exception.getCause())) {
 				metricRecorder.recordRequest(NEGATIVE_COALESCED);
-				throw notFoundException;
+				throw (CoreException)exception.getCause();
 			}
 			if (exception.getCause() instanceof RuntimeException runtimeException) {
 				throw runtimeException;
 			}
 			throw new IllegalStateException("숙소 상세 단일 조회가 실패함", exception.getCause());
 		}
+	}
+
+	private static boolean isAccommodationNotFound(Throwable failure) {
+		return failure instanceof CoreException exception
+			&& exception.getErrorType() == ErrorType.ACCOMMODATION_NOT_FOUND;
 	}
 }
