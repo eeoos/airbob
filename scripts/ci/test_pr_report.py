@@ -70,6 +70,7 @@ class AreaTests(unittest.TestCase):
             MAIN + 'api/controller/v1/payment/PaymentController.java': 'domain:payment',
             TEST + 'java/kr/kro/airbob/core/domain/coupon/CouponTest.java': 'domain:coupon',
             MAIN + 'api/controller/ApiControllerAdvice.java': 'api:errors',
+            MAIN + 'api/controller/GlobalExceptionHandler.java': 'api:errors',
             MAIN + 'support/error/ErrorCode.java': 'api:errors',
             'core/core-api/src/docs/asciidoc/index.adoc': 'api-docs',
             MAIN + 'api/config/RedisConfig.java': 'config',

@@ -143,7 +143,9 @@ def area_of(path):
     match = re.match(re.escape(MAIN) + r'(?:api/controller/v1|domain)/([a-z0-9]+)/', path)
     if match:
         return 'domain:' + match.group(1)
-    if path == MAIN + 'api/controller/ApiControllerAdvice.java' or path.startswith(MAIN + 'support/error/'):
+    # GlobalExceptionHandler는 ApiControllerAdvice의 옛 이름(과거 변경 재현과 이름 변경 PR의 삭제 쪽)
+    if path in (MAIN + 'api/controller/ApiControllerAdvice.java', MAIN + 'api/controller/GlobalExceptionHandler.java') \
+            or path.startswith(MAIN + 'support/error/'):
         return 'api:errors'
     if path.startswith(MAIN + 'api/config/'):
         return 'config'
