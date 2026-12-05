@@ -40,6 +40,8 @@ import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 검색 서비스 테스트")
@@ -142,7 +144,8 @@ class AccommodationSearchServiceTest {
 				request.toCondition(new AccommodationSearchRequest.MapBounds()),
 				PageRequest.of(0, 18),
 				null))
-				.isInstanceOf(SearchUnavailableException.class)
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE))
 				.hasCause(cause);
 			assertThat(logs.list).isEmpty();
 		} finally {
