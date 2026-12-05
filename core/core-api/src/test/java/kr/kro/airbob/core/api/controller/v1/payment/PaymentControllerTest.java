@@ -46,9 +46,6 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationReceipt;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentQueryService;
 import kr.kro.airbob.core.domain.payment.PaymentStatus;
-import kr.kro.airbob.core.domain.reservation.ExpiredReservationConfirmationException;
-import kr.kro.airbob.core.domain.reservation.InvalidReservationPaymentAttemptException;
-import kr.kro.airbob.core.domain.reservation.ReservationNotFoundException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -99,11 +96,14 @@ class PaymentControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"주문 ID를 UUID로 해석할 수 없음, 본인 예약의 UID 문자열이나 금액과 다름"),
-				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND, "주문 ID를 해석한 UUID의 예약이 없음"),
+				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
+					"주문 ID를 해석한 UUID의 예약이 없음"),
 				error(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 게스트의 예약"),
-				error(new InvalidReservationPaymentAttemptException(), ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID,
+				error(new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID),
+					ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID,
 					"발급된 결제 시도 ID와 다름"),
-				error(new ExpiredReservationConfirmationException(), ErrorType.CANNOT_CONFIRM_EXPIRED_RESERVATION,
+				error(new CoreException(ErrorType.CANNOT_CONFIRM_EXPIRED_RESERVATION),
+					ErrorType.CANNOT_CONFIRM_EXPIRED_RESERVATION,
 					"기존 작업이 없고 보유 기한이 지났거나 결제 대기 상태가 아님"),
 				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,
 					"같은 예약에 다른 결제 키로 이미 접수된 작업이 있음"));

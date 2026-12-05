@@ -34,7 +34,6 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.accommodation.PublicAccommodationDetail;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationAvailability;
 import kr.kro.airbob.core.domain.image.StoredImage;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -272,7 +271,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("조회 기간의 날짜 재고가 아직 준비되지 않았으면 503(R026)으로 응답한다")
 		void rejectsWhenInventoryIsNotReady() throws Exception {
-			willThrow(new ReservationInventoryNotReadyException()).given(accommodationQueryService)
+			willThrow(new CoreException(ErrorType.RESERVATION_INVENTORY_NOT_READY)).given(accommodationQueryService)
 				.getAccommodationAvailability(101L);
 
 			documentError(mockMvc.perform(get(AVAILABILITY, 101)), ErrorType.RESERVATION_INVENTORY_NOT_READY,

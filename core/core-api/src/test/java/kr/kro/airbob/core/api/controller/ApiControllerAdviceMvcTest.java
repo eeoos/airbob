@@ -36,8 +36,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.payment.PaymentOperationConflictException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
-import kr.kro.airbob.core.domain.reservation.ReservationConflictException;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -153,7 +151,7 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	@DisplayName("이미 예약된 날짜는 409로 응답하고, 옛 예외도 클라이언트 오류처럼 INFO 한 줄만 남긴다")
+	@DisplayName("이미 예약된 날짜는 409/R002로 응답하고 INFO 한 줄만 남긴다")
 	void mapsOccupiedReservationDatesToConflictAndLogsThemAtInfo() throws Exception {
 		mockMvc.perform(get("/test/errors/reservation-conflict"))
 			.andExpect(status().isConflict())
@@ -194,18 +192,19 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	void mapsInventoryContentionToRetryableBusyWithoutLeakingDatabaseCause(
-		CapturedOutput output) throws Exception {
+	@DisplayName("재고 잠금 경합(R025)은 Retry-After: 1과 함께 503으로 응답하고 WARN 한 줄만 남긴다")
+	void mapsInventoryContentionToRetryableBusyWithOneWarningLine() throws Exception {
 		mockMvc.perform(get("/test/errors/reservation-inventory-busy"))
 			.andExpect(status().isServiceUnavailable())
 			.andExpect(header().string("Retry-After", "1"))
 			.andExpect(jsonPath("$.error.code").value("R025"))
-			.andExpect(jsonPath("$.error.status").value(503))
-			.andExpect(content().string(not(containsString(SENSITIVE_PROVIDER_DETAIL))));
+			.andExpect(jsonPath("$.error.status").value(503));
 
-		assertThat(output)
-			.doesNotContain("R025")
-			.doesNotContain(SENSITIVE_PROVIDER_DETAIL);
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.WARN);
+			assertThat(event.getFormattedMessage()).contains("R025");
+			assertThat(event.getThrowableProxy()).isNull();
+		});
 	}
 
 	@Test
@@ -288,13 +287,12 @@ class ApiControllerAdviceMvcTest {
 
 		@GetMapping("/test/errors/reservation-inventory-busy")
 		void reservationInventoryBusy() {
-			throw new ReservationInventoryBusyException(
-				new IllegalStateException(SENSITIVE_PROVIDER_DETAIL));
+			throw new CoreException(ErrorType.RESERVATION_INVENTORY_BUSY);
 		}
 
 		@GetMapping("/test/errors/reservation-conflict")
 		void reservationConflict() {
-			throw new ReservationConflictException();
+			throw new CoreException(ErrorType.RESERVATION_CONFLICT);
 		}
 
 		@PostMapping("/test/errors/validation/ordinary")

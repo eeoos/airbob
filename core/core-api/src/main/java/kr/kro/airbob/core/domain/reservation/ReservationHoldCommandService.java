@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationPaymentAttemptPolicy;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import lombok.RequiredArgsConstructor;
 
@@ -35,7 +37,7 @@ public class ReservationHoldCommandService {
 			return ReservationHoldRelease.of(reservation, false, serverTime);
 		}
 		if (reservation.getStatus() != ReservationStatus.PAYMENT_PENDING) {
-			throw new ReservationHoldReleaseNotAllowedException();
+			throw new CoreException(ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED);
 		}
 
 		inventoryManager.releaseHeldIfOwned(
@@ -62,7 +64,7 @@ public class ReservationHoldCommandService {
 			reservation.issuePaymentAttempt(UUID.randomUUID(), serverTime);
 		} else {
 			if (reservation.getPaymentAttemptConsumedAt() != null) {
-				throw new ReservationPaymentAttemptNotAllowedException();
+				throw new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED);
 			}
 			paymentAttemptPolicy.validateReplay(serverTime, reservation.getExpiresAt());
 		}
@@ -78,7 +80,7 @@ public class ReservationHoldCommandService {
 		try {
 			parsedUid = UUID.fromString(reservationUid);
 		} catch (IllegalArgumentException | NullPointerException exception) {
-			throw new ReservationNotFoundException();
+			throw new CoreException(ErrorType.RESERVATION_NOT_FOUND);
 		}
 		return reservationReader.readGuestOwnedForUpdate(parsedUid, memberId);
 	}
@@ -87,7 +89,7 @@ public class ReservationHoldCommandService {
 		if (!reservation.isPaymentAttemptRequired()
 			|| !reservation.requiresPayment()
 			|| reservation.getStatus() != ReservationStatus.PAYMENT_PENDING) {
-			throw new ReservationPaymentAttemptNotAllowedException();
+			throw new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED);
 		}
 	}
 }

@@ -42,13 +42,13 @@ import kr.kro.airbob.core.domain.reservation.GuestReservationDetailProjection;
 import kr.kro.airbob.core.domain.reservation.GuestReservationListProjection;
 import kr.kro.airbob.core.domain.reservation.GuestReservationPage;
 import kr.kro.airbob.core.domain.reservation.ReservationFilterType;
-import kr.kro.airbob.core.domain.reservation.ReservationNotFoundException;
 import kr.kro.airbob.core.domain.reservation.ReservationQueryService;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("게스트 예약 조회 API")
@@ -241,7 +241,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("예약 UID를 그대로 넘기고 서비스의 404(R001)를 응답한다")
 		void answersNotFound() throws Exception {
-			willThrow(new ReservationNotFoundException()).given(reservationQueryService)
+			willThrow(new CoreException(ErrorType.RESERVATION_NOT_FOUND)).given(reservationQueryService)
 				.getMyReservationDetail("not-a-uuid", MEMBER_ID);
 
 			documentError(mockMvc.perform(get(RESERVATION, "not-a-uuid").cookie(SESSION)),

@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
-import kr.kro.airbob.core.domain.reservation.ExpiredReservationConfirmationException;
 import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationHistoryWriter;
 import kr.kro.airbob.core.domain.reservation.ReservationReader;
@@ -53,7 +52,7 @@ public class PaymentOperationCommandService {
 
 		Instant now = clock.instant();
 		if (!reservation.startPayment(now)) {
-			throw new ExpiredReservationConfirmationException();
+			throw new CoreException(ErrorType.CANNOT_CONFIRM_EXPIRED_RESERVATION);
 		}
 		reservation.consumePaymentAttempt(request.paymentAttemptId(), now);
 		inventoryManager.transitionHeldToOccupied(

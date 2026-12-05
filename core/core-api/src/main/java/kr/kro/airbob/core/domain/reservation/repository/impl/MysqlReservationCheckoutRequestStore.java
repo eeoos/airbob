@@ -8,10 +8,11 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.domain.reservation.ReservationStateChangeException;
 import kr.kro.airbob.core.domain.reservation.idempotency.ReservationCheckoutIdentity;
 import kr.kro.airbob.core.domain.reservation.idempotency.ReservationCheckoutRequestClaim;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationCheckoutRequestStore;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @Repository
 public class MysqlReservationCheckoutRequestStore implements ReservationCheckoutRequestStore {
@@ -82,7 +83,7 @@ public class MysqlReservationCheckoutRequestStore implements ReservationCheckout
 			timestamp,
 			checkoutRequestId);
 		if (updated != 1) {
-			throw new ReservationStateChangeException();
+			throw new CoreException(ErrorType.RESERVATION_STATE_CHANGE_FAILED);
 		}
 	}
 }

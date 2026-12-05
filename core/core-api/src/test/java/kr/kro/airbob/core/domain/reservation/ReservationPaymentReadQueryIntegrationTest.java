@@ -62,6 +62,8 @@ import kr.kro.airbob.core.domain.review.ReviewReader;
 import kr.kro.airbob.core.domain.review.ReviewStatus;
 import kr.kro.airbob.core.domain.review.repository.ReviewRepository;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Testcontainers
@@ -203,7 +205,8 @@ class ReservationPaymentReadQueryIntegrationTest {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(() -> ReservationResponse.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), 999L)))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(sqlCapture.statements).noneMatch(sql -> sql.contains(" from payment"));
 	}
@@ -285,7 +288,8 @@ class ReservationPaymentReadQueryIntegrationTest {
 
 		assertThatThrownBy(() -> ReservationResponse.HostDetail
 			.from(service.getHostReservationDetail(RESERVATION_UID.toString(), memberId)))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(statistics.getEntityLoadCount()).isZero();
 	}
@@ -296,7 +300,8 @@ class ReservationPaymentReadQueryIntegrationTest {
 
 		assertThatThrownBy(() -> ReservationResponse.HostDetail
 			.from(service.getHostReservationDetail(UUID.randomUUID().toString(), 10L)))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(statistics.getEntityLoadCount()).isZero();
 	}
@@ -483,7 +488,8 @@ class ReservationPaymentReadQueryIntegrationTest {
 
 		assertThatThrownBy(() -> ReservationResponse.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), memberId)))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(sqlCapture.statements).noneMatch(sql -> sql.contains("payment_transaction"));
 	}
@@ -493,7 +499,8 @@ class ReservationPaymentReadQueryIntegrationTest {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(() -> ReservationResponse.GuestDetail
 			.from(service.getMyReservationDetail(UUID.randomUUID().toString(), GUEST_ID)))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 	}
 

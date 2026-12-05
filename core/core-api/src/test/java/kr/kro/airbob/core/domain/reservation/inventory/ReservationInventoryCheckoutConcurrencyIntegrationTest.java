@@ -289,6 +289,8 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 		assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
 
 		assertDomainCode(result.failure(), "R025");
+		// 분류기가 NOWAIT를 확인한 뒤 원인 없이 던져 처리기가 WARN 한 줄만 남김
+		assertThat(result.failure()).hasNoCause();
 		assertThat(result.elapsed()).isLessThan(FAST_BUSY_LIMIT);
 		assertThat(reservationRepository.count()).isZero();
 		assertThat(historyRepository.count()).isZero();
@@ -331,6 +333,8 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 		assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
 
 		assertDomainCode(result.failure(), "R025");
+		// 분류기가 NOWAIT를 확인한 뒤 원인 없이 던져 처리기가 WARN 한 줄만 남김
+		assertThat(result.failure()).hasNoCause();
 		assertThat(result.elapsed()).isLessThan(FAST_BUSY_LIMIT);
 		assertThat(reservationRepository.count()).isZero();
 		assertThat(historyRepository.count()).isZero();

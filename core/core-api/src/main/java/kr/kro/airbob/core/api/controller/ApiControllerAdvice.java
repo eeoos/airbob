@@ -22,7 +22,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.domain.payment.TossErrorCode;
 import kr.kro.airbob.core.domain.payment.TossPaymentException;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -135,15 +134,6 @@ public class ApiControllerAdvice {
 		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
-	@ExceptionHandler(ReservationInventoryBusyException.class)
-	protected ResponseEntity<ApiResponse<?>> handleReservationInventoryBusy(
-		ReservationInventoryBusyException exception) {
-		ErrorType errorType = exception.getErrorType();
-		return ResponseEntity.status(errorType.getStatus())
-			.header("Retry-After", "1")
-			.body(ApiResponse.error(ErrorResponse.of(errorType)));
-	}
-
 	@ExceptionHandler(CoreException.class)
 	protected ResponseEntity<ApiResponse<?>> handleCoreException(final CoreException e) {
 		final ErrorType errorType = e.getErrorType();
@@ -161,7 +151,12 @@ public class ApiControllerAdvice {
 			// 클라이언트 오류는 정상 흐름이라 스택 트레이스 없이 한 줄(템플릿과 다른 부분)
 			default -> log.info("CoreException : {}", summary);
 		}
-		return new ResponseEntity<>(ApiResponse.error(toErrorResponse(e)), errorType.getStatus());
+		final ResponseEntity.BodyBuilder response = ResponseEntity.status(errorType.getStatus());
+		if (errorType == ErrorType.RESERVATION_INVENTORY_BUSY) {
+			// 짧은 재고 잠금 경합이라 1초 뒤 같은 요청으로 재시도하도록 안내
+			response.header("Retry-After", "1");
+		}
+		return response.body(ApiResponse.error(toErrorResponse(e)));
 	}
 
 	// 코드와 메시지, data가 있으면 data까지(data는 응답에도 실리는 값)

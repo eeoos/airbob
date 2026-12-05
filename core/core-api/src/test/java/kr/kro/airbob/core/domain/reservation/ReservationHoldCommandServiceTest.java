@@ -30,6 +30,8 @@ import kr.kro.airbob.core.domain.reservation.policy.ReservationPaymentAttemptPol
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchWriter;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("예약 보유 명령 서비스 테스트")
@@ -104,7 +106,9 @@ class ReservationHoldCommandServiceTest {
 
 		assertThatThrownBy(() -> ReservationResponse.HoldRelease
 			.from(service.releaseHold(reservation.getReservationUid().toString(), MEMBER_ID)))
-			.isInstanceOf(ReservationHoldReleaseNotAllowedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED));
 		then(couponUsageManager).shouldHaveNoInteractions();
 		then(historyRepository).shouldHaveNoInteractions();
 	}
@@ -118,7 +122,8 @@ class ReservationHoldCommandServiceTest {
 
 		assertThatThrownBy(
 			() -> ReservationResponse.HoldRelease.from(service.releaseHold(reservationUid.toString(), MEMBER_ID)))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 	}
 
 	@Test
@@ -150,7 +155,9 @@ class ReservationHoldCommandServiceTest {
 
 		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady.from(service.beginPaymentAttempt(
 			reservation.getReservationUid().toString(), MEMBER_ID)))
-			.isInstanceOf(ReservationPaymentAttemptTooLateException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE));
 		assertThat(reservation.getPaymentAttemptUid()).isNull();
 	}
 
@@ -182,14 +189,18 @@ class ReservationHoldCommandServiceTest {
 
 		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady.from(service.beginPaymentAttempt(
 			consumed.getReservationUid().toString(), MEMBER_ID)))
-			.isInstanceOf(ReservationPaymentAttemptNotAllowedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED));
 
 		Reservation ineligible = reservation(
 			ReservationStatus.PAYMENT_PENDING, NOW.plusSeconds(900), false);
 		givenLocked(ineligible);
 		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady.from(service.beginPaymentAttempt(
 			ineligible.getReservationUid().toString(), MEMBER_ID)))
-			.isInstanceOf(ReservationPaymentAttemptNotAllowedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED));
 	}
 
 	private void givenLocked(Reservation reservation) {

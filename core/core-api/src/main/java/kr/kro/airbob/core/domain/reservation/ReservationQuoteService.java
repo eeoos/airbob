@@ -41,24 +41,24 @@ public class ReservationQuoteService {
 			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 		validateOccupancy(accommodation, request.guestCount());
 		if (!request.checkOutDate().isAfter(request.checkInDate())) {
-			throw new InvalidReservationDateException();
+			throw new CoreException(ErrorType.INVALID_RESERVATION_DATE);
 		}
 
 		Instant now = clock.instant();
 		BookingWindow bookingWindow = bookingWindowProvider.currentFor(
 			accommodation.getTimeZoneId(), now);
 		if (!bookingWindow.containsStay(request.checkInDate(), request.checkOutDate())) {
-			throw new ReservationOutsideBookingWindowException();
+			throw new CoreException(ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW);
 		}
 
 		Instant checkInAt = Reservation.resolveCheckInAt(accommodation, request.checkInDate());
 		Reservation.resolveCheckOutAt(accommodation, request.checkOutDate());
 		if (!now.isBefore(checkInAt)) {
-			throw new ReservationCheckInClosedException();
+			throw new CoreException(ErrorType.RESERVATION_CHECK_IN_CLOSED);
 		}
 		if (!inventoryManager.isRangeAvailableSnapshot(
 			request.accommodationId(), request.checkInDate(), request.checkOutDate(), now)) {
-			throw new ReservationConflictException();
+			throw new CoreException(ErrorType.RESERVATION_CONFLICT);
 		}
 
 		ReservationStayPricePolicy.StayPrice stayPrice = ReservationStayPricePolicy.calculate(
@@ -87,7 +87,7 @@ public class ReservationQuoteService {
 			|| occupancyPolicy == null
 			|| occupancyPolicy.getMaxOccupancy() == null
 			|| guestCount > occupancyPolicy.getMaxOccupancy()) {
-			throw new ReservationOccupancyExceededException();
+			throw new CoreException(ErrorType.RESERVATION_OCCUPANCY_EXCEEDED);
 		}
 	}
 }

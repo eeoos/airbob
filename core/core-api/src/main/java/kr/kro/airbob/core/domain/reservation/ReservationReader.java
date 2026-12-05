@@ -12,6 +12,8 @@ import org.springframework.stereotype.Component;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationReservationReader;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /** 예약 조회 구현 컴포넌트. 다른 도메인은 ReservationRepository 대신 이 컴포넌트로 읽는다. */
@@ -23,25 +25,26 @@ public class ReservationReader implements AccommodationReservationReader {
 
 	/** 예약 행을 FOR UPDATE로 잠근다. 예약 → 날짜 행 잠금 순서의 첫 단계다. */
 	public Reservation readForUpdate(Long reservationId) {
-		return reservationRepository.findByIdWithLock(reservationId).orElseThrow(ReservationNotFoundException::new);
+		return reservationRepository.findByIdWithLock(reservationId)
+			.orElseThrow(() -> new CoreException(ErrorType.RESERVATION_NOT_FOUND));
 	}
 
 	/** 예약 UID로 예약 행을 FOR UPDATE로 잠근다. */
 	public Reservation readByUidForUpdate(UUID reservationUid) {
 		return reservationRepository.findByReservationUidWithLock(reservationUid)
-			.orElseThrow(ReservationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.RESERVATION_NOT_FOUND));
 	}
 
 	/** 이미 끝난 멱등 체크아웃 요청이 만든 예약을 다시 읽는다. 게스트가 다르면 상태가 바뀐 것으로 본다. */
 	public Reservation readCheckoutReplay(Long reservationId, Long guestId) {
 		return reservationRepository.findCheckoutReplayByIdAndGuestId(reservationId, guestId)
-			.orElseThrow(ReservationStateChangeException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.RESERVATION_STATE_CHANGE_FAILED));
 	}
 
 	/** 게스트 본인의 예약을 예약 UID로 FOR UPDATE 잠근다. 없거나 다른 게스트의 예약이면 없는 것으로 본다. */
 	public Reservation readGuestOwnedForUpdate(UUID reservationUid, Long guestId) {
 		return reservationRepository.findByReservationUidAndGuestIdWithLock(reservationUid, guestId)
-			.orElseThrow(ReservationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.RESERVATION_NOT_FOUND));
 	}
 
 	/** 만료 시각이 cutoff 이전인 결제 대기 예약을 정리용으로 잠가 최대 batchSize건 읽는다. */
@@ -75,7 +78,7 @@ public class ReservationReader implements AccommodationReservationReader {
 
 	public GuestReservationDetailProjection readGuestDetail(UUID reservationUid, Long guestId) {
 		return reservationRepository.findReservationDetailByUidAndGuestId(reservationUid, guestId)
-			.orElseThrow(ReservationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.RESERVATION_NOT_FOUND));
 	}
 
 	public Slice<HostReservationListProjection> readHostPage(
@@ -86,6 +89,6 @@ public class ReservationReader implements AccommodationReservationReader {
 
 	public HostReservationDetailProjection readHostDetail(UUID reservationUid, Long hostId) {
 		return reservationRepository.findHostReservationDetailByUidAndHostId(reservationUid, hostId)
-			.orElseThrow(ReservationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.RESERVATION_NOT_FOUND));
 	}
 }

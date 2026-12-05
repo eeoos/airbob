@@ -194,8 +194,6 @@ class ReservationCheckInCutoffContractTest {
 
 	private void assertCheckInClosedContract(Throwable thrown) {
 		assertThat(thrown).isInstanceOf(CoreException.class);
-		assertThat(thrown.getClass().getSimpleName())
-			.isEqualTo("ReservationCheckInClosedException");
 		CoreException exception = (CoreException)thrown;
 		assertThat(exception.getErrorType().name()).isEqualTo("RESERVATION_CHECK_IN_CLOSED");
 		assertThat(exception.getErrorType().getCode().name()).isEqualTo("R014");

@@ -306,7 +306,9 @@ class ReservationQuoteFlowIntegrationTest {
 		try {
 			assertThatThrownBy(() -> checkout.get(2, TimeUnit.SECONDS))
 				.isInstanceOf(ExecutionException.class)
-				.hasCauseInstanceOf(ReservationInventoryBusyException.class);
+				.cause()
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_INVENTORY_BUSY));
 			assertQuoteAndCheckoutRemainUnconsumed(quote.quoteUid());
 		} finally {
 			releaseLock.countDown();
@@ -336,7 +338,8 @@ class ReservationQuoteFlowIntegrationTest {
 
 		assertThatThrownBy(() -> ReservationResponse.Ready.from(checkoutService.checkout(
 			checkoutRequest(quote, null).toCheckout(), outsider.getId(), "cross-member-quote")))
-			.isInstanceOf(ReservationQuoteNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_QUOTE_NOT_FOUND));
 
 		assertQuoteAndCheckoutRemainUnconsumed(quote.quoteUid());
 	}
@@ -356,7 +359,8 @@ class ReservationQuoteFlowIntegrationTest {
 			"competing-reservation"));
 
 		assertThatThrownBy(() -> checkout(quote, "quote-inventory-conflict", null))
-			.isInstanceOf(ReservationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_CONFLICT));
 
 		ReservationQuote persisted = quote(quote.quoteUid());
 		assertThat(persisted.getReservationId()).isNull();
@@ -381,7 +385,8 @@ class ReservationQuoteFlowIntegrationTest {
 			accommodation.getId());
 
 		assertThatThrownBy(() -> checkout(quote, "quote-stale-price", null))
-			.isInstanceOf(ReservationQuoteStaleException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_QUOTE_STALE));
 
 		assertQuoteAndCheckoutRemainUnconsumed(quote.quoteUid());
 		assertThat(memberCoupon(coupon).isUsed()).isFalse();
@@ -484,7 +489,9 @@ class ReservationQuoteFlowIntegrationTest {
 		ReservationResponse.Ready first = checkout(quote, "quote-first-checkout", null);
 
 		assertThatThrownBy(() -> checkout(quote, "quote-second-checkout", null))
-			.isInstanceOf(ReservationQuoteAlreadyCheckedOutException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_QUOTE_ALREADY_CHECKED_OUT));
 
 		assertThat(reservationRepository.count()).isOne();
 		assertThat(historyRepository.count()).isOne();

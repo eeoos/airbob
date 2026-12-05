@@ -22,9 +22,10 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.InventorySeedTarget;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationInventorySeeder;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
 import kr.kro.airbob.core.domain.reservation.inventory.AccommodationInventoryDayRepository.SeedDay;
 import kr.kro.airbob.core.domain.reservation.inventory.AccommodationInventorySeedPolicy.SeedRange;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @Component
 public class ReservationInventorySeeder implements AccommodationInventorySeeder {
@@ -125,7 +126,7 @@ public class ReservationInventorySeeder implements AccommodationInventorySeeder 
 			Map<Long, Integer> verifiedCounts = inventoryRepository.countSeedDays(
 				incompleteIds, range.startInclusive(), range.endExclusive());
 			if (incompleteIds.stream().anyMatch(id -> verifiedCounts.getOrDefault(id, 0) != nights)) {
-				throw new ReservationInventoryNotReadyException();
+				throw new CoreException(ErrorType.RESERVATION_INVENTORY_NOT_READY);
 			}
 		}
 		return new SeedBatch(

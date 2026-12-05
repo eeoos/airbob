@@ -300,7 +300,9 @@ class ReservationCheckoutServiceTest {
 
 			assertThatThrownBy(() -> checkoutService.createPendingReservationInTx(
 				overCapacity, memberId, "정원 검증"))
-				.isInstanceOf(ReservationOccupancyExceededException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType())
+						.isEqualTo(ErrorType.RESERVATION_OCCUPANCY_EXCEEDED));
 
 			then(bookingWindowProvider).shouldHaveNoInteractions();
 			then(reservationRepository).shouldHaveNoInteractions();
@@ -487,7 +489,8 @@ class ReservationCheckoutServiceTest {
 
 			assertThatThrownBy(() -> checkoutService.createPendingReservationInTx(
 				invalidRequest, memberId, "사용자 예약 생성"))
-				.isInstanceOf(InvalidReservationDateException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_RESERVATION_DATE));
 
 			then(bookingWindowProvider).shouldHaveNoInteractions();
 			then(reservationRepository).shouldHaveNoInteractions();
@@ -510,7 +513,9 @@ class ReservationCheckoutServiceTest {
 
 			assertThatThrownBy(() -> checkoutService.createPendingReservationInTx(
 				outsideRequest, memberId, "사용자 예약 생성"))
-				.isInstanceOf(ReservationOutsideBookingWindowException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType())
+						.isEqualTo(ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW));
 
 			then(bookingWindowProvider).should().currentFor(TIME_ZONE_ID, NOW);
 			then(reservationRepository).shouldHaveNoInteractions();
@@ -518,7 +523,7 @@ class ReservationCheckoutServiceTest {
 		}
 
 		@Test
-		@DisplayName("날짜가 충돌하면 ReservationConflictException이 발생한다")
+		@DisplayName("날짜가 충돌하면 RESERVATION_CONFLICT로 거부한다")
 		void throwsWhenDatesConflict() {
 			// given
 			given(memberRepository.findByIdAndStatus(memberId, MemberStatus.ACTIVE))
@@ -528,11 +533,12 @@ class ReservationCheckoutServiceTest {
 				.willReturn(Optional.of(accommodation));
 			given(inventoryManager.lockAvailableRangeNowait(
 				anyLong(), any(LocalDate.class), any(LocalDate.class), any(Instant.class)))
-				.willThrow(new ReservationConflictException());
+				.willThrow(new CoreException(ErrorType.RESERVATION_CONFLICT));
 
 			// when & then
 			assertThatThrownBy(() -> checkoutService.createPendingReservationInTx(validRequest, memberId, "사용자 예약 생성"))
-				.isInstanceOf(ReservationConflictException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_CONFLICT));
 
 			then(reservationRepository).should(never()).saveAndFlush(any());
 		}

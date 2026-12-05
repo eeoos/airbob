@@ -59,13 +59,14 @@ import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
 import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckoutService;
 import kr.kro.airbob.core.domain.reservation.ReservationCreateCommand;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryInvariantViolationException;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
@@ -216,7 +217,7 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest {
 		clock.set(NEW_RESERVATION_REQUESTED_AT);
 		Future<?> create = executor.submit(this::createCompetingReservation);
 
-		assertFutureFailedWith(create, ReservationInventoryBusyException.class);
+		assertFutureFailedWith(create, ErrorType.RESERVATION_INVENTORY_BUSY);
 		allowConfirmationCommit.countDown();
 
 		confirmation.get(10, TimeUnit.SECONDS);
@@ -360,6 +361,14 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest {
 		assertThatThrownBy(() -> future.get(10, TimeUnit.SECONDS))
 			.isInstanceOf(ExecutionException.class)
 			.hasCauseInstanceOf(expectedCause);
+	}
+
+	private void assertFutureFailedWith(Future<?> future, ErrorType expected) {
+		assertThatThrownBy(() -> future.get(10, TimeUnit.SECONDS))
+			.isInstanceOf(ExecutionException.class)
+			.cause()
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(expected));
 	}
 
 	private void awaitRelease(CountDownLatch release) {

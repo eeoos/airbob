@@ -84,6 +84,8 @@ import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationQuoteRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
@@ -230,7 +232,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			}
 
 			assertThat(release.get(10, TimeUnit.SECONDS).releasedNow()).isTrue();
-			assertFutureFailedWith(confirmation, ExpiredReservationConfirmationException.class);
+			assertFutureFailedWith(confirmation, ErrorType.CANNOT_CONFIRM_EXPIRED_RESERVATION);
 		} finally {
 			executor.shutdownNow();
 			executor.awaitTermination(10, TimeUnit.SECONDS);
@@ -274,7 +276,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			}
 
 			assertThat(confirmation.get(10, TimeUnit.SECONDS).operationId()).isNotNull();
-			assertFutureFailedWith(release, ReservationHoldReleaseNotAllowedException.class);
+			assertFutureFailedWith(release, ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED);
 		} finally {
 			executor.shutdownNow();
 			executor.awaitTermination(10, TimeUnit.SECONDS);
@@ -391,7 +393,9 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 
 		clock.set(belowBoundary.holdExpiresAt().minusSeconds(90).plusMillis(1));
 		assertThatThrownBy(() -> beginAttempt(belowBoundary))
-			.isInstanceOf(ReservationPaymentAttemptTooLateException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE));
 
 		Reservation rejected = reservation(belowBoundary.reservationUid());
 		assertThat(rejected.getExpiresAt()).isEqualTo(belowBoundary.holdExpiresAt());
@@ -445,16 +449,20 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 
 		assertThatThrownBy(() -> ReservationResponse.HoldRelease
 			.from(holdCommandService.releaseHold(ready.reservationUid(), outsider.getId())))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(
 			() -> ReservationResponse.HoldRelease.from(holdCommandService.releaseHold(unknownUid, outsider.getId())))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady
 			.from(holdCommandService.beginPaymentAttempt(ready.reservationUid(), outsider.getId())))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady
 			.from(holdCommandService.beginPaymentAttempt(unknownUid, outsider.getId())))
-			.isInstanceOf(ReservationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 
 		Reservation persisted = reservation(ready.reservationUid());
 		assertThat(persisted.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
@@ -519,10 +527,14 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 		assertThat(outboxRepository.count()).isEqualTo(outboxCountAfterDecline);
 		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady.from(holdCommandService.beginPaymentAttempt(
 			oldReady.reservationUid(), guest.getId())))
-			.isInstanceOf(ReservationPaymentAttemptNotAllowedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED));
 		assertThatThrownBy(() -> checkout(
 			oldQuote, "declined-checkout-another-fresh", preservedRequestMessage))
-			.isInstanceOf(ReservationQuoteAlreadyCheckedOutException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_QUOTE_ALREADY_CHECKED_OUT));
 
 		ReservationResponse.Quote freshQuote = createQuote(preservedQuoteRequest);
 		assertThat(freshQuote.quoteUid()).isNotEqualTo(oldQuote.quoteUid());
@@ -534,7 +546,9 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 		assertThat(freshQuote.amount()).isEqualTo(oldQuote.amount());
 		assertThatThrownBy(() -> checkout(
 			freshQuote, oldCheckoutKey, preservedRequestMessage))
-			.isInstanceOf(ReservationCheckoutIdempotencyConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT));
 
 		ReservationResponse.Ready freshReady = checkout(
 			freshQuote, "declined-checkout-fresh", preservedRequestMessage);
@@ -566,7 +580,9 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			.isNotEqualTo(declinedPayment.attempt().paymentAttemptId());
 		assertThatThrownBy(() -> PaymentOperationResponse.Accepted.from(paymentCommandService.requestConfirmation(
 			oldTokenForFreshReservation.toConfirmation(), guest.getId())))
-			.isInstanceOf(InvalidReservationPaymentAttemptException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID));
 		assertThat(paymentOperationRepository.count()).isOne();
 		Reservation unchangedFreshReservation = reservation(freshReady.reservationUid());
 		assertThat(unchangedFreshReservation.getStatus())
@@ -748,12 +764,12 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 		}
 	}
 
-	private void assertFutureFailedWith(
-		Future<?> future,
-		Class<? extends Throwable> expectedCause) {
+	private void assertFutureFailedWith(Future<?> future, ErrorType expected) {
 		assertThatThrownBy(() -> future.get(10, TimeUnit.SECONDS))
 			.isInstanceOf(ExecutionException.class)
-			.hasCauseInstanceOf(expectedCause);
+			.cause()
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(expected));
 	}
 
 	private void awaitRelease(CountDownLatch release) {

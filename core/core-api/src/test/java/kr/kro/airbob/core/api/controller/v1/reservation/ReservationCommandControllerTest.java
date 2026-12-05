@@ -57,33 +57,15 @@ import kr.kro.airbob.core.domain.payment.PaymentNotFoundException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationConflictException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationReceipt;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
-import kr.kro.airbob.core.domain.reservation.InvalidReservationDateException;
-import kr.kro.airbob.core.domain.reservation.InvalidReservationLocalTimeException;
-import kr.kro.airbob.core.domain.reservation.InvalidReservationStatusException;
 import kr.kro.airbob.core.domain.reservation.NewReservationQuote;
 import kr.kro.airbob.core.domain.reservation.Reservation;
-import kr.kro.airbob.core.domain.reservation.ReservationCancellationDeadlinePassedException;
-import kr.kro.airbob.core.domain.reservation.ReservationCheckInClosedException;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckout;
-import kr.kro.airbob.core.domain.reservation.ReservationCheckoutIdempotencyConflictException;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckoutService;
-import kr.kro.airbob.core.domain.reservation.ReservationConflictException;
 import kr.kro.airbob.core.domain.reservation.ReservationHoldCommandService;
 import kr.kro.airbob.core.domain.reservation.ReservationHoldRelease;
-import kr.kro.airbob.core.domain.reservation.ReservationHoldReleaseNotAllowedException;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
-import kr.kro.airbob.core.domain.reservation.ReservationNotFoundException;
-import kr.kro.airbob.core.domain.reservation.ReservationOccupancyExceededException;
-import kr.kro.airbob.core.domain.reservation.ReservationOutsideBookingWindowException;
 import kr.kro.airbob.core.domain.reservation.ReservationPaymentAttempt;
-import kr.kro.airbob.core.domain.reservation.ReservationPaymentAttemptNotAllowedException;
-import kr.kro.airbob.core.domain.reservation.ReservationPaymentAttemptTooLateException;
-import kr.kro.airbob.core.domain.reservation.ReservationQuoteAlreadyCheckedOutException;
 import kr.kro.airbob.core.domain.reservation.ReservationQuoteDetail;
-import kr.kro.airbob.core.domain.reservation.ReservationQuoteNotFoundException;
 import kr.kro.airbob.core.domain.reservation.ReservationQuoteService;
-import kr.kro.airbob.core.domain.reservation.ReservationQuoteStaleException;
 import kr.kro.airbob.core.domain.reservation.ReservationReady;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -128,18 +110,21 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			error(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
 			error(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 				"숙소가 없거나 게시 상태가 아님"),
-			error(new InvalidReservationDateException(), ErrorType.INVALID_RESERVATION_DATE, "체크아웃일이 체크인일보다 뒤가 아님"),
-			error(new ReservationOutsideBookingWindowException(), ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW,
+			error(new CoreException(ErrorType.INVALID_RESERVATION_DATE), ErrorType.INVALID_RESERVATION_DATE,
+				"체크아웃일이 체크인일보다 뒤가 아님"),
+			error(new CoreException(ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW),
+				ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW,
 				"숙소 현지 오늘부터 3개월의 예약 가능 기간 밖(마지막 경계 날짜는 체크아웃일로만 가능)"),
-			error(new InvalidReservationLocalTimeException(), ErrorType.RESERVATION_LOCAL_TIME_INVALID,
+			error(new CoreException(ErrorType.RESERVATION_LOCAL_TIME_INVALID), ErrorType.RESERVATION_LOCAL_TIME_INVALID,
 				"체크인·체크아웃 날짜와 숙소 시각을 숙소 시간대의 실제 시각으로 바꿀 수 없음"),
-			error(new ReservationOccupancyExceededException(), ErrorType.RESERVATION_OCCUPANCY_EXCEEDED,
+			error(new CoreException(ErrorType.RESERVATION_OCCUPANCY_EXCEEDED), ErrorType.RESERVATION_OCCUPANCY_EXCEEDED,
 				"인원이 숙소의 최대 수용 인원을 넘음"),
-			error(new ReservationCheckInClosedException(), ErrorType.RESERVATION_CHECK_IN_CLOSED,
+			error(new CoreException(ErrorType.RESERVATION_CHECK_IN_CLOSED), ErrorType.RESERVATION_CHECK_IN_CLOSED,
 				"당일 예약인데 숙소 체크인 시각이 지남"),
-			error(new ReservationConflictException(), ErrorType.RESERVATION_CONFLICT,
+			error(new CoreException(ErrorType.RESERVATION_CONFLICT), ErrorType.RESERVATION_CONFLICT,
 				"날짜가 다른 예약에 점유되었거나 만료 전 임시 확보 중. 날짜를 다시 선택"),
-			error(new ReservationInventoryNotReadyException(), ErrorType.RESERVATION_INVENTORY_NOT_READY,
+			error(new CoreException(ErrorType.RESERVATION_INVENTORY_NOT_READY),
+				ErrorType.RESERVATION_INVENTORY_NOT_READY,
 				"날짜 재고를 준비하는 중. 잠시 뒤 다시 시도"),
 			error(new CoreException(ErrorType.MEMBER_COUPON_NOT_FOUND), ErrorType.MEMBER_COUPON_NOT_FOUND,
 				"적용할 쿠폰(견적 요청의 coupon_id)을 보유하지 않음"),
@@ -304,13 +289,14 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			return Stream.concat(Stream.of(
 				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"Idempotency-Key가 8~128자의 영문자·숫자·.·_·:·- 조합이 아님"),
-				error(new ReservationQuoteNotFoundException(), ErrorType.RESERVATION_QUOTE_NOT_FOUND,
+				error(new CoreException(ErrorType.RESERVATION_QUOTE_NOT_FOUND), ErrorType.RESERVATION_QUOTE_NOT_FOUND,
 					"견적이 없거나 다른 회원의 것, 보관 기간이 지나 삭제됨. 새 견적이 필요"),
-				error(new ReservationQuoteStaleException(), ErrorType.RESERVATION_QUOTE_STALE,
+				error(new CoreException(ErrorType.RESERVATION_QUOTE_STALE), ErrorType.RESERVATION_QUOTE_STALE,
 					"견적 뒤 가격·할인이 바뀜. 새 견적이 필요"),
-				error(new ReservationQuoteAlreadyCheckedOutException(), ErrorType.RESERVATION_QUOTE_ALREADY_CHECKED_OUT,
+				error(new CoreException(ErrorType.RESERVATION_QUOTE_ALREADY_CHECKED_OUT),
+					ErrorType.RESERVATION_QUOTE_ALREADY_CHECKED_OUT,
 					"다른 키의 요청에 이미 쓴 견적. 기존 예약 상태를 확인"),
-				error(new ReservationCheckoutIdempotencyConflictException(),
+				error(new CoreException(ErrorType.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT),
 					ErrorType.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT,
 					"같은 키로 다른 요청(견적 UID·요청 사항)을 보냄")),
 				stayAndCouponErrors());
@@ -492,7 +478,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("재고 잠금 경합은 Retry-After: 1과 함께 503(R025)으로 응답하고 운영 프런트엔드 origin에 CORS를 허용한다")
 		void answersInventoryContentionWithRetryAfter() throws Exception {
-			willThrow(new ReservationInventoryBusyException(new IllegalStateException("documentation contention")))
+			willThrow(new CoreException(ErrorType.RESERVATION_INVENTORY_BUSY))
 				.given(reservationCheckoutService).checkout(any(), anyLong(), anyString());
 
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
@@ -512,9 +498,10 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND,
+				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
 					"예약 UID를 해석할 수 없거나 예약이 없거나 다른 회원의 것"),
-				error(new ReservationHoldReleaseNotAllowedException(), ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED,
+				error(new CoreException(ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED),
+					ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED,
 					"결제 처리 중·확정·취소 등 결제 대기가 아닌 상태. 결제된 예약은 취소 API를 사용"));
 		}
 
@@ -571,11 +558,12 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND,
+				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
 					"예약 UID를 해석할 수 없거나 예약이 없거나 다른 회원의 것"),
-				error(new ReservationPaymentAttemptTooLateException(), ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE,
+				error(new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE),
+					ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE,
 					"최초 발급에 필요한 보유 시간(기본 90초)이 남지 않았거나 보유가 만료됨"),
-				error(new ReservationPaymentAttemptNotAllowedException(),
+				error(new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED),
 					ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED,
 					"0원 예약, 이미 쓴 시도, 결제 대기가 아닌 상태"));
 		}
@@ -640,14 +628,14 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"예약 UID를 해석할 수 없음, 유료 예약의 새 취소에서 전액 결제가 유지되지 않았거나 결제 잔액과 다른 금액(부분 취소)을 보냄, 0원 예약에 금액을 보냄"),
-				error(new ReservationNotFoundException(), ErrorType.RESERVATION_NOT_FOUND, "예약이 없음"),
+				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND, "예약이 없음"),
 				error(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
 				error(new PaymentNotFoundException(), ErrorType.PAYMENT_NOT_FOUND,
 					"유료 결제 기록이 없음. 결제 대기 해제에는 보유 해제 API를 사용"),
-				error(new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION),
+				error(new CoreException(ErrorType.CANNOT_CANCEL_RESERVATION),
 					ErrorType.CANNOT_CANCEL_RESERVATION,
 					"새 취소를 받을 수 없는 상태(유료는 CONFIRMED·CANCELLATION_FAILED만)"),
-				error(new ReservationCancellationDeadlinePassedException(),
+				error(new CoreException(ErrorType.RESERVATION_CANCELLATION_DEADLINE_PASSED),
 					ErrorType.RESERVATION_CANCELLATION_DEADLINE_PASSED,
 					"체크인 시각이 지나 새 취소를 받을 수 없음"),
 				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,

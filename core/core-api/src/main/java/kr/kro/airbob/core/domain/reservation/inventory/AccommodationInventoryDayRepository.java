@@ -16,7 +16,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @Repository
 public class AccommodationInventoryDayRepository {
@@ -88,7 +89,7 @@ public class AccommodationInventoryDayRepository {
 		}
 	}
 
-	/** One bounded statement, independent of the JDBC driver's batch-rewrite setting. */
+	/** JDBC 드라이버의 배치 재작성 설정과 관계없이 크기가 정해진 문장 하나로 실행 */
 	public void seedMissingDayBatch(List<SeedDay> missingDays) {
 		if (missingDays.isEmpty()) {
 			return;
@@ -109,8 +110,8 @@ public class AccommodationInventoryDayRepository {
 	}
 
 	/**
-	 * A primary-key count inside an exact DATE range proves every date exists: each date can
-	 * occur at most once. No owner/state rows need to cross the network for complete calendars.
+	 * 정확한 DATE 범위 안의 기본 키 개수로 모든 날짜가 있음을 확인(날짜마다 행은 최대 하나)
+	 * 달력이 다 차 있으면 소유자·상태 행을 네트워크로 가져오지 않음
 	 */
 	public Map<Long, Integer> countSeedDays(
 		List<Long> accommodationIds, LocalDate startInclusive, LocalDate endExclusive) {
@@ -186,7 +187,7 @@ public class AccommodationInventoryDayRepository {
 				endExclusive);
 		} catch (DataAccessException exception) {
 			if (MysqlNowaitFailureClassifier.isNowait(exception)) {
-				throw new ReservationInventoryBusyException(exception);
+				throw new CoreException(ErrorType.RESERVATION_INVENTORY_BUSY);
 			}
 			throw exception;
 		}

@@ -12,7 +12,6 @@ import kr.kro.airbob.core.domain.accommodation.port.AccommodationSearchRefreshRe
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
 import kr.kro.airbob.core.domain.reservation.Reservation;
-import kr.kro.airbob.core.domain.reservation.ReservationCancellationDeadlinePassedException;
 import kr.kro.airbob.core.domain.reservation.ReservationHistoryWriter;
 import kr.kro.airbob.core.domain.reservation.ReservationReader;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
@@ -112,7 +111,7 @@ public class PaymentCancellationCommandService {
 
 	private void validateCancellationDeadline(Reservation reservation, Instant now) {
 		if (!now.isBefore(reservation.getCheckInAt())) {
-			throw new ReservationCancellationDeadlinePassedException();
+			throw new CoreException(ErrorType.RESERVATION_CANCELLATION_DEADLINE_PASSED);
 		}
 	}
 

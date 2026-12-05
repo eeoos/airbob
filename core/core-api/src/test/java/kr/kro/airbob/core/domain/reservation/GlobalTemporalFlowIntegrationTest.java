@@ -86,6 +86,8 @@ import kr.kro.airbob.core.domain.search.AccommodationSearchService;
 import kr.kro.airbob.core.domain.search.AccommodationSearchSnapshotReader;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
@@ -244,11 +246,13 @@ class GlobalTemporalFlowIntegrationTest {
 		assertThatThrownBy(
 			() -> ReservationResponse.Quote.from(quoteService.createQuote(new NewReservationQuote(checkInGap.getId(),
 				LocalDate.of(2026, 3, 8), LocalDate.of(2026, 3, 9), 2, null), guest.getId())))
-			.isInstanceOf(InvalidReservationLocalTimeException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 		assertThatThrownBy(
 			() -> ReservationResponse.Quote.from(quoteService.createQuote(new NewReservationQuote(checkOutGap.getId(),
 				LocalDate.of(2026, 3, 7), LocalDate.of(2026, 3, 8), 2, null), guest.getId())))
-			.isInstanceOf(InvalidReservationLocalTimeException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM reservation_quote", Long.class)).isZero();
 		assertThat(reservationRepository.count()).isZero();
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accommodation_inventory_day WHERE state <> 'FREE'",
@@ -272,7 +276,9 @@ class GlobalTemporalFlowIntegrationTest {
 			assertThatThrownBy(() -> ReservationResponse.Ready.from(checkoutService.checkout(
 				new ReservationRequest.Checkout(quote.quoteUid(), null).toCheckout(), guest.getId(),
 				"gap-changed-" + timeColumn)))
-				.isInstanceOf(InvalidReservationLocalTimeException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType())
+						.isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 		}
 		assertThat(reservationRepository.count()).isZero();
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM reservation_checkout_request", Long.class)).isZero();
@@ -298,7 +304,9 @@ class GlobalTemporalFlowIntegrationTest {
 		assertThatThrownBy(
 			() -> ReservationResponse.Quote.from(quoteService.createQuote(new NewReservationQuote(newYork.getId(),
 				checkIn, checkOut, 2, null), guest.getId())))
-			.isInstanceOf(ReservationOutsideBookingWindowException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW));
 		assertThat(bookingWindowProvider.eligibleTimeZonesForStay(checkIn, checkOut))
 			.contains("Asia/Seoul").doesNotContain("America/New_York");
 	}

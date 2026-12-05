@@ -27,6 +27,7 @@ import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationHoldPolicy;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationStayPricePolicy;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.BaseEntity;
 import lombok.AccessLevel;
@@ -193,7 +194,7 @@ public class Reservation extends BaseEntity {
 		LocalDateTime localDateTime = date.atTime(time);
 		List<ZoneOffset> validOffsets = timeZone.getRules().getValidOffsets(localDateTime);
 		if (validOffsets.isEmpty()) {
-			throw new InvalidReservationLocalTimeException();
+			throw new CoreException(ErrorType.RESERVATION_LOCAL_TIME_INVALID);
 		}
 		return localDateTime.toInstant(validOffsets.getFirst());
 	}
@@ -210,14 +211,14 @@ public class Reservation extends BaseEntity {
 
 	public void confirm() {
 		if (this.status != ReservationStatus.PAYMENT_PROCESSING) {
-			throw new InvalidReservationStatusException(ErrorType.CANNOT_CONFIRM_RESERVATION);
+			throw new CoreException(ErrorType.CANNOT_CONFIRM_RESERVATION);
 		}
 		this.status = ReservationStatus.CONFIRMED;
 	}
 
 	public void confirmComplimentary() {
 		if (this.status != ReservationStatus.PAYMENT_PENDING || requiresPayment()) {
-			throw new InvalidReservationStatusException(ErrorType.CANNOT_CONFIRM_RESERVATION);
+			throw new CoreException(ErrorType.CANNOT_CONFIRM_RESERVATION);
 		}
 		this.status = ReservationStatus.CONFIRMED;
 	}
@@ -258,7 +259,7 @@ public class Reservation extends BaseEntity {
 
 	public void requirePaymentAttempt() {
 		if (this.status != ReservationStatus.PAYMENT_PENDING || !requiresPayment()) {
-			throw new ReservationPaymentAttemptNotAllowedException();
+			throw new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED);
 		}
 		this.paymentAttemptRequired = true;
 	}
@@ -268,7 +269,7 @@ public class Reservation extends BaseEntity {
 			|| this.status != ReservationStatus.PAYMENT_PENDING
 			|| !requiresPayment()
 			|| this.paymentAttemptUid != null) {
-			throw new ReservationPaymentAttemptNotAllowedException();
+			throw new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED);
 		}
 		this.paymentAttemptUid = Objects.requireNonNull(paymentAttemptUid);
 		this.paymentAttemptStartedAt = Objects.requireNonNull(startedAt);
@@ -277,7 +278,7 @@ public class Reservation extends BaseEntity {
 	public void validatePaymentAttempt(UUID paymentAttemptUid) {
 		if (this.paymentAttemptUid == null
 			|| !this.paymentAttemptUid.equals(paymentAttemptUid)) {
-			throw new InvalidReservationPaymentAttemptException();
+			throw new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID);
 		}
 	}
 
@@ -288,7 +289,7 @@ public class Reservation extends BaseEntity {
 		}
 		Instant consumed = Objects.requireNonNull(consumedAt);
 		if (consumed.isBefore(this.paymentAttemptStartedAt)) {
-			throw new InvalidReservationPaymentAttemptException();
+			throw new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID);
 		}
 		this.paymentAttemptConsumedAt = consumed;
 		return true;
@@ -310,14 +311,14 @@ public class Reservation extends BaseEntity {
 	public void expire() {
 		if (this.status != ReservationStatus.PAYMENT_PENDING
 			&& this.status != ReservationStatus.PAYMENT_PROCESSING) {
-			throw new InvalidReservationStatusException(ErrorType.CANNOT_EXPIRE_RESERVATION);
+			throw new CoreException(ErrorType.CANNOT_EXPIRE_RESERVATION);
 		}
 		this.status = ReservationStatus.EXPIRED;
 	}
 
 	public void expireAfterFinalPaymentDecline() {
 		if (this.status != ReservationStatus.PAYMENT_PROCESSING) {
-			throw new InvalidReservationStatusException(ErrorType.CANNOT_EXPIRE_RESERVATION);
+			throw new CoreException(ErrorType.CANNOT_EXPIRE_RESERVATION);
 		}
 		this.status = ReservationStatus.EXPIRED;
 	}
@@ -328,7 +329,7 @@ public class Reservation extends BaseEntity {
 		}
 		if (this.status != ReservationStatus.CONFIRMED
 			&& this.status != ReservationStatus.CANCELLATION_FAILED) {
-			throw new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION);
+			throw new CoreException(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 		this.status = ReservationStatus.CANCELLATION_PENDING;
 		return true;
@@ -339,7 +340,7 @@ public class Reservation extends BaseEntity {
 			return false;
 		}
 		if (this.status != ReservationStatus.CONFIRMED || requiresPayment()) {
-			throw new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION);
+			throw new CoreException(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 		this.status = ReservationStatus.CANCELLED;
 		return true;
@@ -350,7 +351,7 @@ public class Reservation extends BaseEntity {
 			return false;
 		}
 		if (this.status != ReservationStatus.CANCELLATION_PENDING) {
-			throw new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION);
+			throw new CoreException(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 		this.status = ReservationStatus.CANCELLED;
 		return true;
@@ -361,7 +362,7 @@ public class Reservation extends BaseEntity {
 			return false;
 		}
 		if (this.status != ReservationStatus.CANCELLATION_PENDING) {
-			throw new InvalidReservationStatusException(ErrorType.CANNOT_CANCEL_RESERVATION);
+			throw new CoreException(ErrorType.CANNOT_CANCEL_RESERVATION);
 		}
 		this.status = ReservationStatus.CANCELLATION_FAILED;
 		return true;

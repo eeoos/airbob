@@ -68,7 +68,7 @@ public class ReservationCheckoutService {
 			identity,
 			clock.instant());
 		if (!claim.requestFingerprint().equals(identity.requestFingerprint())) {
-			throw new ReservationCheckoutIdempotencyConflictException();
+			throw new CoreException(ErrorType.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT);
 		}
 		if (claim.reservationId() != null) {
 			return reservationReader.readCheckoutReplay(claim.reservationId(), memberId);
@@ -76,7 +76,7 @@ public class ReservationCheckoutService {
 
 		ReservationQuote quote = quoteReader.readOwnedForUpdate(checkout.quoteUid(), memberId);
 		if (quote.isCheckedOut()) {
-			throw new ReservationQuoteAlreadyCheckedOutException();
+			throw new CoreException(ErrorType.RESERVATION_QUOTE_ALREADY_CHECKED_OUT);
 		}
 
 		ReservationCreateCommand createRequest = new ReservationCreateCommand(
@@ -94,7 +94,7 @@ public class ReservationCheckoutService {
 			reservation.getCheckOutDate());
 		if (!quote.matchesPricing(currentPrice, reservation.getDiscountAmount())
 			|| !quote.getCurrency().equals(reservation.getCurrency())) {
-			throw new ReservationQuoteStaleException();
+			throw new CoreException(ErrorType.RESERVATION_QUOTE_STALE);
 		}
 
 		quote.attachReservation(reservation.getId(), checkedOutAt);
@@ -114,18 +114,18 @@ public class ReservationCheckoutService {
 		Accommodation accommodation = findBookingSnapshotNowait(request.accommodationId());
 		validateOccupancy(accommodation, request.guestCount());
 		if (!request.checkOutDate().isAfter(request.checkInDate())) {
-			throw new InvalidReservationDateException();
+			throw new CoreException(ErrorType.INVALID_RESERVATION_DATE);
 		}
 		Instant now = clock.instant();
 		BookingWindow bookingWindow = bookingWindowProvider.currentFor(
 			accommodation.getTimeZoneId(), now);
 		if (!bookingWindow.containsStay(request.checkInDate(), request.checkOutDate())) {
-			throw new ReservationOutsideBookingWindowException();
+			throw new CoreException(ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW);
 		}
 
 		Instant checkInAt = Reservation.resolveCheckInAt(accommodation, request.checkInDate());
 		if (!now.isBefore(checkInAt)) {
-			throw new ReservationCheckInClosedException();
+			throw new CoreException(ErrorType.RESERVATION_CHECK_IN_CLOSED);
 		}
 		ReservationInventoryManager.LockedRange lockedInventory = inventoryManager.lockAvailableRangeNowait(
 			request.accommodationId(),
@@ -180,7 +180,7 @@ public class ReservationCheckoutService {
 				.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 		} catch (RuntimeException exception) {
 			if (MysqlNowaitFailureClassifier.isNowait(exception)) {
-				throw new ReservationInventoryBusyException(exception);
+				throw new CoreException(ErrorType.RESERVATION_INVENTORY_BUSY);
 			}
 			throw exception;
 		}
@@ -195,7 +195,7 @@ public class ReservationCheckoutService {
 		if (occupancyPolicy == null
 			|| occupancyPolicy.getMaxOccupancy() == null
 			|| guestCount > occupancyPolicy.getMaxOccupancy()) {
-			throw new ReservationOccupancyExceededException();
+			throw new CoreException(ErrorType.RESERVATION_OCCUPANCY_EXCEEDED);
 		}
 	}
 

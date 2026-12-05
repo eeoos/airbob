@@ -30,7 +30,6 @@ import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
-import kr.kro.airbob.core.domain.reservation.ExpiredReservationConfirmationException;
 import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationHistoryWriter;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryInvariantViolationException;
@@ -269,7 +268,9 @@ class PaymentOperationCommandServiceTest {
 
 		assertThatThrownBy(() -> PaymentOperationResponse.Accepted
 			.from(service.requestConfirmation(request().toConfirmation(), GUEST_ID)))
-			.isInstanceOf(ExpiredReservationConfirmationException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.CANNOT_CONFIRM_EXPIRED_RESERVATION));
 
 		then(paymentOperationRepository).should(org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
 		then(historyRepository).shouldHaveNoInteractions();

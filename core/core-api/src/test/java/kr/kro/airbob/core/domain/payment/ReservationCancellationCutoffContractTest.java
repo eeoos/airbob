@@ -301,8 +301,6 @@ class ReservationCancellationCutoffContractTest {
 
 	private void assertCancellationDeadlineContract(Throwable thrown) {
 		assertThat(thrown).isInstanceOf(CoreException.class);
-		assertThat(thrown.getClass().getSimpleName())
-			.isEqualTo("ReservationCancellationDeadlinePassedException");
 		CoreException exception = (CoreException)thrown;
 		assertThat(exception.getErrorType().name())
 			.isEqualTo("RESERVATION_CANCELLATION_DEADLINE_PASSED");

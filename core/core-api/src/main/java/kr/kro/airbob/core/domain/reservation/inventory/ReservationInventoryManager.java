@@ -12,9 +12,9 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.domain.reservation.ReservationConflictException;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryInvariantViolationException;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @Component
 public class ReservationInventoryManager {
@@ -99,7 +99,7 @@ public class ReservationInventoryManager {
 			accommodationId, startInclusive, endExclusive);
 		validateCoverage(range, days, false);
 		if (days.stream().anyMatch(day -> !day.isAvailableAt(checkedAt))) {
-			throw new ReservationConflictException();
+			throw new CoreException(ErrorType.RESERVATION_CONFLICT);
 		}
 		return new LockedRange(range, checkedAt);
 	}
@@ -256,7 +256,7 @@ public class ReservationInventoryManager {
 			throw new ReservationInventoryInvariantViolationException(
 				"inventory calendar coverage changed for an existing reservation");
 		}
-		throw new ReservationInventoryNotReadyException();
+		throw new CoreException(ErrorType.RESERVATION_INVENTORY_NOT_READY);
 	}
 
 	private List<LocalDate> findMissingDays(
