@@ -118,7 +118,9 @@ class ApiControllerAdviceMvcTest {
 
 		assertThat(logs.list).singleElement().satisfies(event -> {
 			assertThat(event.getLevel()).isEqualTo(Level.WARN);
-			assertThat(event.getFormattedMessage()).contains("CP012");
+			assertThat(event.getFormattedMessage())
+				.contains("CP012")
+				.contains(ErrorType.COUPON_ISSUE_CONTENDED.getMessage());
 			assertThat(event.getThrowableProxy()).isNull();
 		});
 	}
