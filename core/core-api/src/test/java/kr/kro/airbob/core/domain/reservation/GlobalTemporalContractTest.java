@@ -20,6 +20,8 @@ import kr.kro.airbob.core.domain.reservation.inventory.AccommodationInventorySee
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.policy.ReservationStayPricePolicy;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 class GlobalTemporalContractTest {
 
@@ -54,9 +56,11 @@ class GlobalTemporalContractTest {
 		LocalDate gap = LocalDate.of(2026, 3, 8);
 
 		assertThatThrownBy(() -> Reservation.resolveCheckInAt(accommodation, gap))
-			.isInstanceOf(InvalidReservationLocalTimeException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 		assertThatThrownBy(() -> Reservation.resolveCheckOutAt(accommodation, gap))
-			.isInstanceOf(InvalidReservationLocalTimeException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 	}
 
 	@Test

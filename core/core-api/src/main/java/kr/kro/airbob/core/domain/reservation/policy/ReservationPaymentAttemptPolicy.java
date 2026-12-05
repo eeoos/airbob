@@ -4,7 +4,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
-import kr.kro.airbob.core.domain.reservation.ReservationPaymentAttemptTooLateException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public final class ReservationPaymentAttemptPolicy {
 
@@ -19,13 +20,13 @@ public final class ReservationPaymentAttemptPolicy {
 
 	public void validateFirstIssue(Instant now, Instant expiresAt) {
 		if (Duration.between(require(now), require(expiresAt)).compareTo(minimumRemaining) < 0) {
-			throw new ReservationPaymentAttemptTooLateException();
+			throw new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE);
 		}
 	}
 
 	public void validateReplay(Instant now, Instant expiresAt) {
 		if (!require(now).isBefore(require(expiresAt))) {
-			throw new ReservationPaymentAttemptTooLateException();
+			throw new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE);
 		}
 	}
 

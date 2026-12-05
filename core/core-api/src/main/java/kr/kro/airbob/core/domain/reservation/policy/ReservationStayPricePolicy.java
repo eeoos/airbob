@@ -3,7 +3,8 @@ package kr.kro.airbob.core.domain.reservation.policy;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
-import kr.kro.airbob.core.domain.reservation.InvalidReservationDateException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 public final class ReservationStayPricePolicy {
 
@@ -12,7 +13,7 @@ public final class ReservationStayPricePolicy {
 	public static StayPrice calculate(long nightlyPrice, LocalDate checkInDate, LocalDate checkOutDate) {
 		long nights = ChronoUnit.DAYS.between(checkInDate, checkOutDate);
 		if (nights <= 0) {
-			throw new InvalidReservationDateException();
+			throw new CoreException(ErrorType.INVALID_RESERVATION_DATE);
 		}
 		return new StayPrice(
 			nightlyPrice,

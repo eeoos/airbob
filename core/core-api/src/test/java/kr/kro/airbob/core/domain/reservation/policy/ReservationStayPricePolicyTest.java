@@ -8,7 +8,8 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import kr.kro.airbob.core.domain.reservation.InvalidReservationDateException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("예약 숙박 가격 정책 테스트")
 class ReservationStayPricePolicyTest {
@@ -32,10 +33,12 @@ class ReservationStayPricePolicyTest {
 		LocalDate checkIn = LocalDate.of(2026, 9, 10);
 
 		assertThatThrownBy(() -> ReservationStayPricePolicy.calculate(120_000L, checkIn, checkIn))
-			.isInstanceOf(InvalidReservationDateException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_RESERVATION_DATE));
 		assertThatThrownBy(() -> ReservationStayPricePolicy.calculate(
 			120_000L, checkIn, checkIn.minusDays(1)))
-			.isInstanceOf(InvalidReservationDateException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_RESERVATION_DATE));
 	}
 
 	@Test

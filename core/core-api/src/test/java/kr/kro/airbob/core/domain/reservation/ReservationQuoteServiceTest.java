@@ -39,6 +39,8 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManag
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationQuoteRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("예약 견적 서비스 테스트")
@@ -191,7 +193,8 @@ class ReservationQuoteServiceTest {
 
 		assertThatThrownBy(
 			() -> ReservationResponse.Quote.from(quoteService.createQuote(request.toNewQuote(), MEMBER_ID)))
-			.isInstanceOf(InvalidReservationLocalTimeException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 
 		then(quoteRepository).shouldHaveNoInteractions();
 		then(couponUsageManager).shouldHaveNoInteractions();

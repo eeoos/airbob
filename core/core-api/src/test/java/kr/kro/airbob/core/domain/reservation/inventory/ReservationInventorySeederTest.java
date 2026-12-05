@@ -28,7 +28,8 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.InventorySeedTarget;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ReservationInventorySeeder")
@@ -154,7 +155,8 @@ class ReservationInventorySeederTest {
 			.willReturn(new AccommodationInventorySeedPolicy.SeedRange(START, START.plusDays(3)));
 
 		assertThatThrownBy(() -> service.seedNextPublishedBatch(0L, 1000))
-			.isInstanceOf(ReservationInventoryNotReadyException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_INVENTORY_NOT_READY));
 	}
 
 	private InventorySeedTarget target(Long id, String timeZoneId) {

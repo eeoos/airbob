@@ -21,9 +21,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.domain.reservation.ReservationConflictException;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryInvariantViolationException;
-import kr.kro.airbob.core.domain.reservation.ReservationInventoryNotReadyException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ReservationInventoryManager")
@@ -97,7 +97,8 @@ class ReservationInventoryManagerTest {
 
 		assertThatThrownBy(() -> service.isRangeAvailableSnapshot(
 			ACCOMMODATION_ID, CHECK_IN, CHECK_OUT, NOW))
-			.isInstanceOf(ReservationInventoryNotReadyException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_INVENTORY_NOT_READY));
 	}
 
 	@Test
@@ -108,7 +109,8 @@ class ReservationInventoryManagerTest {
 
 		assertThatThrownBy(() -> service.findUnavailableRangesSnapshot(
 			ACCOMMODATION_ID, CHECK_IN, CHECK_OUT, NOW))
-			.isInstanceOf(ReservationInventoryNotReadyException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_INVENTORY_NOT_READY));
 	}
 
 	@Test
@@ -164,7 +166,8 @@ class ReservationInventoryManagerTest {
 
 		assertThatThrownBy(() -> service.lockAvailableRangeNowait(
 			ACCOMMODATION_ID, CHECK_IN, CHECK_OUT, NOW))
-			.isInstanceOf(ReservationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_CONFLICT));
 	}
 
 	@Test

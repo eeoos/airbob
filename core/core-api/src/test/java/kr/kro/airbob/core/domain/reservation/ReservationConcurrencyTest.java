@@ -76,6 +76,8 @@ import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefreshRequestedV1;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
@@ -231,7 +233,8 @@ class ReservationConcurrencyTest {
 			new ReservationCreateCommand(accommodation.getId(), checkIn, checkIn.plusDays(2), 3),
 			guests.getFirst().getId(),
 			"occupancy limit"))
-			.isInstanceOf(ReservationOccupancyExceededException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_OCCUPANCY_EXCEEDED));
 
 		assertThat(reservationRepository.count()).isZero();
 		assertThat(outboxRepository.count()).isZero();
@@ -563,8 +566,13 @@ class ReservationConcurrencyTest {
 						request.toCheckout(), guest.getId(), idempotencyKey));
 					successCount.incrementAndGet();
 
-				} catch (ReservationConflictException | ReservationInventoryBusyException e) {
-					expectedFailCount.incrementAndGet();
+				} catch (CoreException e) {
+					if (isExpectedContention(e)) {
+						expectedFailCount.incrementAndGet();
+					} else {
+						unexpectedFailCount.incrementAndGet();
+						System.err.println("Unexpected: " + e.getErrorType() + " - " + e.getMessage());
+					}
 				} catch (Exception e) {
 					unexpectedFailCount.incrementAndGet();
 					System.err.println("Unexpected: " + e.getClass().getSimpleName() + " - " + e.getMessage());
@@ -650,8 +658,13 @@ class ReservationConcurrencyTest {
 					createPendingReservation(checkoutService,
 						request, guest.getId(), "DB 권위 트랜잭션 테스트");
 					successCount.incrementAndGet();
-				} catch (ReservationConflictException | ReservationInventoryBusyException e) {
-					expectedFailCount.incrementAndGet();
+				} catch (CoreException e) {
+					if (isExpectedContention(e)) {
+						expectedFailCount.incrementAndGet();
+					} else {
+						unexpectedFailCount.incrementAndGet();
+						System.err.println("Unexpected: " + e.getErrorType() + " - " + e.getMessage());
+					}
 				} catch (Exception e) {
 					unexpectedFailCount.incrementAndGet();
 				} finally {
@@ -808,8 +821,13 @@ class ReservationConcurrencyTest {
 				createPendingReservation(checkoutService,
 					requestA, guestA.getId(), "overlap request A");
 				successCount.incrementAndGet();
-			} catch (ReservationConflictException | ReservationInventoryBusyException e) {
-				failCount.incrementAndGet();
+			} catch (CoreException e) {
+				if (isExpectedContention(e)) {
+					failCount.incrementAndGet();
+				} else {
+					unexpectedFailCount.incrementAndGet();
+					System.err.println("Unexpected for User A: " + e.getErrorType());
+				}
 			} catch (Exception e) {
 				unexpectedFailCount.incrementAndGet();
 				System.err.println("Unexpected for User A: " + e.getClass().getSimpleName());
@@ -825,8 +843,13 @@ class ReservationConcurrencyTest {
 				createPendingReservation(checkoutService,
 					requestB, guestB.getId(), "overlap request B");
 				successCount.incrementAndGet();
-			} catch (ReservationConflictException | ReservationInventoryBusyException e) {
-				failCount.incrementAndGet();
+			} catch (CoreException e) {
+				if (isExpectedContention(e)) {
+					failCount.incrementAndGet();
+				} else {
+					unexpectedFailCount.incrementAndGet();
+					System.err.println("Unexpected for User B: " + e.getErrorType());
+				}
 			} catch (Exception e) {
 				unexpectedFailCount.incrementAndGet();
 				System.err.println("Unexpected for User B: " + e.getClass().getSimpleName());
@@ -870,5 +893,11 @@ class ReservationConcurrencyTest {
 		Clock reservationConcurrencyClock() {
 			return Clock.fixed(NOW, ZoneOffset.UTC);
 		}
+	}
+
+	// 날짜 충돌(R002)과 재고 잠금 경합(R025)은 동시 예약에서 기대한 실패
+	private static boolean isExpectedContention(CoreException exception) {
+		return exception.getErrorType() == ErrorType.RESERVATION_CONFLICT
+			|| exception.getErrorType() == ErrorType.RESERVATION_INVENTORY_BUSY;
 	}
 }

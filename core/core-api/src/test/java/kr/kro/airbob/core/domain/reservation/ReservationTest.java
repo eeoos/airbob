@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.member.Member;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("Reservation 엔티티 테스트")
@@ -115,7 +116,7 @@ class ReservationTest {
 		}
 
 		@Test
-		@DisplayName("체크인과 체크아웃이 같은 날짜면 InvalidReservationDateException이 발생한다")
+		@DisplayName("체크인과 체크아웃이 같은 날짜면 INVALID_RESERVATION_DATE로 거부한다")
 		void rejectsSameDayCheckOut() {
 			// given
 			LocalDate sameDate = LocalDate.of(2025, 1, 26);
@@ -123,13 +124,12 @@ class ReservationTest {
 
 			// when & then
 			assertThatThrownBy(() -> Reservation.createPendingReservation(accommodation, guest, request, "ABC123", NOW))
-				.isInstanceOf(InvalidReservationDateException.class)
-				.extracting(e -> ((InvalidReservationDateException)e).getErrorType())
-				.isEqualTo(ErrorType.INVALID_RESERVATION_DATE);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_RESERVATION_DATE));
 		}
 
 		@Test
-		@DisplayName("체크아웃이 체크인보다 빠르면 InvalidReservationDateException이 발생한다")
+		@DisplayName("체크아웃이 체크인보다 빠르면 INVALID_RESERVATION_DATE로 거부한다")
 		void rejectsCheckOutBeforeCheckIn() {
 			// given
 			LocalDate checkInDate = LocalDate.of(2025, 1, 28);
@@ -138,7 +138,8 @@ class ReservationTest {
 
 			// when & then
 			assertThatThrownBy(() -> Reservation.createPendingReservation(accommodation, guest, request, "ABC123", NOW))
-				.isInstanceOf(InvalidReservationDateException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_RESERVATION_DATE));
 		}
 	}
 
@@ -164,7 +165,8 @@ class ReservationTest {
 			Reservation reservation = createPendingReservation();
 
 			assertThatThrownBy(reservation::confirmComplimentary)
-				.isInstanceOf(InvalidReservationStatusException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_CONFIRM_RESERVATION));
 		}
 
 		@Test
@@ -267,7 +269,8 @@ class ReservationTest {
 			Reservation pending = createPendingReservation();
 
 			assertThatThrownBy(pending::expireAfterFinalPaymentDecline)
-				.isInstanceOf(InvalidReservationStatusException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_EXPIRE_RESERVATION));
 		}
 
 		@Test
@@ -339,12 +342,13 @@ class ReservationTest {
 			reservation.failCancellation();
 
 			assertThatThrownBy(reservation::completeCancellation)
-				.isInstanceOf(InvalidReservationStatusException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_CANCEL_RESERVATION));
 			assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLATION_FAILED);
 		}
 
 		@Test
-		@DisplayName("CONFIRMED 상태에서 expire() 호출 시 InvalidReservationStatusException이 발생한다")
+		@DisplayName("CONFIRMED 상태에서 expire() 호출 시 상태 오류가 발생한다")
 		void rejectsExpireFromConfirmed() {
 			// given
 			Reservation reservation = createPendingReservation();
@@ -353,13 +357,12 @@ class ReservationTest {
 
 			// when & then
 			assertThatThrownBy(reservation::expire)
-				.isInstanceOf(InvalidReservationStatusException.class)
-				.extracting(e -> ((InvalidReservationStatusException)e).getErrorType())
-				.isEqualTo(ErrorType.CANNOT_EXPIRE_RESERVATION);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_EXPIRE_RESERVATION));
 		}
 
 		@Test
-		@DisplayName("EXPIRED 상태에서 confirm() 호출 시 InvalidReservationStatusException이 발생한다")
+		@DisplayName("EXPIRED 상태에서 confirm() 호출 시 상태 오류가 발생한다")
 		void rejectsConfirmFromExpired() {
 			// given
 			Reservation reservation = createPendingReservation();
@@ -367,26 +370,24 @@ class ReservationTest {
 
 			// when & then
 			assertThatThrownBy(reservation::confirm)
-				.isInstanceOf(InvalidReservationStatusException.class)
-				.extracting(e -> ((InvalidReservationStatusException)e).getErrorType())
-				.isEqualTo(ErrorType.CANNOT_CONFIRM_RESERVATION);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_CONFIRM_RESERVATION));
 		}
 
 		@Test
-		@DisplayName("PAYMENT_PENDING 상태에서 requestCancellation() 호출 시 InvalidReservationStatusException이 발생한다")
+		@DisplayName("PAYMENT_PENDING 상태에서 requestCancellation() 호출 시 상태 오류가 발생한다")
 		void rejectsCancellationRequestFromPaymentPending() {
 			// given
 			Reservation reservation = createPendingReservation();
 
 			// when & then
 			assertThatThrownBy(reservation::requestCancellation)
-				.isInstanceOf(InvalidReservationStatusException.class)
-				.extracting(e -> ((InvalidReservationStatusException)e).getErrorType())
-				.isEqualTo(ErrorType.CANNOT_CANCEL_RESERVATION);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_CANCEL_RESERVATION));
 		}
 
 		@Test
-		@DisplayName("CANCELLATION_PENDING 상태에서 confirm() 호출 시 InvalidReservationStatusException이 발생한다")
+		@DisplayName("CANCELLATION_PENDING 상태에서 confirm() 호출 시 상태 오류가 발생한다")
 		void rejectsConfirmFromCancellationPending() {
 			// given
 			Reservation reservation = createPendingReservation();
@@ -396,9 +397,8 @@ class ReservationTest {
 
 			// when & then
 			assertThatThrownBy(reservation::confirm)
-				.isInstanceOf(InvalidReservationStatusException.class)
-				.extracting(e -> ((InvalidReservationStatusException)e).getErrorType())
-				.isEqualTo(ErrorType.CANNOT_CONFIRM_RESERVATION);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_CONFIRM_RESERVATION));
 		}
 
 		@Test
@@ -427,7 +427,8 @@ class ReservationTest {
 			assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
 
 			assertThatThrownBy(reservation::failCancellation)
-				.isInstanceOf(InvalidReservationStatusException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.CANNOT_CANCEL_RESERVATION));
 			assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
 		}
 	}
@@ -454,9 +455,9 @@ class ReservationTest {
 
 			assertThatThrownBy(() -> Reservation.createPendingReservation(
 				newYorkAccommodation, guest, request, "ABC123", NOW))
-				.isInstanceOf(InvalidReservationLocalTimeException.class)
-				.extracting(e -> ((InvalidReservationLocalTimeException)e).getErrorType())
-				.isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType())
+						.isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 		}
 
 		@Test
