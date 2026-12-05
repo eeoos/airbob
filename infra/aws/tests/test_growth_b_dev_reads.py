@@ -136,17 +136,17 @@ class FakeSession:
             self.key = next(key for key, row in self.server.inputs['credentials'].items() if row['email'] == body['email'])
             assert body['password'] == self.server.inputs['credentials'][self.key]['password']
             self.logged_in, self.cookie = True, True
-            result = (200, {'success': True})
+            result = (200, {'result': 'SUCCESS'})
         elif method == 'POST' and path.endswith('/logout'):
             self.logged_in = False
-            result = (200, {'success': True})
+            result = (200, {'result': 'SUCCESS'})
         elif path == dev.AUTH + 'me':
-            result = (200, {'success': True, 'data': {field: self.server.inputs['selected'][self.key][field]
-                      for field in ('email', 'nickname')}}) if self.logged_in else (401, {'success': False})
+            result = (200, {'result': 'SUCCESS', 'data': {field: self.server.inputs['selected'][self.key][field]
+                      for field in ('email', 'nickname')}}) if self.logged_in else (401, {'result': 'ERROR'})
             if self.logged_in:
                 result[1]['data']['id'] = self.server.inputs['selected'][self.key]['memberId']
         elif path == dev.ADMIN:
-            result = (200, {'success': True, 'data': {'items': [], 'has_more': False}}) if self.logged_in and self.key == 'admin' else (403 if self.logged_in else 401, {'success': False})
+            result = (200, {'result': 'SUCCESS', 'data': {'items': [], 'has_more': False}}) if self.logged_in and self.key == 'admin' else (403 if self.logged_in else 401, {'result': 'ERROR'})
         else:
             member = self.server.inputs['selected'][self.key]['memberId']
             listing = member * 100
@@ -176,7 +176,7 @@ class FakeSession:
                         'address_summary': {'country': 'South Korea' if ident == 901 else 'France'}}
             else:
                 raise AssertionError('unimplemented fake route')
-            result = (200, {'success': True, 'data': data})
+            result = (200, {'result': 'SUCCESS', 'data': data})
         self.server.calls.append((self.key, method, path, query))
         if self.server.mutate:
             replacement = self.server.mutate(self, method, path, query, result)
@@ -311,14 +311,14 @@ class DevReadTests(unittest.TestCase):
     def test_member_admin_escalation_is_failure(self):
         def mutate(session, method, path, query, result):
             if path == dev.ADMIN and session.logged_in and session.key == 'host':
-                return 200, {'success': True, 'data': {'items': []}}
+                return 200, {'result': 'SUCCESS', 'data': {'items': []}}
         _, (evidence, _, _) = self.execute(mutate)
         self.assertEqual('UNEXPECTED_HTTP_STATUS', evidence['accounts'][1]['failureCode'])
 
     def test_admin_denial_is_failure(self):
         def mutate(session, method, path, query, result):
             if path == dev.ADMIN and session.logged_in and session.key == 'admin':
-                return 403, {'success': False, 'error': {'message': 'SECRET-ERROR-PII'}}
+                return 403, {'result': 'ERROR', 'error': {'message': 'SECRET-ERROR-PII'}}
         _, (evidence, path, _) = self.execute(mutate)
         self.assertFalse(evidence['passed'])
         self.assertNotIn('SECRET-', path.read_text())
@@ -416,7 +416,7 @@ class DevReadTests(unittest.TestCase):
     def test_logout_failure_makes_whole_result_fail(self):
         def mutate(session, method, path, query, result):
             if path == dev.AUTH + 'logout':
-                return 503, {'success': False}
+                return 503, {'result': 'ERROR'}
         _, (evidence, _, _) = self.execute(mutate)
         self.assertFalse(evidence['passed'])
         self.assertEqual('UNEXPECTED_HTTP_STATUS', evidence['accounts'][0]['logoutFailureCode'])
