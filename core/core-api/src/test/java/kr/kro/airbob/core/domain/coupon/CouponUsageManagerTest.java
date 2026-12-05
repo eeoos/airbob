@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
@@ -18,6 +19,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("쿠폰 사용 서비스 테스트")
@@ -85,5 +88,27 @@ class CouponUsageManagerTest {
 
 		then(couponRepository).shouldHaveNoInteractions();
 		then(memberCouponRepository).shouldHaveNoMoreInteractions();
+	}
+
+	@Test
+	@DisplayName("회원이 가진 쿠폰이 아니면 사용은 MEMBER_COUPON_NOT_FOUND로 거부한다")
+	void rejectsUseOfCouponTheMemberDoesNotHave() {
+		given(memberCouponRepository.findByMemberIdAndCouponId(MEMBER_ID, COUPON_ID)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> couponUsageManager.use(MEMBER_ID, COUPON_ID, RESERVATION_ID, 100_000L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_COUPON_NOT_FOUND));
+		then(couponRepository).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("회원이 가진 쿠폰이 아니면 할인 미리보기도 MEMBER_COUPON_NOT_FOUND로 거부한다")
+	void rejectsPreviewOfCouponTheMemberDoesNotHave() {
+		given(memberCouponRepository.findByMemberIdAndCouponIdWithCoupon(MEMBER_ID, COUPON_ID))
+			.willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> couponUsageManager.preview(MEMBER_ID, COUPON_ID, 100_000L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_COUPON_NOT_FOUND));
 	}
 }
