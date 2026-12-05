@@ -47,7 +47,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
+import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.domain.member.MemberRole;
@@ -107,7 +107,7 @@ class MemberSignupIntegrationTest {
 		historyRepository.deleteAllInBatch();
 		memberRepository.deleteAllInBatch();
 		mvc = MockMvcBuilders.standaloneSetup(new MemberController(memberService))
-			.setControllerAdvice(new GlobalExceptionHandler())
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
 			.build();
 	}

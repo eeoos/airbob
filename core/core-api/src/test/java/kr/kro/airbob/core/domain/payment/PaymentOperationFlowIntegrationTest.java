@@ -69,7 +69,7 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
+import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.api.controller.v1.payment.PaymentController;
 import kr.kro.airbob.core.api.controller.v1.payment.PaymentOperationController;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
@@ -231,7 +231,7 @@ class PaymentOperationFlowIntegrationTest {
 		PaymentController paymentController = new PaymentController(commandService, null);
 		PaymentOperationController operationController = new PaymentOperationController(queryService);
 		mockMvc = MockMvcBuilders.standaloneSetup(paymentController, operationController)
-			.setControllerAdvice(new GlobalExceptionHandler())
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
 			.build();

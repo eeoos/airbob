@@ -41,7 +41,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.GlobalExceptionHandler;
+import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.domain.coupon.CouponReader;
 import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
@@ -94,7 +94,7 @@ class CouponAdministrationIntegrationTest {
 		jdbc.update("DELETE FROM coupon");
 		start = units.databaseNow().plusDays(1).withNano(123456000);
 		mvc = MockMvcBuilders.standaloneSetup(new CouponAdminController(service, preparation))
-			.setControllerAdvice(new GlobalExceptionHandler())
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setMessageConverters(new MappingJackson2HttpMessageConverter(mapper)).build();
 	}
 

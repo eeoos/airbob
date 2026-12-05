@@ -18,9 +18,9 @@ class SearchUnavailableExceptionHandlerTest {
 	@Test
 	@DisplayName("검색 장애는 HTTP 503과 SE001 오류 응답으로 변환한다")
 	void mapsSearchFailureToServiceUnavailableResponse() {
-		GlobalExceptionHandler handler = new GlobalExceptionHandler();
+		ApiControllerAdvice handler = new ApiControllerAdvice();
 
-		ResponseEntity<ApiResponse<?>> response = handler.handleBaseException(
+		ResponseEntity<ApiResponse<?>> response = handler.handleCoreException(
 			new SearchUnavailableException(new IOException("connection refused")));
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);

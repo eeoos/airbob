@@ -24,7 +24,7 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationExcep
 import kr.kro.airbob.core.domain.payment.TossErrorCode;
 import kr.kro.airbob.core.domain.payment.TossPaymentException;
 import kr.kro.airbob.core.domain.reservation.ReservationInventoryBusyException;
-import kr.kro.airbob.core.support.error.BaseException;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import kr.kro.airbob.core.support.response.ErrorResponse;
@@ -32,12 +32,12 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class ApiControllerAdvice {
 
 	@ExceptionHandler(BindException.class)
 	protected ResponseEntity<ApiResponse<?>> handleBindException(BindException e) {
 		BindingResult bindingResult = e.getBindingResult();
-		log.warn("handleBindException (Validation Failed): fields={}, constraints={}",
+		log.info("handleBindException (Validation Failed): fields={}, constraints={}",
 			validationFields(bindingResult), validationConstraints(bindingResult));
 		final ErrorResponse response = ErrorResponse.of(
 			ErrorType.INVALID_INPUT_VALUE, bindingResult);
@@ -46,21 +46,21 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	protected ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException() {
-		log.warn("handleHttpMessageNotReadableException: malformed request body");
+		log.info("handleHttpMessageNotReadableException: malformed request body");
 		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
 		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(MissingServletRequestPartException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestPart(MissingServletRequestPartException exception) {
-		log.warn("Missing multipart request part: {}", exception.getRequestPartName());
+		log.info("Missing multipart request part: {}", exception.getRequestPartName());
 		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE)));
 	}
 
 	@ExceptionHandler(MissingServletRequestParameterException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestParameter(
 		MissingServletRequestParameterException exception) {
-		log.warn("Missing required request parameter: {}", exception.getParameterName());
+		log.info("Missing required request parameter: {}", exception.getParameterName());
 		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE)));
 	}
 
@@ -96,7 +96,7 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMethodArgumentTypeMismatchException(
 		MethodArgumentTypeMismatchException e) {
-		log.warn("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}' but value was '{}'",
+		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}' but value was '{}'",
 			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A", e.getValue());
 
 		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_TYPE_VALUE);
@@ -105,14 +105,14 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e) {
-		log.warn("No Resource Found: {}", e.getResourcePath());
+		log.info("No Resource Found: {}", e.getResourcePath());
 		final ErrorResponse response = ErrorResponse.of(ErrorType.RESOURCE_NOT_FOUND);
 		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(NoHandlerFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoHandlerFoundException(NoHandlerFoundException e) {
-		log.warn("No Handler Found: method={}, path={}", e.getHttpMethod(), e.getRequestURL());
+		log.info("No Handler Found: method={}, path={}", e.getHttpMethod(), e.getRequestURL());
 		final ErrorResponse response = ErrorResponse.of(ErrorType.RESOURCE_NOT_FOUND);
 		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
@@ -120,7 +120,7 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(MissingRequestCookieException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestCookieException(
 		MissingRequestCookieException e) {
-		log.warn("handleMissingRequestCookieException: {} - Required cookie '{}' is missing.",
+		log.info("handleMissingRequestCookieException: {} - Required cookie '{}' is missing.",
 			e.getMessage(), e.getCookieName());
 		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
 		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
@@ -129,7 +129,7 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(MissingRequestHeaderException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestHeaderException(
 		MissingRequestHeaderException exception) {
-		log.warn("handleMissingRequestHeaderException: required header '{}' is missing",
+		log.info("handleMissingRequestHeaderException: required header '{}' is missing",
 			exception.getHeaderName());
 		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
 		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
@@ -152,12 +152,14 @@ public class GlobalExceptionHandler {
 			.body(ApiResponse.error(ErrorResponse.of(errorType)));
 	}
 
-	@ExceptionHandler(BaseException.class)
-	protected ResponseEntity<ApiResponse<?>> handleBaseException(final BaseException e) {
+	@ExceptionHandler(CoreException.class)
+	protected ResponseEntity<ApiResponse<?>> handleCoreException(final CoreException e) {
 		final ErrorType errorType = e.getErrorType();
-		if (errorType != ErrorType.RESERVATION_CONFLICT) {
-			log.warn("handleBaseException: Code={}, Message={}",
-				errorType.getCode().name(), errorType.getMessage());
+		switch (errorType.getLogLevel()) {
+			case ERROR -> log.error("CoreException : {} {}", errorType.getCode(), e.getMessage(), e);
+			case WARN -> log.warn("CoreException : {} {}", errorType.getCode(), e.getMessage(), e);
+			// 클라이언트 오류는 정상 흐름이라 스택 트레이스 없이 한 줄(템플릿과 다른 부분)
+			default -> log.info("CoreException : {} {}", errorType.getCode(), e.getMessage());
 		}
 		final ErrorResponse response = ErrorResponse.of(errorType);
 		return new ResponseEntity<>(ApiResponse.error(response), errorType.getStatus());
