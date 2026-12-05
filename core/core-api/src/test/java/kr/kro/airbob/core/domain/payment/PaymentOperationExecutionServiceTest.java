@@ -44,6 +44,8 @@ import kr.kro.airbob.core.domain.payment.gateway.CancelledPayment;
 import kr.kro.airbob.core.domain.payment.gateway.ConfirmedPayment;
 import kr.kro.airbob.core.domain.payment.gateway.PaymentGatewayResult;
 import kr.kro.airbob.core.domain.payment.gateway.PaymentProviderGateway;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @SpringJUnitConfig(PaymentOperationExecutionServiceTest.TestConfiguration.class)
 class PaymentOperationExecutionServiceTest {
@@ -80,7 +82,9 @@ class PaymentOperationExecutionServiceTest {
 		executionFence.failNextAcquisition();
 
 		assertThatThrownBy(() -> executor.execute(OPERATION_UID, 1))
-			.isInstanceOf(PaymentOperationExecutionFenceUnavailableException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE));
 
 		then(leaseManager).shouldHaveNoInteractions();
 		then(gateway).shouldHaveNoInteractions();
@@ -647,7 +651,7 @@ class PaymentOperationExecutionServiceTest {
 		public <T> T execute(UUID operationUid, Supplier<T> action) {
 			if (failNextAcquisition) {
 				failNextAcquisition = false;
-				throw new PaymentOperationExecutionFenceUnavailableException();
+				throw new CoreException(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE);
 			}
 			return action.get();
 		}

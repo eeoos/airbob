@@ -225,7 +225,8 @@ class PaymentOperationCommandServiceTest {
 
 		assertThatThrownBy(
 			() -> PaymentOperationResponse.Accepted.from(service.requestConfirmation(request().toConfirmation(), 999L)))
-			.isInstanceOf(PaymentAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 
 		assertThat(pendingReservation.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
 		then(paymentOperationRepository).shouldHaveNoInteractions();
@@ -245,7 +246,8 @@ class PaymentOperationCommandServiceTest {
 			.isEqualTo(EXISTING_OPERATION_UID);
 		assertThatThrownBy(() -> PaymentOperationResponse.Accepted
 			.from(service.requestConfirmation(request("pk-two", 100_000).toConfirmation(), GUEST_ID)))
-			.isInstanceOf(PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
 		assertThat(pendingReservation.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
 		then(paymentOperationRepository).should(org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());

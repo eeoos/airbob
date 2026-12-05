@@ -42,6 +42,8 @@ import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchW
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 
 @ExtendWith(MockitoExtension.class)
@@ -132,7 +134,8 @@ class PaymentOperationManualReviewCommandServiceTest {
 			.willReturn(Optional.of(operation));
 
 		assertThatThrownBy(() -> service.requestReconciliation(OPERATION_UID, 99L, 3L))
-			.isInstanceOf(PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
 		then(outboxWriter).shouldHaveNoInteractions();
 		then(resolutionRecorder).shouldHaveNoInteractions();
@@ -147,7 +150,8 @@ class PaymentOperationManualReviewCommandServiceTest {
 			.willReturn(Optional.of(operation));
 
 		assertThatThrownBy(() -> service.requestReconciliation(OPERATION_UID, 99L, 4L))
-			.isExactlyInstanceOf(PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
 		then(outboxWriter).shouldHaveNoInteractions();
 		then(resolutionRecorder).shouldHaveNoInteractions();
@@ -265,7 +269,8 @@ class PaymentOperationManualReviewCommandServiceTest {
 			4L,
 			PaymentOperationResolutionReason.PROVIDER_PAYMENT_NOT_FOUND,
 			"https://provider.test/case?id=secret value"))
-			.isInstanceOf(PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
 		then(operationRepository).shouldHaveNoInteractions();
 	}
@@ -278,7 +283,8 @@ class PaymentOperationManualReviewCommandServiceTest {
 			4L,
 			null,
 			"provider-case/NOT-PAID-42"))
-			.isInstanceOf(PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
 		then(operationRepository).shouldHaveNoInteractions();
 	}

@@ -21,6 +21,8 @@ import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.payment.repository.PaymentRepository;
 import kr.kro.airbob.core.domain.payment.repository.PaymentTransactionRepository;
 import kr.kro.airbob.core.domain.reservation.Reservation;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("PaymentQueryService 테스트")
@@ -98,7 +100,7 @@ class PaymentQueryServiceTest {
 		}
 
 		@Test
-		@DisplayName("Payment가 없으면 PaymentNotFoundException이 발생한다")
+		@DisplayName("Payment가 없으면 PAYMENT_NOT_FOUND로 거부한다")
 		void throwsWhenPaymentMissing() {
 			// given
 			given(paymentRepository.findByPaymentKey(paymentKey))
@@ -106,11 +108,12 @@ class PaymentQueryServiceTest {
 
 			// when & then
 			assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(paymentKey, memberId))
-				.isInstanceOf(PaymentNotFoundException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 		}
 
 		@Test
-		@DisplayName("소유권 검증 실패 시 PaymentAccessDeniedException이 발생한다")
+		@DisplayName("소유권 검증 실패 시 PAYMENT_ACCESS_DENIED로 거부한다")
 		void throwsWhenNotOwner() {
 			// given
 			Long wrongMemberId = 999L;
@@ -120,7 +123,8 @@ class PaymentQueryServiceTest {
 
 			// when & then
 			assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(paymentKey, wrongMemberId))
-				.isInstanceOf(PaymentAccessDeniedException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 		}
 
 	}
@@ -145,7 +149,7 @@ class PaymentQueryServiceTest {
 		}
 
 		@Test
-		@DisplayName("Payment가 없으면 PaymentNotFoundException이 발생한다")
+		@DisplayName("Payment가 없으면 PAYMENT_NOT_FOUND로 거부한다")
 		void throwsWhenPaymentMissing() {
 			// given
 			given(paymentRepository.findByOrderId(orderId))
@@ -153,11 +157,12 @@ class PaymentQueryServiceTest {
 
 			// when & then
 			assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(orderId, memberId))
-				.isInstanceOf(PaymentNotFoundException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 		}
 
 		@Test
-		@DisplayName("소유권 검증 실패 시 PaymentAccessDeniedException이 발생한다")
+		@DisplayName("소유권 검증 실패 시 PAYMENT_ACCESS_DENIED로 거부한다")
 		void throwsWhenNotOwner() {
 			// given
 			Long wrongMemberId = 999L;
@@ -167,7 +172,8 @@ class PaymentQueryServiceTest {
 
 			// when & then
 			assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(orderId, wrongMemberId))
-				.isInstanceOf(PaymentAccessDeniedException.class);
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 		}
 	}
 }

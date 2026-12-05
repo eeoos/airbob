@@ -12,6 +12,8 @@ import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertRequest;
 import kr.kro.airbob.core.domain.payment.config.PaymentOperationProperties;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @Component
 public class PaymentOperationLeaseManager {
@@ -206,6 +208,6 @@ public class PaymentOperationLeaseManager {
 
 	private PaymentOperation lock(UUID operationUid) {
 		return repository.findByOperationUidWithLock(operationUid)
-			.orElseThrow(PaymentOperationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 	}
 }

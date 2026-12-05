@@ -20,8 +20,6 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
-import kr.kro.airbob.core.domain.payment.TossErrorCode;
-import kr.kro.airbob.core.domain.payment.TossPaymentException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -80,16 +78,6 @@ public class ApiControllerAdvice {
 		ErrorType error = ErrorType.METHOD_NOT_ALLOWED;
 		return ResponseEntity.status(error.getStatus()).headers(exception.getHeaders())
 			.body(ApiResponse.error(ErrorResponse.of(error)));
-	}
-
-	@ExceptionHandler(TossPaymentException.class)
-	protected ResponseEntity<ApiResponse<?>> handleTossPaymentException(TossPaymentException e) {
-		TossErrorCode tossErrorCode = e.getErrorCode();
-		log.error("Toss Payment Error: type={}, code={}, message={}",
-			tossErrorCode.getClass().getSimpleName(), tossErrorCode.name(), tossErrorCode.getErrorCode());
-
-		final ErrorResponse response = ErrorResponse.of(ErrorType.TOSS_PAYMENT_ERROR);
-		return new ResponseEntity<>(ApiResponse.error(response), tossErrorCode.getStatusCode());
 	}
 
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)

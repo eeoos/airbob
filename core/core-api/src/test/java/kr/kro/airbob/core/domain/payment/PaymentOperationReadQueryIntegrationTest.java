@@ -49,6 +49,8 @@ import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Testcontainers
@@ -205,7 +207,8 @@ class PaymentOperationReadQueryIntegrationTest {
 	void rejectsTheReservationGuestWhenTheyDidNotRequestTheOperation() {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(() -> PaymentOperationResponse.Detail.from(service.get(OPERATION_UID, 20L)))
-			.isInstanceOf(PaymentAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 		assertSingleProjection(statistics);
 	}
 
@@ -213,7 +216,8 @@ class PaymentOperationReadQueryIntegrationTest {
 	void preservesMissingOperationError() {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(() -> PaymentOperationResponse.Detail.from(service.get(UUID.randomUUID(), OWNER_ID)))
-			.isInstanceOf(PaymentOperationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 		assertSingleProjection(statistics);
 	}
 

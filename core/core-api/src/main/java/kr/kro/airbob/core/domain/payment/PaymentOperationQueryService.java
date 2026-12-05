@@ -7,6 +7,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -20,7 +22,7 @@ public class PaymentOperationQueryService {
 	public PaymentOperationDetail get(UUID operationUid, Long memberId) {
 		PaymentOperationDetailRow operation = operationReader.readDetail(operationUid);
 		if (!Objects.equals(operation.requesterMemberId(), memberId)) {
-			throw new PaymentAccessDeniedException();
+			throw new CoreException(ErrorType.PAYMENT_ACCESS_DENIED);
 		}
 		return PaymentOperationDetail.of(operation, clock.instant());
 	}

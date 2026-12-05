@@ -35,13 +35,10 @@ import org.springframework.restdocs.payload.FieldDescriptor;
 import org.springframework.restdocs.payload.JsonFieldType;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.payment.PaymentAccessDeniedException;
 import kr.kro.airbob.core.domain.payment.PaymentConfirmation;
 import kr.kro.airbob.core.domain.payment.PaymentDetail;
 import kr.kro.airbob.core.domain.payment.PaymentMethod;
-import kr.kro.airbob.core.domain.payment.PaymentNotFoundException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationCommandService;
-import kr.kro.airbob.core.domain.payment.PaymentOperationConflictException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationReceipt;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentQueryService;
@@ -98,14 +95,15 @@ class PaymentControllerTest extends ControllerDocsTest {
 					"주문 ID를 UUID로 해석할 수 없음, 본인 예약의 UID 문자열이나 금액과 다름"),
 				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
 					"주문 ID를 해석한 UUID의 예약이 없음"),
-				error(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 게스트의 예약"),
+				error(new CoreException(ErrorType.PAYMENT_ACCESS_DENIED), ErrorType.PAYMENT_ACCESS_DENIED,
+					"다른 게스트의 예약"),
 				error(new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID),
 					ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID,
 					"발급된 결제 시도 ID와 다름"),
 				error(new CoreException(ErrorType.CANNOT_CONFIRM_EXPIRED_RESERVATION),
 					ErrorType.CANNOT_CONFIRM_EXPIRED_RESERVATION,
 					"기존 작업이 없고 보유 기한이 지났거나 결제 대기 상태가 아님"),
-				error(new PaymentOperationConflictException(), ErrorType.PAYMENT_OPERATION_CONFLICT,
+				error(new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT), ErrorType.PAYMENT_OPERATION_CONFLICT,
 					"같은 예약에 다른 결제 키로 이미 접수된 작업이 있음"));
 		}
 
@@ -227,8 +225,9 @@ class PaymentControllerTest extends ControllerDocsTest {
 
 	static Stream<Arguments> lookupErrors() {
 		return Stream.of(
-			error(new PaymentNotFoundException(), ErrorType.PAYMENT_NOT_FOUND, "결제 기록이 없음(결제 반영 전, 0원 예약 포함)"),
-			error(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 게스트의 결제"));
+			error(new CoreException(ErrorType.PAYMENT_NOT_FOUND), ErrorType.PAYMENT_NOT_FOUND,
+				"결제 기록이 없음(결제 반영 전, 0원 예약 포함)"),
+			error(new CoreException(ErrorType.PAYMENT_ACCESS_DENIED), ErrorType.PAYMENT_ACCESS_DENIED, "다른 게스트의 결제"));
 	}
 
 	@Nested
@@ -321,7 +320,8 @@ class PaymentControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("UUID가 아닌 주문 ID도 그대로 서비스에 넘긴다")
 		void passesOrderIdAsGiven() throws Exception {
-			willThrow(new PaymentNotFoundException()).given(paymentQueryService).getPaymentByOrderId("not-a-uuid",
+			willThrow(new CoreException(ErrorType.PAYMENT_NOT_FOUND)).given(paymentQueryService).getPaymentByOrderId(
+				"not-a-uuid",
 				MEMBER_ID);
 
 			mockMvc.perform(get(BY_ORDER_ID, "not-a-uuid").cookie(SESSION))

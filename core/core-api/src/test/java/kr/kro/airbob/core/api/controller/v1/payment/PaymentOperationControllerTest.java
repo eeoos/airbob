@@ -32,10 +32,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.restdocs.payload.JsonFieldType;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.payment.PaymentAccessDeniedException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationDetail;
 import kr.kro.airbob.core.domain.payment.PaymentOperationDetailRow;
-import kr.kro.airbob.core.domain.payment.PaymentOperationNotFoundException;
 import kr.kro.airbob.core.domain.payment.PaymentOperationQueryService;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentOperationType;
@@ -94,8 +92,10 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new PaymentOperationNotFoundException(), ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
-				Arguments.of(new PaymentAccessDeniedException(), ErrorType.PAYMENT_ACCESS_DENIED, "다른 회원이 요청한 작업"));
+				Arguments.of(new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND),
+					ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
+				Arguments.of(new CoreException(ErrorType.PAYMENT_ACCESS_DENIED), ErrorType.PAYMENT_ACCESS_DENIED,
+					"다른 회원이 요청한 작업"));
 		}
 
 		@Test

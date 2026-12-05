@@ -161,10 +161,12 @@ class PaymentCancellationCommandServiceTest {
 
 		assertThatThrownBy(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), new PaymentCancellation("다른 요청", null), GUEST_ID)))
-			.isInstanceOf(kr.kro.airbob.core.domain.payment.PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 		assertThatThrownBy(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), new PaymentCancellation("첫 요청", 99_999L), GUEST_ID)))
-			.isInstanceOf(kr.kro.airbob.core.domain.payment.PaymentOperationConflictException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
 		then(paymentRepository).shouldHaveNoInteractions();
 		then(operationRepository).should(never()).save(any());
@@ -207,7 +209,8 @@ class PaymentCancellationCommandServiceTest {
 
 		assertThatThrownBy(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), new PaymentCancellation("공격자", null), 999L)))
-			.isInstanceOf(PaymentAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 
 		then(paymentRepository).shouldHaveNoInteractions();
 		then(operationRepository).shouldHaveNoInteractions();

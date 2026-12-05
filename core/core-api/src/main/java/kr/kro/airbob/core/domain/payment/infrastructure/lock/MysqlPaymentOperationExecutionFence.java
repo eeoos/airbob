@@ -21,7 +21,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.zaxxer.hikari.HikariDataSource;
 
 import kr.kro.airbob.core.domain.payment.PaymentOperationExecutionFence;
-import kr.kro.airbob.core.domain.payment.PaymentOperationExecutionFenceUnavailableException;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -66,7 +67,7 @@ public class MysqlPaymentOperationExecutionFence implements PaymentOperationExec
 		Objects.requireNonNull(operationUid, "operationUid must not be null");
 		Objects.requireNonNull(action, "action must not be null");
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
-			throw new PaymentOperationExecutionFenceUnavailableException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE);
 		}
 
 		String lockName = lockName(operationUid);
@@ -88,7 +89,7 @@ public class MysqlPaymentOperationExecutionFence implements PaymentOperationExec
 				throw failure;
 			}
 		} catch (SQLException failure) {
-			throw new PaymentOperationExecutionFenceUnavailableException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE);
 		} finally {
 			try {
 				cleanupConnection(
@@ -110,11 +111,11 @@ public class MysqlPaymentOperationExecutionFence implements PaymentOperationExec
 	private void acquireLocalPermit() {
 		try {
 			if (!localPermits.tryAcquire(acquisitionTimeoutNanos, TimeUnit.NANOSECONDS)) {
-				throw new PaymentOperationExecutionFenceUnavailableException();
+				throw new CoreException(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE);
 			}
 		} catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
-			throw new PaymentOperationExecutionFenceUnavailableException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE);
 		}
 	}
 
@@ -125,7 +126,7 @@ public class MysqlPaymentOperationExecutionFence implements PaymentOperationExec
 			statement.setInt(2, acquisitionTimeoutSeconds);
 			try (ResultSet result = statement.executeQuery()) {
 				if (!result.next() || result.getInt(1) != 1 || result.wasNull()) {
-					throw new PaymentOperationExecutionFenceUnavailableException();
+					throw new CoreException(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE);
 				}
 			}
 		}

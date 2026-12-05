@@ -20,6 +20,8 @@ import kr.kro.airbob.core.domain.reservation.ReservationHistoryWriter;
 import kr.kro.airbob.core.domain.reservation.ReservationReader;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 
@@ -107,7 +109,7 @@ public class PaymentOperationManualReviewProcessor {
 		String evidenceReference) {
 		validateActorMemberId(actorMemberId);
 		if (reasonCode == null) {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 		validateEvidenceReference(evidenceReference);
 		PaymentOperation operation = lockAtVersion(operationUid, expectedVersion);
@@ -154,12 +156,12 @@ public class PaymentOperationManualReviewProcessor {
 
 	private PaymentOperation lockAtVersion(UUID operationUid, long expectedVersion) {
 		if (operationUid == null || expectedVersion < 0) {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 		PaymentOperation operation = operationRepository.findByOperationUidWithLock(operationUid)
-			.orElseThrow(PaymentOperationNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 		if (operation.getVersion() != expectedVersion) {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 		return operation;
 	}
@@ -169,14 +171,14 @@ public class PaymentOperationManualReviewProcessor {
 			|| operation.getStatus() != PaymentOperationStatus.MANUAL_REVIEW
 			|| operation.isManualReconciliationPending()
 			|| !operation.isNotPaidResolutionEligible()) {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 	}
 
 	private void validateReconciliationRequest(PaymentOperation operation) {
 		if (operation.getStatus() != PaymentOperationStatus.MANUAL_REVIEW
 			|| operation.isManualReconciliationPending()) {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 	}
 
@@ -192,13 +194,13 @@ public class PaymentOperationManualReviewProcessor {
 		if (evidenceReference == null || evidenceReference.isBlank()
 			|| evidenceReference.length() > EVIDENCE_REFERENCE_MAX_LENGTH
 			|| !INTERNAL_EVIDENCE_REFERENCE.matcher(evidenceReference).matches()) {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 	}
 
 	private void validateActorMemberId(Long actorMemberId) {
 		if (actorMemberId == null || actorMemberId <= 0) {
-			throw new PaymentOperationConflictException();
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 	}
 }

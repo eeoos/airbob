@@ -67,7 +67,7 @@ public class PaymentCancellationCommandService {
 		UUID reservationUid = parseReservationUid(reservationUidValue);
 		Reservation reservation = reservationReader.readByUidForUpdate(reservationUid);
 		if (!reservation.belongsToGuest(memberId)) {
-			throw new PaymentAccessDeniedException();
+			throw new CoreException(ErrorType.PAYMENT_ACCESS_DENIED);
 		}
 		Instant now = clock.instant();
 
@@ -147,7 +147,7 @@ public class PaymentCancellationCommandService {
 				.orElseThrow(() -> new PaymentOperationInvariantViolationException(
 					"cancellation-pending reservation has no active payment operation"));
 			if (!operation.matchesCancellation(request.cancelReason(), request.cancelAmount())) {
-				throw new PaymentOperationConflictException();
+				throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 			}
 			return PaymentOperationReceipt.accepted(operation);
 		}
@@ -157,7 +157,7 @@ public class PaymentCancellationCommandService {
 				.orElseThrow(() -> new PaymentOperationInvariantViolationException(
 					"paid cancelled reservation has no applied payment operation"));
 			if (!operation.matchesCancellation(request.cancelReason(), request.cancelAmount())) {
-				throw new PaymentOperationConflictException();
+				throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 			}
 			return PaymentOperationReceipt.accepted(operation);
 		}

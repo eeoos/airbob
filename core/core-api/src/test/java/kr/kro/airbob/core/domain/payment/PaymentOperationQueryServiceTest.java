@@ -21,6 +21,8 @@ import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationRes
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Status;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentOperationQueryServiceTest {
@@ -60,7 +62,8 @@ class PaymentOperationQueryServiceTest {
 			PaymentOperationStatus.QUEUED, PaymentOperationType.CONFIRM, null, null)));
 
 		assertThatThrownBy(() -> Detail.from(queryService().get(OPERATION_UID, 999L)))
-			.isInstanceOf(PaymentAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 	}
 
 	@Test
@@ -68,7 +71,8 @@ class PaymentOperationQueryServiceTest {
 		given(repository.findDetailByOperationUid(OPERATION_UID)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> Detail.from(queryService().get(OPERATION_UID, OWNER_ID)))
-			.isInstanceOf(PaymentOperationNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 	}
 
 	@Test
