@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -140,6 +141,19 @@ class PaymentOperationManualReviewCommandServiceTest {
 		then(outboxWriter).shouldHaveNoInteractions();
 		then(resolutionRecorder).shouldHaveNoInteractions();
 		assertThat(operation.getStatus()).isEqualTo(PaymentOperationStatus.MANUAL_REVIEW);
+	}
+
+	@Test
+	@DisplayName("수동 대사 요청의 결제 작업이 없으면 PAYMENT_OPERATION_NOT_FOUND로 거부한다")
+	void missingOperationIsRejectedAsPaymentOperationNotFound() {
+		given(operationRepository.findByOperationUidWithLock(OPERATION_UID)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.requestReconciliation(OPERATION_UID, 99L, 4L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
+
+		then(outboxWriter).shouldHaveNoInteractions();
+		then(resolutionRecorder).shouldHaveNoInteractions();
 	}
 
 	@Test

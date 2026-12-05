@@ -227,7 +227,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 새 테스트에는 동작을 설명하는 한국어 `@DisplayName`을 붙인다 | 테스트 메서드 1,623개 중 약 1,055개, 한국어 997·영어만 58(사용자 결정) | 리뷰 |
 | 범위에 맞는 테스트를 쓴다. 단위는 `@ExtendWith(MockitoExtension.class)`, 쿼리는 `@DataJpaTest`, 여러 계층과 MySQL 계약은 `@SpringBootTest`와 Testcontainers로 한다 | `MockitoExtension` 76, `@DataJpaTest` 33, `@SpringBootTest` 26개 파일 | 리뷰 |
 | 비동기 결과는 Awaitility로 기다린다. 고정 `Thread.sleep`으로 기다리지 않는다 | Awaitility 8, `Thread.sleep` 4개 파일(폴링 루프) | 리뷰 |
-| 클라이언트에 오류 코드로 알리는 실패는 예외 클래스가 아니라 `ErrorType`으로 단언한다: `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))` | 예외 클래스 단언 `isInstanceOf` 215·`getErrorCode` 43곳(2026-12-05 템플릿 예외 방식으로 바꾸며 사용자 결정, 도메인별로 바꾸는 중) | 리뷰 |
+| 클라이언트에 오류 코드로 알리는 실패는 예외 클래스가 아니라 `ErrorType`으로 단언한다: `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))` | 예외 클래스 단언 `isInstanceOf` 215·`getErrorCode` 43곳(2026-12-05 템플릿 예외 방식으로 바꾸며 사용자 결정, 같은 날 모두 바꿈) | 리뷰 |
 | `@Nested`와 given/when/then 주석은 선택이다 | `@Nested` 7, 주석 6개 파일 | — |
 
 - **BDDMockito로 통일한 이유.** 테스트를 준비·실행·검증 순서로 읽히게 한다. 다수 관행이기도 했다. 기존 Mockito 코드는 이 규칙을 넣으며 함께 바꿨다(70개 파일, 동작 불변).

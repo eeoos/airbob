@@ -108,7 +108,9 @@ class MysqlPaymentOperationExecutionFenceTest {
 		assertThatThrownBy(() -> fence.execute(OPERATION_UID, () -> "must-not-run"))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
-					.isEqualTo(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE));
+					.isEqualTo(ErrorType.PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE))
+			// 원인이 없어야 처리기가 JDBC 메시지·스택 없이 WARN 한 줄만 남김
+			.hasNoCause();
 		assertThat(fence.execute(OPERATION_UID, () -> "next-action"))
 			.isEqualTo("next-action");
 	}
