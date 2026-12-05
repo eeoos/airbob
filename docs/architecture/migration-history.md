@@ -116,7 +116,7 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 | 18 | S3 전송을 `clients/client-aws-s3`로 분리(17i와 같은 방식). 업로드·삭제는 모듈의 `S3StorageClient`로, 쓰기 허용·키 이름·CloudFront URL 변환은 `S3ImageUploader`에 | 이미지 업로드·삭제 동작 불변 | 완료 |
 | 이후 | Spring REST Docs 전환과 `tests/api-docs` 모듈. springdoc 스냅샷 태스크, `ApiDocumentationTest`, `api-docs.md`, CI scope를 대체한다 | 문서는 JAR의 `static/docs`로 옮겨 `/docs/index.html`로 제공한다. 스냅샷이 잡던 요청 입력 목록은 `ApiDocumentationCoverageTest`가 핸들러 매개변수와 스니펫을 비교해 잡는다 | 완료 |
 | 선택 | `core-enum`과 `storage/db-core`로 엔티티 분리. 분리 전에 목표를 먼저 정한다(아래 "엔티티 분리 방식") | 마이그레이션의 JAR 경로 계약 | |
-| 이후 | 예외를 템플릿의 `CoreException`·`ErrorType`으로 통합. `ErrorType`과 코드 이름 enum `ErrorCode`(E1), `ErrorType`의 `LogLevel`(로그 정책)과 `CoreException`·`ApiControllerAdvice`(E2), `BaseException`을 상속한 도메인 예외 클래스 85개를 합침(E2에서 support 예외 6개, E3~E7에서 도메인별로) | 응답 JSON·오류 코드·HTTP 상태·메시지 불변(REST Docs 결과물을 main과 비교). 로그는 E2부터 상태별 `LogLevel` | 진행 중(도메인 예외 79개 통합이 남음) |
+| 이후 | 예외를 템플릿의 `CoreException`·`ErrorType`으로 통합. `ErrorType`과 코드 이름 enum `ErrorCode`(E1), `ErrorType`의 `LogLevel`(로그 정책)과 `CoreException`·`ApiControllerAdvice`(E2), `BaseException`을 상속한 도메인 예외 클래스 85개를 합침(E2에서 support 예외 6개, E3~E7에서 도메인별로) | 응답 JSON·오류 코드·HTTP 상태·메시지 불변(REST Docs 결과물을 main과 비교). 로그는 E2부터 상태별 `LogLevel` | 진행 중(도메인 예외 55개 통합이 남음. E3에서 member·auth·commoncode·wishlist·review·settlement·search 24개를 옮김) |
 | 이후 | 응답 형식을 템플릿의 `ApiResponse`(`result`, `ErrorMessage{code, message, data}`)로 | 프론트엔드와 함께 배포해야 하는 API 계약 변경. 예외 통합 뒤에 하고, 시점은 프론트엔드와 맞춰 정한다 | 예정 |
 
 권장 순서는 S3 모듈 분리(PR 18) → REST Docs 전환(이후) → 필요가 생기면 엔티티 분리다. S3 분리는 작고 독립적이고, REST Docs 전환은 다른 항목과 서로 의존하지 않는다.
