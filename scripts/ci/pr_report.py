@@ -39,8 +39,10 @@ MIGRATION_NAME = re.compile(r'V(\d+)__[a-z0-9_]+\.sql$')
 INCLUDE = re.compile(r"^\s*include\s+'([^']+)'", re.M)
 VERSION_LINE = re.compile(r'^([A-Za-z0-9_.-]+)\s*=\s*"([^"]*)"\s*$')
 REQUIRED_PLACEHOLDER = re.compile(r'\$\{([A-Z0-9_]+)\}')
+# 메시지 뒤의 인자(LogLevel)는 선택이라 LogLevel이 없던 커밋도 함께 읽음
 ERROR_CODE = re.compile(
-    r'^\s*([A-Z][A-Z0-9_]*)\s*\(\s*HttpStatus\.([A-Z_]+)\s*,\s*ErrorCode\.([A-Z0-9]+)\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*[,;]', re.M)
+    r'^\s*([A-Z][A-Z0-9_]*)\s*\(\s*HttpStatus\.([A-Z_]+)\s*,\s*ErrorCode\.([A-Z0-9]+)\s*,\s*"((?:[^"\\]|\\.)*)"'
+    r'(?:\s*,\s*[A-Za-z_][\w.]*)*\s*\)\s*[,;]', re.M)
 LEGACY_ERROR_CODE = re.compile(
     r'^\s*([A-Z][A-Z0-9_]*)\s*\(\s*HttpStatus\.([A-Z_]+)\s*,\s*"([^"]*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*[,;]', re.M)
 RULE_GLOB = re.compile(r'^\s*-\s*"([^"]+)"\s*$')
@@ -141,7 +143,7 @@ def area_of(path):
     match = re.match(re.escape(MAIN) + r'(?:api/controller/v1|domain)/([a-z0-9]+)/', path)
     if match:
         return 'domain:' + match.group(1)
-    if path == MAIN + 'api/controller/GlobalExceptionHandler.java' or path.startswith(MAIN + 'support/error/'):
+    if path == MAIN + 'api/controller/ApiControllerAdvice.java' or path.startswith(MAIN + 'support/error/'):
         return 'api:errors'
     if path.startswith(MAIN + 'api/config/'):
         return 'config'
