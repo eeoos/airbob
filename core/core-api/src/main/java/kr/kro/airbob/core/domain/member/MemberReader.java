@@ -16,7 +16,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Implement component through which other domains read members, instead of using MemberRepository.
+ * 다른 도메인이 MemberRepository 대신 회원을 읽는 Implement 컴포넌트
  */
 @Component
 @RequiredArgsConstructor

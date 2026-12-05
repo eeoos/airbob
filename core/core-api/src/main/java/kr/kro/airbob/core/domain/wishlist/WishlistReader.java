@@ -18,8 +18,8 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Implement component for wishlist reads. It also implements the ports that accommodation and search own, so
- * those domains reach wishlist data without depending on the wishlist domain.
+ * 위시리스트 읽기 Implement 컴포넌트
+ * accommodation과 search가 가진 포트도 구현해, 그 도메인들이 wishlist 도메인에 의존하지 않고 위시리스트 데이터를 읽음
  */
 @Component
 @RequiredArgsConstructor
@@ -29,8 +29,8 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 	private final WishlistAccommodationRepository wishlistAccommodationRepository;
 
 	/**
-	 * Locks the member's active wishlist. Every change locks the parent list first, so renames, the stored count,
-	 * the representative, and membership deletes are serialized.
+	 * 회원의 활성 위시리스트 잠금
+	 * 모든 변경이 부모 목록을 먼저 잠가 이름 변경, 저장된 개수, 대표 숙소, 항목 삭제가 직렬화됨
 	 */
 	public Wishlist readOwnedForUpdate(Long wishlistId, Long memberId) {
 		Wishlist wishlist = wishlistRepository.findByIdAndStatusForUpdate(wishlistId, WishlistStatus.ACTIVE)
@@ -42,7 +42,7 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 		return wishlist;
 	}
 
-	/** Locks the parent wishlist and then the saved accommodation, in that order. */
+	/** 부모 위시리스트, 저장된 숙소 순서로 잠금 */
 	public WishlistAccommodation readOwnedAccommodationForUpdate(Long wishlistAccommodationId, Long memberId) {
 		Long wishlistId = wishlistAccommodationRepository
 			.findWishlistIdByIdAndMemberId(wishlistAccommodationId, memberId)
@@ -55,7 +55,7 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
 	}
 
-	/** The name of the member's active wishlist, after an ownership check without a lock. */
+	/** 잠금 없이 소유를 확인한 회원의 활성 위시리스트 이름 */
 	public String readOwnedName(Long wishlistId, Long memberId) {
 		WishlistDetailHeaderProjection header = wishlistRepository
 			.findDetailHeaderByIdAndStatus(wishlistId, WishlistStatus.ACTIVE)
@@ -66,7 +66,10 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 		return header.name();
 	}
 
-	/** accommodationId is optional; when given, each summary carries that accommodation's saved link. */
+	/**
+	 * accommodationId는 선택
+	 * 주면 요약마다 그 숙소의 저장 여부 포함
+	 */
 	public Slice<WishlistSummary> readSummaries(Long memberId, Long accommodationId,
 		CursorRequest.CursorPageRequest page) {
 		return wishlistRepository.findSummariesByMemberIdAndStatusWithCursor(

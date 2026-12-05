@@ -46,7 +46,7 @@ public class ReviewService {
 	@Transactional
 	public Long createReview(Long accommodationId, int rating, String content, Long memberId) {
 
-		// Serialize this author's duplicate check and insertion before any consistent read.
+		// 일관된 읽기 전에 이 작성자의 중복 확인과 저장을 직렬화
 		Member author = lockActiveMember(memberId);
 		Accommodation accommodation = findAccommodationById(accommodationId);
 
@@ -160,7 +160,7 @@ public class ReviewService {
 	}
 
 	private Review lockReviewByIdAndAuthorId(Long reviewId, Long memberId) {
-		// Read the current status/rating under the same lock held until the summary commits.
+		// 요약이 커밋될 때까지 유지되는 같은 잠금 아래에서 현재 상태·평점 읽기
 		return reviewReader.readByAuthorForUpdate(reviewId, memberId);
 	}
 

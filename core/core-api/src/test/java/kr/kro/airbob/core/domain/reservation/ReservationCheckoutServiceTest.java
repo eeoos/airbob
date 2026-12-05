@@ -351,10 +351,10 @@ class ReservationCheckoutServiceTest {
 			then(accommodationRepository).should().findBookingSnapshotForShare(
 				validRequest.accommodationId(), AccommodationStatus.PUBLISHED);
 
-			// verify reservation saved
+			// 예약 저장 확인
 			then(reservationRepository).should().saveAndFlush(any(Reservation.class));
 
-			// verify history saved
+			// 이력 저장 확인
 			then(historyRepository).should().save(historyCaptor.capture());
 			ReservationHistory savedHistory = historyCaptor.getValue();
 			assertThat(savedHistory.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);

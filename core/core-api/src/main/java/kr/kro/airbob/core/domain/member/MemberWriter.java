@@ -34,7 +34,8 @@ public class MemberWriter {
 
 		Member member = Member.create(newMember, Member.hashPassword(newMember.password()));
 		try {
-			// IDENTITY inserts immediately; the unique index also guards concurrent signups.
+			// IDENTITY 전략이라 저장 즉시 INSERT
+			// 동시 가입은 이메일 고유 인덱스가 막음
 			memberRepository.save(member);
 		} catch (DataIntegrityViolationException exception) {
 			if (isDuplicateEmail(exception)) {

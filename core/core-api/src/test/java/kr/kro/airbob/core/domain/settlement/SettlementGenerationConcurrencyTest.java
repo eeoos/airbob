@@ -249,7 +249,7 @@ class SettlementGenerationConcurrencyTest {
 		}
 	}
 
-	// ===== helpers =====
+	// ===== 도우미 =====
 
 	private void clean() {
 		jdbc.update("DELETE FROM settlement_history");
