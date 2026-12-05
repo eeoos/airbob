@@ -140,7 +140,7 @@ include::{snippets}/accommodation-host/update-accommodation/error-codes.adoc[]
 * 이름, 설명, 주소와 좌표, 1원 이상의 기본 요금, 숙소 유형, 시간대, 수용 인원 정책, 체크인·체크아웃 시간
 * 이미지 최소 1장
 
-빠진 정보는 400(`A009`)이고 ``error.errors[0]``의 `field`·``reason``으로 어떤 항목인지 알려 준다. 이미지가 없으면 400(`A006`)이다.
+빠진 정보는 400(`A009`)이고 ``error.data[0]``의 `field`·``reason``으로 어떤 항목인지 알려 준다. 이미지가 없으면 400(`A006`)이다.
 이미 게시된 숙소도 조건을 다시 검사한 뒤 200을 응답한다.
 
 .요청

@@ -6,9 +6,9 @@
 
 | 작업 | 메서드와 경로 | 성공 응답 |
 |---|---|---|
-| 조회 기록 추가·갱신 | `POST /api/v1/members/recently-viewed/{accommodationId}` | 200, `{"success":true}` |
+| 조회 기록 추가·갱신 | `POST /api/v1/members/recently-viewed/{accommodationId}` | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 | 목록 조회 | `GET /api/v1/members/recently-viewed` | 200, `data.accommodations`·`data.total_count` |
-| 기록 삭제 | `DELETE /api/v1/members/recently-viewed/{accommodationId}` | 200, `{"success":true}` |
+| 기록 삭제 | `DELETE /api/v1/members/recently-viewed/{accommodationId}` | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 
 `accommodationId`에는 **숙소 ID**를 넣는다. 별도의 기록 ID나 위시리스트 연결 ID가 아니다. POST와 DELETE의 요청 본문은 없다.
 
@@ -48,11 +48,12 @@
 
 ```json
 {
-  "success": true,
+  "result": "SUCCESS",
   "data": {
     "accommodations": [],
     "total_count": 0
-  }
+  },
+  "error": null
 }
 ```
 

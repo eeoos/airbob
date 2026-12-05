@@ -25,17 +25,18 @@
 공개 조회는 **그룹과 코드가 모두 활성**인 항목만 반환한다. 비활성 그룹이나 활성 코드가 없는 그룹은 다음과 같이 성공한다.
 
 ```json
-{"success": true, "data": []}
+{"result": "SUCCESS", "data": [], "error": null}
 ```
 
 그룹 자체가 없으면 빈 배열이 아니라 **404/CC001**이다. 공개 결과에는 `code`, `name`, `sort_order`만 있고 설명·활성 상태는 없다.
 
 ```json
 {
-  "success": true,
+  "result": "SUCCESS",
   "data": [
     {"code": "WIFI", "name": "무선 인터넷", "sort_order": 1}
-  ]
+  ],
+  "error": null
 }
 ```
 

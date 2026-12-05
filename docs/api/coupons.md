@@ -44,7 +44,7 @@
 
 `POST /api/v1/coupons/{couponId}/issue`
 
-본문과 회원 ID 입력은 없다. 현재 로그인한 회원에게 발급하며 성공은 **201**과 `{"success":true}`다. 캠페인별로 한 번만 발급받는다.
+본문과 회원 ID 입력은 없다. 현재 로그인한 회원에게 발급하며 성공은 **201**과 `{"result":"SUCCESS","data":null,"error":null}`다. 캠페인별로 한 번만 발급받는다.
 
 | HTTP / 코드 | 의미와 대응 |
 |---|---|
@@ -85,7 +85,7 @@ CP012에는 `Retry-After` 헤더가 없으며 품절로 표시하면 안 된다.
 생성 응답 예시:
 
 ```json
-{"success":true,"data":{"id":101}}
+{"result":"SUCCESS","data":{"id":101},"error":null}
 ```
 
 이름·할인 종류·할인 값·발급 및 사용 시각 4개·활성 여부·전체 수량은 필수다. 이름은 빈 값·공백만으로 지정할 수 없으며 이름과 설명은 최대 255자다. 설명·최소 금액·최대 할인액은 생략하거나 null로 보낼 수 있다.
@@ -115,6 +115,6 @@ CP012에는 `Retry-After` 헤더가 없으며 품절로 표시하면 안 된다.
 
 수량 전용 경로는 `PATCH /api/v1/admin/coupons/{couponId}/quantity`, 본문은 `{"total_quantity":200}`이다. 증가분이 아닌 **목표 전체 수량**이다. 미준비 상태는 전체 수량만 변경하며, 준비 상태는 재고도 함께 조정한다. 같은 수량을 다시 보내도 시작 전·발급 내역 없음 조건을 검사한다. 이 경로의 누락·null·0·음수는 400/C001이다.
 
-`DELETE /api/v1/admin/coupons/{couponId}`는 시작 전이며 발급 내역이 없는 캠페인과 미발급 재고를 삭제한다. 본문은 없고 조건 위반은 409/CP014, 삭제 후 재요청은 404/CP001이다. 수정·수량 변경·준비·삭제 성공은 모두 **200**과 `{"success":true}`다.
+`DELETE /api/v1/admin/coupons/{couponId}`는 시작 전이며 발급 내역이 없는 캠페인과 미발급 재고를 삭제한다. 본문은 없고 조건 위반은 409/CP014, 삭제 후 재요청은 404/CP001이다. 수정·수량 변경·준비·삭제 성공은 모두 **200**과 `{"result":"SUCCESS","data":null,"error":null}`다.
 
 로그인하지 않으면 401/M004, 활성 ADMIN이 아니면 403/M006이다. 운영 점검은 [쿠폰 운영 안내](../operations/coupon-issuance-operations.md), 시간 계약은 [쿠폰 UTC 계약](../operations/coupon-time-contract.md)을 따른다.

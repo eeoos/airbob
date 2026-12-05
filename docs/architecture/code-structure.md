@@ -40,7 +40,7 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
 | 이전 위치 | 현재 위치 |
 |---|---|
 | `common.exception`(`BaseException`, `ErrorCode`, `InvalidInputException`, `AdminAccessDeniedException`) | `core.support.error` (예외 통합에서 `ErrorCode`는 `ErrorType`과 코드 이름 enum `ErrorCode`로 나뉘었고, `BaseException`과 그 하위 예외는 `CoreException(ErrorType)`으로 합쳐져 삭제됐다) |
-| `common.dto`(`ApiResponse`, `ErrorResponse`) | `core.support.response` |
+| `common.dto`(`ApiResponse`, `ErrorResponse`) | `core.support.response` (응답 형식 전환에서 `ErrorResponse`는 템플릿의 `ErrorMessage`로 바뀌어 `core.support.error`로 옮겨졌다) |
 | `cursor.*` | `core.support.cursor.*` |
 | `common.context`(`UserContext`, `UserInfo`) | `core.support.context` (PR 17d. 이력 엔티티가 읽으므로 `core.api.security`가 아니라 support에 둔다) |
 | `common.domain.BaseEntity`, `common.history.*` | `core.support.persistence`, `core.support.persistence.history` (PR 17d. 템플릿은 `storage.db.core`에 두며, 엔티티를 storage/db-core로 옮기는 선택 단계에서 함께 옮긴다) |
@@ -216,7 +216,7 @@ kr.kro.airbob
 ├─ core.domain.<도메인>                    @Service(Business), @Component(Implement),
 │   │                                      엔티티, 도메인 enum·예외·record
 │   └─ repository/                         Spring Data, QueryDSL, projection (Data Access)
-└─ core.support.{error,response,cursor,  CoreException·ErrorType·ErrorCode, ApiResponse, 커서 페이징,
+└─ core.support.{error,response,cursor,  CoreException·ErrorType·ErrorCode·ErrorMessage, ApiResponse, 커서 페이징,
        context,persistence,monitoring,    요청 사용자, BaseEntity·이력 기반, 쿼리 수 측정, 검증,
        validation,messaging}              통합 이벤트·outbox·Kafka 인프라(PR 17f)
 ```
@@ -309,12 +309,14 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **버전은 `gradle/libs.versions.toml`로 관리한다.** `gradle.properties`는 git에 올리지 않는 로컬 JDK 설정 파일이기 때문이다.
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지한다.**
 - **spring-javaformat, Spring Boot 4/Java 25 업그레이드, 테스트 태그 체계는 템플릿 구조 이전([이전 기록](migration-history.md))에 넣지 않았다.**
-- **API 응답 포맷(`ApiResponse`)과 OpenAPI 스냅샷은 구조를 옮기는 동안 바꾸지 않았다.**
-  응답 포맷은 예외 통합이 끝난 뒤 템플릿 형식(`result`, `ErrorMessage`)으로 바꿀 예정이다. 프론트엔드와 함께 배포해야 하는 계약 변경이라 시점을 따로 정한다([이전 기록](migration-history.md)).
+- **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
+  템플릿과 다른 점은 두 가지다.
+  - `ErrorMessage`는 응답 DTO 관례대로 record로 둔다. JSON은 같다.
+  - 템플릿은 `error.data`의 모양을 정하지 않는다. airbob은 필드 오류만 data로 보내고, 입력 검증(C001)과 숙소 게시 검증(A009) 모두 `ErrorField(field, reason)` 목록으로 담는다. 거절한 입력 값은 돌려주지 않는다.
 - **예외는 템플릿 모델(`CoreException(ErrorType)`)을 따른다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지, `LogLevel`), `CoreException`, `ApiControllerAdvice`가 템플릿 모양이다. 예외를 고르는 규칙은 [코딩 컨벤션의 설계](../development/coding-convention.md#설계)에 있다. `BaseException`을 상속하던 예외 클래스 85개를 이 모델로 합쳤다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
   - `CoreException`에 원인 예외를 받는 생성자를 하나 더 둔다. 로그가 스택 트레이스를 찍을 때 바꿔 던진 예외의 원인이 함께 보이게 하기 위해서다.
   - `LogLevel`은 HTTP 상태로 정한다. 500은 ERROR(서버 결함, 사람이 바로 봄), 503은 WARN(일시적인 의존성 장애·경합), 4xx는 INFO(클라이언트 오류는 정상 흐름)다. `ErrorCodeContractTest`가 확인한다.
   - INFO는 스택 트레이스 없이 코드와 메시지 한 줄만 남긴다. 템플릿은 모든 레벨에서 남기지만, 예상된 4xx의 스택 트레이스는 원인을 알려 주지 않고 운영 로그만 키운다. WARN은 원인 예외가 있을 때만(ES 장애처럼) 원인까지 스택 트레이스를 남기고, 원인 없는 경합·준비 중 거절(CP011·CP012·R025·R026·P007)은 한 줄만 남긴다. ERROR는 템플릿처럼 언제나 남긴다.
   - 이 로그 정책은 `ApiControllerAdvice`의 공통 `CoreException` 처리기의 것이다. 재고 잠금 경합(R025)은 분류기가 NOWAIT 경합을 확인한 뒤 원인 없이 던져 WARN 한 줄로 남고, 처리기가 `Retry-After: 1`을 붙인다. 숙소 행 경합은 JPA 조회라서 처리기보다 먼저 Hibernate `SqlExceptionHelper`가 같은 경합을 WARN(`3572/HY000`)과 ERROR(DB 메시지)로 남긴다. 예외 통합 전부터 있던 동작이고, 확인된 NOWAIT만 거르는 방법은 로직 검증 트랙에서 다룬다.
-  - 필드 오류(A009)는 템플릿의 `CoreException(ErrorType, Object data)`로 `ErrorField(field, reason)`를 넘긴다. 응답 형식을 바꾸기 전까지 처리기가 data를 응답의 `errors[]`로 옮기고, 로그 한 줄에도 data를 붙인다.
+  - 필드 오류(A009)는 템플릿의 `CoreException(ErrorType, Object data)`로 `ErrorField(field, reason)` 목록을 넘긴다. 처리기는 템플릿처럼 data를 그대로 응답의 `error.data`에 싣고, 로그 한 줄에도 data를 붙인다.
