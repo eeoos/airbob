@@ -29,6 +29,8 @@ import org.springframework.transaction.TransactionStatus;
 
 import kr.kro.airbob.core.domain.settlement.repository.SettlementHistoryRepository;
 import kr.kro.airbob.core.domain.settlement.repository.SettlementRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("정산 시간 정책 테스트")
@@ -93,7 +95,8 @@ class SettlementServiceTest {
 		given(settlementRepository.findByIdForUpdate(1L)).willReturn(Optional.of(settlement));
 
 		assertThatThrownBy(() -> settlementService.markPaid(1L))
-			.isInstanceOf(SettlementMonthNotClosedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SETTLEMENT_MONTH_NOT_CLOSED));
 		assertThat(settlement.isPaid()).isFalse();
 		assertThat(settlement.getSettledAt()).isNull();
 	}

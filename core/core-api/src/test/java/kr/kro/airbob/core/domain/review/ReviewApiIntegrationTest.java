@@ -142,7 +142,8 @@ class ReviewApiIntegrationTest {
 	void createUpdateDeleteAndRecreateMaintainThePublishedAggregate() {
 		long id = create();
 		assertThat(id).isPositive();
-		assertThatThrownBy(this::create).isInstanceOf(ReviewAlreadyExistsException.class);
+		assertThatThrownBy(this::create).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_ALREADY_EXISTS));
 		service.updateReviewContent(id, "수정 본문", null, 10L);
 		assertThat(jdbc.queryForMap("SELECT rating, content FROM review WHERE id = ?", id))
 			.containsEntry("rating", 3).containsEntry("content", "수정 본문");
@@ -151,9 +152,11 @@ class ReviewApiIntegrationTest {
 			.isEqualTo(1024);
 		assertSummaryMatchesPublishedRows();
 		service.deleteReview(id, 10L);
-		assertThatThrownBy(() -> service.deleteReview(id, 10L)).isInstanceOf(ReviewNotFoundException.class);
+		assertThatThrownBy(() -> service.deleteReview(id, 10L)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
 		assertThatThrownBy(() -> service.updateReviewContent(id, "삭제 후 수정", null, 10L))
-			.isInstanceOf(ReviewUpdateForbiddenException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_UPDATE_FORBIDDEN));
 		assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id = ?", String.class, id)).isEqualTo("DELETE");
 		assertSummaryMatchesPublishedRows();
 		assertThat(create()).isNotEqualTo(id);
@@ -167,7 +170,8 @@ class ReviewApiIntegrationTest {
 		if (status == ReservationStatus.CONFIRMED || status == ReservationStatus.CANCELLATION_FAILED) {
 			assertThat(create()).isPositive();
 		} else {
-			assertThatThrownBy(this::create).isInstanceOf(ReviewCreationForbiddenException.class);
+			assertThatThrownBy(this::create).isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_CREATION_DENIED));
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review", Long.class)).isZero();
 		}
 	}
@@ -176,22 +180,28 @@ class ReviewApiIntegrationTest {
 	void futureCheckoutAndAnotherGuestDoNotGrantCreationRights() {
 		jdbc.update("UPDATE reservation SET check_out_at = ?",
 			LocalDateTime.ofInstant(NOW.plusNanos(1000), ZoneOffset.UTC));
-		assertThatThrownBy(this::create).isInstanceOf(ReviewCreationForbiddenException.class);
+		assertThatThrownBy(this::create).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_CREATION_DENIED));
 		jdbc.update("UPDATE reservation SET check_out_at = ?, guest_id = 20",
 			LocalDateTime.ofInstant(NOW, ZoneOffset.UTC));
-		assertThatThrownBy(this::create).isInstanceOf(ReviewCreationForbiddenException.class);
+		assertThatThrownBy(this::create).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_CREATION_DENIED));
 	}
 
 	@Test
 	void ownersAreCheckedBeforeMutationAndHiddenReviewsCannotBeEditedOrDeleted() {
 		long id = create();
 		assertThatThrownBy(() -> service.updateReviewContent(id, "타인의 수정", 1, 20L))
-			.isInstanceOf(ReviewNotFoundException.class);
-		assertThatThrownBy(() -> service.deleteReview(id, 20L)).isInstanceOf(ReviewNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
+		assertThatThrownBy(() -> service.deleteReview(id, 20L)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
 		jdbc.update("UPDATE review SET status = 'HIDDEN' WHERE id = ?", id);
 		assertThatThrownBy(() -> service.updateReviewContent(id, "숨긴 리뷰", null, 10L))
-			.isInstanceOf(ReviewUpdateForbiddenException.class);
-		assertThatThrownBy(() -> service.deleteReview(id, 10L)).isInstanceOf(ReviewNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_UPDATE_FORBIDDEN));
+		assertThatThrownBy(() -> service.deleteReview(id, 10L)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
 	}
 
 	@ParameterizedTest
@@ -322,12 +332,14 @@ class ReviewApiIntegrationTest {
 			new byte[] {1});
 		given(uploader.upload(file, "reviews/" + id)).willReturn("https://example.invalid/review.png");
 		assertThatThrownBy(() -> imageService.uploadReviewImages(id, List.of(file), 20L))
-			.isInstanceOf(ReviewNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
 		var uploaded = imageService.uploadReviewImages(id, List.of(file), 10L);
 		long imageId = uploaded.getFirst().id();
 		assertThat(uploaded.getFirst().imageUrl()).isEqualTo("https://example.invalid/review.png");
 		assertThatThrownBy(() -> imageService.deleteReviewImage(id, imageId, 20L))
-			.isInstanceOf(kr.kro.airbob.core.domain.review.ReviewAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_ACCESS_DENIED));
 		assertThatThrownBy(() -> imageService.deleteReviewImage(id + 100, imageId, 10L))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT));
@@ -335,7 +347,8 @@ class ReviewApiIntegrationTest {
 		imageService.deleteReviewImage(id, imageId, 10L);
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_image", Long.class)).isZero();
 		assertThatThrownBy(() -> imageService.deleteReviewImage(id, imageId, 10L))
-			.isInstanceOf(kr.kro.airbob.core.domain.review.ReviewAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_ACCESS_DENIED));
 	}
 
 	private List<String> concurrently(List<Callable<String>> actions) throws Exception {

@@ -30,6 +30,7 @@ import org.testcontainers.utility.DockerImageName;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
 import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
@@ -134,14 +135,17 @@ class CommonCodeAdminServiceIntegrationTest {
 	void invalidCases() {
 		assertThatThrownBy(() -> adminService.create(CommonCodeGroups.AMENITY_TYPE,
 			new NewCommonCode("WIFI", "중복", null, 1, true)))
-			.isInstanceOf(CommonCodeDuplicateException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_DUPLICATE));
 
 		assertThatThrownBy(() -> adminService.getAll("NOT_A_GROUP"))
-			.isInstanceOf(CommonCodeGroupNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 
 		assertThatThrownBy(() -> adminService.update(CommonCodeGroups.AMENITY_TYPE, "NOPE",
 			new CommonCodePatch("x", null, null, null)))
-			.isInstanceOf(CommonCodeNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_NOT_FOUND));
 	}
 
 	@Test
@@ -180,7 +184,8 @@ class CommonCodeAdminServiceIntegrationTest {
 	void rejectDuplicateGroup() {
 		assertThatThrownBy(() -> adminService.createGroup(
 			new NewCommonCodeGroup("amenity_type", "중복 그룹", null, true)))
-			.isInstanceOf(CommonCodeGroupDuplicateException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_DUPLICATE));
 	}
 
 	@Test
@@ -270,7 +275,8 @@ class CommonCodeAdminServiceIntegrationTest {
 	void rejectMissingGroupUpdate() {
 		assertThatThrownBy(() -> adminService.updateGroup(
 			"MISSING_GROUP", new CommonCodeGroupPatch("새 이름", null, null)))
-			.isInstanceOf(CommonCodeGroupNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 	}
 
 	@Test
@@ -302,11 +308,13 @@ class CommonCodeAdminServiceIntegrationTest {
 		var groups = race(
 			() -> adminService.createGroup(new NewCommonCodeGroup("DOC_RACE_GROUP", "동시 그룹", null, null)));
 		assertThat(groups.stream().filter(CommonCodeGroupDetail.class::isInstance)).hasSize(1);
-		assertThat(groups.stream().filter(CommonCodeGroupDuplicateException.class::isInstance)).hasSize(7);
+		assertThat(groups.stream().filter(result -> result instanceof CoreException exception
+			&& exception.getErrorType() == ErrorType.COMMON_CODE_GROUP_DUPLICATE)).hasSize(7);
 		var codes = race(
 			() -> adminService.create("DOC_RACE_GROUP", new NewCommonCode("RACE_CODE", "동시 코드", null, null, null)));
 		assertThat(codes.stream().filter(CommonCodeDetail.class::isInstance)).hasSize(1);
-		assertThat(codes.stream().filter(CommonCodeDuplicateException.class::isInstance)).hasSize(7);
+		assertThat(codes.stream().filter(result -> result instanceof CoreException exception
+			&& exception.getErrorType() == ErrorType.COMMON_CODE_DUPLICATE)).hasSize(7);
 		assertThat(adminService.getAll("DOC_RACE_GROUP")).hasSize(1);
 	}
 
@@ -315,13 +323,15 @@ class CommonCodeAdminServiceIntegrationTest {
 		AtomicLong nanos = new AtomicLong();
 		var cached = CommonCodeReader.withTicker(groupRepository, commonCodeRepository, nanos::get);
 		assertThatThrownBy(() -> cached.readActiveCodes("DOC_CACHE_GROUP"))
-			.isInstanceOf(CommonCodeGroupNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 		adminService.createGroup(new NewCommonCodeGroup("DOC_CACHE_GROUP", "캐시 그룹", null, false));
 		adminService.create("DOC_CACHE_GROUP", new NewCommonCode("WIFI", "와이파이", null, 0, true));
 		assertThat(adminService.getAll("DOC_CACHE_GROUP")).hasSize(1);
 		nanos.addAndGet(Duration.ofSeconds(59).toNanos());
 		assertThatThrownBy(() -> cached.readActiveCodes("DOC_CACHE_GROUP"))
-			.isInstanceOf(CommonCodeGroupNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 		nanos.addAndGet(Duration.ofSeconds(2).toNanos());
 		assertThat(cached.readActiveCodes("DOC_CACHE_GROUP")).isEmpty();
 		adminService.updateGroup("DOC_CACHE_GROUP", new CommonCodeGroupPatch(null, null, true));
@@ -355,7 +365,8 @@ class CommonCodeAdminServiceIntegrationTest {
 		assertThat(adminService.getAll("DOC_PATCH_GROUP")).containsExactly(updated);
 		assertThatThrownBy(
 			() -> adminService.update("DOC_MISSING_GROUP", "WIFI", new CommonCodePatch(null, null, null, null)))
-			.isInstanceOf(CommonCodeNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_NOT_FOUND));
 	}
 
 	@Test

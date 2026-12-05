@@ -32,6 +32,8 @@ import org.testcontainers.utility.DockerImageName;
 import jakarta.persistence.EntityManager;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.monitoring.QueryCountContext;
 import kr.kro.airbob.core.support.monitoring.QueryCountContextHolder;
 import kr.kro.airbob.core.support.monitoring.SqlQueryType;
@@ -146,9 +148,11 @@ class WishlistDeleteIntegrationTest {
 		Fixture fixture = createFixture(1);
 
 		assertThatThrownBy(() -> wishlistService.deleteWishlist(Long.MAX_VALUE, ownerId))
-			.isInstanceOf(WishlistNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertThatThrownBy(() -> wishlistService.deleteWishlist(fixture.targetWishlistId(), ownerId + 1))
-			.isInstanceOf(WishlistAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCESS_DENIED));
 		assertThat(jdbcTemplate.queryForObject(
 			"SELECT COUNT(*) FROM wishlist_accommodation WHERE wishlist_id = ?",
 			Long.class,

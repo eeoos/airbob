@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.settlement.repository.SettlementRepository;
 import kr.kro.airbob.core.domain.settlement.repository.projection.SettlementStatusSum;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /** 정산 조회 구현 컴포넌트. */
@@ -18,12 +20,14 @@ public class SettlementReader {
 	private final SettlementRepository settlementRepository;
 
 	public Settlement read(Long settlementId) {
-		return settlementRepository.findById(settlementId).orElseThrow(SettlementNotFoundException::new);
+		return settlementRepository.findById(settlementId)
+			.orElseThrow(() -> new CoreException(ErrorType.SETTLEMENT_NOT_FOUND));
 	}
 
 	/** 정산 행을 FOR UPDATE로 잠근다. */
 	public Settlement readForUpdate(Long settlementId) {
-		return settlementRepository.findByIdForUpdate(settlementId).orElseThrow(SettlementNotFoundException::new);
+		return settlementRepository.findByIdForUpdate(settlementId)
+			.orElseThrow(() -> new CoreException(ErrorType.SETTLEMENT_NOT_FOUND));
 	}
 
 	/** 월 정산을 호스트 ID 오름차순으로 읽는다. status가 null이면 모든 상태를 읽는다. */

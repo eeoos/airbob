@@ -21,6 +21,8 @@ import com.github.benmanes.caffeine.cache.Ticker;
 
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공통 코드 Reader 단위 테스트")
@@ -71,9 +73,11 @@ class CommonCodeReaderTest {
 		given(groupRepository.findById("NOT_A_GROUP")).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> commonCodeReader.readActiveCodes("NOT_A_GROUP"))
-			.isInstanceOf(CommonCodeGroupNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 		assertThatThrownBy(() -> commonCodeReader.readActiveCodes("NOT_A_GROUP"))
-			.isInstanceOf(CommonCodeGroupNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 
 		then(groupRepository).should(times(1)).findById("NOT_A_GROUP");
 		then(commonCodeRepository).shouldHaveNoInteractions();
@@ -101,11 +105,13 @@ class CommonCodeReaderTest {
 			.willReturn(List.of(code));
 
 		assertThatThrownBy(() -> commonCodeReader.readActiveCodes("TTL_GROUP"))
-			.isInstanceOf(CommonCodeGroupNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 
 		ticker.advance(Duration.ofSeconds(59));
 		assertThatThrownBy(() -> commonCodeReader.readActiveCodes("TTL_GROUP"))
-			.isInstanceOf(CommonCodeGroupNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 
 		ticker.advance(Duration.ofSeconds(2));
 		assertThat(commonCodeReader.readActiveCodes("TTL_GROUP"))

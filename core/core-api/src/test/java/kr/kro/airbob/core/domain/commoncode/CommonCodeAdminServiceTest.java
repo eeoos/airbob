@@ -17,6 +17,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공통 코드 관리 서비스 단위 테스트")
@@ -44,7 +46,8 @@ class CommonCodeAdminServiceTest {
 
 		assertThatThrownBy(() -> adminService.createGroup(
 			new NewCommonCodeGroup("race_group", "경쟁 그룹", null, true)))
-			.isInstanceOf(CommonCodeGroupDuplicateException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_DUPLICATE));
 	}
 
 	@Test
@@ -58,7 +61,8 @@ class CommonCodeAdminServiceTest {
 
 		assertThatThrownBy(() -> adminService.create("AMENITY_TYPE",
 			new NewCommonCode("WIFI", "무선 인터넷", null, 1, true)))
-			.isInstanceOf(CommonCodeDuplicateException.class)
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_DUPLICATE))
 			.hasCause(duplicateKey);
 	}
 

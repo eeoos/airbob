@@ -176,7 +176,8 @@ class MemberAdminServiceTest {
 
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 10L, MemberRole.ADMIN, "운영 관리자 지정"))
-			.isInstanceOf(MemberNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
 	}
 
 	@Test
@@ -188,7 +189,8 @@ class MemberAdminServiceTest {
 
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 10L, MemberRole.ADMIN, "운영 관리자 지정"))
-			.isInstanceOf(MemberNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
 	}
 
 	@Test
@@ -199,7 +201,8 @@ class MemberAdminServiceTest {
 
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 1L, MemberRole.MEMBER, "자기 권한 회수"))
-			.isInstanceOf(MemberRoleChangeNotAllowedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_ROLE_CHANGE_NOT_ALLOWED));
 
 		then(memberRepository).should().findAllByIdForUpdate(List.of(1L));
 		then(memberHistoryRepository).shouldHaveNoInteractions();

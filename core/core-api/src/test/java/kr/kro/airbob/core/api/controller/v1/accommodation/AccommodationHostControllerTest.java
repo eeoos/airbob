@@ -70,14 +70,12 @@ import kr.kro.airbob.core.domain.accommodation.NewAddress;
 import kr.kro.airbob.core.domain.accommodation.NewAmenity;
 import kr.kro.airbob.core.domain.accommodation.NewOccupancyPolicy;
 import kr.kro.airbob.core.domain.accommodation.PublishingFieldRequiredException;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupNotFoundException;
 import kr.kro.airbob.core.domain.image.EmptyImageFileException;
 import kr.kro.airbob.core.domain.image.ImageNotFoundException;
 import kr.kro.airbob.core.domain.image.ImageUploadException;
 import kr.kro.airbob.core.domain.image.InsufficientImageCountException;
 import kr.kro.airbob.core.domain.image.InvalidImageFormatException;
 import kr.kro.airbob.core.domain.image.StoredImage;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
@@ -131,7 +129,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("세션 회원이 없거나 활성 상태가 아니면 404(M001)로 응답한다")
 		void rejectsInactiveMember() throws Exception {
-			willThrow(new MemberNotFoundException()).given(accommodationCommandService).createAccommodation(MEMBER_ID);
+			willThrow(new CoreException(ErrorType.MEMBER_NOT_FOUND)).given(accommodationCommandService)
+				.createAccommodation(MEMBER_ID);
 
 			documentError(mockMvc.perform(post(ACCOMMODATIONS).cookie(SESSION)), ErrorType.MEMBER_NOT_FOUND,
 				"세션 회원이 없거나 활성 상태가 아님");
@@ -193,7 +192,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 					"amenity_infos[].name이 AMENITY_TYPE의 활성 코드가 아님"),
 				Arguments.of(new AccommodationLocationResolutionException(),
 					ErrorType.ACCOMMODATION_LOCATION_RESOLUTION_FAILED, "주소로 좌표나 시간대를 계산하지 못함"),
-				Arguments.of(new CommonCodeGroupNotFoundException(), ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
+				Arguments.of(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND),
+					ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
 					"ACCOMMODATION_TYPE이나 AMENITY_TYPE 공통 코드 그룹이 없음"),
 				Arguments.of(new CoreException(ErrorType.INVALID_INPUT_VALUE),
 					ErrorType.INVALID_INPUT_VALUE,

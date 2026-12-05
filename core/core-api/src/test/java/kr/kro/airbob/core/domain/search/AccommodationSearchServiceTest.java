@@ -123,7 +123,8 @@ class AccommodationSearchServiceTest {
 			request.toCondition(new AccommodationSearchRequest.MapBounds()),
 			PageRequest.of(0, 18),
 			null))
-			.isInstanceOf(SearchUnavailableException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
 		then(wishlistReader).shouldHaveNoInteractions();
 	}
 
@@ -165,7 +166,8 @@ class AccommodationSearchServiceTest {
 			request.toCondition(new AccommodationSearchRequest.MapBounds()),
 			PageRequest.of(0, 18),
 			null))
-			.isInstanceOf(SearchUnavailableException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
 		then(wishlistReader).shouldHaveNoInteractions();
 	}
 

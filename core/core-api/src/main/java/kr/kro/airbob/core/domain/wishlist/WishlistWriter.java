@@ -8,6 +8,8 @@ import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistAccommodationRepository;
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -39,7 +41,7 @@ public class WishlistWriter {
 	public WishlistAccommodation addAccommodation(Wishlist wishlist, Accommodation accommodation) {
 		if (wishlistAccommodationRepository.existsByWishlistIdAndAccommodationId(
 			wishlist.getId(), accommodation.getId())) {
-			throw new WishlistAccommodationDuplicateException();
+			throw new CoreException(ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE);
 		}
 
 		WishlistAccommodation saved = wishlistAccommodationRepository.save(WishlistAccommodation.builder()

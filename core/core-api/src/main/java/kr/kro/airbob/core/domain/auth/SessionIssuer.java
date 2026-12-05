@@ -5,6 +5,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberReader;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -22,7 +24,7 @@ public class SessionIssuer {
 		Member member = memberReader.readActiveForUpdate(memberId);
 
 		if (!member.hasPasswordHash(verifiedPasswordHash)) {
-			throw new InvalidPasswordException();
+			throw new CoreException(ErrorType.INVALID_PASSWORD);
 		}
 
 		return sessionWriter.create(memberId);

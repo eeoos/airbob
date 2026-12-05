@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
@@ -39,6 +40,8 @@ import kr.kro.airbob.core.domain.review.repository.ReviewImageRepository;
 import kr.kro.airbob.core.domain.review.repository.ReviewRepository;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("리뷰 서비스 단위 테스트")
@@ -105,7 +108,8 @@ class ReviewServiceTest {
 		given(reservationRepository.existsPastCompletedReservationByGuest(1L, 2L, now)).willReturn(false);
 
 		assertThatThrownBy(() -> reviewService.createReview(1L, 5, "후기", 2L))
-			.isInstanceOf(ReviewCreationForbiddenException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_CREATION_DENIED));
 		then(reviewRepository).shouldHaveNoInteractions();
 		then(summaryRepository).shouldHaveNoInteractions();
 		then(searchRefreshPublisher).shouldHaveNoInteractions();
@@ -126,7 +130,8 @@ class ReviewServiceTest {
 			.willReturn(true);
 
 		assertThatThrownBy(() -> reviewService.createReview(1L, 5, "후기", 2L))
-			.isInstanceOf(ReviewAlreadyExistsException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_ALREADY_EXISTS));
 		then(reviewRepository).should(never()).save(any(Review.class));
 		then(summaryRepository).shouldHaveNoInteractions();
 		then(searchRefreshPublisher).shouldHaveNoInteractions();

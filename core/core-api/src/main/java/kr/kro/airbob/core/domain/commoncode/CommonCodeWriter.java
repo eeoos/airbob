@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -20,7 +22,7 @@ public class CommonCodeWriter {
 	public CommonCodeGroup createGroup(NewCommonCodeGroup newGroup) {
 		String groupCode = CommonCodeGroup.normalizeGroupCode(newGroup.groupCode());
 		if (groupRepository.existsById(groupCode)) {
-			throw new CommonCodeGroupDuplicateException();
+			throw new CoreException(ErrorType.COMMON_CODE_GROUP_DUPLICATE);
 		}
 
 		CommonCodeGroup group = CommonCodeGroup.builder()
@@ -32,7 +34,7 @@ public class CommonCodeWriter {
 		try {
 			groupRepository.insert(group);
 		} catch (DataIntegrityViolationException exception) {
-			throw new CommonCodeGroupDuplicateException(exception);
+			throw new CoreException(ErrorType.COMMON_CODE_GROUP_DUPLICATE, exception);
 		}
 		return group;
 	}
@@ -41,7 +43,7 @@ public class CommonCodeWriter {
 	public CommonCode createCode(String groupCode, NewCommonCode newCode) {
 		String code = CommonCode.normalizeCode(newCode.code());
 		if (commonCodeRepository.existsById(new CommonCodeId(groupCode, code))) {
-			throw new CommonCodeDuplicateException();
+			throw new CoreException(ErrorType.COMMON_CODE_DUPLICATE);
 		}
 
 		CommonCode commonCode = CommonCode.builder()
@@ -55,7 +57,7 @@ public class CommonCodeWriter {
 		try {
 			commonCodeRepository.insert(commonCode);
 		} catch (DataIntegrityViolationException exception) {
-			throw new CommonCodeDuplicateException(exception);
+			throw new CoreException(ErrorType.COMMON_CODE_DUPLICATE, exception);
 		}
 		return commonCode;
 	}

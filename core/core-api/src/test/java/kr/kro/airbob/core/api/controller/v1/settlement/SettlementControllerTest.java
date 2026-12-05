@@ -43,11 +43,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.settlement.HostSettlementDetail;
 import kr.kro.airbob.core.domain.settlement.HostSettlementTotals;
-import kr.kro.airbob.core.domain.settlement.SettlementAccessDeniedException;
-import kr.kro.airbob.core.domain.settlement.SettlementAlreadyPaidException;
 import kr.kro.airbob.core.domain.settlement.SettlementLine;
-import kr.kro.airbob.core.domain.settlement.SettlementMonthNotClosedException;
-import kr.kro.airbob.core.domain.settlement.SettlementNotFoundException;
 import kr.kro.airbob.core.domain.settlement.SettlementService;
 import kr.kro.airbob.core.domain.settlement.SettlementStatus;
 import kr.kro.airbob.core.domain.settlement.SettlementSummary;
@@ -297,8 +293,9 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new SettlementNotFoundException(), ErrorType.SETTLEMENT_NOT_FOUND, "정산이 없음"),
-				error(new SettlementAccessDeniedException(), ErrorType.SETTLEMENT_ACCESS_DENIED, "다른 회원의 정산"));
+				error(new CoreException(ErrorType.SETTLEMENT_NOT_FOUND), ErrorType.SETTLEMENT_NOT_FOUND, "정산이 없음"),
+				error(new CoreException(ErrorType.SETTLEMENT_ACCESS_DENIED), ErrorType.SETTLEMENT_ACCESS_DENIED,
+					"다른 회원의 정산"));
 		}
 
 		@Test
@@ -611,10 +608,10 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				error(new SettlementNotFoundException(), ErrorType.SETTLEMENT_NOT_FOUND, "정산이 없음"),
-				error(new SettlementAlreadyPaidException(), ErrorType.SETTLEMENT_ALREADY_PAID,
+				error(new CoreException(ErrorType.SETTLEMENT_NOT_FOUND), ErrorType.SETTLEMENT_NOT_FOUND, "정산이 없음"),
+				error(new CoreException(ErrorType.SETTLEMENT_ALREADY_PAID), ErrorType.SETTLEMENT_ALREADY_PAID,
 					"이미 PAID. 같은 정산의 지급 요청이 겹치면 하나만 성공하고 나머지도 이 오류"),
-				error(new SettlementMonthNotClosedException(), ErrorType.SETTLEMENT_MONTH_NOT_CLOSED,
+				error(new CoreException(ErrorType.SETTLEMENT_MONTH_NOT_CLOSED), ErrorType.SETTLEMENT_MONTH_NOT_CLOSED,
 					"정산 월이 UTC 기준 현재 월이거나 그 뒤"));
 		}
 

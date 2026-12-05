@@ -37,11 +37,11 @@ import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
-import kr.kro.airbob.core.domain.member.MemberNotFoundException;
 import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
 import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DataJpaTest(showSql = false)
 @Testcontainers
@@ -101,7 +101,8 @@ class WishlistMutationIntegrationTest {
 	@Test
 	void lifecyclePreservesIdsLengthsAndDeleteSemantics() {
 		long membershipId = add(101);
-		assertThatThrownBy(() -> add(101)).isInstanceOf(WishlistAccommodationDuplicateException.class);
+		assertThatThrownBy(() -> add(101)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE));
 		assertThat(service.createWishlist("여름 여행", 10L)).isNotEqualTo(wishlistId);
 		assertThat(service.updateWishlist(wishlistId, "가".repeat(255), 10L)).isEqualTo(wishlistId);
 		assertThat(service.updateWishlistAccommodation(membershipId,
@@ -113,35 +114,46 @@ class WishlistMutationIntegrationTest {
 			Integer.class, membershipId)).isEqualTo(1024);
 		service.deleteWishlistAccommodation(membershipId, 10L);
 		assertThatThrownBy(() -> service.deleteWishlistAccommodation(membershipId, 10L))
-			.isInstanceOf(WishlistAccommodationAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
 		assertAggregate();
 		add(102);
 		service.deleteWishlist(wishlistId, 10L);
 		assertThat(jdbc.queryForObject("SELECT status FROM wishlist WHERE id = ?", String.class, wishlistId))
 			.isEqualTo("DELETED");
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation", Long.class)).isZero();
-		assertThatThrownBy(() -> service.deleteWishlist(wishlistId, 10L)).isInstanceOf(WishlistNotFoundException.class);
+		assertThatThrownBy(() -> service.deleteWishlist(wishlistId, 10L)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 	}
 
 	@Test
 	void rejectsWrongOwnersMissingResourcesAndUnpublishedAccommodation() {
 		long membershipId = add(101);
 		assertThatThrownBy(() -> service.updateWishlist(wishlistId, "남의 목록", 20L))
-			.isInstanceOf(WishlistAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCESS_DENIED));
 		assertThatThrownBy(() -> service.createWishlistAccommodation(wishlistId, 102L, 20L))
-			.isInstanceOf(WishlistAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCESS_DENIED));
 		assertThatThrownBy(() -> service.updateWishlistAccommodation(membershipId, "남의 메모", 20L))
-			.isInstanceOf(WishlistAccommodationAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
 		assertThatThrownBy(() -> service.deleteWishlistAccommodation(membershipId, 20L))
-			.isInstanceOf(WishlistAccommodationAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
 		assertThatThrownBy(() -> service.updateWishlist(Long.MAX_VALUE, "없는 목록", 10L))
-			.isInstanceOf(WishlistNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		jdbc.update("UPDATE accommodation SET status = 'UNPUBLISHED' WHERE id = 102");
 		assertThatThrownBy(() -> add(102)).isInstanceOf(AccommodationNotFoundException.class);
 		assertThatThrownBy(() -> add(Long.MAX_VALUE)).isInstanceOf(AccommodationNotFoundException.class);
 		jdbc.update("UPDATE member SET status = 'DORMANT' WHERE id = 10");
 		assertThatThrownBy(() -> service.createWishlist("새 목록", 10L))
-			.isInstanceOf(MemberNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
 		assertAggregate();
 	}
 

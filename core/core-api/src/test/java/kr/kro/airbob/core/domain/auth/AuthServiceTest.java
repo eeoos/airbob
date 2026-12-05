@@ -17,6 +17,8 @@ import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.domain.member.MemberStatus;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -50,7 +52,8 @@ class AuthServiceTest {
 			.willReturn(Optional.of(member));
 
 		assertThatThrownBy(() -> authService.login("guest@airbob.test", "password1"))
-			.isInstanceOf(InvalidPasswordException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_PASSWORD));
 		then(sessionIssuer).shouldHaveNoInteractions();
 	}
 

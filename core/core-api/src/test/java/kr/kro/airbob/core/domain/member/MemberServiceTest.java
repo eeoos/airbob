@@ -25,6 +25,8 @@ import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequest;
 import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 
 @ExtendWith(MockitoExtension.class)
@@ -82,7 +84,8 @@ class MemberServiceTest {
 		given(memberRepository.existsByEmail(request.getEmail())).willReturn(true);
 
 		assertThatThrownBy(() -> service.createMember(request.toNewMember()))
-			.isInstanceOf(DuplicatedEmailException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.EMAIL_DUPLICATION));
 
 		then(memberRepository).should(org.mockito.Mockito.never()).save(any(Member.class));
 		then(historyRepository).shouldHaveNoInteractions();
@@ -174,6 +177,7 @@ class MemberServiceTest {
 			.willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getMemberInfo(10L))
-			.isInstanceOf(MemberNotFoundException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
 	}
 }

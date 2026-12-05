@@ -37,15 +37,12 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeDetail;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeDuplicateException;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupDetail;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupDuplicateException;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupNotFoundException;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupPatch;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeNotFoundException;
 import kr.kro.airbob.core.domain.commoncode.CommonCodePatch;
 import kr.kro.airbob.core.domain.commoncode.NewCommonCode;
 import kr.kro.airbob.core.domain.commoncode.NewCommonCodeGroup;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("공통 코드 관리 API")
@@ -188,7 +185,8 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("이미 있는 그룹 코드면 409(CC004)로 응답한다")
 		void rejectsDuplicateGroup() throws Exception {
-			willThrow(new CommonCodeGroupDuplicateException()).given(commonCodeAdminService).createGroup(any());
+			willThrow(new CoreException(ErrorType.COMMON_CODE_GROUP_DUPLICATE)).given(commonCodeAdminService)
+				.createGroup(any());
 
 			documentError(mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"예시 그룹\"}")),
@@ -277,7 +275,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없는 그룹이면 404(CC001)로 응답한다")
 		void rejectsMissingGroup() throws Exception {
-			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeAdminService)
+			willThrow(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND)).given(commonCodeAdminService)
 				.updateGroup(eq("EXAMPLE_GROUP"), any());
 
 			documentError(mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION)
@@ -323,7 +321,8 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없는 그룹이면 404(CC001)로 응답한다")
 		void rejectsMissingGroup() throws Exception {
-			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeAdminService).getAll("MISSING_GROUP");
+			willThrow(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND)).given(commonCodeAdminService)
+				.getAll("MISSING_GROUP");
 
 			documentError(mockMvc.perform(get(CODES, "missing_group").cookie(SESSION)),
 				ErrorType.COMMON_CODE_GROUP_NOT_FOUND, "그룹이 없음");
@@ -415,9 +414,9 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("그룹이 없으면 404(CC001), 같은 그룹에 같은 코드가 있으면 409(CC003)로 응답한다")
 		void rejectsMissingGroupOrDuplicateCode() throws Exception {
-			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeAdminService)
+			willThrow(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND)).given(commonCodeAdminService)
 				.create(eq("MISSING_GROUP"), any());
-			willThrow(new CommonCodeDuplicateException()).given(commonCodeAdminService)
+			willThrow(new CoreException(ErrorType.COMMON_CODE_DUPLICATE)).given(commonCodeAdminService)
 				.create(eq("AMENITY_TYPE"), any());
 			String request = "{\"code\":\"WIFI\",\"name\":\"무선 인터넷\"}";
 
@@ -498,7 +497,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("그룹과 코드 조합이 없으면 404(CC002)로 응답한다")
 		void rejectsMissingCode() throws Exception {
-			willThrow(new CommonCodeNotFoundException()).given(commonCodeAdminService)
+			willThrow(new CoreException(ErrorType.COMMON_CODE_NOT_FOUND)).given(commonCodeAdminService)
 				.update(eq("MISSING_GROUP"), eq("wifi"), any());
 
 			documentError(mockMvc.perform(patch(CODE, "missing_group", "wifi").cookie(SESSION)

@@ -31,9 +31,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.member.DuplicatedEmailException;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.member.NewMember;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("회원 API")
@@ -123,7 +123,7 @@ class MemberControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("이미 등록된 이메일이면 409(M002)로 응답한다")
 		void rejectsDuplicateEmail() throws Exception {
-			willThrow(new DuplicatedEmailException()).given(memberService).createMember(any());
+			willThrow(new CoreException(ErrorType.EMAIL_DUPLICATION)).given(memberService).createMember(any());
 
 			documentError(mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
 				.content(

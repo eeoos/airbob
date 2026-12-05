@@ -46,6 +46,7 @@ import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
@@ -126,7 +127,7 @@ class MemberProfileReadQueryIntegrationTest {
 		Statistics statistics = prepareMeasurement();
 
 		assertThatThrownBy(() -> service.getMemberInfo(41L))
-			.isInstanceOfSatisfying(MemberNotFoundException.class,
+			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
 		assertReadQuery(statistics);
 	}
@@ -134,7 +135,8 @@ class MemberProfileReadQueryIntegrationTest {
 	@Test
 	void rejectsUnknownMemberInsteadOfReturningAnotherActiveProfile() {
 		Statistics statistics = prepareMeasurement();
-		assertThatThrownBy(() -> service.getMemberInfo(999L)).isInstanceOf(MemberNotFoundException.class);
+		assertThatThrownBy(() -> service.getMemberInfo(999L)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
 		assertReadQuery(statistics);
 	}
 

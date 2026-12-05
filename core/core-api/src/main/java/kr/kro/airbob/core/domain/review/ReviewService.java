@@ -21,6 +21,8 @@ import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPubl
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -66,7 +68,7 @@ public class ReviewService {
 		Review review = lockReviewByIdAndAuthorId(reviewId, memberId);
 
 		if (review.getStatus() != ReviewStatus.PUBLISHED) {
-			throw new ReviewUpdateForbiddenException();
+			throw new CoreException(ErrorType.REVIEW_UPDATE_FORBIDDEN);
 		}
 
 		review.updateContent(content);
@@ -92,7 +94,7 @@ public class ReviewService {
 		// 이미 삭제/숨김된 리뷰는 삭제 대상이 아니다.
 		// 가드가 없으면 재요청 시 removeReview 가 중복 호출되어 요약 집계가 어긋남
 		if (review.getStatus() != ReviewStatus.PUBLISHED) {
-			throw new ReviewNotFoundException();
+			throw new CoreException(ErrorType.REVIEW_NOT_FOUND);
 		}
 
 		review.deleteByUser();
@@ -141,11 +143,11 @@ public class ReviewService {
 		// 예약한 사용자인지와 체크아웃까지 완료했는지 확인
 		if (!reservationReader.existsPastCompletedReservationByGuest(
 			accommodationId, memberId, clock.instant())) {
-			throw new ReviewCreationForbiddenException();
+			throw new CoreException(ErrorType.REVIEW_CREATION_DENIED);
 		}
 		// 이미 리뷰를 작성했는지 확인
 		if (reviewReader.hasPublishedReview(accommodationId, memberId)) {
-			throw new ReviewAlreadyExistsException();
+			throw new CoreException(ErrorType.REVIEW_ALREADY_EXISTS);
 		}
 	}
 

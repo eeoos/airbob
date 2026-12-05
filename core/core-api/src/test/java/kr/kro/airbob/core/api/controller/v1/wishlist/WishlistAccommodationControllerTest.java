@@ -45,13 +45,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.accommodation.AccommodationNotFoundException;
-import kr.kro.airbob.core.domain.wishlist.WishlistAccessDeniedException;
-import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationAccessDeniedException;
-import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationDuplicateException;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationItem;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationPage;
 import kr.kro.airbob.core.domain.wishlist.WishlistMembership;
-import kr.kro.airbob.core.domain.wishlist.WishlistNotFoundException;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
@@ -184,9 +180,12 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> creationErrors() {
 			return Stream.of(
-				Arguments.of(new WishlistNotFoundException(), ErrorType.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
-				Arguments.of(new WishlistAccessDeniedException(), ErrorType.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"),
-				Arguments.of(new WishlistAccommodationDuplicateException(), ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE,
+				Arguments.of(new CoreException(ErrorType.WISHLIST_NOT_FOUND), ErrorType.WISHLIST_NOT_FOUND,
+					"목록이 없거나 삭제됨"),
+				Arguments.of(new CoreException(ErrorType.WISHLIST_ACCESS_DENIED), ErrorType.WISHLIST_ACCESS_DENIED,
+					"다른 회원의 목록"),
+				Arguments.of(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE),
+					ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE,
 					"같은 목록에 이미 저장한 숙소(동시 요청 포함)"),
 				Arguments.of(new AccommodationNotFoundException(), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 공개 상태가 아님"));
@@ -304,7 +303,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없거나 다른 회원의 숙소 연결이면 403(W005)으로 응답한다")
 		void rejectsUnavailableItem() throws Exception {
-			willThrow(new WishlistAccommodationAccessDeniedException()).given(wishlistService)
+			willThrow(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED)).given(wishlistService)
 				.updateWishlistAccommodation(501L, "메모", MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
@@ -344,7 +343,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없거나 이미 삭제됐거나 다른 회원의 숙소 연결이면 403(W005)으로 응답한다")
 		void rejectsUnavailableItem() throws Exception {
-			willThrow(new WishlistAccommodationAccessDeniedException()).given(wishlistService)
+			willThrow(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED)).given(wishlistService)
 				.deleteWishlistAccommodation(501L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(ITEMS, 501).cookie(SESSION)),
@@ -358,8 +357,10 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> wishlistErrors() {
 			return Stream.of(
-				Arguments.of(new WishlistNotFoundException(), ErrorType.WISHLIST_NOT_FOUND, "목록이 없거나 삭제됨"),
-				Arguments.of(new WishlistAccessDeniedException(), ErrorType.WISHLIST_ACCESS_DENIED, "다른 회원의 목록"));
+				Arguments.of(new CoreException(ErrorType.WISHLIST_NOT_FOUND), ErrorType.WISHLIST_NOT_FOUND,
+					"목록이 없거나 삭제됨"),
+				Arguments.of(new CoreException(ErrorType.WISHLIST_ACCESS_DENIED), ErrorType.WISHLIST_ACCESS_DENIED,
+					"다른 회원의 목록"));
 		}
 
 		@Test

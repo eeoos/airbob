@@ -25,6 +25,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.core.api.controller.v1.settlement.response.SettlementResponse;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
@@ -175,7 +177,8 @@ class SettlementServiceIntegrationTest {
 			Long.class, host1, currentMonthStart);
 
 		assertThatThrownBy(() -> settlementService.markPaid(id))
-			.isInstanceOf(SettlementMonthNotClosedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SETTLEMENT_MONTH_NOT_CLOSED));
 	}
 
 	@Test
@@ -206,7 +209,8 @@ class SettlementServiceIntegrationTest {
 		long host1SettlementId = settlementId(host1);
 
 		assertThatThrownBy(() -> settlementService.getSettlementDetail(host1SettlementId, host2))
-			.isInstanceOf(SettlementAccessDeniedException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SETTLEMENT_ACCESS_DENIED));
 	}
 
 	@Test

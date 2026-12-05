@@ -21,8 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeDetail;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupNotFoundException;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("공통 코드 API")
@@ -75,7 +75,8 @@ class CommonCodeControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("없는 그룹이면 빈 배열이 아니라 404(CC001)로 응답한다")
 		void rejectsMissingGroup() throws Exception {
-			willThrow(new CommonCodeGroupNotFoundException()).given(commonCodeService).getCodes("MISSING_GROUP");
+			willThrow(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND)).given(commonCodeService)
+				.getCodes("MISSING_GROUP");
 
 			documentError(mockMvc.perform(get(CODES, "missing_group")), ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
 				"그룹이 없음");

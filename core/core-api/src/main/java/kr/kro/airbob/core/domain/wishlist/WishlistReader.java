@@ -13,6 +13,8 @@ import kr.kro.airbob.core.domain.wishlist.repository.WishlistAccommodationReposi
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistRepository;
 import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistDetailHeaderProjection;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -32,10 +34,10 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 	 */
 	public Wishlist readOwnedForUpdate(Long wishlistId, Long memberId) {
 		Wishlist wishlist = wishlistRepository.findByIdAndStatusForUpdate(wishlistId, WishlistStatus.ACTIVE)
-			.orElseThrow(WishlistNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_NOT_FOUND));
 
 		if (!wishlist.getMember().getId().equals(memberId)) {
-			throw new WishlistAccessDeniedException();
+			throw new CoreException(ErrorType.WISHLIST_ACCESS_DENIED);
 		}
 		return wishlist;
 	}
@@ -44,22 +46,22 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 	public WishlistAccommodation readOwnedAccommodationForUpdate(Long wishlistAccommodationId, Long memberId) {
 		Long wishlistId = wishlistAccommodationRepository
 			.findWishlistIdByIdAndMemberId(wishlistAccommodationId, memberId)
-			.orElseThrow(WishlistAccommodationAccessDeniedException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
 		wishlistRepository.findByIdAndStatusForUpdate(wishlistId, WishlistStatus.ACTIVE)
 			.filter(wishlist -> wishlist.getMember().getId().equals(memberId))
-			.orElseThrow(WishlistAccommodationAccessDeniedException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
 		// 앞선 ID 조회가 만든 RR 스냅샷 대신 잠금 대기 후의 현재 연결을 다시 확인한다.
 		return wishlistAccommodationRepository.findByIdForUpdate(wishlistAccommodationId)
-			.orElseThrow(WishlistAccommodationAccessDeniedException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
 	}
 
 	/** The name of the member's active wishlist, after an ownership check without a lock. */
 	public String readOwnedName(Long wishlistId, Long memberId) {
 		WishlistDetailHeaderProjection header = wishlistRepository
 			.findDetailHeaderByIdAndStatus(wishlistId, WishlistStatus.ACTIVE)
-			.orElseThrow(WishlistNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_NOT_FOUND));
 		if (!header.memberId().equals(memberId)) {
-			throw new WishlistAccessDeniedException();
+			throw new CoreException(ErrorType.WISHLIST_ACCESS_DENIED);
 		}
 		return header.name();
 	}

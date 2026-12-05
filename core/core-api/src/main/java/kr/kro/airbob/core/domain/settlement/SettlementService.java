@@ -13,6 +13,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -82,10 +84,10 @@ public class SettlementService {
 	public void markPaid(Long settlementId) {
 		Settlement settlement = settlementReader.readForUpdate(settlementId);
 		if (settlement.isPaid()) {
-			throw new SettlementAlreadyPaidException();
+			throw new CoreException(ErrorType.SETTLEMENT_ALREADY_PAID);
 		}
 		if (!isMonthClosed(settlement.getSettlementMonth())) {
-			throw new SettlementMonthNotClosedException();
+			throw new CoreException(ErrorType.SETTLEMENT_MONTH_NOT_CLOSED);
 		}
 		settlement.markPaid(clock.instant());
 		historyWriter.record(settlement, ChangeType.STATUS_CHANGE, "정산 지급 완료");
@@ -109,7 +111,7 @@ public class SettlementService {
 	public HostSettlementDetail getSettlementDetail(Long settlementId, Long requestingHostId) {
 		Settlement settlement = settlementReader.read(settlementId);
 		if (!settlement.getHostId().equals(requestingHostId)) {
-			throw new SettlementAccessDeniedException();
+			throw new CoreException(ErrorType.SETTLEMENT_ACCESS_DENIED);
 		}
 		YearMonth month = YearMonth.from(settlement.getSettlementMonth());
 		return new HostSettlementDetail(

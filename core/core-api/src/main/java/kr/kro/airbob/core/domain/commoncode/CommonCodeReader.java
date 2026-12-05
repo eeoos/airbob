@@ -14,6 +14,8 @@ import com.github.benmanes.caffeine.cache.Ticker;
 
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 /**
  * 공통 코드 조회 구현 컴포넌트. 다른 도메인도 코드 검증·표시명에 이 Reader를 쓴다.
@@ -80,11 +82,11 @@ public class CommonCodeReader {
 	 */
 	public List<CommonCodeDetail> readActiveCodes(String groupCode) {
 		if (groupCode == null) {
-			throw new CommonCodeGroupNotFoundException();
+			throw new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND);
 		}
 		CachedGroupCodes cached = cache.get(groupCode);
 		if (!cached.exists()) {
-			throw new CommonCodeGroupNotFoundException();
+			throw new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND);
 		}
 		return cached.codes();
 	}
@@ -120,7 +122,7 @@ public class CommonCodeReader {
 
 	public CommonCodeGroup readGroup(String groupCode) {
 		return groupRepository.findById(CommonCodeGroup.normalizeGroupCode(groupCode))
-			.orElseThrow(CommonCodeGroupNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 	}
 
 	public boolean existsGroup(String groupCode) {
@@ -134,7 +136,7 @@ public class CommonCodeReader {
 
 	public CommonCode readCode(String groupCode, String code) {
 		return commonCodeRepository.findById(new CommonCodeId(groupCode, CommonCode.normalizeCode(code)))
-			.orElseThrow(CommonCodeNotFoundException::new);
+			.orElseThrow(() -> new CoreException(ErrorType.COMMON_CODE_NOT_FOUND));
 	}
 
 	private record CachedGroupCodes(boolean exists, List<CommonCodeDetail> codes) {
