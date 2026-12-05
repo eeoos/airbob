@@ -10,6 +10,8 @@ import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /** 쿠폰 정책·발급 내역 조회 구현 컴포넌트. 발급 판단에 쓰는 시각은 MySQL UTC 시각이다. */
@@ -27,7 +29,8 @@ public class CouponReader {
 
 	/** 관리자 변경용으로 쿠폰 정책을 FOR UPDATE로 잠근다. */
 	public Coupon readForUpdate(Long couponId) {
-		return couponRepository.findByIdForUpdate(couponId).orElseThrow(CouponNotFoundException::new);
+		return couponRepository.findByIdForUpdate(couponId)
+			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
 	}
 
 	public long countIssued(Long couponId) {

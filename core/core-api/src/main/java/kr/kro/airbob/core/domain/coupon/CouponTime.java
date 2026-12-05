@@ -5,7 +5,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
-/** Bridges explicit API instants and UTC DATETIME(6) values without the host time zone. */
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
+
+/** 서버 시간대에 기대지 않고 API의 Instant와 UTC DATETIME(6) 값을 서로 변환 */
 public final class CouponTime {
 
 	private static final Instant MIN_DATABASE_INSTANT = Instant.parse("1000-01-01T00:00:00Z");
@@ -17,12 +20,12 @@ public final class CouponTime {
 		if (value == null)
 			return null;
 		if (value.isBefore(MIN_DATABASE_INSTANT) || !value.isBefore(MAX_DATABASE_INSTANT_EXCLUSIVE)) {
-			throw new CouponInvalidConfigurationException();
+			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
-		// Match DATETIME(6) rounding before comparing periods or an already stored policy.
+		// 기간이나 이미 저장된 정책과 비교하기 전에 DATETIME(6)의 반올림에 맞춤
 		Instant rounded = value.plusNanos(500).truncatedTo(ChronoUnit.MICROS);
 		if (!rounded.isBefore(MAX_DATABASE_INSTANT_EXCLUSIVE)) {
-			throw new CouponInvalidConfigurationException();
+			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
 		return LocalDateTime.ofInstant(rounded, ZoneOffset.UTC);
 	}

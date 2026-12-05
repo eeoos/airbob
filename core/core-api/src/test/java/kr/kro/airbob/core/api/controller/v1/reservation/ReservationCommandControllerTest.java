@@ -49,9 +49,6 @@ import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
-import kr.kro.airbob.core.domain.coupon.CouponAlreadyUsedException;
-import kr.kro.airbob.core.domain.coupon.CouponNotApplicableException;
-import kr.kro.airbob.core.domain.coupon.MemberCouponNotFoundException;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.payment.PaymentAccessDeniedException;
 import kr.kro.airbob.core.domain.payment.PaymentCancellation;
@@ -144,10 +141,10 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				"날짜가 다른 예약에 점유되었거나 만료 전 임시 확보 중. 날짜를 다시 선택"),
 			error(new ReservationInventoryNotReadyException(), ErrorType.RESERVATION_INVENTORY_NOT_READY,
 				"날짜 재고를 준비하는 중. 잠시 뒤 다시 시도"),
-			error(new MemberCouponNotFoundException(), ErrorType.MEMBER_COUPON_NOT_FOUND,
+			error(new CoreException(ErrorType.MEMBER_COUPON_NOT_FOUND), ErrorType.MEMBER_COUPON_NOT_FOUND,
 				"적용할 쿠폰(견적 요청의 coupon_id)을 보유하지 않음"),
-			error(new CouponAlreadyUsedException(), ErrorType.COUPON_ALREADY_USED, "이미 사용한 쿠폰"),
-			error(new CouponNotApplicableException(), ErrorType.COUPON_NOT_APPLICABLE,
+			error(new CoreException(ErrorType.COUPON_ALREADY_USED), ErrorType.COUPON_ALREADY_USED, "이미 사용한 쿠폰"),
+			error(new CoreException(ErrorType.COUPON_NOT_APPLICABLE), ErrorType.COUPON_NOT_APPLICABLE,
 				"쿠폰을 지금 적용할 수 없음(사용 기간 밖, 비활성, 최소 금액 미달, 할인액 0)"));
 	}
 

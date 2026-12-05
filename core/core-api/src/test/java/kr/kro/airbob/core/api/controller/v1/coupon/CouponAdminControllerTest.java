@@ -36,13 +36,8 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.PathParametersSnippet;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.coupon.CouponAlreadyPreparedException;
-import kr.kro.airbob.core.domain.coupon.CouponConfigurationLockedException;
-import kr.kro.airbob.core.domain.coupon.CouponInvalidConfigurationException;
-import kr.kro.airbob.core.domain.coupon.CouponNotFoundException;
 import kr.kro.airbob.core.domain.coupon.CouponPatch;
 import kr.kro.airbob.core.domain.coupon.CouponService;
-import kr.kro.airbob.core.domain.coupon.CouponStockPreparationNotAllowedException;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.NewCoupon;
@@ -88,7 +83,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 	class CreateCouponTest {
 
 		static Stream<Arguments> serviceErrors() {
-			return Stream.of(Arguments.of(new CouponInvalidConfigurationException(),
+			return Stream.of(Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 				ErrorType.COUPON_INVALID_CONFIGURATION,
 				"필수 값 누락, 이름 공백만·255자 초과, 설명 255자 초과, 수량·할인 값이 양수가 아님, 정률 1~100 밖, 최소 결제 금액·최대 할인액 음수(정액 쿠폰 포함), 기간 순서 위반, 발급 시작이 현재 이후가 아님"));
 		}
@@ -208,10 +203,12 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CouponInvalidConfigurationException(), ErrorType.COUPON_INVALID_CONFIGURATION,
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
+					ErrorType.COUPON_INVALID_CONFIGURATION,
 					"병합한 최종 설정이 이름·할인·수량·기간 규칙에 맞지 않음, 보낸 issue_start_at이 현재 이후가 아님(보내지 않으면 확인하지 않음)"),
-				Arguments.of(new CouponConfigurationLockedException(), ErrorType.COUPON_CONFIGURATION_LOCKED,
+				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
+					ErrorType.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤나 발급 내역이 있는데 발급 시작·종료, 활성 여부, 전체 수량을 다른 값으로 바꿈"));
 		}
 
@@ -316,10 +313,12 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CouponInvalidConfigurationException(), ErrorType.COUPON_INVALID_CONFIGURATION,
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
+					ErrorType.COUPON_INVALID_CONFIGURATION,
 					"준비된 캠페인의 기존 전체 수량이 없거나 1 미만이라 재고를 조정할 수 없음(과거 데이터)"),
-				Arguments.of(new CouponConfigurationLockedException(), ErrorType.COUPON_CONFIGURATION_LOCKED,
+				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
+					ErrorType.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤이거나 발급 내역이 있음(같은 수량을 보내도 확인)"));
 		}
 
@@ -385,8 +384,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없거나 이미 삭제함"),
-				Arguments.of(new CouponConfigurationLockedException(), ErrorType.COUPON_CONFIGURATION_LOCKED,
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND,
+					"캠페인이 없거나 이미 삭제함"),
+				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
+					ErrorType.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤이거나 발급 내역이 있음"));
 		}
 
@@ -426,12 +427,13 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CouponAlreadyPreparedException(), ErrorType.COUPON_ALREADY_PREPARED,
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_PREPARED), ErrorType.COUPON_ALREADY_PREPARED,
 					"이미 준비함. 다시 불러도 소비된 재고를 채우지 않음"),
-				Arguments.of(new CouponStockPreparationNotAllowedException(),
+				Arguments.of(new CoreException(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED),
 					ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED, "미준비 상태인데 비활성, 발급 시작 시각 도달, 발급 내역 있음"),
-				Arguments.of(new CouponInvalidConfigurationException(), ErrorType.COUPON_INVALID_CONFIGURATION,
+				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
+					ErrorType.COUPON_INVALID_CONFIGURATION,
 					"전체 수량 등 설정이 준비할 수 없는 값"));
 		}
 

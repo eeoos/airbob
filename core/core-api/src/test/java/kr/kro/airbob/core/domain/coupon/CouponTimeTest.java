@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
+
 class CouponTimeTest {
 
 	@Test
@@ -43,6 +46,7 @@ class CouponTimeTest {
 		"+10000-01-01T00:00:00Z", "+1000000000-12-31T23:59:59.999999999Z"})
 	void rejectsOutOfRangeValuesAndOverflowCausedByRounding(String input) {
 		assertThatThrownBy(() -> CouponTime.toUtc(Instant.parse(input)))
-			.isInstanceOf(CouponInvalidConfigurationException.class);
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_INVALID_CONFIGURATION));
 	}
 }

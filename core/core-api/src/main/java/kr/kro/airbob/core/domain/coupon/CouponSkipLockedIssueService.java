@@ -18,6 +18,8 @@ import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder.Dat
 import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder.IssueResult;
 import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder.RetryReason;
 import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricResultResolver;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @Service
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -57,21 +59,21 @@ public class CouponSkipLockedIssueService {
 					retry = RetryReason.EMPTY_UNIT;
 				} catch (RuntimeException failure) {
 					if (CouponIssueFailureClassifier.duplicateMemberCoupon(failure))
-						throw new CouponAlreadyIssuedException();
+						throw new CoreException(ErrorType.COUPON_ALREADY_ISSUED);
 					retry = CouponIssueFailureClassifier.retryReason(failure);
 					if (retry == null)
 						throw failure;
 				}
-				// executeWithoutResult has rolled the entire attempt back before this fresh snapshot.
+				// 이 새 스냅샷 전에 executeWithoutResult가 시도 전체를 롤백한 상태
 				metrics.recordRetry(retry);
 				classifyEmptyOrContended(couponId, memberId);
 				long remaining = retryBudgetNanos - (System.nanoTime() - started);
 				if (attempt == maxAttempts || remaining <= 0)
-					throw new CouponIssueContendedException();
+					throw new CoreException(ErrorType.COUPON_ISSUE_CONTENDED);
 				LockSupport.parkNanos(
 					Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(ThreadLocalRandom.current().nextLong(1, 6))));
 				if (Thread.currentThread().isInterrupted() || System.nanoTime() - started >= retryBudgetNanos) {
-					throw new CouponIssueContendedException();
+					throw new CoreException(ErrorType.COUPON_ISSUE_CONTENDED);
 				}
 			}
 		} catch (RuntimeException failure) {

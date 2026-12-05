@@ -312,7 +312,7 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **API 응답 포맷(`ApiResponse`)과 OpenAPI 스냅샷은 구조를 옮기는 동안 바꾸지 않았다.**
   응답 포맷은 예외 통합이 끝난 뒤 템플릿 형식(`result`, `ErrorMessage`)으로 바꿀 예정이다. 프론트엔드와 함께 배포해야 하는 계약 변경이라 시점을 따로 정한다([이전 기록](migration-history.md)).
 - **예외는 템플릿 모델(`CoreException(ErrorType)`)로 옮기는 중이다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지, `LogLevel`), `CoreException`, `ApiControllerAdvice`는 템플릿 모양이 되었다.
-  남은 일은 `BaseException`을 상속한 도메인 예외 클래스(40개)를 `CoreException(ErrorType)` 하나로 합치는 것이다([이전 기록](migration-history.md)). 그동안 `BaseException`은 `CoreException`을 상속하는 다리라서 처리기 하나가 둘 다 받는다.
+  남은 일은 `BaseException`을 상속한 도메인 예외 클래스(27개)를 `CoreException(ErrorType)` 하나로 합치는 것이다([이전 기록](migration-history.md)). 그동안 `BaseException`은 `CoreException`을 상속하는 다리라서 처리기 하나가 둘 다 받는다.
   템플릿과 다른 점은 세 가지다.
   - `CoreException`에 원인 예외를 받는 생성자를 하나 더 둔다. 로그가 스택 트레이스를 찍을 때 바꿔 던진 예외의 원인이 함께 보이게 하기 위해서다.
   - `LogLevel`은 HTTP 상태로 정한다. 500은 ERROR(서버 결함, 사람이 바로 봄), 503은 WARN(일시적인 의존성 장애·경합), 4xx는 INFO(클라이언트 오류는 정상 흐름)다. `ErrorCodeContractTest`가 확인한다.

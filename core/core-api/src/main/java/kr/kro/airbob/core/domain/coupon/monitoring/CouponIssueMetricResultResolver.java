@@ -1,10 +1,6 @@
 package kr.kro.airbob.core.domain.coupon.monitoring;
 
-import kr.kro.airbob.core.domain.coupon.CouponAlreadyIssuedException;
-import kr.kro.airbob.core.domain.coupon.CouponIssueContendedException;
-import kr.kro.airbob.core.domain.coupon.CouponNotIssuableException;
-import kr.kro.airbob.core.domain.coupon.CouponSoldOutException;
-import kr.kro.airbob.core.domain.coupon.CouponStockNotPreparedException;
+import kr.kro.airbob.core.support.error.CoreException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -12,29 +8,27 @@ import lombok.NoArgsConstructor;
 public final class CouponIssueMetricResultResolver {
 
 	public static CouponIssueMetricRecorder.IssueResult issueResult(RuntimeException exception) {
-		if (exception instanceof CouponIssueContendedException)
-			return CouponIssueMetricRecorder.IssueResult.CONTENDED;
-		if (exception instanceof CouponSoldOutException) {
-			return CouponIssueMetricRecorder.IssueResult.SOLD_OUT;
+		if (!(exception instanceof CoreException coreException)) {
+			return CouponIssueMetricRecorder.IssueResult.ERROR;
 		}
-		if (exception instanceof CouponAlreadyIssuedException) {
-			return CouponIssueMetricRecorder.IssueResult.DUPLICATE;
-		}
-		if (exception instanceof CouponNotIssuableException) {
-			return CouponIssueMetricRecorder.IssueResult.NOT_ISSUABLE;
-		}
-		if (exception instanceof CouponStockNotPreparedException) {
-			return CouponIssueMetricRecorder.IssueResult.UNPREPARED;
-		}
-		return CouponIssueMetricRecorder.IssueResult.ERROR;
+		return switch (coreException.getErrorType()) {
+			case COUPON_ISSUE_CONTENDED -> CouponIssueMetricRecorder.IssueResult.CONTENDED;
+			case COUPON_SOLD_OUT -> CouponIssueMetricRecorder.IssueResult.SOLD_OUT;
+			case COUPON_ALREADY_ISSUED -> CouponIssueMetricRecorder.IssueResult.DUPLICATE;
+			case COUPON_NOT_ISSUABLE -> CouponIssueMetricRecorder.IssueResult.NOT_ISSUABLE;
+			case COUPON_STOCK_NOT_PREPARED -> CouponIssueMetricRecorder.IssueResult.UNPREPARED;
+			default -> CouponIssueMetricRecorder.IssueResult.ERROR;
+		};
 	}
 
 	public static CouponIssueMetricRecorder.DatabaseResult databaseResult(RuntimeException exception) {
-		if (exception instanceof CouponSoldOutException
-			|| exception instanceof CouponAlreadyIssuedException
-			|| exception instanceof CouponNotIssuableException) {
-			return CouponIssueMetricRecorder.DatabaseResult.REJECTED;
+		if (!(exception instanceof CoreException coreException)) {
+			return CouponIssueMetricRecorder.DatabaseResult.ERROR;
 		}
-		return CouponIssueMetricRecorder.DatabaseResult.ERROR;
+		return switch (coreException.getErrorType()) {
+			case COUPON_SOLD_OUT, COUPON_ALREADY_ISSUED, COUPON_NOT_ISSUABLE ->
+				CouponIssueMetricRecorder.DatabaseResult.REJECTED;
+			default -> CouponIssueMetricRecorder.DatabaseResult.ERROR;
+		};
 	}
 }

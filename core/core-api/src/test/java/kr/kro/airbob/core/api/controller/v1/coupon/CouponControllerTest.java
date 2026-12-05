@@ -35,17 +35,11 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.coupon.CouponAlreadyIssuedException;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
 import kr.kro.airbob.core.domain.coupon.CouponIssuanceStatus;
-import kr.kro.airbob.core.domain.coupon.CouponIssueContendedException;
-import kr.kro.airbob.core.domain.coupon.CouponNotFoundException;
-import kr.kro.airbob.core.domain.coupon.CouponNotIssuableException;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
 import kr.kro.airbob.core.domain.coupon.CouponSkipLockedIssueService;
-import kr.kro.airbob.core.domain.coupon.CouponSoldOutException;
-import kr.kro.airbob.core.domain.coupon.CouponStockNotPreparedException;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
@@ -284,15 +278,17 @@ class CouponControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CouponNotFoundException(), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CouponSoldOutException(), ErrorType.COUPON_SOLD_OUT, "남은 재고가 없음. 품절로 표시"),
-				Arguments.of(new CouponAlreadyIssuedException(), ErrorType.COUPON_ALREADY_ISSUED,
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_SOLD_OUT), ErrorType.COUPON_SOLD_OUT,
+					"남은 재고가 없음. 품절로 표시"),
+				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_ISSUED), ErrorType.COUPON_ALREADY_ISSUED,
 					"이미 발급받음(사용·복원 뒤에도). 응답 유실 뒤 재요청이면 내 쿠폰 목록에서 첫 요청 결과 확인"),
-				Arguments.of(new CouponNotIssuableException(), ErrorType.COUPON_NOT_ISSUABLE,
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_ISSUABLE), ErrorType.COUPON_NOT_ISSUABLE,
 					"비활성, 발급 기간 밖, 양수 유한 수량이 아님. 기간이 끝났으면 이미 발급받았어도 이 코드가 먼저 나올 수 있음"),
-				Arguments.of(new CouponStockNotPreparedException(), ErrorType.COUPON_STOCK_NOT_PREPARED,
+				Arguments.of(new CoreException(ErrorType.COUPON_STOCK_NOT_PREPARED),
+					ErrorType.COUPON_STOCK_NOT_PREPARED,
 					"발급 기간 안인데 재고 준비가 끝나지 않음"),
-				Arguments.of(new CouponIssueContendedException(), ErrorType.COUPON_ISSUE_CONTENDED,
+				Arguments.of(new CoreException(ErrorType.COUPON_ISSUE_CONTENDED), ErrorType.COUPON_ISSUE_CONTENDED,
 					"재고나 캠페인 정책 잠금 경합(관리자 수정 포함)으로 재시도 한도를 소진. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"));
 		}
 

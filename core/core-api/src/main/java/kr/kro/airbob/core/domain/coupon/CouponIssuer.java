@@ -6,6 +6,8 @@ import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.MemberReader;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -26,13 +28,14 @@ public class CouponIssuer {
 	 * 잡을 재고가 없으면 {@link NoAvailableUnitException}을 던져 시도 전체를 롤백한다.
 	 */
 	public void issue(Long couponId, Long memberId) {
-		// OSIV can retain first-level entities even across newly started transactions.
-		// The locked policy read must reflect this attempt's database state.
+		// OSIV는 새로 시작한 트랜잭션에서도 1차 캐시 엔티티를 남길 수 있음
+		// 잠금으로 읽는 정책은 이번 시도의 DB 상태를 반영해야 함
 		units.clearPersistenceContext();
-		Coupon coupon = coupons.findByIdForShareNowait(couponId).orElseThrow(CouponNotFoundException::new);
+		Coupon coupon = coupons.findByIdForShareNowait(couponId)
+			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
 		validate(coupon);
 		if (memberCoupons.existsByMemberIdAndCouponId(memberId, couponId))
-			throw new CouponAlreadyIssuedException();
+			throw new CoreException(ErrorType.COUPON_ALREADY_ISSUED);
 		var unit = units.lockAvailable(couponId).orElseThrow(NoAvailableUnitException::new);
 		units.consume(couponId, unit);
 		memberCoupons.saveAndFlush(MemberCoupon.issue(members.readReference(memberId), coupon));
@@ -45,20 +48,20 @@ public class CouponIssuer {
 	public void classifyFailedAttempt(Long couponId, Long memberId) {
 		units.clearPersistenceContext();
 		if (memberCoupons.existsByMemberIdAndCouponId(memberId, couponId))
-			throw new CouponAlreadyIssuedException();
-		Coupon coupon = coupons.findById(couponId).orElseThrow(CouponNotFoundException::new);
+			throw new CoreException(ErrorType.COUPON_ALREADY_ISSUED);
+		Coupon coupon = coupons.findById(couponId).orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
 		validate(coupon);
 		if (!units.hasRemaining(couponId))
-			throw new CouponSoldOutException();
+			throw new CoreException(ErrorType.COUPON_SOLD_OUT);
 	}
 
 	private void validate(Coupon coupon) {
 		if (coupon.getTotalQuantity() == null || coupon.getTotalQuantity() < 1
 			|| !Boolean.TRUE.equals(coupon.getIsActive()) || !coupon.isIssueOpen(units.databaseNow())) {
-			throw new CouponNotIssuableException();
+			throw new CoreException(ErrorType.COUPON_NOT_ISSUABLE);
 		}
 		if (!coupon.isStockPrepared())
-			throw new CouponStockNotPreparedException();
+			throw new CoreException(ErrorType.COUPON_STOCK_NOT_PREPARED);
 	}
 
 	/** SKIP LOCKED로 잡을 재고가 없다. 매진인지 경합인지는 {@link #classifyFailedAttempt}가 가린다. */
