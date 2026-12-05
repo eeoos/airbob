@@ -145,7 +145,7 @@ class PaymentOperationManualReviewCommandServiceTest {
 
 	@Test
 	@DisplayName("수동 대사 요청의 결제 작업이 없으면 PAYMENT_OPERATION_NOT_FOUND로 거부한다")
-	void missingOperationIsRejectedAsPaymentOperationNotFound() {
+	void rejectsReconciliationWhenOperationIsMissing() {
 		given(operationRepository.findByOperationUidWithLock(OPERATION_UID)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.requestReconciliation(OPERATION_UID, 99L, 4L))

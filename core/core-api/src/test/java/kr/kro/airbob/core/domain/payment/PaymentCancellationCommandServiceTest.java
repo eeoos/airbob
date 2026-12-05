@@ -132,7 +132,7 @@ class PaymentCancellationCommandServiceTest {
 
 	@Test
 	@DisplayName("유료 예약의 결제 행이 없으면 PAYMENT_NOT_FOUND로 거부하고 취소 작업을 만들지 않는다")
-	void paidCancellationWithoutPaymentRowIsRejectedAsPaymentNotFound() {
+	void rejectsPaidCancellationWhenPaymentRowIsMissing() {
 		Reservation reservation = reservation(ReservationStatus.CONFIRMED, 100_000L);
 		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
 			.willReturn(Optional.of(reservation));
