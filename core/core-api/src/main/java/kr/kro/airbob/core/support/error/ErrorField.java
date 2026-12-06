@@ -25,10 +25,11 @@ public record ErrorField(String field, String reason) {
 
 	/**
 	 * 스프링 검증 오류의 필드와 사유
+	 * 타입 변환 실패의 메시지는 거절 값과 자바 타입을 담아 오류 코드(typeMismatch)를 사유로 씀
 	 * 민감한 필드는 검증 메시지가 값을 담을 수 있어 제약 이름(NotBlank 등)을 사유로 씀
 	 */
 	public static ErrorField from(FieldError error) {
-		if (isSensitive(error.getField())) {
+		if (error.isBindingFailure() || isSensitive(error.getField())) {
 			return new ErrorField(error.getField(), error.getCode() == null ? "Validation" : error.getCode());
 		}
 		return new ErrorField(error.getField(), error.getDefaultMessage());

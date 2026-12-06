@@ -2,7 +2,9 @@ package kr.kro.airbob.core.api.controller.v1.search;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
 import static org.hamcrest.Matchers.comparesEqualTo;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -18,6 +20,7 @@ import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuild
 import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.queryParameters;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -248,6 +251,16 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 			"음수 가격·인원, 최소 가격 > 최대 가격, 날짜 한쪽만 있음·체크아웃이 체크인 이후가 아님, 지도 좌표 일부만 있음·범위 밖·유한하지 않음·위쪽 위도 < 아래쪽 위도, 숫자·날짜 해석 실패");
 
 		then(accommodationSearchService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("숫자로 바꿀 수 없는 필터는 거절 값과 변환 메시지 없이 오류 코드를 사유로 응답한다")
+	void rejectsUnconvertibleFilterWithoutEchoingIt() throws Exception {
+		mockMvc.perform(get(SEARCH).param("minPrice", "not-a-number"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.data[0].field").value(is("minPrice")))
+			.andExpect(jsonPath("$.error.data[0].reason").value(is("typeMismatch")))
+			.andExpect(content().string(not(containsString("not-a-number"))));
 	}
 
 	@Test
