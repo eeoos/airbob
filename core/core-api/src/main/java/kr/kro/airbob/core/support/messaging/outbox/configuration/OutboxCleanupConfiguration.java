@@ -3,7 +3,6 @@ package kr.kro.airbob.core.support.messaging.outbox.configuration;
 import java.time.Clock;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,7 +17,6 @@ import kr.kro.airbob.core.support.messaging.outbox.monitoring.OutboxCleanupMetri
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "messaging.outbox.cleanup.enabled", havingValue = "true")
-@EnableConfigurationProperties(OutboxCleanupProperties.class)
 public class OutboxCleanupConfiguration {
 
 	@Bean

@@ -8,6 +8,8 @@ import java.time.Duration;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -19,7 +21,7 @@ import kr.kro.airbob.core.support.messaging.outbox.infrastructure.scheduling.Out
 class OutboxCleanupConfigurationTest {
 
 	private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-		.withUserConfiguration(OutboxCleanupConfiguration.class)
+		.withUserConfiguration(OutboxCleanupConfiguration.class, OutboxCleanupPropertiesConfiguration.class)
 		.withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
 		.withBean(MeterRegistry.class, SimpleMeterRegistry::new)
 		.withBean(Clock.class, Clock::systemUTC);
@@ -78,4 +80,9 @@ class OutboxCleanupConfigurationTest {
 				"messaging.outbox.cleanup.fixed-delay=PT59S")
 			.run(context -> assertThat(context).hasFailed());
 	}
+
+	// 실행 클래스의 @ConfigurationPropertiesScan처럼 정리 활성화와 관계없이 프로퍼티 등록
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableConfigurationProperties(OutboxCleanupProperties.class)
+	static class OutboxCleanupPropertiesConfiguration {}
 }

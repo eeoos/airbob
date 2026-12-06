@@ -34,6 +34,11 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 		}
 	}
 
+	dependencies {
+		// @ConfigurationProperties 클래스의 설정 메타데이터(META-INF/spring-configuration-metadata.json) 생성
+		annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+	}
+
 	tasks.withType(Test).configureEach {
 		useJUnitPlatform()
 		systemProperty 'user.timezone', 'UTC'

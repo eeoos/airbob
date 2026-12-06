@@ -8,6 +8,8 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -19,7 +21,8 @@ class AccommodationDetailRedisConfigurationTest {
 	private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
 		.withUserConfiguration(
 			AccommodationDetailRedisConfiguration.class,
-			AccommodationDetailCacheConfiguration.class)
+			AccommodationDetailCacheConfiguration.class,
+			CachePropertiesConfiguration.class)
 		.withPropertyValues(
 			"accommodation.detail-cache.ttl=10m",
 			"accommodation.detail-cache.ttl-jitter=2m",
@@ -109,4 +112,9 @@ class AccommodationDetailRedisConfigurationTest {
 			Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofSeconds(30),
 			Duration.ofSeconds(1), Duration.ofSeconds(1));
 	}
+
+	// 실행 클래스의 @ConfigurationPropertiesScan 대신 프로퍼티 등록
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableConfigurationProperties({AccommodationDetailCacheProperties.class, AccommodationDetailRedisProperties.class})
+	static class CachePropertiesConfiguration {}
 }
