@@ -69,7 +69,7 @@ class MemberControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("활성 일반 회원을 만들고 201과 data 없이 응답하며 세션은 발급하지 않는다")
+		@DisplayName("활성 일반 회원을 만들고 201과 data를 null로 응답하며 세션은 발급하지 않는다")
 		void createsMemberWithoutSession() throws Exception {
 			mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON).content("""
 				{"nickname":"여행자","email":"docs@example.invalid","password":"example-password",\

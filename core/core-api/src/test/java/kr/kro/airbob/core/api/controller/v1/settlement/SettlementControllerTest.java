@@ -495,7 +495,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("요청한 월을 동기로 생성·재집계하고 data 없이 성공만 응답한다")
+		@DisplayName("요청한 월을 동기로 생성·재집계하고 data가 null인 성공만 응답한다")
 		void generatesMonth() throws Exception {
 			mockMvc.perform(post(GENERATE).cookie(SESSION).queryParam("month", "2027-01"))
 				.andExpect(status().isOk())
@@ -558,7 +558,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("양 끝 월을 포함한 구간을 서비스에 넘기고 data 없이 성공만 응답한다")
+		@DisplayName("양 끝 월을 포함한 구간을 서비스에 넘기고 data가 null인 성공만 응답한다")
 		void backfillsMonths() throws Exception {
 			mockMvc.perform(post(BACKFILL).cookie(SESSION).queryParam("from", "2027-01").queryParam("to", "2027-03"))
 				.andExpect(status().isOk())
@@ -622,7 +622,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("정산을 지급 완료로 기록하고 data 없이 성공만 응답한다")
+		@DisplayName("정산을 지급 완료로 기록하고 data가 null인 성공만 응답한다")
 		void paysSettlement() throws Exception {
 			mockMvc.perform(post(PAY, 101L).cookie(SESSION))
 				.andExpect(status().isOk())

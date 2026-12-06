@@ -64,7 +64,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("활성 회원의 이메일과 비밀번호가 맞으면 HttpOnly 세션 쿠키를 발급하고 data 없이 성공으로 응답한다")
+		@DisplayName("활성 회원의 이메일과 비밀번호가 맞으면 HttpOnly 세션 쿠키를 발급하고 data가 null인 성공으로 응답한다")
 		void issuesHttpOnlySessionCookie() throws Exception {
 			given(authService.login("docs@example.invalid", "example-password")).willReturn("issued-session");
 

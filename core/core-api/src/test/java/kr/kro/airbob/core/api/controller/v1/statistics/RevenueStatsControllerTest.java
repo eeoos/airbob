@@ -169,7 +169,7 @@ class RevenueStatsControllerTest extends ControllerDocsTest {
 	class RecomputeTest {
 
 		@Test
-		@DisplayName("기간을 원장에서 동기로 재집계하고 data 없이 성공만 응답한다")
+		@DisplayName("기간을 원장에서 동기로 재집계하고 data가 null인 성공만 응답한다")
 		void recomputesRange() throws Exception {
 			mockMvc
 				.perform(

@@ -213,7 +213,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("보낸 항목만 바꾸도록 시각을 UTC로 바꿔 넘기고 data 없이 응답한다")
+		@DisplayName("보낸 항목만 바꾸도록 시각을 UTC로 바꿔 넘기고 data를 null로 응답한다")
 		void updatesCoupon() throws Exception {
 			mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
 				{"description":"쿠폰 안내 수정","issue_end_at":"2027-02-01T00:00:00+09:00","total_quantity":200}"""))
@@ -323,7 +323,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("목표 전체 수량을 넘기고 data 없이 응답한다")
+		@DisplayName("목표 전체 수량을 넘기고 data를 null로 응답한다")
 		void changesQuantity() throws Exception {
 			mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"total_quantity\":100}"))
@@ -392,7 +392,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("캠페인과 준비된 미발급 재고를 지우고 data 없이 응답한다")
+		@DisplayName("캠페인과 준비된 미발급 재고를 지우고 data를 null로 응답한다")
 		void deletesCoupon() throws Exception {
 			mockMvc.perform(delete(COUPON, 101).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -438,7 +438,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본문 없이 전체 수량만큼 재고를 준비하고 data 없이 응답한다")
+		@DisplayName("본문 없이 전체 수량만큼 재고를 준비하고 data를 null로 응답한다")
 		void preparesStock() throws Exception {
 			mockMvc.perform(post(PREPARE, 101).cookie(SESSION))
 				.andExpect(status().isOk())

@@ -335,7 +335,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 	class DeleteReviewTest {
 
 		@Test
-		@DisplayName("본인 리뷰를 삭제 상태로 바꾸고 data 없이 응답한다")
+		@DisplayName("본인 리뷰를 삭제 상태로 바꾸고 data를 null로 응답한다")
 		void deletesReview() throws Exception {
 			mockMvc.perform(delete(REVIEW, 201).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -460,7 +460,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본인 리뷰의 이미지 연결을 지우고 data 없이 응답한다")
+		@DisplayName("본인 리뷰의 이미지 연결을 지우고 data를 null로 응답한다")
 		void deletesImage() throws Exception {
 			mockMvc.perform(delete(IMAGE, 201, 301).cookie(SESSION))
 				.andExpect(status().isOk())

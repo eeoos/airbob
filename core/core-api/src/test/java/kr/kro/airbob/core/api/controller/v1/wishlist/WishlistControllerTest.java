@@ -213,7 +213,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 	class DeleteWishlistTest {
 
 		@Test
-		@DisplayName("본인 위시리스트를 삭제하고 data 없이 성공으로 응답한다")
+		@DisplayName("본인 위시리스트를 삭제하고 data가 null인 성공으로 응답한다")
 		void deletesOwnWishlist() throws Exception {
 			mockMvc.perform(delete(WISHLIST, 42).cookie(SESSION))
 				.andExpect(status().isOk())

@@ -317,7 +317,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 	class DeleteWishlistAccommodationTest {
 
 		@Test
-		@DisplayName("본인 목록에서 숙소 연결을 삭제하고 data 없이 성공으로 응답한다")
+		@DisplayName("본인 목록에서 숙소 연결을 삭제하고 data가 null인 성공으로 응답한다")
 		void deletesOwnItem() throws Exception {
 			mockMvc.perform(delete(ITEMS, 501).cookie(SESSION))
 				.andExpect(status().isOk())

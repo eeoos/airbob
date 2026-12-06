@@ -293,7 +293,7 @@ class CouponControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("세션 회원에게 쿠폰을 발급하고 201과 data 없는 응답을 Location 헤더 없이 응답한다")
+		@DisplayName("세션 회원에게 쿠폰을 발급하고 201과 data가 null인 응답을 Location 헤더 없이 응답한다")
 		void issuesCoupon() throws Exception {
 			mockMvc.perform(post(ISSUE, 101).cookie(SESSION))
 				.andExpect(status().isCreated())

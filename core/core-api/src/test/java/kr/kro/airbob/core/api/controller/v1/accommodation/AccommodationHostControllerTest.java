@@ -193,7 +193,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("모든 항목을 보내면 시각과 주소·편의시설·인원 정책을 도메인 수정 값으로 넘기고 data 없이 응답한다")
+		@DisplayName("모든 항목을 보내면 시각과 주소·편의시설·인원 정책을 도메인 수정 값으로 넘기고 data를 null로 응답한다")
 		void updatesAllFields() throws Exception {
 			mockMvc
 				.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
@@ -334,7 +334,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본문 없이 게시하고 data 없이 응답한다")
+		@DisplayName("본문 없이 게시하고 data를 null로 응답한다")
 		void publishes() throws Exception {
 			mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -393,7 +393,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본문 없이 게시를 중단하고 data 없이 응답한다")
+		@DisplayName("본문 없이 게시를 중단하고 data를 null로 응답한다")
 		void unpublishes() throws Exception {
 			mockMvc.perform(patch(UNPUBLISH, 101).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -429,7 +429,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 	class DeleteAccommodationTest {
 
 		@Test
-		@DisplayName("숙소를 논리 삭제하고 data 없이 응답한다")
+		@DisplayName("숙소를 논리 삭제하고 data를 null로 응답한다")
 		void deletes() throws Exception {
 			mockMvc.perform(delete(ACCOMMODATION, 101).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -557,7 +557,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본인 숙소의 이미지를 삭제하고 data 없이 응답한다")
+		@DisplayName("본인 숙소의 이미지를 삭제하고 data를 null로 응답한다")
 		void deletesImage() throws Exception {
 			mockMvc.perform(delete(IMAGE, 101, 301).cookie(SESSION))
 				.andExpect(status().isOk())

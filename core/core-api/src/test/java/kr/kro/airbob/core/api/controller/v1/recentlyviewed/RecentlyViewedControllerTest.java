@@ -54,7 +54,7 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 	class AddRecentlyViewedTest {
 
 		@Test
-		@DisplayName("세션 회원의 기록에 숙소를 남기고 data 없이 응답한다")
+		@DisplayName("세션 회원의 기록에 숙소를 남기고 data를 null로 응답한다")
 		void recordsAccommodation() throws Exception {
 			mockMvc.perform(post(ITEM, 101).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -89,7 +89,7 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 	class RemoveRecentlyViewedTest {
 
 		@Test
-		@DisplayName("세션 회원의 기록에서 숙소를 지우고 data 없이 응답한다")
+		@DisplayName("세션 회원의 기록에서 숙소를 지우고 data를 null로 응답한다")
 		void removesAccommodation() throws Exception {
 			mockMvc.perform(delete(ITEM, 101).cookie(SESSION))
 				.andExpect(status().isOk())
