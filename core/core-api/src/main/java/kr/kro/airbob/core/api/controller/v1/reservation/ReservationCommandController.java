@@ -70,9 +70,11 @@ public class ReservationCommandController {
 		@CurrentMemberId
 		Long memberId,
 		HttpServletResponse response) {
+		ReservationResponse.HoldRelease holdRelease = ReservationResponse.HoldRelease.from(
+			holdCommandService.releaseHold(reservationUid, memberId));
+		// 서비스가 실패하면 오류 응답에 남지 않도록 결과를 받은 뒤 헤더 설정
 		response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-		return ApiResponse.success(ReservationResponse.HoldRelease.from(
-			holdCommandService.releaseHold(reservationUid, memberId)));
+		return ApiResponse.success(holdRelease);
 	}
 
 	@PostMapping("/v1/reservations/{reservationUid}/payment-attempts")
@@ -82,9 +84,11 @@ public class ReservationCommandController {
 		@CurrentMemberId
 		Long memberId,
 		HttpServletResponse response) {
+		ReservationResponse.PaymentAttemptReady paymentAttempt = ReservationResponse.PaymentAttemptReady.from(
+			holdCommandService.beginPaymentAttempt(reservationUid, memberId));
+		// 서비스가 실패하면 오류 응답에 남지 않도록 결과를 받은 뒤 헤더 설정
 		response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-		return ApiResponse.success(ReservationResponse.PaymentAttemptReady.from(
-			holdCommandService.beginPaymentAttempt(reservationUid, memberId)));
+		return ApiResponse.success(paymentAttempt);
 	}
 
 	@PostMapping("/v1/reservations/{reservationUid}")

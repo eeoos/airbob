@@ -541,11 +541,12 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
-		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답하고 캐시 금지 헤더는 달지 않는다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationHoldCommandService).releaseHold(RESERVATION_UID, MEMBER_ID);
 
-			documentError(mockMvc.perform(delete(HOLD, RESERVATION_UID).cookie(SESSION)), expected, situation);
+			documentError(mockMvc.perform(delete(HOLD, RESERVATION_UID).cookie(SESSION))
+				.andExpect(header().doesNotExist("Cache-Control")), expected, situation);
 		}
 	}
 
@@ -598,12 +599,12 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
-		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답하고 캐시 금지 헤더는 달지 않는다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
 			willThrow(exception).given(reservationHoldCommandService).beginPaymentAttempt(RESERVATION_UID, MEMBER_ID);
 
-			documentError(mockMvc.perform(post(PAYMENT_ATTEMPTS, RESERVATION_UID).cookie(SESSION)), expected,
-				situation);
+			documentError(mockMvc.perform(post(PAYMENT_ATTEMPTS, RESERVATION_UID).cookie(SESSION))
+				.andExpect(header().doesNotExist("Cache-Control")), expected, situation);
 		}
 	}
 

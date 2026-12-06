@@ -28,7 +28,9 @@ public class PaymentOperationController {
 		@CurrentMemberId
 		Long memberId,
 		HttpServletResponse response) {
+		Detail detail = Detail.from(paymentOperationQueryService.get(operationId, memberId));
+		// 서비스가 실패하면 오류 응답에 남지 않도록 결과를 받은 뒤 헤더 설정
 		response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-		return ApiResponse.success(Detail.from(paymentOperationQueryService.get(operationId, memberId)));
+		return ApiResponse.success(detail);
 	}
 }
