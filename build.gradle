@@ -58,7 +58,7 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 			// 네이버 컨벤션은 static import에만 와일드카드 허용, forbidWildcardImports()는 둘 다 거부
 			forbidRegex('Non-static wildcard import', '(?m)^import (?!static\\s)[\\w.]+\\.\\*;',
 				'Import each class by name; only static imports may use *')
-			// 테스트 단언은 AssertJ로
+			// 테스트 단언에 AssertJ 사용
 			// core-api의 ArchUnit 규칙과 달리 이 lint는 모든 모듈의 테스트에 적용
 			// JUnit 4와 Hamcrest는 Testcontainers와 spring-boot-starter-test를 거쳐 테스트 클래스패스에 있음
 			// MockMvc jsonPath 매처용 org.hamcrest.Matchers는 허용
@@ -78,7 +78,7 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 			// Spotless를 올려도 포매터가 바뀌지 않도록 버전 고정(libs.versions.toml의 eclipse-formatter)
 			eclipse(libs.versions.eclipse.formatter.get()).configFile(rootProject.file('config/formatter/naver-eclipse-formatter.xml'))
 		}
-		// 테스트 목은 BDDMockito로(given, then, will...), 상세는 docs/development/coding-convention.md의 "테스트"
+		// 테스트 목에 BDDMockito 사용(given, then, will...), 상세는 docs/development/coding-convention.md의 "테스트"
 		// 접두사 없는 호출과 Mockito.x(...)만 검사, inOrder.verify(...)와 lenient().when(...)은 제외
 		format 'testMocks', {
 			target 'src/test/java/**/*.java'
