@@ -130,7 +130,7 @@ reservation:
       enabled: ${RESERVATION_INVENTORY_RETENTION_ENABLED:true}
       past-free-days-to-keep: ${RESERVATION_INVENTORY_RETENTION_PAST_FREE_DAYS:30}
       # 실행 시간을 빼면 하루 최대 FREE 행 1,440만 개 삭제
-      # 예약이 점유했던 과거 행은 지우지 않고 유지
+      # 과거 날짜라도 예약이 가진 HOLD·OCCUPIED 행은 지우지 않고 유지
       batch-size: ${RESERVATION_INVENTORY_RETENTION_BATCH_SIZE:5000}
       max-batches-per-run: ${RESERVATION_INVENTORY_RETENTION_MAX_BATCHES_PER_RUN:10}
       interval: ${RESERVATION_INVENTORY_RETENTION_INTERVAL:5m}
