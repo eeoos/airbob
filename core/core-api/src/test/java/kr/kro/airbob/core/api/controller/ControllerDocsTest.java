@@ -122,7 +122,7 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	 */
 	protected static ResponseFieldsSnippet emptySuccessResponse() {
 		return successEnvelope()
-			.and(fieldWithPath("data").type(JsonFieldType.NULL).description("응답할 값이 없어 항상 null"));
+			.and(fieldWithPath("data").optional().type(JsonFieldType.NULL).description("응답할 값이 없어 항상 null"));
 	}
 
 	private static ResponseFieldsSnippet successEnvelope() {
