@@ -1,6 +1,5 @@
 package kr.kro.airbob.core.api.controller.v1.reservation;
 
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,7 +23,7 @@ public class ReservationHostController {
 	private final ReservationQueryService queryService;
 
 	@GetMapping("/v1/profile/host/reservations")
-	public ResponseEntity<ApiResponse<ReservationResponse.HostReservationInfos>> getHostReservations(
+	public ApiResponse<ReservationResponse.HostReservationInfos> getHostReservations(
 		@CursorParam
 		CursorRequest.CursorPageRequest cursorRequest,
 		@RequestParam(required = false)
@@ -35,11 +34,11 @@ public class ReservationHostController {
 		ReservationResponse.HostReservationInfos response = ReservationResponse.HostReservationInfos.from(
 			queryService.getHostReservations(hostId, cursorRequest, filterType));
 
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@GetMapping("/v1/profile/host/reservations/{reservationUid}")
-	public ResponseEntity<ApiResponse<ReservationResponse.HostDetail>> getHostReservationDetail(
+	public ApiResponse<ReservationResponse.HostDetail> getHostReservationDetail(
 		@PathVariable
 		String reservationUid,
 		@CurrentMemberId
@@ -48,6 +47,6 @@ public class ReservationHostController {
 		ReservationResponse.HostDetail response = ReservationResponse.HostDetail.from(
 			queryService.getHostReservationDetail(reservationUid, hostId));
 
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 }

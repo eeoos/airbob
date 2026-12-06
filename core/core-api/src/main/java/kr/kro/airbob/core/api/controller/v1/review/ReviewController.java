@@ -4,7 +4,6 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -39,7 +39,8 @@ public class ReviewController {
 	private final ReviewImageService reviewImageService;
 
 	@PostMapping("/v1/accommodations/{accommodationId}/reviews")
-	public ResponseEntity<ApiResponse<ReviewResponse.Create>> createReview(
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<ReviewResponse.Create> createReview(
 		@PathVariable
 		Long accommodationId,
 		@Valid
@@ -49,11 +50,11 @@ public class ReviewController {
 		Long memberId) {
 		Long reviewId = reviewService.createReview(accommodationId, request.rating(), request.content(), memberId);
 		ReviewResponse.Create response = new ReviewResponse.Create(reviewId);
-		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@PatchMapping("/v1/reviews/{reviewId}")
-	public ResponseEntity<ApiResponse<ReviewResponse.Update>> updateReview(
+	public ApiResponse<ReviewResponse.Update> updateReview(
 		@PathVariable
 		Long reviewId,
 		@Valid
@@ -63,21 +64,22 @@ public class ReviewController {
 		Long memberId) {
 		ReviewResponse.Update response = new ReviewResponse.Update(
 			reviewService.updateReviewContent(reviewId, request.content(), request.rating(), memberId));
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@DeleteMapping("/v1/reviews/{reviewId}")
-	public ResponseEntity<ApiResponse<Void>> deleteReview(
+	public ApiResponse<Void> deleteReview(
 		@PathVariable
 		Long reviewId,
 		@CurrentMemberId
 		Long memberId) {
 		reviewService.deleteReview(reviewId, memberId);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@PostMapping(value = "/v1/reviews/{reviewId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	public ResponseEntity<ApiResponse<ImageResponse.ImageUploadResult>> uploadReviewImages(
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<ImageResponse.ImageUploadResult> uploadReviewImages(
 		@PathVariable
 		Long reviewId,
 		@RequestParam("images")
@@ -87,11 +89,11 @@ public class ReviewController {
 		List<StoredImage> uploaded = reviewImageService.uploadReviewImages(reviewId, images, memberId);
 		ImageResponse.ImageUploadResult response = ImageResponse.ImageUploadResult.from(
 			uploaded.stream().map(ImageResponse.ImageInfo::from).toList());
-		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@DeleteMapping("/v1/reviews/{reviewId}/images/{imageId}")
-	public ResponseEntity<ApiResponse<Void>> deleteReviewImage(
+	public ApiResponse<Void> deleteReviewImage(
 		@PathVariable
 		Long reviewId,
 		@PathVariable
@@ -99,11 +101,11 @@ public class ReviewController {
 		@CurrentMemberId
 		Long memberId) {
 		reviewImageService.deleteReviewImage(reviewId, imageId, memberId);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@GetMapping("/v1/accommodations/{accommodationId}/reviews")
-	public ResponseEntity<ApiResponse<ReviewResponse.ReviewInfos>> getReviews(
+	public ApiResponse<ReviewResponse.ReviewInfos> getReviews(
 		@PathVariable
 		Long accommodationId,
 		@RequestParam(defaultValue = "LATEST")
@@ -112,6 +114,6 @@ public class ReviewController {
 		CursorRequest.ReviewCursorPageRequest cursorRequest) {
 		ReviewResponse.ReviewInfos response = ReviewResponse.ReviewInfos.from(
 			reviewService.getReviews(accommodationId, cursorRequest, sortType));
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 }

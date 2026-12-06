@@ -1,6 +1,5 @@
 package kr.kro.airbob.core.api.controller.v1.member;
 
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,7 +23,7 @@ public class MemberAdminController {
 	private final MemberAdminService memberAdminService;
 
 	@PatchMapping("/v1/admin/members/{memberId}/role")
-	public ResponseEntity<ApiResponse<MemberAdminResponse.RoleChanged>> changeRole(
+	public ApiResponse<MemberAdminResponse.RoleChanged> changeRole(
 		@CurrentMemberId
 		Long actorId,
 		@PathVariable
@@ -33,6 +32,6 @@ public class MemberAdminController {
 		@Valid
 		MemberAdminRequest.ChangeRole request) {
 		MemberRole role = memberAdminService.changeRole(actorId, memberId, request.role(), request.reason());
-		return ResponseEntity.ok(ApiResponse.success(new MemberAdminResponse.RoleChanged(memberId, role)));
+		return ApiResponse.success(new MemberAdminResponse.RoleChanged(memberId, role));
 	}
 }

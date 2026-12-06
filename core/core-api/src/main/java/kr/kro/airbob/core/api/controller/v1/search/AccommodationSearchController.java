@@ -6,7 +6,6 @@ import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationS
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,7 +27,7 @@ public class AccommodationSearchController {
 	private final AccommodationSearchService accommodationSearchService;
 
 	@GetMapping("/v1/search/accommodations")
-	public ResponseEntity<ApiResponse<AccommodationSearchResponse.AccommodationSearchInfos>> getSearchResults(
+	public ApiResponse<AccommodationSearchResponse.AccommodationSearchInfos> getSearchResults(
 		@Valid
 		@ModelAttribute
 		AccommodationSearchRequest.MapBounds mapBounds,
@@ -53,6 +52,6 @@ public class AccommodationSearchController {
 				accommodationSearchService.getSearchResults(searchRequest.toCondition(mapBounds), pageable,
 					memberId));
 
-		return ResponseEntity.ok(ApiResponse.success(infos));
+		return ApiResponse.success(infos);
 	}
 }

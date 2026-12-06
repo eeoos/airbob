@@ -1,6 +1,5 @@
 package kr.kro.airbob.core.api.controller.v1.auth;
 
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,7 +27,7 @@ public class AuthController {
 	private final MemberService memberService;
 
 	@PostMapping("/v1/auth/login")
-	public ResponseEntity<ApiResponse<Void>> login(
+	public ApiResponse<Void> login(
 		@Valid
 		@RequestBody
 		Login request, HttpServletResponse response) {
@@ -36,22 +35,22 @@ public class AuthController {
 
 		response.addCookie(SessionCookie.create(sessionId));
 
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@PostMapping("/v1/auth/logout")
-	public ResponseEntity<ApiResponse<Void>> logout(
+	public ApiResponse<Void> logout(
 		@CookieValue(SessionCookie.NAME)
 		String sessionId) {
 		authService.logout(sessionId);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@GetMapping("/v1/auth/me")
-	public ResponseEntity<ApiResponse<MemberResponse.MeInfo>> getMyInfo(
+	public ApiResponse<MemberResponse.MeInfo> getMyInfo(
 		@CurrentMemberId
 		Long memberId) {
 		MemberResponse.MeInfo response = MemberResponse.MeInfo.from(memberService.getMemberInfo(memberId));
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 }

@@ -1,11 +1,11 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponse;
@@ -29,32 +29,33 @@ public class CouponController {
 	private final CouponSkipLockedIssueService issueService;
 
 	@GetMapping("/v1/coupons")
-	public ResponseEntity<ApiResponse<CouponResponse.CouponInfos>> getCouponCampaigns(
+	public ApiResponse<CouponResponse.CouponInfos> getCouponCampaigns(
 		@CursorParam
 		CursorRequest.CouponCampaignCursorPageRequest request) {
 		CouponResponse.CouponInfos coupons = CouponResponse.CouponInfos
 			.from(couponQueryService.getCouponCampaigns(request));
-		return ResponseEntity.ok(ApiResponse.success(coupons));
+		return ApiResponse.success(coupons);
 	}
 
 	@GetMapping("/v1/members/me/coupons")
-	public ResponseEntity<ApiResponse<CouponResponse.MemberCouponInfos>> getMyCoupons(
+	public ApiResponse<CouponResponse.MemberCouponInfos> getMyCoupons(
 		@CurrentMemberId
 		Long memberId,
 		@CursorParam
 		CursorRequest.CursorPageRequest request) {
 		CouponResponse.MemberCouponInfos coupons = CouponResponse.MemberCouponInfos.from(
 			couponQueryService.getMyCoupons(memberId, request));
-		return ResponseEntity.ok(ApiResponse.success(coupons));
+		return ApiResponse.success(coupons);
 	}
 
 	@PostMapping("/v1/coupons/{couponId}/issue")
-	public ResponseEntity<ApiResponse<Void>> issueCoupon(
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<Void> issueCoupon(
 		@PathVariable
 		Long couponId,
 		@CurrentMemberId
 		Long memberId) {
 		issueService.issue(couponId, memberId);
-		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success());
+		return ApiResponse.success();
 	}
 }

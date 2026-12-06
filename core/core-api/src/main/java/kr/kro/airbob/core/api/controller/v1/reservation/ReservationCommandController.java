@@ -1,18 +1,18 @@
 package kr.kro.airbob.core.api.controller.v1.reservation;
 
-import java.net.URI;
-
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Cancellation;
@@ -37,7 +37,8 @@ public class ReservationCommandController {
 	private final PaymentCancellationCommandService cancellationCommandService;
 
 	@PostMapping("/v1/reservation-quotes")
-	public ResponseEntity<ApiResponse<ReservationResponse.Quote>> createQuote(
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<ReservationResponse.Quote> createQuote(
 		@Valid
 		@RequestBody
 		ReservationRequest.Quote request,
@@ -45,11 +46,11 @@ public class ReservationCommandController {
 		Long memberId) {
 		ReservationResponse.Quote response = ReservationResponse.Quote.from(
 			quoteService.createQuote(request.toNewQuote(), memberId));
-		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@PostMapping("/v1/reservations")
-	public ResponseEntity<ApiResponse<ReservationResponse.Ready>> checkout(
+	public ApiResponse<ReservationResponse.Ready> checkout(
 		@Valid
 		@RequestBody
 		ReservationRequest.Checkout request,
@@ -59,48 +60,49 @@ public class ReservationCommandController {
 		Long memberId) {
 		ReservationResponse.Ready response = ReservationResponse.Ready.from(
 			checkoutService.checkout(request.toCheckout(), memberId, idempotencyKey));
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@DeleteMapping("/v1/reservations/{reservationUid}/hold")
-	public ResponseEntity<ApiResponse<ReservationResponse.HoldRelease>> releaseHold(
+	public ApiResponse<ReservationResponse.HoldRelease> releaseHold(
 		@PathVariable
 		String reservationUid,
 		@CurrentMemberId
-		Long memberId) {
-		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore())
-			.body(ApiResponse.success(ReservationResponse.HoldRelease.from(
-				holdCommandService.releaseHold(reservationUid, memberId))));
+		Long memberId,
+		HttpServletResponse response) {
+		response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+		return ApiResponse.success(ReservationResponse.HoldRelease.from(
+			holdCommandService.releaseHold(reservationUid, memberId)));
 	}
 
 	@PostMapping("/v1/reservations/{reservationUid}/payment-attempts")
-	public ResponseEntity<ApiResponse<ReservationResponse.PaymentAttemptReady>> beginPaymentAttempt(
+	public ApiResponse<ReservationResponse.PaymentAttemptReady> beginPaymentAttempt(
 		@PathVariable
 		String reservationUid,
 		@CurrentMemberId
-		Long memberId) {
-		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore())
-			.body(ApiResponse.success(ReservationResponse.PaymentAttemptReady.from(
-				holdCommandService.beginPaymentAttempt(reservationUid, memberId))));
+		Long memberId,
+		HttpServletResponse response) {
+		response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+		return ApiResponse.success(ReservationResponse.PaymentAttemptReady.from(
+			holdCommandService.beginPaymentAttempt(reservationUid, memberId)));
 	}
 
 	@PostMapping("/v1/reservations/{reservationUid}")
-	public ResponseEntity<ApiResponse<Void>> cancelReservation(
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public ApiResponse<Void> cancelReservation(
 		@PathVariable
 		String reservationUid,
 		@Valid
 		@RequestBody
 		PaymentRequest.Cancel request,
 		@CurrentMemberId
-		Long memberId) {
-		Cancellation response = Cancellation.from(
+		Long memberId,
+		HttpServletResponse response) {
+		Cancellation cancellation = Cancellation.from(
 			cancellationCommandService.requestCancellation(reservationUid, request.toCancellation(), memberId));
-		ResponseEntity.BodyBuilder responseBuilder = ResponseEntity.accepted();
-		if (response.statusUrl() != null) {
-			responseBuilder.location(URI.create(response.statusUrl()));
+		if (cancellation.statusUrl() != null) {
+			response.setHeader(HttpHeaders.LOCATION, cancellation.statusUrl());
 		}
-		return responseBuilder.body(ApiResponse.success());
+		return ApiResponse.success();
 	}
 }
