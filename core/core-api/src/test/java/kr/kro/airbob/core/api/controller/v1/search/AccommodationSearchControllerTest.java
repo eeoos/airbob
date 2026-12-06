@@ -2,7 +2,9 @@ package kr.kro.airbob.core.api.controller.v1.search;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
 import static org.hamcrest.Matchers.comparesEqualTo;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -18,6 +20,7 @@ import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuild
 import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.queryParameters;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -100,7 +103,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 			.param("topLeftLat", "37.7").param("topLeftLng", "126.8").param("bottomRightLat", "37.4")
 			.param("bottomRightLng", "127.2").param("page", "0").param("size", "18"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.success").value(is(true)))
+			.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 			.andExpect(jsonPath("$.data.stay_search_result_listing[0].id").value(is(101)))
 			.andExpect(jsonPath("$.data.stay_search_result_listing[0].base_price").value(is(150000)))
 			.andExpect(jsonPath("$.data.stay_search_result_listing[0].coordinate.latitude").isNumber())
@@ -251,6 +254,16 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 	}
 
 	@Test
+	@DisplayName("숫자로 바꿀 수 없는 필터는 거절 값과 변환 메시지 없이 오류 코드를 사유로 응답한다")
+	void rejectsUnconvertibleFilterWithoutEchoingIt() throws Exception {
+		mockMvc.perform(get(SEARCH).param("minPrice", "not-a-number"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.data[0].field").value(is("minPrice")))
+			.andExpect(jsonPath("$.error.data[0].reason").value(is("typeMismatch")))
+			.andExpect(content().string(not(containsString("not-a-number"))));
+	}
+
+	@Test
 	@DisplayName("색인에 값이 없는 숙소는 null과 0건·0점 리뷰 요약으로 응답한다")
 	void writesMissingIndexedValuesAsNull() throws Exception {
 		given(accommodationSearchService.getSearchResults(any(), any(), isNull()))
@@ -288,7 +301,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 
 		mockMvc.perform(get(SEARCH))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.success").value(is(true)))
+			.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 			.andExpect(jsonPath("$.data.stay_search_result_listing").isArray())
 			.andExpect(jsonPath("$.data.stay_search_result_listing").isEmpty())
 			.andExpect(jsonPath("$.data.page_info.page_size").value(is(PAGE_SIZE)))

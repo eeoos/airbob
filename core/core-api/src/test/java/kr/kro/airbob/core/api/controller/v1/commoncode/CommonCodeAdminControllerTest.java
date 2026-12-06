@@ -92,7 +92,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(GROUPS).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data[0].group_code").value(is("ACCOMMODATION_TYPE")))
 				.andExpect(jsonPath("$.data[0].group_name").value(is("숙소 유형")))
 				.andExpect(jsonPath("$.data[1].description").value(nullValue()))
@@ -124,7 +124,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
 				{"group_code":"EXAMPLE_GROUP","group_name":"예시 그룹","description":"선택 목록에 표시할 그룹","is_active":true}"""))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.group_code").value(is("EXAMPLE_GROUP")))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
@@ -213,7 +213,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"group_name\":null,\"description\":\"\",\"is_active\":false}"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.active").value(is(false)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("groupCode").description("수정할 그룹 코드. 대문자로 바꿔 찾음")),
@@ -297,7 +297,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(CODES, "amenity_type").cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data[1].description").value(nullValue()))
 				.andExpect(jsonPath("$.data[1].active").value(is(false)))
 				.andExpect(jsonPath("$.data[1].is_active").doesNotExist())
@@ -313,7 +313,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(CODES, "empty_group").cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data").isArray())
 				.andExpect(jsonPath("$.data").isEmpty());
 		}
@@ -352,7 +352,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.perform(post(CODES, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
 					{"code":"WIFI","name":"무선 인터넷","description":"숙소 전체 무선 인터넷","sort_order":1,"is_active":true}"""))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.code").value(is("WIFI")))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
@@ -448,7 +448,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(patch(CODE, "amenity_type", "wifi").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":null,\"description\":\"\",\"sort_order\":0,\"is_active\":false}"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.active").value(is(false)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(

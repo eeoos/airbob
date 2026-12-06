@@ -98,14 +98,15 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	}
 
 	/**
-	 * 성공 응답 봉투의 {@code success}와 {@code data} 아래 필드
+	 * 성공 응답 봉투의 {@code result}와 {@code data} 아래 필드
+	 * 늘 null인 {@code error}는 표에서 제외(템플릿 문서 테스트와 같은 방식)
 	 * {@code data} 아래 필드는 {@code data.} 없이 기술
 	 * null이 될 수 있는 필드는 {@code optional()}과 {@code type()}으로 표시, 문서 표의 "null 가능" 열
 	 * {@code optional()}은 키가 빠진 응답도 통과시키므로 어느 테스트에서든 null 값을 {@code value(nullValue())}로 단언해 키 존재 확인
 	 * 키 자체가 생략되는 필드에는 {@code optional()} 미사용
 	 */
 	protected static ResponseFieldsSnippet successResponse(FieldDescriptor... data) {
-		return responseFields(fieldWithPath("success").description("성공 여부. 항상 true")).andWithPrefix("data.", data);
+		return successEnvelope().andWithPrefix("data.", data);
 	}
 
 	/**
@@ -113,14 +114,21 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	 * 원소 필드는 {@code data[].} 없이 기술, 예시 응답의 배열은 비어 있지 않아야 함
 	 */
 	protected static ResponseFieldsSnippet successListResponse(FieldDescriptor... item) {
-		return responseFields(fieldWithPath("success").description("성공 여부. 항상 true")).andWithPrefix("data[].", item);
+		return successEnvelope().andWithPrefix("data[].", item);
 	}
 
 	/**
-	 * 응답할 값이 없어 {@code data}를 생략한 성공 응답
+	 * 응답할 값이 없어 {@code data}가 null인 성공 응답
 	 */
 	protected static ResponseFieldsSnippet emptySuccessResponse() {
-		return responseFields(fieldWithPath("success").description("성공 여부. 항상 true, 응답할 값이 없어 data 생략"));
+		return successEnvelope()
+			.and(fieldWithPath("data").optional().type(JsonFieldType.NULL).description("응답할 값이 없어 항상 null"));
+	}
+
+	private static ResponseFieldsSnippet successEnvelope() {
+		return responseFields(
+			fieldWithPath("result").description("처리 결과. 항상 SUCCESS"),
+			fieldWithPath("error").type(JsonFieldType.NULL).ignored());
 	}
 
 	/**
@@ -153,7 +161,7 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	protected void documentError(ResultActions actions, ErrorType errorType, String situation) throws Exception {
 		MvcResult result = actions
 			.andExpect(status().is(errorType.getStatus().value()))
-			.andExpect(jsonPath("$.success").value(is(false)))
+			.andExpect(jsonPath("$.result").value(is("ERROR")))
 			.andExpect(jsonPath("$.error.code").value(is(errorType.getCode().name())))
 			.andReturn();
 		DocumentedErrors.record(RestDocsUtils.toSnippetId(result.getHandler()), errorType.getCode().name(),

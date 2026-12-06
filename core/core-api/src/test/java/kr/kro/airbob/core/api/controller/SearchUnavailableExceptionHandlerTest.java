@@ -26,8 +26,7 @@ class SearchUnavailableExceptionHandlerTest {
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 		assertThat(response.getBody()).isNotNull();
-		assertThat(response.getBody().isSuccess()).isFalse();
-		assertThat(response.getBody().getError().getCode()).isEqualTo("SE001");
-		assertThat(response.getBody().getError().getStatus()).isEqualTo(503);
+		assertThat(response.getBody().getResult()).isEqualTo(ApiResponse.ResultType.ERROR);
+		assertThat(response.getBody().getError().code()).isEqualTo("SE001");
 	}
 }

@@ -169,7 +169,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				"""
 					{"accommodation_id":101,"check_in_date":"2027-01-10","check_out_date":"2027-01-12","guest_count":2,"coupon_id":102}"""))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.quote_uid").value(is(QUOTE_UID)))
 				.andExpect(jsonPath("$.data.nightly_price").value(is(100000)))
 				.andExpect(jsonPath("$.data.nights").value(is(2)))
@@ -317,7 +317,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"quote_uid\":\"" + QUOTE_UID + "\",\"request_message\":\"늦은 체크인 예정입니다.\"}"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservation_uid").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.status").value(is("PAYMENT_PENDING")))
 				.andExpect(jsonPath("$.data.payment_allowed").value(is(true)))
@@ -512,7 +512,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			mockMvc.perform(delete(HOLD, RESERVATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservation_uid").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.status").value(is("EXPIRED")))
 				.andExpect(jsonPath("$.data.released_now").value(is(true)))
@@ -575,7 +575,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(PAYMENT_ATTEMPTS, RESERVATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.payment_attempt_id").value(is("00000000-0000-0000-0000-000000000030")))
 				.andExpect(jsonPath("$.data.order_id").value(is(RESERVATION_UID)))
 				.andExpect(jsonPath("$.data.amount").value(is(190000)))
@@ -652,7 +652,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(status().isAccepted())
 				.andExpect(header().string("Location", "/api/v1/payment-operations/" + operationUid))
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없으면 400(C001)"),
 					requestFields(
 						fieldWithPath("cancel_reason")
@@ -677,7 +677,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(status().isAccepted())
 				.andExpect(header().doesNotExist("Location"))
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-				.andExpect(content().json("{\"success\":true}", true));
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true));
 		}
 
 		static Stream<Arguments> coercedAmounts() {

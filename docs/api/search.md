@@ -41,7 +41,7 @@ GET /api/v1/search/accommodations?destination=서울&minPrice=100000&maxPrice=20
 
 ```json
 {
-  "success": true,
+  "result": "SUCCESS",
   "data": {
     "stay_search_result_listing": [],
     "page_info": {
@@ -54,7 +54,8 @@ GET /api/v1/search/accommodations?destination=서울&minPrice=100000&maxPrice=20
       "has_next": false,
       "has_previous": false
     }
-  }
+  },
+  "error": null
 }
 ```
 

@@ -877,9 +877,9 @@ class PaymentOperationFlowIntegrationTest {
 
 	private void assertForbiddenResponseHasNoDataOrDetails(MvcResult result) throws Exception {
 		JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
-		assertThat(response.path("success").asBoolean()).isFalse();
-		assertThat(fieldNames(response)).containsExactlyInAnyOrder("success", "error");
-		assertThat(response.findValues("data")).isEmpty();
+		assertThat(response.path("result").asText()).isEqualTo("ERROR");
+		assertThat(fieldNames(response)).containsExactlyInAnyOrder("result", "data", "error");
+		assertThat(response.findValues("data")).allSatisfy(data -> assertThat(data.isNull()).isTrue());
 		assertThat(response.findValues("detail")).isEmpty();
 		assertThat(response.findValues("operation_id")).isEmpty();
 		assertThat(response.findValues("order_id")).isEmpty();

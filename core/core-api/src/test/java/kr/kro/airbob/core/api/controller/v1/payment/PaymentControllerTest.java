@@ -116,7 +116,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(CONFIRM_BODY))
 				.andExpect(status().isAccepted())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.operation_id").value(is(OPERATION_UID.toString())))
 				.andExpect(jsonPath("$.data.status").value(is("PENDING")))
 				.andExpect(jsonPath("$.data.status_url").value(is("/api/v1/payment-operations/" + OPERATION_UID)))
@@ -242,7 +242,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(BY_PAYMENT_KEY, PAYMENT_KEY).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.order_id").value(is(ORDER_ID)))
 				.andExpect(jsonPath("$.data.method").value(is("카드")))
 				.andExpect(jsonPath("$.data.total_amount").value(is(190000)))
@@ -294,7 +294,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.order_id").value(is(ORDER_ID)))
 				.andExpect(jsonPath("$.data.payment_key").value(is(PAYMENT_KEY)))
 				.andExpect(jsonPath("$.data.cancels[0].cancel_reason").value(is("여행 일정 변경")))

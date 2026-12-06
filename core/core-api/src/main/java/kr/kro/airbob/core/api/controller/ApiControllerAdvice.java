@@ -24,7 +24,6 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
-import kr.kro.airbob.core.support.response.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -36,48 +35,50 @@ public class ApiControllerAdvice {
 		BindingResult bindingResult = e.getBindingResult();
 		log.info("handleBindException (Validation Failed): fields={}, constraints={}",
 			validationFields(bindingResult), validationConstraints(bindingResult));
-		final ErrorResponse response = ErrorResponse.of(
-			ErrorType.INVALID_INPUT_VALUE, bindingResult);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
+		final List<ErrorField> fieldErrors = bindingResult.getFieldErrors().stream()
+			.map(ErrorField::from)
+			.toList();
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE, fieldErrors),
+			ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	protected ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException() {
 		log.info("handleHttpMessageNotReadableException: malformed request body");
-		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE),
+			ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(MissingServletRequestPartException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestPart(MissingServletRequestPartException exception) {
 		log.info("Missing multipart request part: {}", exception.getRequestPartName());
-		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE)));
+		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE));
 	}
 
 	@ExceptionHandler(MissingServletRequestParameterException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestParameter(
 		MissingServletRequestParameterException exception) {
 		log.info("Missing required request parameter: {}", exception.getParameterName());
-		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE)));
+		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE));
 	}
 
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
 	protected ResponseEntity<ApiResponse<?>> handleUploadSizeExceeded() {
 		ErrorType error = ErrorType.UPLOAD_SIZE_EXCEEDED;
-		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(ErrorResponse.of(error)));
+		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(error));
 	}
 
 	@ExceptionHandler(HttpMediaTypeNotSupportedException.class)
 	protected ResponseEntity<ApiResponse<?>> handleUnsupportedMediaType() {
 		ErrorType error = ErrorType.UNSUPPORTED_MEDIA_TYPE;
-		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(ErrorResponse.of(error)));
+		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(error));
 	}
 
 	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
 	protected ResponseEntity<ApiResponse<?>> handleUnsupportedMethod(HttpRequestMethodNotSupportedException exception) {
 		ErrorType error = ErrorType.METHOD_NOT_ALLOWED;
 		return ResponseEntity.status(error.getStatus()).headers(exception.getHeaders())
-			.body(ApiResponse.error(ErrorResponse.of(error)));
+			.body(ApiResponse.error(error));
 	}
 
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -86,22 +87,22 @@ public class ApiControllerAdvice {
 		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}' but value was '{}'",
 			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A", e.getValue());
 
-		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_TYPE_VALUE);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_TYPE_VALUE.getStatus());
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
+			ErrorType.INVALID_TYPE_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e) {
 		log.info("No Resource Found: {}", e.getResourcePath());
-		final ErrorResponse response = ErrorResponse.of(ErrorType.RESOURCE_NOT_FOUND);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.RESOURCE_NOT_FOUND.getStatus());
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
+			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(NoHandlerFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoHandlerFoundException(NoHandlerFoundException e) {
 		log.info("No Handler Found: method={}, path={}", e.getHttpMethod(), e.getRequestURL());
-		final ErrorResponse response = ErrorResponse.of(ErrorType.RESOURCE_NOT_FOUND);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.RESOURCE_NOT_FOUND.getStatus());
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
+			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(MissingRequestCookieException.class)
@@ -109,8 +110,8 @@ public class ApiControllerAdvice {
 		MissingRequestCookieException e) {
 		log.info("handleMissingRequestCookieException: {} - Required cookie '{}' is missing.",
 			e.getMessage(), e.getCookieName());
-		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE),
+			ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(MissingRequestHeaderException.class)
@@ -118,8 +119,8 @@ public class ApiControllerAdvice {
 		MissingRequestHeaderException exception) {
 		log.info("handleMissingRequestHeaderException: required header '{}' is missing",
 			exception.getHeaderName());
-		final ErrorResponse response = ErrorResponse.of(ErrorType.INVALID_INPUT_VALUE);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INVALID_INPUT_VALUE.getStatus());
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE),
+			ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(CoreException.class)
@@ -144,21 +145,13 @@ public class ApiControllerAdvice {
 			// 짧은 재고 잠금 경합이라 1초 뒤 같은 요청으로 재시도하도록 안내
 			response.header("Retry-After", "1");
 		}
-		return response.body(ApiResponse.error(toErrorResponse(e)));
+		return response.body(ApiResponse.error(errorType, e.getData()));
 	}
 
 	// 코드와 메시지, data가 있으면 data까지(data는 응답에도 실리는 값)
 	private static String summarize(CoreException e) {
 		final String summary = e.getErrorType().getCode() + " " + e.getMessage();
 		return e.getData() == null ? summary : summary + " " + e.getData();
-	}
-
-	// 필드 오류 data는 응답의 errors[]로(응답 형식을 템플릿으로 바꾸기 전까지 지금 형식 유지)
-	private static ErrorResponse toErrorResponse(CoreException e) {
-		if (e.getData() instanceof ErrorField field) {
-			return ErrorResponse.of(e.getErrorType(), field.field(), field.reason());
-		}
-		return ErrorResponse.of(e.getErrorType());
 	}
 
 	@ExceptionHandler(PaymentOperationInvariantViolationException.class)
@@ -175,8 +168,8 @@ public class ApiControllerAdvice {
 	}
 
 	private ResponseEntity<ApiResponse<?>> internalServerError() {
-		final ErrorResponse response = ErrorResponse.of(ErrorType.INTERNAL_SERVER_ERROR);
-		return new ResponseEntity<>(ApiResponse.error(response), ErrorType.INTERNAL_SERVER_ERROR.getStatus());
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INTERNAL_SERVER_ERROR),
+			ErrorType.INTERNAL_SERVER_ERROR.getStatus());
 	}
 
 	private static List<String> validationFields(BindingResult bindingResult) {

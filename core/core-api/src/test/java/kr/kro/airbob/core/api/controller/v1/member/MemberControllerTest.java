@@ -3,6 +3,7 @@ package kr.kro.airbob.core.api.controller.v1.member;
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -68,14 +69,14 @@ class MemberControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("활성 일반 회원을 만들고 201과 data 없이 응답하며 세션은 발급하지 않는다")
+		@DisplayName("활성 일반 회원을 만들고 201과 data를 null로 응답하며 세션은 발급하지 않는다")
 		void createsMemberWithoutSession() throws Exception {
 			mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON).content("""
 				{"nickname":"여행자","email":"docs@example.invalid","password":"example-password",\
 				"thumbnail_image_url":"https://example.invalid/profile.jpg"}"""))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andExpect(header().doesNotExist("Set-Cookie"))
 				.andDo(documentHandler(
 					requestFields(
@@ -103,7 +104,7 @@ class MemberControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest
 		@MethodSource("invalidSignups")
-		@DisplayName("필수 값이 없거나 길이·형식이 맞지 않으면 400(C001)으로 거절하고 비밀번호 값은 가린다")
+		@DisplayName("필수 값이 없거나 길이·형식이 맞지 않으면 400(C001)으로 거절하고 거절 값은 돌려주지 않으며 비밀번호 사유는 제약 이름으로 가린다")
 		void rejectsInvalidSignup(Map<String, Object> signup) throws Exception {
 			ResultActions actions = mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
 				.content(objectMapper.writeValueAsString(signup)));
@@ -111,10 +112,12 @@ class MemberControllerTest extends ControllerDocsTest {
 			documentError(actions, ErrorType.INVALID_INPUT_VALUE,
 				"필수 값 누락, 닉네임 1~20자·비밀번호 8~20자·이메일 형식과 255자·썸네일 255자 위반");
 			JsonNode errors = objectMapper.readTree(actions.andReturn().getResponse().getContentAsString())
-				.at("/error/errors");
+				.at("/error/data");
+			assertThat(errors).isNotEmpty();
 			for (JsonNode error : errors) {
+				assertThat(error.has("value")).isFalse();
 				if (error.path("field").asText().equals("password")) {
-					assertThat(error.path("value").asText()).isEqualTo("[REDACTED]");
+					assertThat(error.path("reason").asText()).matches("[A-Za-z]+");
 				}
 			}
 			then(memberService).shouldHaveNoInteractions();

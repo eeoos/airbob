@@ -19,7 +19,6 @@ import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
-import kr.kro.airbob.core.support.response.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 
 @Component
@@ -93,8 +92,7 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 	}
 
 	private void sendUnauthorizedError(HttpServletResponse response) throws IOException {
-		ErrorResponse errorResponse = ErrorResponse.of(ErrorType.UNAUTHORIZED_ACCESS);
-		ApiResponse<?> apiResponse = ApiResponse.error(errorResponse);
+		ApiResponse<?> apiResponse = ApiResponse.error(ErrorType.UNAUTHORIZED_ACCESS);
 
 		response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
 		response.setCharacterEncoding("UTF-8");

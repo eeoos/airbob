@@ -165,7 +165,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(HOST_SETTLEMENTS).cookie(SESSION).param("from", "2027-01-01").param("to", "2027-03-31"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.length()").value(is(2)))
 				.andExpect(jsonPath("$.data[0].settlement_id").value(is(101)))
 				.andExpect(jsonPath("$.data[0].settlement_month").value(is("2027-01-01")))
@@ -197,7 +197,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(HOST_SETTLEMENTS).cookie(SESSION).param("from", "2027-01-01").param("to", "2027-01-01"))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true,\"data\":[]}", true));
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":[],\"error\":null}", true));
 		}
 
 		@ParameterizedTest(name = "{0} ~ {1}")
@@ -261,7 +261,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(HOST_SUMMARY).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.pending_payout_total").value(is(126100)))
 				.andExpect(jsonPath("$.data.pending_count").value(is(1)))
 				.andExpect(jsonPath("$.data.paid_payout_total").value(is(97000)))
@@ -282,8 +282,9 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(HOST_SUMMARY).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true,\"data\":{\"pending_payout_total\":0,\"pending_count\":0,"
-					+ "\"paid_payout_total\":0,\"paid_count\":0}}", true));
+				.andExpect(
+					content().json("{\"result\":\"SUCCESS\",\"data\":{\"pending_payout_total\":0,\"pending_count\":0,"
+						+ "\"paid_payout_total\":0,\"paid_count\":0},\"error\":null}", true));
 		}
 	}
 
@@ -307,7 +308,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(HOST_DETAIL, 102L).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.settlement_id").value(is(102)))
 				.andExpect(jsonPath("$.data.host_id").value(is((int)MEMBER_ID)))
 				.andExpect(jsonPath("$.data.settlement_month").value(is("2027-02-01")))
@@ -408,7 +409,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(SETTLEMENTS).cookie(SESSION).param("month", "2027-01").param("status", "PENDING"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.length()").value(is(2)))
 				.andExpect(jsonPath("$.data[0].settlement_id").value(is(101)))
 				.andExpect(jsonPath("$.data[0].host_id").value(is((int)MEMBER_ID)))
@@ -437,7 +438,7 @@ class SettlementControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(SETTLEMENTS).cookie(SESSION).param("month", "2027-01").param("status", blank))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true,\"data\":[]}", true));
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":[],\"error\":null}", true));
 
 			then(settlementService).should().getSettlements(YearMonth.of(2027, 1), null);
 		}
@@ -494,11 +495,11 @@ class SettlementControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("요청한 월을 동기로 생성·재집계하고 data 없이 성공만 응답한다")
+		@DisplayName("요청한 월을 동기로 생성·재집계하고 data가 null인 성공만 응답한다")
 		void generatesMonth() throws Exception {
 			mockMvc.perform(post(GENERATE).cookie(SESSION).queryParam("month", "2027-01"))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(monthParameter("month", "생성·재집계할 월. 현재·미래 월도 받음")),
 					emptySuccessResponse()));
@@ -557,11 +558,11 @@ class SettlementControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("양 끝 월을 포함한 구간을 서비스에 넘기고 data 없이 성공만 응답한다")
+		@DisplayName("양 끝 월을 포함한 구간을 서비스에 넘기고 data가 null인 성공만 응답한다")
 		void backfillsMonths() throws Exception {
 			mockMvc.perform(post(BACKFILL).cookie(SESSION).queryParam("from", "2027-01").queryParam("to", "2027-03"))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(
 						monthParameter("from", "시작 월(포함)"),
@@ -621,11 +622,11 @@ class SettlementControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("정산을 지급 완료로 기록하고 data 없이 성공만 응답한다")
+		@DisplayName("정산을 지급 완료로 기록하고 data가 null인 성공만 응답한다")
 		void paysSettlement() throws Exception {
 			mockMvc.perform(post(PAY, 101L).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), settlementIdParameter(), emptySuccessResponse()));
 
 			then(settlementService).should().markPaid(101L);

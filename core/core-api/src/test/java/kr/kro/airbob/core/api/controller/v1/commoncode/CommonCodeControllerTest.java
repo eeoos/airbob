@@ -46,7 +46,7 @@ class CommonCodeControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(CODES, "amenity_type"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data[0].code").value(is("WIFI")))
 				.andExpect(jsonPath("$.data[0].sort_order").value(is(-1)))
 				.andExpect(jsonPath("$.data[0].description").doesNotExist())
@@ -67,7 +67,7 @@ class CommonCodeControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(CODES, "inactive_group").cookie(new Cookie("SESSION_ID", "expired-session")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data").isArray())
 				.andExpect(jsonPath("$.data").isEmpty());
 		}

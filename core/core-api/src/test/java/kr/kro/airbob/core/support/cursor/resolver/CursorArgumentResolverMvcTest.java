@@ -69,7 +69,7 @@ class CursorArgumentResolverMvcTest {
 			.param("size", "abc")
 			.accept(MediaType.APPLICATION_JSON))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.result").value("ERROR"))
 			.andExpect(jsonPath("$.error.code").value("C006"));
 	}
 
@@ -81,7 +81,7 @@ class CursorArgumentResolverMvcTest {
 			.param("cursor", "%%%")
 			.accept(MediaType.APPLICATION_JSON))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.result").value("ERROR"))
 			.andExpect(jsonPath("$.error.code").value("C010"));
 	}
 

@@ -8,9 +8,9 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 
 | API | 요청에 직접 입력할 값 | 성공 응답 |
 |---|---|---|
-| `POST /api/v1/auth/login` | JSON 본문의 `email`, `password` | 200, `{"success":true}`와 `Set-Cookie` |
+| `POST /api/v1/auth/login` | JSON 본문의 `email`, `password` | 200, `{"result":"SUCCESS","data":null,"error":null}`와 `Set-Cookie` |
 | `GET /api/v1/auth/me` | 없음. 브라우저의 세션 쿠키 사용 | 200, `data.id`, `data.email`, `data.nickname` |
-| `POST /api/v1/auth/logout` | 없음. 브라우저의 세션 쿠키 사용 | 200, `{"success":true}` |
+| `POST /api/v1/auth/logout` | 없음. 브라우저의 세션 쿠키 사용 | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 
 로그인 요청의 두 필드는 필수이며 빈 문자열·공백만 있는 값·null은 허용하지 않는다. 아래는 형식 예시이므로 실제 요청에서는 가입한 활성 회원의 계정으로 바꾼다.
 
@@ -41,7 +41,7 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 {"nickname":"여행자","email":"docs@example.invalid","password":"example-password","thumbnail_image_url":null}
 ```
 
-가입 시 역할은 MEMBER, 상태는 ACTIVE로 정해진다. 성공 응답은 201과 `{"success":true}`이며 회원 ID나 세션 쿠키를 반환하지 않는다. 로그인 후 `GET /api/v1/auth/me`에서 ID를 확인한다. 탈퇴·휴면 회원을 포함해 등록된 이메일은 재사용할 수 없다. 동일 이메일로 가입이 경합해도 한 요청만 생성에 성공하고 중복 요청은 409/M002를 받는다.
+가입 시 역할은 MEMBER, 상태는 ACTIVE로 정해진다. 성공 응답은 201과 `{"result":"SUCCESS","data":null,"error":null}`이며 회원 ID나 세션 쿠키를 반환하지 않는다. 로그인 후 `GET /api/v1/auth/me`에서 ID를 확인한다. 탈퇴·휴면 회원을 포함해 등록된 이메일은 재사용할 수 없다. 동일 이메일로 가입이 경합해도 한 요청만 생성에 성공하고 중복 요청은 409/M002를 받는다.
 
 `PATCH /api/v1/admin/members/{memberId}/role`은 활성 ADMIN 회원만 호출할 수 있다. 경로의 `memberId`에는 변경 대상의 ID를 넣고, 요청자의 ID나 세션 ID는 직접 입력하지 않는다.
 
@@ -91,7 +91,7 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 
 `GET /api/v1/profile/host/accommodations`는 생성 시각·ID 내림차순이며 삭제된 숙소를 항상 제외한다. status를 생략하면 삭제를 제외한 모든 상태를 조회하고, DELETED로 조회하면 빈 목록이다. 반면 `GET /api/v1/profile/host/accommodations/{accommodationId}`는 소유자라면 삭제된 숙소도 조회할 수 있다.
 
-게시 필수 정보가 부족하면 400/A009의 `error.errors`에서 `field`와 `reason`을 확인한다. 예를 들어 `field: "addressInfo"`는 요청의 `address_info`에 해당한다. 이미지 부족은 400/A006이다. 이미 게시된 숙소에 게시를 다시 요청해도 조건을 재검사한 뒤 200을 반환한다.
+게시 필수 정보가 부족하면 400/A009의 `error.data`에서 `field`와 `reason`을 확인한다. 예를 들어 `field: "addressInfo"`는 요청의 `address_info`에 해당한다. 이미지 부족은 400/A006이다. 이미 게시된 숙소에 게시를 다시 요청해도 조건을 재검사한 뒤 200을 반환한다.
 
 ## 숙소 예약 달력
 
@@ -108,18 +108,18 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 데이터가 있는 성공 응답:
 
 ```json
-{"success":true,"data":{"operation_id":"00000000-0000-0000-0000-000000000001","status":"PENDING","status_url":"/api/v1/payment-operations/00000000-0000-0000-0000-000000000001"}}
+{"result":"SUCCESS","data":{"operation_id":"00000000-0000-0000-0000-000000000001","status":"PENDING","status_url":"/api/v1/payment-operations/00000000-0000-0000-0000-000000000001"},"error":null}
 ```
 
-데이터가 없는 성공 응답은 `{"success":true}`이다. 최상위 `data`, `error`는 null이면 생략된다. DTO 내부의 필드는 실제 계약에 따라 null이 포함될 수 있다. 예약의 `hold_expires_at`, 쿠폰의 과거 `total_quantity`, 마지막 페이지의 `next_cursor`가 그 예다.
+데이터가 없는 성공 응답은 `{"result":"SUCCESS","data":null,"error":null}`이다. 최상위 `data`, `error`는 값이 없어도 키를 남기고 null이다. DTO 내부의 필드는 실제 계약에 따라 null이 포함될 수 있다. 예약의 `hold_expires_at`, 쿠폰의 과거 `total_quantity`, 마지막 페이지의 `next_cursor`가 그 예다.
 
 오류 응답:
 
 ```json
-{"success":false,"error":{"code":"CP012","status":503,"message":"발급 요청이 몰리고 있습니다. 잠시 후 다시 시도해 주세요.","errors":[]}}
+{"result":"ERROR","data":null,"error":{"code":"CP012","message":"발급 요청이 몰리고 있습니다. 잠시 후 다시 시도해 주세요.","data":null}}
 ```
 
-`error.code`로 업무 오류를 구분한다. `errors`에는 필드 검증 실패가 담길 수 있다. 비밀번호·토큰·결제 키 등 민감 필드의 거절 값은 마스킹된다. 상태 코드는 API마다 다르며 모든 생성 요청이 201인 것은 아니다. 결제 확인과 예약 취소의 202는 반드시 해당 사용 흐름과 함께 해석한다.
+`error.code`로 업무 오류를 구분한다. `error.data`에는 필드 검증 실패(C001)와 숙소 게시 검증 실패(A009)의 `field`·`reason` 목록이 담긴다. 본문 JSON 형식 오류처럼 필드를 특정할 수 없는 C001과 그 밖의 오류는 null이다. 거절한 입력 값은 돌려주지 않으며, 비밀번호·토큰·결제 키 등 민감 필드의 `reason`은 검증 메시지 대신 제약 이름이다. 검색 조건처럼 요청 파라미터를 바인딩하다 숫자·날짜로 바꾸지 못하면 그 필드의 `reason`은 `typeMismatch`다. JSON 본문의 값 타입이 맞지 않아 본문을 읽지 못하면 `error.data`는 null이다. HTTP 상태는 응답 상태 줄로만 알린다. 상태 코드는 API마다 다르며 모든 생성 요청이 201인 것은 아니다. 결제 확인과 예약 취소의 202는 반드시 해당 사용 흐름과 함께 해석한다.
 
 | 오류 | 클라이언트의 처리 |
 |---|---|

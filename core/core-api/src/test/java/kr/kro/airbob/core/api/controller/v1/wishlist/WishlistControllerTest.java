@@ -98,7 +98,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(toNameJson("서울 여행")))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(42)))
 				.andDo(documentHandler(sessionCookie(),
 					requestFields(nameField()),
@@ -155,7 +155,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(toNameJson("부산 여행")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(42)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("wishlistId").description("이름을 바꿀 위시리스트 ID")),
@@ -213,12 +213,12 @@ class WishlistControllerTest extends ControllerDocsTest {
 	class DeleteWishlistTest {
 
 		@Test
-		@DisplayName("본인 위시리스트를 삭제하고 data 없이 성공으로 응답한다")
+		@DisplayName("본인 위시리스트를 삭제하고 data가 null인 성공으로 응답한다")
 		void deletesOwnWishlist() throws Exception {
 			mockMvc.perform(delete(WISHLIST, 42).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
-				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("wishlistId").description("삭제할 위시리스트 ID")),
 					emptySuccessResponse()));
@@ -262,7 +262,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION).param("accommodationId", "101").param("size", "2"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.wishlists[0].is_contained").value(is(true)))
 				.andExpect(jsonPath("$.data.wishlists[0].wishlist_accommodation_id").value(is(501)))
 				.andExpect(jsonPath("$.data.wishlists[1].is_contained").value(is(false)))

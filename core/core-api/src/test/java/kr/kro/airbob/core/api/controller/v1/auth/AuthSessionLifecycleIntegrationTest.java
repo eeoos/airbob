@@ -130,7 +130,8 @@ class AuthSessionLifecycleIntegrationTest {
 
 		MockHttpServletResponse logout = mvc.perform(post("/api/v1/auth/logout").cookie(session))
 			.andExpect(status().isOk()).andReturn().getResponse();
-		assertThat(mapper.readTree(logout.getContentAsString())).isEqualTo(mapper.readTree("{\"success\":true}"));
+		assertThat(mapper.readTree(logout.getContentAsString()))
+			.isEqualTo(mapper.readTree("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}"));
 		assertThat(logout.getHeader("Set-Cookie")).isNull();
 		assertThat(redis.hasKey("SESSION:" + session.getValue())).isFalse();
 		assertThat(redis.opsForZSet().score("MEMBER_SESSIONS:10", session.getValue())).isNull();
@@ -180,7 +181,8 @@ class AuthSessionLifecycleIntegrationTest {
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(mapper.writeValueAsString(Map.of("email", EMAIL, "password", PASSWORD))))
 			.andExpect(status().isOk()).andReturn().getResponse();
-		assertThat(mapper.readTree(response.getContentAsString())).isEqualTo(mapper.readTree("{\"success\":true}"));
+		assertThat(mapper.readTree(response.getContentAsString()))
+			.isEqualTo(mapper.readTree("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}"));
 		assertThat(response.getCookie("SESSION_ID")).isNotNull();
 		return response.getCookie("SESSION_ID");
 	}

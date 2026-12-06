@@ -349,7 +349,7 @@ class Reader:
             item['status'] = actual
             need(actual == status, 'UNEXPECTED_HTTP_STATUS')
             if status == 200:
-                need(isinstance(response, dict) and response.get('success') is True, 'API_SUCCESS_REQUIRED')
+                need(isinstance(response, dict) and response.get('result') == 'SUCCESS', 'API_SUCCESS_REQUIRED')
                 result = response.get('data')
             else:
                 result = None

@@ -104,7 +104,7 @@ include::{snippets}/accommodation-host/register-accommodation/error-codes.adoc[]
 * ``amenity_infos``는 목록 전체를 바꾼다. ``[]``는 모두 삭제하고, 같은 코드는 대소문자를 맞춰 개수를 합치며, 개수 0인 항목은 저장하지 않는다.
 * 미래 재고를 점유한 예약이 있으면 체크인·체크아웃 시간과 시간대를 바꿀 수 없다(400, `C001`).
 
-성공 응답에는 ``data``가 없다. 바뀐 값은 <<accommodation-host-get-host-accommodation-detail>>에서 확인한다.
+성공 응답의 ``data``는 ``null``이다. 바뀐 값은 <<accommodation-host-get-host-accommodation-detail>>에서 확인한다.
 
 .요청
 include::{snippets}/accommodation-host/update-accommodation/http-request.adoc[]
@@ -140,7 +140,7 @@ include::{snippets}/accommodation-host/update-accommodation/error-codes.adoc[]
 * 이름, 설명, 주소와 좌표, 1원 이상의 기본 요금, 숙소 유형, 시간대, 수용 인원 정책, 체크인·체크아웃 시간
 * 이미지 최소 1장
 
-빠진 정보는 400(`A009`)이고 ``error.errors[0]``의 `field`·``reason``으로 어떤 항목인지 알려 준다. 이미지가 없으면 400(`A006`)이다.
+빠진 정보는 400(`A009`)이고 ``error.data[0]``의 `field`·``reason``으로 어떤 항목인지 알려 준다. 이미지가 없으면 400(`A006`)이다.
 이미 게시된 숙소도 조건을 다시 검사한 뒤 200을 응답한다.
 
 .요청

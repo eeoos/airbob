@@ -21,12 +21,12 @@
 |---|---|---|
 | 목록 생성 | `POST /api/v1/members/wishlists` | 201, `data.id`는 목록 ID |
 | 이름 변경 | `PATCH /api/v1/members/wishlists/{wishlistId}` | 200, `data.id`는 목록 ID |
-| 목록 삭제 | `DELETE /api/v1/members/wishlists/{wishlistId}` | 200, `{"success":true}` |
+| 목록 삭제 | `DELETE /api/v1/members/wishlists/{wishlistId}` | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 | 목록 조회 | `GET /api/v1/members/wishlists` | 200, `wishlists`·`page_info` |
 | 숙소 저장 여부 | `GET /api/v1/members/wishlists/membership` | 200, 저장 상태 |
 | 숙소 추가 | `POST /api/v1/members/wishlists/accommodations/{id}` | 200, `data.id`는 연결 ID |
 | 메모 변경 | `PATCH /api/v1/members/wishlists/accommodations/{id}` | 200, `data.id`는 연결 ID |
-| 저장한 숙소 삭제 | `DELETE /api/v1/members/wishlists/accommodations/{id}` | 200, `{"success":true}` |
+| 저장한 숙소 삭제 | `DELETE /api/v1/members/wishlists/accommodations/{id}` | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 | 상세 조회 | `GET /api/v1/members/wishlists/accommodations/{id}` | 200, `wishlist_accommodations`·`page_info`·`wishlist_name` |
 
 `/accommodations/{id}`의 `id`는 **GET·POST에서는 목록 ID**, **PATCH·DELETE에서는 연결 ID**다. 실제 숫자를 넣는 요청 URL은 같으며, 각 API의 매개변수 설명에서 사용할 ID를 확인한다.
@@ -65,12 +65,13 @@
 
 ```json
 {
-  "success": true,
+  "result": "SUCCESS",
   "data": {
     "is_in_any_wishlist": true,
     "target_wishlist_contains": false,
     "target_wishlist_found": true
-  }
+  },
+  "error": null
 }
 ```
 

@@ -109,7 +109,7 @@ class CouponControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(CAMPAIGNS).cookie(SESSION).param("size", "2"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.infos[0].id").value(is(102)))
 				.andExpect(jsonPath("$.data.infos[0].issue_start_at").value(is("2027-02-01T00:00:00Z")))
 				.andExpect(jsonPath("$.data.infos[0].issuance_status").value(is("UPCOMING")))
@@ -205,7 +205,7 @@ class CouponControllerTest extends ControllerDocsTest {
 
 			mockMvc.perform(get(MY_COUPONS).cookie(SESSION).param("size", "2"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.infos[0].coupon_id").value(is(102)))
 				.andExpect(jsonPath("$.data.infos[0].usable_from").value(is("2027-01-01T00:00:00Z")))
 				.andExpect(jsonPath("$.data.infos[0].status").value(is("AVAILABLE")))
@@ -293,11 +293,11 @@ class CouponControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("세션 회원에게 쿠폰을 발급하고 201과 data 없는 응답을 Location 헤더 없이 응답한다")
+		@DisplayName("세션 회원에게 쿠폰을 발급하고 201과 data가 null인 응답을 Location 헤더 없이 응답한다")
 		void issuesCoupon() throws Exception {
 			mockMvc.perform(post(ISSUE, 101).cookie(SESSION))
 				.andExpect(status().isCreated())
-				.andExpect(content().json("{\"success\":true}", true))
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("couponId").description("발급할 캠페인 ID. 캠페인 목록의 id")),

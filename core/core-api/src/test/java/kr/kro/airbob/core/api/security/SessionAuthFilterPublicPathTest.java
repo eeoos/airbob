@@ -21,6 +21,7 @@ import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("세션 인증 필터 공개 경로 테스트")
 class SessionAuthFilterPublicPathTest {
@@ -44,6 +45,23 @@ class SessionAuthFilterPublicPathTest {
 			assertThat(chain.getRequest()).as(target.path()).isNull();
 			assertThat(response.getStatus()).as(target.path()).isEqualTo(401);
 		}
+	}
+
+	@Test
+	@DisplayName("익명 요청을 거절하는 401 본문은 result ERROR와 M004 오류이고 null인 data도 키로 남긴다")
+	void rejectsAnonymousRequestsWithTheM004ErrorEnvelope() throws Exception {
+		SessionAuthFilter filter = createFilter();
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/auth/me");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+
+		filter.doFilter(request, response, new MockFilterChain());
+
+		ObjectMapper objectMapper = new ObjectMapper();
+		assertThat(response.getStatus()).isEqualTo(401);
+		assertThat(objectMapper.readTree(response.getContentAsString()))
+			.isEqualTo(objectMapper.readTree("""
+				{"result":"ERROR","data":null,"error":{"code":"M004","message":"%s","data":null}}
+				""".formatted(ErrorType.UNAUTHORIZED_ACCESS.getMessage())));
 	}
 
 	@Test

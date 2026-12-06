@@ -9,7 +9,7 @@
 | 목적 | 요청 | 필수 쿼리 | 성공 응답 |
 |---|---|---|---|
 | 일별 사전 집계 조회 | `GET /api/v1/admin/stats/revenue` | `from`, `to` | 200, `data`에 기간·출처·일별 결과 |
-| 기간 재집계 | `POST /api/v1/admin/stats/revenue/recompute` | `from`, `to` | 200, `{"success":true}` |
+| 기간 재집계 | `POST /api/v1/admin/stats/revenue/recompute` | `from`, `to` | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 
 `from`과 `to`는 **UTC 날짜** `YYYY-MM-DD`이며 양쪽 날짜를 모두 포함한다.
 시작일은 종료일 이하여야 하고, 연도는 1000~9999여야 한다. 같은 날·오늘·미래 날짜도 허용한다.
@@ -26,7 +26,7 @@ GET /api/v1/admin/stats/revenue?from=2027-01-01&to=2027-01-03
 
 ```json
 {
-  "success": true,
+  "result": "SUCCESS",
   "data": {
     "from": "2027-01-01",
     "to": "2027-01-03",
@@ -35,7 +35,8 @@ GET /api/v1/admin/stats/revenue?from=2027-01-01&to=2027-01-03
       {"date":"2027-01-01","gross_amount":150000,"refund_amount":20000,"net_amount":130000,"payment_count":2,"refund_count":1},
       {"date":"2027-01-03","gross_amount":0,"refund_amount":50,"net_amount":-50,"payment_count":0,"refund_count":2}
     ]
-  }
+  },
+  "error": null
 }
 ```
 

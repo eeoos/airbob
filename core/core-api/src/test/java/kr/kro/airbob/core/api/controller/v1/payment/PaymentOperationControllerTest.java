@@ -108,7 +108,7 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(OPERATION, OPERATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.operation_id").value(is(OPERATION_UID.toString())))
 				.andExpect(jsonPath("$.data.order_id").value(is(ORDER_ID.toString())))
 				.andExpect(jsonPath("$.data.status").value(is("PENDING")))

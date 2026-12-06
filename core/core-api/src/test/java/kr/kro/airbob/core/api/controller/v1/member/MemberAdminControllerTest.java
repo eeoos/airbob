@@ -60,7 +60,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 			mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(toRoleJson("ADMIN", "운영 관리자 지정")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(is(true)))
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.member_id").value(is(20)))
 				.andExpect(jsonPath("$.data.role").value(is("ADMIN")))
 				.andDo(documentHandler(sessionCookie(),
