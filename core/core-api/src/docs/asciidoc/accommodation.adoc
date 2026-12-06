@@ -104,7 +104,7 @@ include::{snippets}/accommodation-host/register-accommodation/error-codes.adoc[]
 * ``amenity_infos``는 목록 전체를 바꾼다. ``[]``는 모두 삭제하고, 같은 코드는 대소문자를 맞춰 개수를 합치며, 개수 0인 항목은 저장하지 않는다.
 * 미래 재고를 점유한 예약이 있으면 체크인·체크아웃 시간과 시간대를 바꿀 수 없다(400, `C001`).
 
-성공 응답에는 ``data``가 없다. 바뀐 값은 <<accommodation-host-get-host-accommodation-detail>>에서 확인한다.
+성공 응답의 ``data``는 ``null``이다. 바뀐 값은 <<accommodation-host-get-host-accommodation-detail>>에서 확인한다.
 
 .요청
 include::{snippets}/accommodation-host/update-accommodation/http-request.adoc[]

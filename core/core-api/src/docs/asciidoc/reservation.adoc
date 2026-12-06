@@ -141,7 +141,7 @@ include::{snippets}/reservation-command/release-hold/error-codes.adoc[]
 
 본인 예약을 취소한다. 유료 예약은 전액 취소만 받는다. 새 취소는 체크인 시각 전까지만 되고, 유료 예약은 ``CONFIRMED``나 ``CANCELLATION_FAILED``에서 접수한다.
 이미 취소 중이거나 취소된 예약에 같은 사유·금액으로 다시 요청하면 기존 작업을 돌려준다. 이 재요청은 체크인 시각 뒤에도 된다. 0원 예약은 즉시 취소되고 반복 요청도 성공한다.
-응답은 모두 202와 data 없는 본문이다. 유료 취소는 ``Location`` 헤더의 작업 조회 URL로 결과를 확인하고, 0원 취소는 ``Location`` 없이 끝나므로 예약 상세로 확인한다. 취소 처리 중·실패·수동 확인 상태를 취소 완료로 표시하지 않는다.
+응답은 모두 202와 ``data``가 ``null``인 본문이다. 유료 취소는 ``Location`` 헤더의 작업 조회 URL로 결과를 확인하고, 0원 취소는 ``Location`` 없이 끝나므로 예약 상세로 확인한다. 취소 처리 중·실패·수동 확인 상태를 취소 완료로 표시하지 않는다.
 
 .요청
 include::{snippets}/reservation-command/cancel-reservation/http-request.adoc[]
