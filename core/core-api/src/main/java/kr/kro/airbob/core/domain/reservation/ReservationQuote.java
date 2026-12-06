@@ -75,6 +75,8 @@ public class ReservationQuote extends BaseEntity {
 	@Column(nullable = false, updatable = false)
 	private Long amount;
 
+	// 스키마(V23)의 CHAR(3)에 맞춘 매핑
+	@JdbcTypeCode(SqlTypes.CHAR)
 	@Column(nullable = false, length = 3, updatable = false)
 	private String currency;
 
