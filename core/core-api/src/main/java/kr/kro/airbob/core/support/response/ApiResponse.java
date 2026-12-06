@@ -33,4 +33,10 @@ public class ApiResponse<T> {
 	public static ApiResponse<?> error(ErrorType errorType, Object errorData) {
 		return new ApiResponse<>(ResultType.ERROR, null, ErrorMessage.of(errorType, errorData));
 	}
+
+	// 템플릿은 response 패키지의 최상위 enum이지만 이 저장소는 response 패키지의 최상위 클래스를 *Response로만 둬서 중첩
+	public enum ResultType {
+		SUCCESS,
+		ERROR
+	}
 }

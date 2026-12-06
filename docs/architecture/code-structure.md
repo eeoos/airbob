@@ -310,8 +310,9 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지한다.**
 - **spring-javaformat, Spring Boot 4/Java 25 업그레이드, 테스트 태그 체계는 템플릿 구조 이전([이전 기록](migration-history.md))에 넣지 않았다.**
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
-  템플릿과 다른 점은 두 가지다.
+  템플릿과 다른 점은 세 가지다.
   - `ErrorMessage`는 응답 DTO 관례대로 record로 둔다. JSON은 같다.
+  - `ResultType`은 `ApiResponse` 안의 중첩 enum이다. 템플릿은 `response` 패키지의 최상위 enum이지만, 이 저장소는 그 패키지의 최상위 클래스 이름을 `*Response`로 정한다([코딩 컨벤션의 이름](../development/coding-convention.md#이름)). JSON은 같다.
   - 템플릿은 `error.data`의 모양을 정하지 않는다. airbob은 필드 오류만 data로 보내고, 입력 검증(C001)과 숙소 게시 검증(A009) 모두 `ErrorField(field, reason)` 목록으로 담는다. 거절한 입력 값은 돌려주지 않는다.
 - **예외는 템플릿 모델(`CoreException(ErrorType)`)을 따른다.** `ErrorType`(HTTP 상태, 코드 이름 enum `ErrorCode`, 메시지, `LogLevel`), `CoreException`, `ApiControllerAdvice`가 템플릿 모양이다. 예외를 고르는 규칙은 [코딩 컨벤션의 설계](../development/coding-convention.md#설계)에 있다. `BaseException`을 상속하던 예외 클래스 85개를 이 모델로 합쳤다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
