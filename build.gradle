@@ -17,7 +17,7 @@ allprojects {
 	}
 }
 
-// Only leaf modules (core:core-api, ...) are Java projects; group folders such as ':core' are not.
+// Java 프로젝트는 말단 모듈(core:core-api 등)뿐, ':core' 같은 묶음 폴더는 제외
 configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 	apply plugin: 'java-library'
 	apply plugin: 'io.spring.dependency-management'
@@ -34,45 +34,54 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 		}
 	}
 
+	dependencies {
+		// @ConfigurationProperties 클래스의 설정 메타데이터(META-INF/spring-configuration-metadata.json) 생성
+		// 모듈 build.gradle의 Lombok 처리기보다 먼저 실행
+		// Lombok으로 만든 프로퍼티 클래스의 키는 메타데이터에서 빠지므로 프로퍼티 클래스는 record로 작성
+		annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+	}
+
 	tasks.withType(Test).configureEach {
 		useJUnitPlatform()
 		systemProperty 'user.timezone', 'UTC'
 	}
 
-	// Naver coding convention. spotlessCheck runs in check, so ./gradlew build fails on unformatted code;
-	// ./gradlew spotlessApply fixes it. See docs/development/coding-convention.md.
+	// 네이버 코딩 컨벤션
+	// spotlessCheck가 check에 포함되어 포맷이 어긋나면 ./gradlew build 실패, ./gradlew spotlessApply로 수정
+	// 상세는 docs/development/coding-convention.md
 	apply plugin: 'com.diffplug.spotless'
 	spotless {
 		java {
-			// Hand-written sources only; generated QueryDSL Q-classes live under build/.
+			// 직접 쓴 소스만 대상, 생성된 QueryDSL Q 클래스는 build/ 아래
 			target 'src/*/java/**/*.java'
 			removeUnusedImports()
-			// Trailing dots keep package boundaries: 'java' alone would also match javassist.
+			// 끝의 점으로 패키지 경계 유지('java'만 쓰면 javassist도 일치)
 			importOrder('\\#', 'java.', 'javax.', 'org.', 'net.', 'com.', '')
-			// The Naver convention allows wildcards only in static imports; forbidWildcardImports() rejects both.
+			// 네이버 컨벤션은 static import에만 와일드카드 허용, forbidWildcardImports()는 둘 다 거부
 			forbidRegex('Non-static wildcard import', '(?m)^import (?!static\\s)[\\w.]+\\.\\*;',
 				'Import each class by name; only static imports may use *')
-			// Tests assert with AssertJ. A lint here covers every module's tests, unlike an ArchUnit rule in core-api.
-			// JUnit 4 and Hamcrest are on the test classpath through Testcontainers and spring-boot-starter-test;
-			// org.hamcrest.Matchers stays allowed for MockMvc jsonPath matchers.
+			// 테스트 단언에 AssertJ 사용
+			// core-api의 ArchUnit 규칙과 달리 이 lint는 모든 모듈의 테스트에 적용
+			// JUnit 4와 Hamcrest는 Testcontainers와 spring-boot-starter-test를 거쳐 테스트 클래스패스에 있음
+			// MockMvc jsonPath 매처용 org.hamcrest.Matchers는 허용
 			forbidRegex('Non-AssertJ assertions',
 				'org\\.junit\\.jupiter\\.api\\.Assertions\\b|org\\.junit\\.Assert\\b|junit\\.framework\\.Assert\\b|org\\.hamcrest\\.MatcherAssert\\b',
 				'Assert with AssertJ (assertThat, assertThatThrownBy) instead of JUnit Assertions, JUnit 4 or 3 Assert, or Hamcrest MatcherAssert')
-			// Naver naming 2.1 and 2.9 for test method names: English letters, digits and _ only, starting lowercase.
-			// A lint, like the assertion ban, also covers modules whose tests ArchUnit does not import.
-			// It reads void method declarations only; review covers test factories that return a value.
-			// \p{IsHangul} also matches decomposed jamo.
+			// 테스트 메서드 이름에 네이버 이름 규칙 2.1·2.9 적용: 영문자, 숫자, _만 쓰고 소문자로 시작
+			// 단언 금지처럼 lint라서 ArchUnit이 읽지 않는 모듈의 테스트에도 적용
+			// void 메서드 선언만 검사, 값을 돌려주는 테스트 팩터리는 리뷰가 확인
+			// \p{IsHangul}은 분해된 자모도 일치
 			forbidRegex('Method name in Korean or starting uppercase',
 				'\\bvoid\\s+(?:[A-Z]|[^\\s(]*\\p{IsHangul})[^\\s(]*\\s*\\(',
 				'Name methods in lowerCamelCase English (Naver 2.1, 2.9); put a Korean description in @DisplayName')
-			// Spring Boot 3.4 deprecated @MockBean and @SpyBean in favor of @MockitoBean and @MockitoSpyBean.
+			// Spring Boot 3.4에서 @MockBean·@SpyBean 폐기 예정, 대신 @MockitoBean·@MockitoSpyBean
 			forbidRegex('Deprecated Spring mock bean annotation', '@(MockBean|SpyBean)\\b',
 				'Use @MockitoBean or @MockitoSpyBean')
-			// Pinned so that a Spotless upgrade does not change the formatter (eclipse-formatter in libs.versions.toml).
+			// Spotless를 올려도 포매터가 바뀌지 않도록 버전 고정(libs.versions.toml의 eclipse-formatter)
 			eclipse(libs.versions.eclipse.formatter.get()).configFile(rootProject.file('config/formatter/naver-eclipse-formatter.xml'))
 		}
-		// Tests mock with BDDMockito (given, then, will...). See docs/development/coding-convention.md ("테스트").
-		// Unprefixed calls and Mockito.x(...) are checked; inOrder.verify(...) and lenient().when(...) are not.
+		// 테스트 목에 BDDMockito 사용(given, then, will...), 상세는 docs/development/coding-convention.md의 "테스트"
+		// 접두사 없는 호출과 Mockito.x(...)만 검사, inOrder.verify(...)와 lenient().when(...)은 제외
 		format 'testMocks', {
 			target 'src/test/java/**/*.java'
 			forbidRegex('Mockito stubbing or verification',

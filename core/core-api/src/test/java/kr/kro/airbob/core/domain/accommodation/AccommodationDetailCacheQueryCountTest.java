@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -39,7 +40,9 @@ import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheConfiguration;
+import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailRedisConfiguration;
+import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailRedisProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationListener;
 import kr.kro.airbob.core.domain.accommodation.cache.monitoring.FailSafeAccommodationDetailCacheMetricRecorder;
 import kr.kro.airbob.core.domain.accommodation.cache.monitoring.MicrometerAccommodationDetailCacheMetricRecorder;
@@ -78,6 +81,7 @@ import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
 	AccommodationQueryService.class,
 	ReservationAvailabilityReader.class, AccommodationReader.class
 })
+@EnableConfigurationProperties({AccommodationDetailCacheProperties.class, AccommodationDetailRedisProperties.class})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("숙소 상세 캐시 쿼리 수 통합 테스트")
 class AccommodationDetailCacheQueryCountTest {

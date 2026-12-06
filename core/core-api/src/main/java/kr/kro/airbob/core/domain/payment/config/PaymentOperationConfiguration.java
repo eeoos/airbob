@@ -1,7 +1,6 @@
 package kr.kro.airbob.core.domain.payment.config;
 
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -9,7 +8,6 @@ import kr.kro.airbob.client.toss.TossPaymentsClient;
 import kr.kro.airbob.core.domain.payment.PaymentRetryBackoff;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({PaymentOperationProperties.class, TossPaymentClientProperties.class})
 public class PaymentOperationConfiguration {
 
 	@Bean

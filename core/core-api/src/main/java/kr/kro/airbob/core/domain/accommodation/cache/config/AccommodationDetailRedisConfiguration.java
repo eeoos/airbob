@@ -6,7 +6,6 @@ import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
 import org.redisson.config.SingleServerConfig;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
@@ -23,7 +22,6 @@ import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRe
  * Lettuce는 값과 Lua 연산에, Redisson은 분산 락에 사용하며 둘 다 짧은 timeout으로 fail-fast
  */
 @Configuration
-@EnableConfigurationProperties(AccommodationDetailRedisProperties.class)
 public class AccommodationDetailRedisConfiguration {
 
 	private static final int CACHE_LOCK_CONNECTION_POOL_SIZE = 8;

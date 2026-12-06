@@ -320,7 +320,6 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
   - 테스트 분류(`unitTest`·`contextTest`·`developTest` 태스크와 태그, `@SpringBootTest` 테스트의 추상 `ContextTest` 상속)
   - 스키마 검증(`ddl-auto: validate`, 지금은 `none`). 엔티티 매핑과 스키마의 불일치를 먼저 맞춘다.
   - 컨트롤러 반환 타입(`ApiResponse<T>`, 지금은 `ResponseEntity<ApiResponse<T>>`)
-  - 설정 프로퍼티 등록(`@ConfigurationPropertiesScan`과 설정 메타데이터 처리기)
   - 컨트롤러 DTO 이름(`*RequestDto`·`*ResponseDto`, 지금은 `*Request`·`*Response`이고 코딩 컨벤션이 `Dto`를 금지한다)
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.

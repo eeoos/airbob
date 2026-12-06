@@ -150,6 +150,8 @@ messaging:
 - `retention`: 기본 30일, 최소 1일
 - `fixed-delay`: 기본 1시간, 최소 1분
 - `batch-size`: 기본 1,000, 허용 범위 1~10,000
+- 값의 범위는 `enabled`와 관계없이 애플리케이션이 시작할 때 항상 검사한다. cleanup을 꺼 둔 채
+  범위를 벗어난 값을 두어도 시작이 실패한다.
 
 한 tick은 최대 한 batch만 삭제한다. backlog를 빠르게 줄이겠다는 이유로 batch나 주기를
 먼저 공격적으로 바꾸지 않는다. DB lock wait, replica/binlog 상태와 애플리케이션 지연을
