@@ -17,6 +17,9 @@ spring:
         size: ${SPRING_TASK_SCHEDULING_POOL_SIZE:4}
 
   jpa:
+    # OSIV 끔(템플릿과 같음)
+    # 영속성 컨텍스트는 트랜잭션과 함께 닫힘, 트랜잭션 밖 지연 로딩 불가
+    open-in-view: false
     database-platform: org.hibernate.dialect.MySQL8Dialect
     hibernate:
       ddl-auto: none

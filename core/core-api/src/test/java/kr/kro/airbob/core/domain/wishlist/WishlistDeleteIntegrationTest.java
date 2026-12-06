@@ -42,8 +42,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @Testcontainers
 @SpringBootTest(properties = {
 	"spring.cloud.aws.s3.enabled=false",
-	"accommodation.detail-cache.enabled=false",
-	"spring.jpa.open-in-view=false"
+	"accommodation.detail-cache.enabled=false"
 })
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)

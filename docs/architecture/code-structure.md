@@ -262,7 +262,7 @@ Business의 입력과 출력, 도메인 레코드를 두는 기준이다. wishli
 - **입력**: Business는 요청 DTO 대신 원시값이나 도메인 값을 받는다. 예: `createWishlist(String name, Long memberId)`.
   Controller가 `request.name()`처럼 꺼내 넘긴다. 필드가 많으면 요청 DTO에 `toXxx()`를 두고 도메인 입력 record를 만든다.
   도메인 입력 record의 이름은 [코딩 컨벤션의 이름](../development/coding-convention.md#이름)을 따른다.
-- **출력**: 엔티티 ID나 도메인 레코드를 돌려준다. 엔티티는 Business 밖으로 내보내지 않는다. 응답 DTO는 `XxxResponse.from(도메인 레코드)`로 Controller에서 만든다.
+- **출력**: 엔티티 ID나 도메인 레코드를 돌려준다. 엔티티는 Business 밖으로 내보내지 않는다. OSIV를 꺼 두어(`spring.jpa.open-in-view: false`) 영속성 컨텍스트가 트랜잭션과 함께 닫히므로, 그 밖에서는 지연 로딩도 할 수 없다. 응답 DTO는 `XxxResponse.from(도메인 레코드)`로 Controller에서 만든다.
   UTC `LocalDateTime` → `Instant` 변환이나 요청에 따라 필드를 null로 비우는 일처럼 응답 모양만 바꾸는 규칙은 `from`에 둔다.
   엔티티 전체 값이 필요한 응답은 `XxxDetail.from(엔티티)` 레코드를 쓴다(예: `CommonCodeDetail`).
 - **기준 시각에 따른 값**: 조회 결과의 상태처럼 기준 시각으로 정해지는 값은 Business가 계산해 도메인 레코드에 담는다(예: `CouponCampaignPage.Item.of(projection, now)`). 응답 DTO는 담긴 값을 옮기기만 한다.
@@ -318,7 +318,6 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
   - Spring Boot 4.1·Java 25·Gradle 9.5(airbob은 Boot 3.5.8·Java 21·Gradle 8.14). 따로 트랙으로 한다.
   - 로깅 모듈의 프로필별 logback과 OpenTelemetry 트레이싱. Boot 4 트랙에서 한다. Sentry는 아직 정하지 않았다.
   - 테스트 분류(`unitTest`·`contextTest`·`developTest` 태스크와 태그, `@SpringBootTest` 테스트의 추상 `ContextTest` 상속)
-  - OSIV 끄기(`open-in-view: false`). 지금은 설정하지 않아 기본값(켜짐)으로 운영한다.
   - 스키마 검증(`ddl-auto: validate`, 지금은 `none`). 엔티티 매핑과 스키마의 불일치를 먼저 맞춘다.
   - 컨트롤러 반환 타입(`ApiResponse<T>`, 지금은 `ResponseEntity<ApiResponse<T>>`)
   - 설정 프로퍼티 등록(`@ConfigurationPropertiesScan`과 설정 메타데이터 처리기)
