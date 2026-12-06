@@ -305,23 +305,24 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 
 ### 템플릿과 다르게 가는 부분
 
-2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조했다. 이 절은 지금 코드가 템플릿과 다른 점과 그 이유를 적는다. 항목별 상태(미정·하지 않음)는 [이전 기록](migration-history.md#pr-로드맵)의 "차이" 행에 있다.
+2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조하고, 항목마다 템플릿대로 할지 정했다. 이 절은 지금 코드가 템플릿과 다른 점과 그 이유를 적는다. 항목별 상태(예정·하지 않음·미정)는 [이전 기록](migration-history.md#pr-로드맵)의 "차이" 행에 있다.
 
 - **엔티티를 core-api의 도메인 모델로 유지한다.** 템플릿은 엔티티를 storage 모듈에 두고 별도 도메인 모델로 변환한다. airbob은 엔티티의 상태 전이 로직, 도메인 간 연관관계, `FOR UPDATE NOWAIT` 쿼리가 많아서 이 분리를 선택 단계로 미룬다. 그래서 `core-enum`과 `storage/db-core` 모듈도 없고, `BaseEntity`와 데이터소스·JPA 설정은 core-api에 있다.
 - **버전은 `gradle/libs.versions.toml`로 관리한다.** `gradle.properties`는 git에 올리지 않는 로컬 JDK 설정 파일이기 때문이다.
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지하고, client 모듈은 HTTP 전송만 맡는다.** 템플릿의 client 모듈은 스스로 Spring 빈과 설정 yml을 갖고 응답을 클라이언트 모델로 바꾼다. airbob은 설정·빈 연결과, 결과를 도메인 결과로 바꾸는 판단(결제 실패 분류 등)을 core-api 어댑터에 둔다.
-- **코드 모양은 [코딩 컨벤션](../development/coding-convention.md)을 따른다.** 템플릿의 spring-javaformat 대신 네이버 Java 컨벤션을 Spotless로 강제한다. 템플릿과 달리 Lombok(`@RequiredArgsConstructor`, `@Slf4j`, `@Getter`)을 쓰고, DTO는 `*Dto`가 아니라 역할로 짓는다(`*Request`, `*Response`).
+- **코드 모양은 [코딩 컨벤션](../development/coding-convention.md)을 따른다.** 템플릿의 spring-javaformat 대신 네이버 Java 컨벤션을 Spotless로 강제한다. 템플릿과 달리 Lombok(`@RequiredArgsConstructor`, `@Slf4j`, `@Getter`)을 쓴다. 컨트롤러 DTO 이름은 아래 "템플릿대로 하기로 정했지만 아직 하지 않은 차이"에 있다.
 - **REST Docs 테스트는 웹 계층 컨텍스트에서 쓴다.** 템플릿의 `RestDocsTest`는 `standaloneSetup`으로 컨트롤러 하나만 띄운다. airbob의 `ControllerDocsTest`는 세션 필터·관리자 인터셉터·인자 리졸버·예외 처리를 함께 띄운 컨텍스트(`ControllerTestApplication`)에서 실제 MVC 요청으로 문서를 써서, 모든 API의 공통 오류 표를 확인한다.
 - **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
 - **실행 프로필은 배포 환경을 따른다.** 템플릿의 local(H2)·local-dev·dev·staging·live 대신 dev(로컬 Compose)·oci(운영)·aws(실험실)다. MySQL 전용 쿼리 때문에 H2 프로필이 맞지 않고, API 문서를 정적 리소스로 제공해 템플릿의 `spring.web.resources.add-mappings: false`도 쓰지 않는다.
-- **아직 정하지 않은 차이**는 다음과 같다. 할지는 [이전 기록](migration-history.md#pr-로드맵)의 "차이" 행에서 정한다.
-  - Spring Boot 4.1·Java 25·Gradle 9.5(airbob은 Boot 3.5.8·Java 21·Gradle 8.14)
-  - 테스트 분류(`unitTest`·`contextTest`·`developTest` 태스크와 태그, 추상 `ContextTest`)
-  - 로깅 모듈(프로필별 logback, OpenTelemetry, Sentry)
-  - OSIV: 템플릿은 끄고(`open-in-view: false`), airbob은 설정하지 않아 기본값(켜짐)으로 운영한다. 운영 동작이 바뀌므로 로직 검증 트랙에서 테스트로 확인한 뒤 정한다.
-  - 스키마 검증(`ddl-auto: validate`, airbob은 `none`)
-  - 컨트롤러 반환 타입(템플릿은 `ApiResponse<T>`, airbob은 상태와 헤더 때문에 `ResponseEntity<ApiResponse<T>>`)
+- **템플릿대로 하기로 정했지만 아직 하지 않은 차이**는 다음과 같다(2026-12-06 결정, [이전 기록](migration-history.md#pr-로드맵)의 "예정" 행).
+  - Spring Boot 4.1·Java 25·Gradle 9.5(airbob은 Boot 3.5.8·Java 21·Gradle 8.14). 따로 트랙으로 한다.
+  - 로깅 모듈의 프로필별 logback과 OpenTelemetry 트레이싱. Boot 4 트랙에서 한다. Sentry는 아직 정하지 않았다.
+  - 테스트 분류(`unitTest`·`contextTest`·`developTest` 태스크와 태그, `@SpringBootTest` 테스트의 추상 `ContextTest` 상속)
+  - OSIV 끄기(`open-in-view: false`). 지금은 설정하지 않아 기본값(켜짐)으로 운영한다.
+  - 스키마 검증(`ddl-auto: validate`, 지금은 `none`). 엔티티 매핑과 스키마의 불일치를 먼저 맞춘다.
+  - 컨트롤러 반환 타입(`ApiResponse<T>`, 지금은 `ResponseEntity<ApiResponse<T>>`)
   - 설정 프로퍼티 등록(`@ConfigurationPropertiesScan`과 설정 메타데이터 처리기)
+  - 컨트롤러 DTO 이름(`*RequestDto`·`*ResponseDto`, 지금은 `*Request`·`*Response`이고 코딩 컨벤션이 `Dto`를 금지한다)
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
   - `ErrorMessage`는 응답 DTO 관례대로 record로 둔다. JSON은 같다.
