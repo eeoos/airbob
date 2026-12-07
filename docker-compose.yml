@@ -186,7 +186,7 @@ services:
   # Elasticsearch (Nori 분석기 포함)
   # --------------------------------------------------------
   elasticsearch:
-    image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local:8.19.26}
+    image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local:9.5.7}
     build:
       context: ./docker/elasticsearch
       dockerfile: Dockerfile
@@ -224,7 +224,7 @@ services:
   # 사용법: CONFIRM_INDEXING_CONSUMER_PAUSED=true ./scripts/reindex-accommodations.sh
   # --------------------------------------------------------
   logstash:
-    image: logstash:8.19.26
+    image: logstash:9.5.7
     profiles: ["reindex"]
     depends_on:
       mysql:
@@ -394,7 +394,7 @@ services:
   # Kibana (선택, 개발 편의용)
   # --------------------------------------------------------
   kibana:
-    image: kibana:8.19.26
+    image: kibana:9.5.7
     container_name: kibana
     profiles: ["ui"]  # docker compose --profile ui up -d
     ports:
