@@ -22,7 +22,9 @@ spring:
     open-in-view: false
     database-platform: org.hibernate.dialect.MySQL8Dialect
     hibernate:
-      ddl-auto: none
+      # 시작할 때 엔티티 매핑과 스키마 대조(템플릿과 같음)
+      # 스키마 변경은 Flyway만 담당
+      ddl-auto: validate
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQL8Dialect
