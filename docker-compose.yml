@@ -185,7 +185,7 @@ services:
   # --------------------------------------------------------
   # Elasticsearch (Nori 분석기 포함)
   # 기존 es-data가 8.18 이하면 9.x가 열지 못함(노드 시작 실패)
-  # 먼저 #274 머지 커밋 ad6bec81(8.19.26)에서 docker compose up -d elasticsearch로 한 번 기동한 뒤 올림
+  # 먼저 #274 머지 커밋 ad6bec81(8.19.26)에서 docker compose up -d --wait elasticsearch로 기동 완료까지 기다린 뒤 올림
   # --------------------------------------------------------
   elasticsearch:
     image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local:9.5.7}
