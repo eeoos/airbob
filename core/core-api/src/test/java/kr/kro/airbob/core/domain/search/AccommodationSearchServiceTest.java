@@ -37,7 +37,7 @@ import co.elastic.clients.elasticsearch.core.search.Hit;
 import co.elastic.clients.elasticsearch.core.search.HitsMetadata;
 import co.elastic.clients.elasticsearch.core.search.TotalHits;
 import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
-import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest;
+import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -67,14 +67,14 @@ class AccommodationSearchServiceTest {
 	@Test
 	@DisplayName("어느 숙소 현지 3개월 예약 창에도 들지 않는 날짜는 빈 결과를 반환한다")
 	void returnsEmptyWhenNoTimeZoneCanBookStay() {
-		AccommodationSearchRequest.Condition request = dateRequest(
+		AccommodationSearchRequestDto.Condition request = dateRequest(
 			LocalDate.of(2026, 11, 12), LocalDate.of(2026, 11, 13));
 		request.setDestination("Seoul");
 		given(bookingWindowProvider.eligibleTimeZonesForStay(
 			request.getCheckIn(), request.getCheckOut())).willReturn(Set.of());
 
 		var result = accommodationSearchService.getSearchResults(
-			request.toCondition(new AccommodationSearchRequest.MapBounds()),
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
 			PageRequest.of(0, 18),
 			null);
 
@@ -86,11 +86,11 @@ class AccommodationSearchServiceTest {
 	@Test
 	@DisplayName("날짜 검색은 숙박일이 현지 3개월 창 안에 있는 시간대의 숙소만 대상으로 한다")
 	void filtersDateSearchByEligibleAccommodationTimeZones() {
-		AccommodationSearchRequest.Condition request = dateRequest(
+		AccommodationSearchRequestDto.Condition request = dateRequest(
 			LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 13));
 
 		Query query = new AccommodationDocumentReader(esClient).buildQuery(
-			request.toCondition(new AccommodationSearchRequest.MapBounds()),
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
 			Set.of("Asia/Seoul", "Pacific/Auckland"));
 
 		assertThat(query.bool().filter())
@@ -114,13 +114,13 @@ class AccommodationSearchServiceTest {
 	@Test
 	@DisplayName("Elasticsearch 연결 실패를 정상적인 빈 검색 결과로 숨기지 않는다")
 	void throwsServiceUnavailableWhenElasticsearchCannotBeReached() throws IOException {
-		AccommodationSearchRequest.Condition request = new AccommodationSearchRequest.Condition();
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
 		willThrow(new IOException("connection refused"))
 			.given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
-			request.toCondition(new AccommodationSearchRequest.MapBounds()),
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
 			PageRequest.of(0, 18),
 			null))
 			.isInstanceOfSatisfying(CoreException.class,
@@ -137,12 +137,12 @@ class AccommodationSearchServiceTest {
 		readerLogger.addAppender(logs);
 		IOException cause = new IOException("connection refused");
 		willThrow(cause).given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
-		AccommodationSearchRequest.Condition request = new AccommodationSearchRequest.Condition();
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
 
 		try {
 			assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
-				request.toCondition(new AccommodationSearchRequest.MapBounds()),
+				request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
 				PageRequest.of(0, 18),
 				null))
 				.isInstanceOfSatisfying(CoreException.class,
@@ -157,13 +157,13 @@ class AccommodationSearchServiceTest {
 	@Test
 	@DisplayName("Elasticsearch 오류 응답도 검색 서비스 장애로 명시한다")
 	void throwsServiceUnavailableWhenElasticsearchRejectsSearch() throws IOException {
-		AccommodationSearchRequest.Condition request = new AccommodationSearchRequest.Condition();
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
 		willThrow(mock(ElasticsearchException.class))
 			.given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
-			request.toCondition(new AccommodationSearchRequest.MapBounds()),
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
 			PageRequest.of(0, 18),
 			null))
 			.isInstanceOfSatisfying(CoreException.class,
@@ -175,7 +175,7 @@ class AccommodationSearchServiceTest {
 	@DisplayName("1만 건을 넘는 검색은 Elasticsearch 기본 상한을 유지한다")
 	@SuppressWarnings("unchecked")
 	void keepsDefaultTotalHitsBoundBeyondElasticsearchThreshold() throws IOException {
-		AccommodationSearchRequest.Condition request = new AccommodationSearchRequest.Condition();
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
 		AccommodationDocument document = AccommodationDocument.builder()
 			.id("accommodation-1")
@@ -201,7 +201,7 @@ class AccommodationSearchServiceTest {
 			.willReturn(response);
 
 		var result = accommodationSearchService.getSearchResults(
-			request.toCondition(new AccommodationSearchRequest.MapBounds()),
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
 			PageRequest.of(0, 18),
 			null);
 
@@ -212,10 +212,10 @@ class AccommodationSearchServiceTest {
 		assertThat(result.totalPages()).isEqualTo(556);
 	}
 
-	private AccommodationSearchRequest.Condition dateRequest(
+	private AccommodationSearchRequestDto.Condition dateRequest(
 		LocalDate checkIn,
 		LocalDate checkOut) {
-		AccommodationSearchRequest.Condition request = new AccommodationSearchRequest.Condition();
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setCheckIn(checkIn);
 		request.setCheckOut(checkOut);
 		return request;

@@ -30,7 +30,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequest;
+import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequestDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationHistory;
@@ -122,7 +122,7 @@ class HistorySnapshotIntegrationTest {
 	@DisplayName("member: 가입 시 CREATE 스냅샷 1행(현재행), 탈퇴 시 직전행 close + DELETE 스냅샷 open (SCD2)")
 	void memberHistoryScd2() {
 		// 가입 → 첫 데이터(CREATE)부터 기록
-		memberService.createMember(MemberRequest.Signup.builder()
+		memberService.createMember(MemberRequestDto.Signup.builder()
 			.nickname("kim").email("kim@test.com").password("password1").build().toNewMember());
 		Member member = memberRepository.findAll().get(0);
 
@@ -157,7 +157,7 @@ class HistorySnapshotIntegrationTest {
 	@Test
 	@DisplayName("회원 탈퇴 시 해당 회원의 모든 세션만 Redis에서 제거한다")
 	void memberDeletionRevokesOnlyTargetMemberSessions() {
-		memberService.createMember(MemberRequest.Signup.builder()
+		memberService.createMember(MemberRequestDto.Signup.builder()
 			.nickname("kim").email("session@test.com").password("password1").build().toNewMember());
 		Member member = memberRepository.findAll().getFirst();
 		sessionRedisRepository.saveSession("target-session-1", member.getId());
@@ -181,7 +181,7 @@ class HistorySnapshotIntegrationTest {
 	@Test
 	@DisplayName("로그인과 탈퇴가 사용하는 회원 쓰기 잠금은 같은 회원에서 직렬화된다")
 	void memberWriteLocksSerializeLoginAndDeletion() throws Exception {
-		memberService.createMember(MemberRequest.Signup.builder()
+		memberService.createMember(MemberRequestDto.Signup.builder()
 			.nickname("kim").email("concurrent-session@test.com").password("password1").build().toNewMember());
 		Member member = memberRepository.findAll().getFirst();
 

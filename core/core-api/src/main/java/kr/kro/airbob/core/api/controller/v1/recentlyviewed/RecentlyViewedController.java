@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponse;
+import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedService;
 import kr.kro.airbob.core.support.response.ApiResponse;
@@ -43,10 +43,10 @@ public class RecentlyViewedController {
 	}
 
 	@GetMapping("/v1/members/recently-viewed")
-	public ApiResponse<RecentlyViewedResponse.RecentlyViewedAccommodationInfos> getRecentlyViewed(
+	public ApiResponse<RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos> getRecentlyViewed(
 		@CurrentMemberId
 		Long memberId) {
-		RecentlyViewedResponse.RecentlyViewedAccommodationInfos response = RecentlyViewedResponse.RecentlyViewedAccommodationInfos
+		RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos response = RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos
 			.from(recentlyViewedService.getRecentlyViewed(memberId));
 		return ApiResponse.success(response);
 

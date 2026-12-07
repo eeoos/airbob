@@ -27,10 +27,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.PolicyRequest;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.PolicyRequestDto;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodeResult;
@@ -114,8 +114,8 @@ class AccommodationCommandServiceTest {
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(1L, 2L, AccommodationStatus.DELETED))
 			.willReturn(Optional.of(accommodation));
 
-		accommodationCommandService.updateAccommodation(1L, AccommodationRequest.Update.builder()
-			.occupancyPolicyInfo(new PolicyRequest.OccupancyPolicyInfo(6, 2, 3)).build().toUpdate(), 2L);
+		accommodationCommandService.updateAccommodation(1L, AccommodationRequestDto.Update.builder()
+			.occupancyPolicyInfo(new PolicyRequestDto.OccupancyPolicyInfo(6, 2, 3)).build().toUpdate(), 2L);
 
 		assertThat(accommodation.getOccupancyPolicy()).isSameAs(policy);
 		assertThat(policy.getMaxOccupancy()).isEqualTo(6);
@@ -134,8 +134,8 @@ class AccommodationCommandServiceTest {
 			.name("기존 숙소")
 			.status(AccommodationStatus.DRAFT)
 			.build();
-		AddressRequest.AddressInfo addressInfo = seoulAddressInfo();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AddressRequestDto.AddressInfo addressInfo = seoulAddressInfo();
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.addressInfo(addressInfo)
 			.build();
 		GeocodeResult geocodeResult = GeocodeResult.success(37.5665, 126.9780);
@@ -176,7 +176,7 @@ class AccommodationCommandServiceTest {
 			.address(currentAddress)
 			.status(AccommodationStatus.DRAFT)
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.name("바뀐 이름")
 			.addressInfo(seoulAddressInfo())
 			.build();
@@ -213,7 +213,7 @@ class AccommodationCommandServiceTest {
 			.address(currentAddress)
 			.status(AccommodationStatus.PUBLISHED)
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.name("바뀐 이름")
 			.addressInfo(seoulAddressInfo())
 			.build();
@@ -238,7 +238,7 @@ class AccommodationCommandServiceTest {
 	@Test
 	@DisplayName("주소가 같아도 시간대가 없으면 위치를 다시 해석해 복구한다")
 	void recoverMissingTimeZoneEvenWhenAddressIsUnchanged() {
-		AddressRequest.AddressInfo addressInfo = seoulAddressInfo();
+		AddressRequestDto.AddressInfo addressInfo = seoulAddressInfo();
 		Address currentAddress = Address.builder()
 			.country(addressInfo.country())
 			.state(addressInfo.state())
@@ -255,7 +255,7 @@ class AccommodationCommandServiceTest {
 			.address(currentAddress)
 			.status(AccommodationStatus.DRAFT)
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.addressInfo(addressInfo)
 			.build();
 		GeocodeResult geocodeResult = GeocodeResult.success(37.5665, 126.9780);
@@ -353,7 +353,7 @@ class AccommodationCommandServiceTest {
 	@DisplayName("유효하지 않은 숙소 유형은 A004와 400 응답용 예외로 거부한다")
 	void rejectInvalidAccommodationTypeAsBadRequest() {
 		Accommodation accommodation = mock(Accommodation.class);
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.type("not_a_type")
 			.build();
 
@@ -378,7 +378,7 @@ class AccommodationCommandServiceTest {
 			.checkInTime(LocalTime.of(15, 0))
 			.checkOutTime(LocalTime.of(11, 0))
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.checkInTime(LocalTime.of(10, 0))
 			.checkOutTime(LocalTime.of(12, 0))
 			.build();
@@ -404,7 +404,7 @@ class AccommodationCommandServiceTest {
 			.checkInTime(LocalTime.of(15, 0))
 			.checkOutTime(LocalTime.of(11, 0))
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.checkInTime(LocalTime.of(10, 0))
 			.build();
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(
@@ -441,13 +441,13 @@ class AccommodationCommandServiceTest {
 	@DisplayName("유효하지 않은 편의시설 코드가 하나라도 있으면 A007 400으로 전체 수정을 거부한다")
 	void rejectInvalidAmenityBeforeMutation() {
 		Accommodation accommodation = mock(Accommodation.class);
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
-			.addressInfo(new AddressRequest.AddressInfo(
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
+			.addressInfo(new AddressRequestDto.AddressInfo(
 				"04524", "KR", "Seoul", "Seoul", "Jung", "Sejong-daero", "110"))
 			.amenityInfos(List.of(
-				new AmenityRequest.AmenityInfo("wifi", 1),
-				new AmenityRequest.AmenityInfo("not_a_real_amenity", 1)))
-			.occupancyPolicyInfo(new PolicyRequest.OccupancyPolicyInfo(4, 1, 0))
+				new AmenityRequestDto.AmenityInfo("wifi", 1),
+				new AmenityRequestDto.AmenityInfo("not_a_real_amenity", 1)))
+			.occupancyPolicyInfo(new PolicyRequestDto.OccupancyPolicyInfo(4, 1, 0))
 			.build();
 
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(1L, 2L, AccommodationStatus.DELETED))
@@ -538,9 +538,9 @@ class AccommodationCommandServiceTest {
 				.id(1L)
 				.status(AccommodationStatus.DRAFT)
 				.build();
-			AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+			AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 				.type("private_room")
-				.amenityInfos(List.of(new AmenityRequest.AmenityInfo("wifi", 1)))
+				.amenityInfos(List.of(new AmenityRequestDto.AmenityInfo("wifi", 1)))
 				.build();
 
 			given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(
@@ -573,7 +573,7 @@ class AccommodationCommandServiceTest {
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId("Asia/Seoul")
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.checkInTime(LocalTime.of(16, 0))
 			.build();
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(
@@ -600,7 +600,7 @@ class AccommodationCommandServiceTest {
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId("Asia/Seoul")
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.checkOutTime(LocalTime.of(10, 0))
 			.build();
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(
@@ -634,9 +634,9 @@ class AccommodationCommandServiceTest {
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId("Asia/Seoul")
 			.build();
-		AddressRequest.AddressInfo addressInfo = new AddressRequest.AddressInfo(
+		AddressRequestDto.AddressInfo addressInfo = new AddressRequestDto.AddressInfo(
 			"10001", "US", "New York", "NY", "Manhattan", "Broadway", "1");
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.addressInfo(addressInfo)
 			.build();
 		GeocodeResult geocodeResult = GeocodeResult.success(40.7128, -74.0060);
@@ -677,9 +677,9 @@ class AccommodationCommandServiceTest {
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId("Asia/Seoul")
 			.build();
-		AddressRequest.AddressInfo addressInfo = new AddressRequest.AddressInfo(
+		AddressRequestDto.AddressInfo addressInfo = new AddressRequestDto.AddressInfo(
 			"48000", "KR", "Busan", "Busan", "Haeundae", "Dalmaji-gil", "1");
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.addressInfo(addressInfo)
 			.build();
 		GeocodeResult geocodeResult = GeocodeResult.success(35.1796, 129.0756);
@@ -710,7 +710,7 @@ class AccommodationCommandServiceTest {
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId("Asia/Seoul")
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.checkInTime(LocalTime.of(16, 0))
 			.build();
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(
@@ -816,8 +816,8 @@ class AccommodationCommandServiceTest {
 				.country("KR").city("Seoul").street("old").postalCode("04524")
 				.latitude(37.5665).longitude(126.9780).build())
 			.build();
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
-			.addressInfo(new AddressRequest.AddressInfo(
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
+			.addressInfo(new AddressRequestDto.AddressInfo(
 				"10001", "US", "New York", "NY", "Manhattan", "5th Ave", "1"))
 			.build();
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(
@@ -835,8 +835,8 @@ class AccommodationCommandServiceTest {
 		then(inventorySeeder).should().seedCurrentHorizon(accommodation);
 	}
 
-	private AddressRequest.AddressInfo seoulAddressInfo() {
-		return new AddressRequest.AddressInfo(
+	private AddressRequestDto.AddressInfo seoulAddressInfo() {
+		return new AddressRequestDto.AddressInfo(
 			"04524", "KR", "Seoul", "Seoul", "Jung", "Sejong-daero", "110");
 	}
 

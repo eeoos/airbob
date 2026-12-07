@@ -21,7 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
 import kr.kro.airbob.core.domain.member.Member;
@@ -68,7 +68,7 @@ class ReservationHoldCommandServiceTest {
 		Reservation reservation = reservation(ReservationStatus.PAYMENT_PENDING, NOW.plusSeconds(900), true);
 		givenLocked(reservation);
 
-		var response = ReservationResponse.HoldRelease
+		var response = ReservationResponseDto.HoldRelease
 			.from(service.releaseHold(reservation.getReservationUid().toString(), MEMBER_ID));
 
 		assertThat(response.status()).isEqualTo(ReservationStatus.EXPIRED);
@@ -89,7 +89,7 @@ class ReservationHoldCommandServiceTest {
 		Reservation reservation = reservation(ReservationStatus.EXPIRED, NOW.minusSeconds(1), true);
 		givenLocked(reservation);
 
-		var response = ReservationResponse.HoldRelease
+		var response = ReservationResponseDto.HoldRelease
 			.from(service.releaseHold(reservation.getReservationUid().toString(), MEMBER_ID));
 
 		assertThat(response.releasedNow()).isFalse();
@@ -104,7 +104,7 @@ class ReservationHoldCommandServiceTest {
 		Reservation reservation = reservation(ReservationStatus.CONFIRMED, NOW.plusSeconds(900), true);
 		givenLocked(reservation);
 
-		assertThatThrownBy(() -> ReservationResponse.HoldRelease
+		assertThatThrownBy(() -> ReservationResponseDto.HoldRelease
 			.from(service.releaseHold(reservation.getReservationUid().toString(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
@@ -121,7 +121,7 @@ class ReservationHoldCommandServiceTest {
 			.willReturn(Optional.empty());
 
 		assertThatThrownBy(
-			() -> ReservationResponse.HoldRelease.from(service.releaseHold(reservationUid.toString(), MEMBER_ID)))
+			() -> ReservationResponseDto.HoldRelease.from(service.releaseHold(reservationUid.toString(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 	}
@@ -133,7 +133,7 @@ class ReservationHoldCommandServiceTest {
 			ReservationStatus.PAYMENT_PENDING, NOW.plusSeconds(90), true);
 		givenLocked(reservation);
 
-		var response = ReservationResponse.PaymentAttemptReady.from(service.beginPaymentAttempt(
+		var response = ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
 			reservation.getReservationUid().toString(), MEMBER_ID));
 
 		assertThat(response.paymentAttemptId()).isNotNull();
@@ -153,7 +153,7 @@ class ReservationHoldCommandServiceTest {
 			ReservationStatus.PAYMENT_PENDING, NOW.plusSeconds(90).minusNanos(1), true);
 		givenLocked(reservation);
 
-		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady.from(service.beginPaymentAttempt(
+		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
 			reservation.getReservationUid().toString(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
@@ -170,7 +170,7 @@ class ReservationHoldCommandServiceTest {
 		reservation.issuePaymentAttempt(existingAttempt, NOW.minusSeconds(30));
 		givenLocked(reservation);
 
-		var response = ReservationResponse.PaymentAttemptReady.from(service.beginPaymentAttempt(
+		var response = ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
 			reservation.getReservationUid().toString(), MEMBER_ID));
 
 		assertThat(response.paymentAttemptId()).isEqualTo(existingAttempt);
@@ -187,7 +187,7 @@ class ReservationHoldCommandServiceTest {
 		consumed.consumePaymentAttempt(attemptId, NOW.minusSeconds(4));
 		givenLocked(consumed);
 
-		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady.from(service.beginPaymentAttempt(
+		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
 			consumed.getReservationUid().toString(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
@@ -196,7 +196,7 @@ class ReservationHoldCommandServiceTest {
 		Reservation ineligible = reservation(
 			ReservationStatus.PAYMENT_PENDING, NOW.plusSeconds(900), false);
 		givenLocked(ineligible);
-		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady.from(service.beginPaymentAttempt(
+		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
 			ineligible.getReservationUid().toString(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())

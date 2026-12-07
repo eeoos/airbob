@@ -21,7 +21,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponse;
+import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
@@ -99,11 +99,11 @@ class WishlistDenormalizationIntegrationTest {
 		add(acc2);
 		add(acc3);
 
-		WishlistResponse.WishlistInfos result = WishlistResponse.WishlistInfos.from(wishlistService.getWishlists(
+		WishlistResponseDto.WishlistInfos result = WishlistResponseDto.WishlistInfos.from(wishlistService.getWishlists(
 			CursorRequest.CursorPageRequest.builder().size(20).build(), host, null), false);
 
 		assertThat(result.wishlists()).hasSize(1);
-		WishlistResponse.WishlistInfo info = result.wishlists().get(0);
+		WishlistResponseDto.WishlistInfo info = result.wishlists().get(0);
 		assertThat(info.wishlistItemCount()).isEqualTo(3L);
 		assertThat(info.thumbnailImageUrl()).isEqualTo("url-3"); // 대표 = 최신(acc3)
 	}
@@ -116,7 +116,7 @@ class WishlistDenormalizationIntegrationTest {
 		add(acc3);
 		CursorRequest.CursorPageRequest request = CursorRequest.CursorPageRequest.builder().size(20).build();
 
-		WishlistResponse.WishlistInfos after = WishlistResponse.WishlistInfos
+		WishlistResponseDto.WishlistInfos after = WishlistResponseDto.WishlistInfos
 			.from(wishlistService.getWishlists(request, host, acc2), true);
 
 		assertThat(after.wishlists()).singleElement().satisfies(info -> {
@@ -137,7 +137,7 @@ class WishlistDenormalizationIntegrationTest {
 			.isEqualTo(2);
 		CursorRequest.CursorPageRequest request = CursorRequest.CursorPageRequest.builder().size(20).build();
 
-		WishlistResponse.WishlistInfos after = WishlistResponse.WishlistInfos
+		WishlistResponseDto.WishlistInfos after = WishlistResponseDto.WishlistInfos
 			.from(wishlistService.getWishlists(request, host, null), false);
 
 		assertThat(higherId).isGreaterThan(lowerId);

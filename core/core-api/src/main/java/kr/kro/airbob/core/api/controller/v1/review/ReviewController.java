@@ -17,9 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponse;
-import kr.kro.airbob.core.api.controller.v1.review.request.ReviewRequest;
-import kr.kro.airbob.core.api.controller.v1.review.response.ReviewResponse;
+import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
+import kr.kro.airbob.core.api.controller.v1.review.request.ReviewRequestDto;
+import kr.kro.airbob.core.api.controller.v1.review.response.ReviewResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
@@ -40,29 +40,29 @@ public class ReviewController {
 
 	@PostMapping("/v1/accommodations/{accommodationId}/reviews")
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<ReviewResponse.Create> createReview(
+	public ApiResponse<ReviewResponseDto.Create> createReview(
 		@PathVariable
 		Long accommodationId,
 		@Valid
 		@RequestBody
-		ReviewRequest.Create request,
+		ReviewRequestDto.Create request,
 		@CurrentMemberId
 		Long memberId) {
 		Long reviewId = reviewService.createReview(accommodationId, request.rating(), request.content(), memberId);
-		ReviewResponse.Create response = new ReviewResponse.Create(reviewId);
+		ReviewResponseDto.Create response = new ReviewResponseDto.Create(reviewId);
 		return ApiResponse.success(response);
 	}
 
 	@PatchMapping("/v1/reviews/{reviewId}")
-	public ApiResponse<ReviewResponse.Update> updateReview(
+	public ApiResponse<ReviewResponseDto.Update> updateReview(
 		@PathVariable
 		Long reviewId,
 		@Valid
 		@RequestBody
-		ReviewRequest.Update request,
+		ReviewRequestDto.Update request,
 		@CurrentMemberId
 		Long memberId) {
-		ReviewResponse.Update response = new ReviewResponse.Update(
+		ReviewResponseDto.Update response = new ReviewResponseDto.Update(
 			reviewService.updateReviewContent(reviewId, request.content(), request.rating(), memberId));
 		return ApiResponse.success(response);
 	}
@@ -79,7 +79,7 @@ public class ReviewController {
 
 	@PostMapping(value = "/v1/reviews/{reviewId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<ImageResponse.ImageUploadResult> uploadReviewImages(
+	public ApiResponse<ImageResponseDto.ImageUploadResult> uploadReviewImages(
 		@PathVariable
 		Long reviewId,
 		@RequestParam("images")
@@ -87,8 +87,8 @@ public class ReviewController {
 		@CurrentMemberId
 		Long memberId) {
 		List<StoredImage> uploaded = reviewImageService.uploadReviewImages(reviewId, images, memberId);
-		ImageResponse.ImageUploadResult response = ImageResponse.ImageUploadResult.from(
-			uploaded.stream().map(ImageResponse.ImageInfo::from).toList());
+		ImageResponseDto.ImageUploadResult response = ImageResponseDto.ImageUploadResult.from(
+			uploaded.stream().map(ImageResponseDto.ImageInfo::from).toList());
 		return ApiResponse.success(response);
 	}
 
@@ -105,14 +105,14 @@ public class ReviewController {
 	}
 
 	@GetMapping("/v1/accommodations/{accommodationId}/reviews")
-	public ApiResponse<ReviewResponse.ReviewInfos> getReviews(
+	public ApiResponse<ReviewResponseDto.ReviewInfos> getReviews(
 		@PathVariable
 		Long accommodationId,
 		@RequestParam(defaultValue = "LATEST")
 		ReviewSortType sortType,
 		@CursorParam
 		CursorRequest.ReviewCursorPageRequest cursorRequest) {
-		ReviewResponse.ReviewInfos response = ReviewResponse.ReviewInfos.from(
+		ReviewResponseDto.ReviewInfos response = ReviewResponseDto.ReviewInfos.from(
 			reviewService.getReviews(accommodationId, cursorRequest, sortType));
 		return ApiResponse.success(response);
 	}

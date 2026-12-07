@@ -45,9 +45,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Accepted;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
@@ -180,7 +180,7 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest {
 
 		clock.set(CONFIRMATION_ACCEPTED_AT);
 		Future<Accepted> confirmation = executor.submit(() -> transactionTemplate
-			.execute(status -> PaymentOperationResponse.Accepted.from(commandService.requestConfirmation(
+			.execute(status -> PaymentOperationResponseDto.Accepted.from(commandService.requestConfirmation(
 				confirmationRequest().toConfirmation(), confirmingGuest.getId()))));
 
 		try {
@@ -206,7 +206,7 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest {
 		clock.set(CONFIRMATION_ACCEPTED_AT);
 
 		Future<Accepted> confirmation = executor.submit(() -> transactionTemplate.execute(status -> {
-			Accepted accepted = PaymentOperationResponse.Accepted.from(commandService.requestConfirmation(
+			Accepted accepted = PaymentOperationResponseDto.Accepted.from(commandService.requestConfirmation(
 				confirmationRequest().toConfirmation(), confirmingGuest.getId()));
 			confirmationPrepared.countDown();
 			awaitRelease(allowConfirmationCommit);
@@ -234,7 +234,7 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest {
 		CountDownLatch allowConfirmationCommit = new CountDownLatch(1);
 
 		Future<Accepted> confirmation = executor.submit(() -> transactionTemplate.execute(status -> {
-			Accepted accepted = PaymentOperationResponse.Accepted.from(commandService.requestConfirmation(
+			Accepted accepted = PaymentOperationResponseDto.Accepted.from(commandService.requestConfirmation(
 				confirmationRequest().toConfirmation(), confirmingGuest.getId()));
 			confirmationPrepared.countDown();
 			awaitRelease(allowConfirmationCommit);
@@ -322,8 +322,8 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest {
 			"inventory boundary concurrency test");
 	}
 
-	private PaymentRequest.Confirm confirmationRequest() {
-		return new PaymentRequest.Confirm(
+	private PaymentRequestDto.Confirm confirmationRequest() {
+		return new PaymentRequestDto.Confirm(
 			"boundary-payment-key",
 			pendingReservation.getReservationUid().toString(),
 			Math.toIntExact(PAYMENT_AMOUNT),

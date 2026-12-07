@@ -24,7 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.settlement.response.SettlementResponse;
+import kr.kro.airbob.core.api.controller.v1.settlement.response.SettlementResponseDto;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
@@ -187,18 +187,18 @@ class SettlementServiceIntegrationTest {
 		settlementService.generateMonth(MAY);
 		long id = settlementId(host1);
 
-		SettlementResponse.SettlementDetail detail = SettlementResponse.SettlementDetail.from(
+		SettlementResponseDto.SettlementDetail detail = SettlementResponseDto.SettlementDetail.from(
 			settlementService.getSettlementDetail(id, host1));
 
 		assertThat(detail.netAmount()).isEqualTo(130000);
 		assertThat(detail.items()).hasSize(2);
 		// acc1: 100000 - 20000 = 80000, acc2: 50000
 		assertThat(detail.items())
-			.extracting(SettlementResponse.LineItem::accommodationId, SettlementResponse.LineItem::netAmount)
+			.extracting(SettlementResponseDto.LineItem::accommodationId, SettlementResponseDto.LineItem::netAmount)
 			.containsExactlyInAnyOrder(tuple(acc1, 80000L), tuple(acc2, 50000L));
 		// 라인 net 합 == 정산 net
 		long lineNetSum = detail.items().stream()
-			.mapToLong(SettlementResponse.LineItem::netAmount).sum();
+			.mapToLong(SettlementResponseDto.LineItem::netAmount).sum();
 		assertThat(lineNetSum).isEqualTo(detail.netAmount());
 	}
 
@@ -227,14 +227,14 @@ class SettlementServiceIntegrationTest {
 			VALUES (?, '2026-04-01', 60000, 0, 60000, 0.0300, 1800, 58200, 'PENDING', NOW(6))
 			""", host1);
 
-		SettlementResponse.HostSummary host1Summary = SettlementResponse.HostSummary
+		SettlementResponseDto.HostSummary host1Summary = SettlementResponseDto.HostSummary
 			.from(settlementService.getHostSummary(host1));
 		assertThat(host1Summary.paidPayoutTotal()).isEqualTo(126100);
 		assertThat(host1Summary.paidCount()).isEqualTo(1);
 		assertThat(host1Summary.pendingPayoutTotal()).isEqualTo(58200);
 		assertThat(host1Summary.pendingCount()).isEqualTo(1);
 
-		SettlementResponse.HostSummary host2Summary = SettlementResponse.HostSummary
+		SettlementResponseDto.HostSummary host2Summary = SettlementResponseDto.HostSummary
 			.from(settlementService.getHostSummary(host2));
 		assertThat(host2Summary.pendingPayoutTotal()).isEqualTo(77600);
 		assertThat(host2Summary.pendingCount()).isEqualTo(1);
@@ -277,10 +277,11 @@ class SettlementServiceIntegrationTest {
 		long reservation = jdbc.queryForObject("SELECT id FROM reservation WHERE reservation_code = 'R2'", Long.class);
 		insertCancel(reservation, 10000, LocalDate.of(2026, 5, 27));
 		settlementService.generateMonth(MAY);
-		var detail = SettlementResponse.SettlementDetail.from(settlementService.getSettlementDetail(id, host1));
+		var detail = SettlementResponseDto.SettlementDetail.from(settlementService.getSettlementDetail(id, host1));
 		assertThat(detail.status()).isEqualTo(SettlementStatus.PAID);
 		assertThat(detail.netAmount()).isEqualTo(130000);
-		assertThat(detail.items().stream().mapToLong(SettlementResponse.LineItem::netAmount).sum()).isEqualTo(120000);
+		assertThat(detail.items().stream().mapToLong(SettlementResponseDto.LineItem::netAmount).sum())
+			.isEqualTo(120000);
 		assertThat(detail.items()).allSatisfy(item -> assertThat(item.accommodationName()).isNull());
 		assertThat(historyCount(id)).isEqualTo(2);
 	}

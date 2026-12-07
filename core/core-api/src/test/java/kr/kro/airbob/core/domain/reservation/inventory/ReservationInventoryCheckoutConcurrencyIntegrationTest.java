@@ -44,8 +44,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.Address;
@@ -201,8 +201,8 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 		CountDownLatch firstPrepared = new CountDownLatch(1);
 		CountDownLatch allowFirstCommit = new CountDownLatch(1);
 
-		Future<ReservationResponse.Ready> first = executor.submit(() -> transactionTemplate.execute(status -> {
-			ReservationResponse.Ready ready = checkout(
+		Future<ReservationResponseDto.Ready> first = executor.submit(() -> transactionTemplate.execute(status -> {
+			ReservationResponseDto.Ready ready = checkout(
 				request(STAY_START, firstEnd), guests.get(0), "disjoint-a");
 			firstPrepared.countDown();
 			await(allowFirstCommit);
@@ -210,7 +210,7 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 		}));
 
 		assertThat(firstPrepared.await(10, TimeUnit.SECONDS)).isTrue();
-		Future<ReservationResponse.Ready> second = executor.submit(() -> checkout(
+		Future<ReservationResponseDto.Ready> second = executor.submit(() -> checkout(
 			request(firstEnd, secondEnd), guests.get(1), "disjoint-b"));
 
 		try {
@@ -302,7 +302,7 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 	void lockedAccommodationReturnsBusyImmediately() throws Exception {
 		LocalDate checkOut = STAY_START.plusDays(2);
 		seedCalendar(STAY_START, checkOut);
-		ReservationRequest.Checkout request = checkoutRequest(
+		ReservationRequestDto.Checkout request = checkoutRequest(
 			request(STAY_START, checkOut), guests.get(0));
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		CountDownLatch accommodationLocked = new CountDownLatch(1);
@@ -317,7 +317,7 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 
 		Future<TimedFailure> checkout = executor.submit(() -> {
 			long startedAt = System.nanoTime();
-			Throwable failure = catchThrowable(() -> ReservationResponse.Ready.from(checkoutService.checkout(
+			Throwable failure = catchThrowable(() -> ReservationResponseDto.Ready.from(checkoutService.checkout(
 				request.toCheckout(), guests.get(0).getId(), "accommodation-nowait-busy")));
 			return new TimedFailure(failure, Duration.ofNanos(System.nanoTime() - startedAt));
 		});
@@ -348,8 +348,8 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 		ReservationCreateCommand secondRequest,
 		Member secondGuest,
 		String secondKey) throws Exception {
-		ReservationRequest.Checkout firstCheckout = checkoutRequest(firstRequest, firstGuest);
-		ReservationRequest.Checkout secondCheckout = checkoutRequest(secondRequest, secondGuest);
+		ReservationRequestDto.Checkout firstCheckout = checkoutRequest(firstRequest, firstGuest);
+		ReservationRequestDto.Checkout secondCheckout = checkoutRequest(secondRequest, secondGuest);
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		CountDownLatch ready = new CountDownLatch(2);
 		CountDownLatch start = new CountDownLatch(1);
@@ -369,7 +369,7 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 	}
 
 	private CheckoutAttempt attemptAfterBarrier(
-		ReservationRequest.Checkout request,
+		ReservationRequestDto.Checkout request,
 		Member guest,
 		String key,
 		CountDownLatch ready,
@@ -377,32 +377,32 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 		ready.countDown();
 		await(start);
 		try {
-			return CheckoutAttempt.success(ReservationResponse.Ready.from(checkoutService.checkout(
+			return CheckoutAttempt.success(ReservationResponseDto.Ready.from(checkoutService.checkout(
 				request.toCheckout(), guest.getId(), key)));
 		} catch (Throwable failure) {
 			return CheckoutAttempt.failure(failure);
 		}
 	}
 
-	private ReservationResponse.Ready checkout(
+	private ReservationResponseDto.Ready checkout(
 		ReservationCreateCommand request,
 		Member guest,
 		String key) {
-		return ReservationResponse.Ready.from(checkoutService.checkout(
+		return ReservationResponseDto.Ready.from(checkoutService.checkout(
 			checkoutRequest(request, guest).toCheckout(), guest.getId(), key));
 	}
 
-	private ReservationRequest.Checkout checkoutRequest(
+	private ReservationRequestDto.Checkout checkoutRequest(
 		ReservationCreateCommand request,
 		Member guest) {
-		ReservationResponse.Quote quote = ReservationResponse.Quote
+		ReservationResponseDto.Quote quote = ReservationResponseDto.Quote
 			.from(quoteService.createQuote(new NewReservationQuote(
 				request.accommodationId(),
 				request.checkInDate(),
 				request.checkOutDate(),
 				request.guestCount(),
 				request.couponId()), guest.getId()));
-		return new ReservationRequest.Checkout(quote.quoteUid(), request.requestMessage());
+		return new ReservationRequestDto.Checkout(quote.quoteUid(), request.requestMessage());
 	}
 
 	private void assertSingleWinner(List<CheckoutAttempt> attempts) {
@@ -539,8 +539,8 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest {
 		}
 	}
 
-	private record CheckoutAttempt(ReservationResponse.Ready ready, Throwable failure) {
-		private static CheckoutAttempt success(ReservationResponse.Ready ready) {
+	private record CheckoutAttempt(ReservationResponseDto.Ready ready, Throwable failure) {
+		private static CheckoutAttempt success(ReservationResponseDto.Ready ready) {
 			return new CheckoutAttempt(ready, null);
 		}
 

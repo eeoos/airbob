@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import kr.kro.airbob.core.api.controller.v1.statistics.response.RevenueStatsResponse;
+import kr.kro.airbob.core.api.controller.v1.statistics.response.RevenueStatsResponseDto;
 import kr.kro.airbob.core.domain.statistics.RevenueStatsService;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -24,7 +24,7 @@ public class RevenueStatsController {
 	private final RevenueStatsService revenueStatsService;
 
 	@GetMapping("/revenue")
-	public ApiResponse<RevenueStatsResponse.DailyRevenues> getDailyRevenue(
+	public ApiResponse<RevenueStatsResponseDto.DailyRevenues> getDailyRevenue(
 		@RequestParam
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
 		LocalDate from,
@@ -33,7 +33,7 @@ public class RevenueStatsController {
 		LocalDate to) {
 
 		validateDateRange(from, to);
-		RevenueStatsResponse.DailyRevenues response = RevenueStatsResponse.DailyRevenues.of(from, to,
+		RevenueStatsResponseDto.DailyRevenues response = RevenueStatsResponseDto.DailyRevenues.of(from, to,
 			revenueStatsService.getDailyRevenue(from, to));
 		return ApiResponse.success(response);
 	}

@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletResponse;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Detail;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Detail;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.payment.PaymentOperationQueryService;
 import kr.kro.airbob.core.support.response.ApiResponse;

@@ -72,8 +72,8 @@ import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.api.controller.v1.payment.PaymentController;
 import kr.kro.airbob.core.api.controller.v1.payment.PaymentOperationController;
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
@@ -411,7 +411,7 @@ class PaymentOperationFlowIntegrationTest {
 	void cancellationCommandThroughOutboxAppliesFullProviderCancellation() throws Exception {
 		preparePaidConfirmedReservation();
 
-		var accepted = PaymentOperationResponse.Cancellation.from(cancellationCommandService.requestCancellation(
+		var accepted = PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
 			RESERVATION_UID.toString(),
 			new PaymentCancellation("사용자 요청", AMOUNT),
 			ownerId));
@@ -442,7 +442,7 @@ class PaymentOperationFlowIntegrationTest {
 	@Test
 	void cancellationProviderSuccessThenDbRollbackRecoversByCancellationInquiry() throws Exception {
 		preparePaidConfirmedReservation();
-		var accepted = PaymentOperationResponse.Cancellation.from(cancellationCommandService.requestCancellation(
+		var accepted = PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
 			RESERVATION_UID.toString(),
 			new PaymentCancellation("사용자 요청", null),
 			ownerId));
@@ -724,7 +724,7 @@ class PaymentOperationFlowIntegrationTest {
 		try {
 			return mockMvc.perform(post("/api/v1/payments/confirm")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(objectMapper.writeValueAsString(new PaymentRequest.Confirm(
+				.content(objectMapper.writeValueAsString(new PaymentRequestDto.Confirm(
 					PAYMENT_KEY,
 					RESERVATION_UID.toString(),
 					Math.toIntExact(AMOUNT),

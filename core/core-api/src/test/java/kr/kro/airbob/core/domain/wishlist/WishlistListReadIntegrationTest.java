@@ -42,7 +42,7 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponse;
+import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.member.MemberReader;
@@ -154,14 +154,14 @@ class WishlistListReadIntegrationTest {
 	void preservesCursorAcrossTiedTimes(boolean selection) {
 		Long accommodationId = selection ? 31L : null;
 		var first = read(OWNER_ID, accommodationId, firstPage(2));
-		assertThat(first.wishlists()).extracting(WishlistResponse.WishlistInfo::id).containsExactly(44L, 43L);
+		assertThat(first.wishlists()).extracting(WishlistResponseDto.WishlistInfo::id).containsExactly(44L, 43L);
 		assertThat(first.pageInfo().hasNext()).isTrue();
 		CursorData cursor = cursorDecoder.decode(first.pageInfo().nextCursor(), CursorData.class);
 		assertThat(cursor.id()).isEqualTo(43L);
 
 		var second = read(OWNER_ID, accommodationId, CursorPageRequest.builder().size(2)
 			.lastId(cursor.id()).lastCreatedAt(cursor.lastCreatedAt()).build());
-		assertThat(second.wishlists()).extracting(WishlistResponse.WishlistInfo::id).containsExactly(42L, 41L);
+		assertThat(second.wishlists()).extracting(WishlistResponseDto.WishlistInfo::id).containsExactly(42L, 41L);
 		assertThat(second.pageInfo()).isEqualTo(new PageInfo(false, null, 2));
 		if (selection) {
 			assertThat(second.wishlists().getFirst().wishlistAccommodationId()).isEqualTo(502L);
@@ -192,10 +192,10 @@ class WishlistListReadIntegrationTest {
 
 		var result = read(OWNER_ID, 31L, firstPage(20));
 
-		assertThat(result.wishlists()).extracting(WishlistResponse.WishlistInfo::id).containsExactly(44L, 43L, 42L,
+		assertThat(result.wishlists()).extracting(WishlistResponseDto.WishlistInfo::id).containsExactly(44L, 43L, 42L,
 			41L);
 		assertThat(result.wishlists()).allMatch(info -> info.thumbnailImageUrl() == null);
-		assertThat(result.wishlists()).extracting(WishlistResponse.WishlistInfo::wishlistItemCount)
+		assertThat(result.wishlists()).extracting(WishlistResponseDto.WishlistInfo::wishlistItemCount)
 			.containsExactly(0L, 1L, 2L, 1L);
 	}
 
@@ -206,10 +206,10 @@ class WishlistListReadIntegrationTest {
 
 		var result = read(OWNER_ID, 31L, firstPage(20));
 
-		assertThat(result.wishlists()).extracting(WishlistResponse.WishlistInfo::id).containsExactly(44L, 43L, 42L,
+		assertThat(result.wishlists()).extracting(WishlistResponseDto.WishlistInfo::id).containsExactly(44L, 43L, 42L,
 			41L);
 		assertThat(result.wishlists()).filteredOn(info -> info.id() == 43L || info.id() == 42L)
-			.extracting(WishlistResponse.WishlistInfo::thumbnailImageUrl).containsExactly("/stay.jpg", "/stay.jpg");
+			.extracting(WishlistResponseDto.WishlistInfo::thumbnailImageUrl).containsExactly("/stay.jpg", "/stay.jpg");
 	}
 
 	@ParameterizedTest
@@ -257,12 +257,12 @@ class WishlistListReadIntegrationTest {
 		return CursorPageRequest.builder().size(size).build();
 	}
 
-	private WishlistResponse.WishlistInfos read(long memberId, Long accommodationId, CursorPageRequest request) {
+	private WishlistResponseDto.WishlistInfos read(long memberId, Long accommodationId, CursorPageRequest request) {
 		entityManager.flush();
 		entityManager.clear();
 		entityManagerFactory.unwrap(SessionFactory.class).getStatistics().clear();
 		sqlCapture.statements.clear();
-		var result = WishlistResponse.WishlistInfos.from(
+		var result = WishlistResponseDto.WishlistInfos.from(
 			service.getWishlists(request, memberId, accommodationId), accommodationId != null);
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);

@@ -49,8 +49,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.Address;
@@ -175,7 +175,7 @@ class ReservationQuoteFlowIntegrationTest {
 	void quoteCreationDoesNotHoldInventoryOrConsumeCoupon() {
 		Coupon coupon = issueFixedCoupon(30_000);
 
-		ReservationResponse.Quote response = createQuote(coupon.getId());
+		ReservationResponseDto.Quote response = createQuote(coupon.getId());
 
 		assertThat(response.inventoryHeld()).isFalse();
 		assertThat(response.nightlyPrice()).isEqualTo(NIGHTLY_PRICE);
@@ -214,9 +214,9 @@ class ReservationQuoteFlowIntegrationTest {
 	@DisplayName("V1 checkout은 견적을 재검증한 뒤 정확히 15분 결제 hold를 시작한다")
 	void checkoutStartsFifteenMinutePaymentHold() {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Quote quote = createQuote(coupon.getId());
+		ReservationResponseDto.Quote quote = createQuote(coupon.getId());
 
-		ReservationResponse.Ready ready = checkout(quote, "quote-checkout-hold", "늦은 체크인 예정입니다");
+		ReservationResponseDto.Ready ready = checkout(quote, "quote-checkout-hold", "늦은 체크인 예정입니다");
 
 		assertThat(ready.status()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
 		assertThat(ready.holdExpiresAt()).isEqualTo(NOW.plusSeconds(15 * 60));
@@ -249,13 +249,13 @@ class ReservationQuoteFlowIntegrationTest {
 	@Test
 	@DisplayName("성공한 checkout은 시간이 지난 뒤에도 같은 멱등성 키로 기존 예약을 재생하며 hold를 연장하지 않는다")
 	void successfulCheckoutReplaysWithoutExtendingTheHold() {
-		ReservationResponse.Quote quote = createQuote(null);
+		ReservationResponseDto.Quote quote = createQuote(null);
 		String idempotencyKey = "quote-replay-after-delay";
 		String requestMessage = "동일 요청 재시도";
-		ReservationResponse.Ready first = checkout(quote, idempotencyKey, requestMessage);
+		ReservationResponseDto.Ready first = checkout(quote, idempotencyKey, requestMessage);
 		clock.set(NOW.plusSeconds(10 * 60));
 
-		ReservationResponse.Ready replayed = checkout(quote, idempotencyKey, requestMessage);
+		ReservationResponseDto.Ready replayed = checkout(quote, idempotencyKey, requestMessage);
 
 		assertThat(replayed.reservationUid()).isEqualTo(first.reservationUid());
 		assertThat(replayed.holdExpiresAt()).isEqualTo(first.holdExpiresAt());
@@ -269,11 +269,11 @@ class ReservationQuoteFlowIntegrationTest {
 	@DisplayName("견적 생성 1시간 뒤에도 현재 조건이 같으면 checkout하고 그 시점부터 15분 hold를 시작한다")
 	void delayedCheckoutRevalidatesAndStartsAFreshFifteenMinuteHold() {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Quote quote = createQuote(coupon.getId());
+		ReservationResponseDto.Quote quote = createQuote(coupon.getId());
 		Instant checkoutAt = NOW.plusSeconds(60 * 60);
 		advanceClock(checkoutAt);
 
-		ReservationResponse.Ready ready = checkout(quote, "delayed-quote-checkout", null);
+		ReservationResponseDto.Ready ready = checkout(quote, "delayed-quote-checkout", null);
 
 		assertThat(ready.status()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
 		assertThat(ready.holdExpiresAt()).isEqualTo(checkoutAt.plusSeconds(15 * 60));
@@ -288,7 +288,7 @@ class ReservationQuoteFlowIntegrationTest {
 	@Test
 	@DisplayName("busy checkout은 상태를 소비하지 않으며 5분이 지나도 재시도할 수 있다")
 	void busyCheckoutCanRetryAfterFormerQuoteExpiry() throws Exception {
-		ReservationResponse.Quote quote = createQuote(null);
+		ReservationResponseDto.Quote quote = createQuote(null);
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		CountDownLatch lockAcquired = new CountDownLatch(1);
 		CountDownLatch releaseLock = new CountDownLatch(1);
@@ -301,7 +301,7 @@ class ReservationQuoteFlowIntegrationTest {
 		}));
 		assertThat(lockAcquired.await(10, TimeUnit.SECONDS)).isTrue();
 
-		Future<ReservationResponse.Ready> checkout = executor
+		Future<ReservationResponseDto.Ready> checkout = executor
 			.submit(() -> checkout(quote, "quote-retry-after-contention", null));
 		try {
 			assertThatThrownBy(() -> checkout.get(2, TimeUnit.SECONDS))
@@ -323,7 +323,7 @@ class ReservationQuoteFlowIntegrationTest {
 
 		Instant retryAt = NOW.plusSeconds(10 * 60);
 		advanceClock(retryAt);
-		ReservationResponse.Ready ready = checkout(quote, "quote-retry-after-contention", null);
+		ReservationResponseDto.Ready ready = checkout(quote, "quote-retry-after-contention", null);
 		assertThat(ready.holdExpiresAt()).isEqualTo(retryAt.plusSeconds(15 * 60));
 		assertThat(reservationRepository.count()).isOne();
 		assertThat(checkoutRequestCount()).isOne();
@@ -332,11 +332,11 @@ class ReservationQuoteFlowIntegrationTest {
 	@Test
 	@DisplayName("다른 회원의 quote는 존재하지 않는 quote와 같은 오류로 거절한다")
 	void checkoutDoesNotRevealAnotherMembersQuote() {
-		ReservationResponse.Quote quote = createQuote(null);
+		ReservationResponseDto.Quote quote = createQuote(null);
 		Member outsider = memberRepository.save(
 			Member.builder().email("quote-outsider@test.com").nickname("quote-outsider").build());
 
-		assertThatThrownBy(() -> ReservationResponse.Ready.from(checkoutService.checkout(
+		assertThatThrownBy(() -> ReservationResponseDto.Ready.from(checkoutService.checkout(
 			checkoutRequest(quote, null).toCheckout(), outsider.getId(), "cross-member-quote")))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_QUOTE_NOT_FOUND));
@@ -348,13 +348,13 @@ class ReservationQuoteFlowIntegrationTest {
 	@DisplayName("quote 생성 뒤 날짜가 점유되면 checkout은 quote·쿠폰·멱등성 키를 소비하지 않는다")
 	void inventoryClaimedAfterQuoteCreationRejectsCheckoutAtomically() {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Quote quote = createQuote(coupon.getId());
+		ReservationResponseDto.Quote quote = createQuote(coupon.getId());
 		advanceClock(NOW.plusSeconds(60 * 60));
 		Member competitor = memberRepository.save(
 			Member.builder().email("quote-competitor@test.com").nickname("quote-competitor").build());
-		ReservationResponse.Quote competitorQuote = createQuote(competitor, null);
-		ReservationResponse.Ready.from(checkoutService.checkout(
-			new ReservationRequest.Checkout(competitorQuote.quoteUid(), null).toCheckout(),
+		ReservationResponseDto.Quote competitorQuote = createQuote(competitor, null);
+		ReservationResponseDto.Ready.from(checkoutService.checkout(
+			new ReservationRequestDto.Checkout(competitorQuote.quoteUid(), null).toCheckout(),
 			competitor.getId(),
 			"competing-reservation"));
 
@@ -377,7 +377,7 @@ class ReservationQuoteFlowIntegrationTest {
 	@DisplayName("견적 이후 숙소 가격이 바뀌면 stale로 거절하고 checkout 전체를 롤백한다")
 	void priceChangeRejectsStaleQuoteAndRollsBack() {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Quote quote = createQuote(coupon.getId());
+		ReservationResponseDto.Quote quote = createQuote(coupon.getId());
 		advanceClock(NOW.plusSeconds(60 * 60));
 		jdbcTemplate.update(
 			"UPDATE accommodation SET base_price = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
@@ -396,7 +396,7 @@ class ReservationQuoteFlowIntegrationTest {
 	@DisplayName("오래된 견적의 쿠폰이 비활성화되면 checkout은 예약과 쿠폰을 소비하지 않는다")
 	void delayedCheckoutRejectsCouponThatIsNoLongerApplicable() {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Quote quote = createQuote(coupon.getId());
+		ReservationResponseDto.Quote quote = createQuote(coupon.getId());
 		advanceClock(NOW.plusSeconds(60 * 60));
 		jdbcTemplate.update("UPDATE coupon SET is_active = FALSE WHERE id = ?", coupon.getId());
 
@@ -412,8 +412,8 @@ class ReservationQuoteFlowIntegrationTest {
 	@DisplayName("동일 quote와 멱등성 키의 동시 checkout은 하나의 예약 UID로 수렴한다")
 	void concurrentSameQuoteAndKeyConvergesOnOneReservation() throws InterruptedException {
 		int threadCount = 8;
-		ReservationResponse.Quote quote = createQuote(null);
-		ReservationRequest.Checkout request = checkoutRequest(quote, "동시 checkout");
+		ReservationResponseDto.Quote quote = createQuote(null);
+		ReservationRequestDto.Checkout request = checkoutRequest(quote, "동시 checkout");
 		String idempotencyKey = "same-quote-concurrent-key";
 		ExecutorService executor = Executors.newFixedThreadPool(threadCount);
 		CountDownLatch ready = new CountDownLatch(threadCount);
@@ -428,7 +428,7 @@ class ReservationQuoteFlowIntegrationTest {
 					try {
 						ready.countDown();
 						start.await();
-						reservationUids.add(ReservationResponse.Ready.from(checkoutService.checkout(
+						reservationUids.add(ReservationResponseDto.Ready.from(checkoutService.checkout(
 							request.toCheckout(), guest.getId(), idempotencyKey)).reservationUid());
 					} catch (Throwable failure) {
 						failures.add(failure);
@@ -448,7 +448,7 @@ class ReservationQuoteFlowIntegrationTest {
 
 		assertThat(failures).isEmpty();
 		assertThat(reservationUids).hasSize(threadCount).containsOnly(reservationUids.getFirst());
-		assertThat(ReservationResponse.Ready
+		assertThat(ReservationResponseDto.Ready
 			.from(checkoutService.checkout(request.toCheckout(), guest.getId(), idempotencyKey))
 			.reservationUid()).isEqualTo(reservationUids.getFirst());
 		assertThat(reservationRepository.count()).isOne();
@@ -462,18 +462,18 @@ class ReservationQuoteFlowIntegrationTest {
 	void idempotencyKeyIsScopedByMember() {
 		Member otherGuest = memberRepository.save(
 			Member.builder().email("quote-other@test.com").nickname("quote-other").build());
-		ReservationResponse.Quote firstQuote = createQuote(null);
+		ReservationResponseDto.Quote firstQuote = createQuote(null);
 		LocalDate otherCheckIn = CHECK_OUT.plusDays(1);
-		ReservationResponse.Quote secondQuote = createQuote(
+		ReservationResponseDto.Quote secondQuote = createQuote(
 			otherGuest, otherCheckIn, otherCheckIn.plusDays(2), null);
 		String sharedKey = "same-key-different-members";
 
-		ReservationResponse.Ready first = ReservationResponse.Ready.from(checkoutService.checkout(
-			new ReservationRequest.Checkout(firstQuote.quoteUid(), null).toCheckout(),
+		ReservationResponseDto.Ready first = ReservationResponseDto.Ready.from(checkoutService.checkout(
+			new ReservationRequestDto.Checkout(firstQuote.quoteUid(), null).toCheckout(),
 			guest.getId(),
 			sharedKey));
-		ReservationResponse.Ready second = ReservationResponse.Ready.from(checkoutService.checkout(
-			new ReservationRequest.Checkout(secondQuote.quoteUid(), null).toCheckout(),
+		ReservationResponseDto.Ready second = ReservationResponseDto.Ready.from(checkoutService.checkout(
+			new ReservationRequestDto.Checkout(secondQuote.quoteUid(), null).toCheckout(),
 			otherGuest.getId(),
 			sharedKey));
 
@@ -485,8 +485,8 @@ class ReservationQuoteFlowIntegrationTest {
 	@Test
 	@DisplayName("이미 checkout된 quote를 다른 멱등성 키로 사용하면 충돌한다")
 	void consumedQuoteWithDifferentKeyConflicts() {
-		ReservationResponse.Quote quote = createQuote(null);
-		ReservationResponse.Ready first = checkout(quote, "quote-first-checkout", null);
+		ReservationResponseDto.Quote quote = createQuote(null);
+		ReservationResponseDto.Ready first = checkout(quote, "quote-first-checkout", null);
 
 		assertThatThrownBy(() -> checkout(quote, "quote-second-checkout", null))
 			.isInstanceOfSatisfying(CoreException.class,
@@ -504,7 +504,7 @@ class ReservationQuoteFlowIntegrationTest {
 	@DisplayName("checkout 트랜잭션 실패는 quote·멱등성 키·쿠폰을 소비하지 않아 같은 키로 재시도할 수 있다")
 	void failedCheckoutLeavesQuoteAndIdempotencyUnconsumed() {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Quote quote = createQuote(coupon.getId());
+		ReservationResponseDto.Quote quote = createQuote(coupon.getId());
 		String idempotencyKey = "quote-checkout-rollback";
 		jdbcTemplate.execute("""
 			CREATE TRIGGER reservation_quote_checkout_reject_history
@@ -523,7 +523,7 @@ class ReservationQuoteFlowIntegrationTest {
 		assertQuoteAndCheckoutRemainUnconsumed(quote.quoteUid());
 		assertThat(memberCoupon(coupon).isUsed()).isFalse();
 
-		ReservationResponse.Ready retried = checkout(quote, idempotencyKey, "rollback retry");
+		ReservationResponseDto.Ready retried = checkout(quote, idempotencyKey, "rollback retry");
 
 		assertThat(retried.reservationUid()).isNotBlank();
 		assertThat(reservationRepository.count()).isOne();
@@ -574,20 +574,20 @@ class ReservationQuoteFlowIntegrationTest {
 		return coupon;
 	}
 
-	private ReservationResponse.Quote createQuote(Long couponId) {
+	private ReservationResponseDto.Quote createQuote(Long couponId) {
 		return createQuote(guest, couponId);
 	}
 
-	private ReservationResponse.Quote createQuote(Member member, Long couponId) {
+	private ReservationResponseDto.Quote createQuote(Member member, Long couponId) {
 		return createQuote(member, CHECK_IN, CHECK_OUT, couponId);
 	}
 
-	private ReservationResponse.Quote createQuote(
+	private ReservationResponseDto.Quote createQuote(
 		Member member,
 		LocalDate checkIn,
 		LocalDate checkOut,
 		Long couponId) {
-		return ReservationResponse.Quote.from(quoteService.createQuote(new NewReservationQuote(
+		return ReservationResponseDto.Quote.from(quoteService.createQuote(new NewReservationQuote(
 			accommodation.getId(),
 			checkIn,
 			checkOut,
@@ -595,20 +595,20 @@ class ReservationQuoteFlowIntegrationTest {
 			couponId), member.getId()));
 	}
 
-	private ReservationResponse.Ready checkout(
-		ReservationResponse.Quote quote,
+	private ReservationResponseDto.Ready checkout(
+		ReservationResponseDto.Quote quote,
 		String idempotencyKey,
 		String requestMessage) {
-		return ReservationResponse.Ready.from(checkoutService.checkout(
+		return ReservationResponseDto.Ready.from(checkoutService.checkout(
 			checkoutRequest(quote, requestMessage).toCheckout(),
 			guest.getId(),
 			idempotencyKey));
 	}
 
-	private ReservationRequest.Checkout checkoutRequest(
-		ReservationResponse.Quote quote,
+	private ReservationRequestDto.Checkout checkoutRequest(
+		ReservationResponseDto.Quote quote,
 		String requestMessage) {
-		return new ReservationRequest.Checkout(quote.quoteUid(), requestMessage);
+		return new ReservationRequestDto.Checkout(quote.quoteUid(), requestMessage);
 	}
 
 	private ReservationQuote quote(UUID quoteUid) {

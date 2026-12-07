@@ -157,22 +157,24 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | Writer 메서드 | 뜻으로 짝을 맞춘다. `create`·`delete`는 엔티티 자체를 만들고 지운다. `add`·`remove`는 다른 엔티티의 컬렉션에 넣고 뺀다. `update`·`change`는 값을 바꾸고, `record`는 이력을 남긴다 | 리뷰 |
 | `core.domain`의 `@Component` | 역할을 드러내는 명사로 끝난다(`Reader`, `Writer`, `Validator`, `Issuer` …). `Helper`·`Util`·`Utils`·`Common`·`Misc`·`Etc`로 끝나지 않는다 | ArchUnit |
 | main의 `@Configuration`, 테스트의 `@TestConfiguration` | `*Configuration`. 최소 스프링 컨텍스트를 띄우는 테스트용 앱 루트(`@Configuration` `Application`)는 대상이 아니다 | ArchUnit |
-| 모든 클래스 | `Dto`로 끝나지 않는다. 역할로 짓는다(`Request`, `Response`, `Condition` …) | main은 ArchUnit, test는 리뷰 |
+| 컨트롤러 `request`·`response` 패키지 밖의 모든 클래스 | `Dto`로 끝나지 않는다. 역할로 짓는다(`Request`, `Response`, `Condition` …) | main은 ArchUnit, test는 리뷰 |
 | `@RestController` | `*Controller` | ArchUnit |
 | `@Scheduled` 메서드가 있는 클래스, `@KafkaListener` | `*Scheduler`, `*Listener`. 어노테이션을 여러 번 붙여도 같다 | ArchUnit |
 | 예외(`Exception`의 하위 클래스) | `*Exception`. 익명 클래스는 뺀다. `Error`의 하위 클래스는 대상이 아니다 | ArchUnit |
-| `request`·`response` 패키지의 최상위 클래스 | `*Request`, `*Response` | ArchUnit |
+| 컨트롤러(`core.api.controller`)의 `request`·`response` 패키지 최상위 클래스 | `*RequestDto`, `*ResponseDto` | ArchUnit |
+| 그 밖의 `response` 패키지 최상위 클래스 | `*Response`(`core.support.response`의 `ApiResponse`) | ArchUnit |
 | 통합 이벤트(`IntegrationEvent` 구현) | `<주어><과거분사>V<버전>`(`AccommodationSearchRefreshRequestedV1`) | 버전 접미사는 ArchUnit, 과거분사는 리뷰 |
 | 도메인 입출력 레코드 | 생성은 `NewXxx`, 부분 수정은 `XxxPatch`(입력 필드가 `null`이면 저장된 값을 유지하는 수정). 입력 record를 만드는 경우는 [코드 구조](../architecture/code-structure.md#business-입출력과-도메인-레코드)에 있다 | 리뷰 |
 
 - **Reader 동사를 결과로 나누는 이유.** 이름만 보고 값이 없을 때를 안다. `read`는 예외를 던지고, `find`는 빈 `Optional`을 돌려준다. Spring Data의 `findById`와도 맞는다. Service와 Controller는 조회 동사를 `get` 하나로 둔다. 호출하는 쪽이 Reader의 구분을 알 필요가 없어서다.
 - **Reader 검사 범위.** public 메서드와, 다른 main 클래스가 부르는 메서드를 본다. 그래서 package-private이어도 Service가 부르면 대상이다. 테스트에서만 부르는 메서드는 Reader의 조회 어휘가 아니어서 뺀다. 예: 검색 쿼리를 만드는 `AccommodationDocumentReader.buildQuery`, 테스트용 팩토리 `CommonCodeReader.withTicker`.
+- **`Dto`를 컨트롤러 요청·응답에만 쓰는 이유.** 템플릿(team-dodn/spring-boot-java-template)이 컨트롤러의 요청·응답을 `ExampleRequestDto`·`ExampleResponseDto`로 짓고, 2026-12-06에 템플릿대로 하기로 정했다([이전 기록](../architecture/migration-history.md)). 그 밖의 클래스는 계속 역할로 짓는다. 템플릿도 지원 패키지의 `ApiResponse`에는 `Dto`를 붙이지 않는다. 바꾸기 전에는 모든 클래스에서 `Dto`를 금지했고 컨트롤러 DTO도 `*Request`·`*Response`였다. 컨트롤러 밖의 `response` 패키지는 `*Response`를 유지하지만(`ApiResponse`), 컨트롤러 밖의 `request` 패키지는 지금 없어 이름 규칙을 두지 않았다. 대상이 없는 ArchUnit 규칙은 실패하기 때문이다. 그런 패키지가 생기면 `response` 쪽처럼 `*Request` 규칙을 더한다.
 - **테스트 값 도우미에 명사를 허용하는 이유.** 동작이 아니라 테스트에 넣을 값을 가리키는 이름이다. JUnit 사용자 가이드의 예(`stringProvider`)도 그렇다. 2026-12-03에 경계를 적을 때 저장소의 제공 메서드 선언 31개가 모두 명사구였고, REST Docs 기반 클래스의 도우미(`sessionCookie`, `successResponse` 등)와 픽스처 도우미(`accommodation(...)`)도 명사였다. 한편 `createValidRequest`처럼 동사로 지은 값 도우미도 있어, 의무가 아니라 허용으로 적었다. 같은 날 처음에는 제공 메서드만, 다음에는 명사를 의무로 적었다가 리뷰(#245 Claude, Codex)에서 각각 다른 이름이 걸려 이렇게 정했다. 규칙 문구에 경계가 없으면 리뷰마다 판정이 갈린다.
 - **테스트 메서드 이름을 Spotless로 막는 이유.** [코드 규칙](#코드-규칙)의 단언 제한과 같다. 모든 모듈에 적용되어, ArchUnit이 가져오지 않는 모듈의 테스트도 본다.
   - 정규식은 `void` 메서드 선언만 본다. 값을 돌려주는 `@TestFactory` 메서드는 리뷰가 본다(도입할 때 0개).
   - 한글은 유니코드 한글 문자 전체(`\p{IsHangul}`)로 판별해 분해된 자모도 잡는다.
   - 주석에 `void 한글이름(` 같은 글을 쓰면 걸리니 문구를 바꾼다.
-- **규칙의 시험.** `NamingRulesFixtureTest`는 자체 조건을 가진 규칙마다 위반 예시와 허용 예시를 둔다. Reader 동사, 조회 동사와 `@GetMapping`, 막연한 접미사, 진입점(반복 어노테이션 포함), 예외, 통합 이벤트, 약어, 테스트 클래스(물려받은 테스트, `@Nested`를 감싸는 클래스, 정적 중첩 테스트 클래스, 합성 어노테이션을 포함한 ArchUnit 테스트 클래스)가 대상이다.
+- **규칙의 시험.** `NamingRulesFixtureTest`는 자체 조건을 가진 규칙마다 위반 예시와 허용 예시를 둔다. Reader 동사, 조회 동사와 `@GetMapping`, 막연한 접미사, 진입점(반복 어노테이션 포함), 예외, 통합 이벤트, 약어, 테스트 클래스(물려받은 테스트, `@Nested`를 감싸는 클래스, 정적 중첩 테스트 클래스, 합성 어노테이션을 포함한 ArchUnit 테스트 클래스)가 대상이다. 컨트롤러 DTO 이름 규칙은 패키지 범위만 시험한다. `core.api.controller` 밖에 같은 하위 경로를 둔 픽스처(`PartnerRequest`·`PartnerResponse`)가 대상이 아닌지 본다.
   - 예외 규칙은 앱의 예외가 JDK 예외를 상속하는지 따라가야 한다. ArchUnit 설정이 JDK 클래스를 가져오지 않으므로, 앱 클래스가 끝나는 곳의 라이브러리 타입은 테스트 클래스패스에서 읽어 판단한다. 그래서 `IllegalStateException`을 바로 상속한 예외도 잡는다.
   - 테스트 클래스 규칙은 JUnit의 테스트 클래스 탐색을 그대로 따르지 않는다.
     - 더 엄격한 곳: 테스트 메서드(물려받은 것 포함)를 가진 구체 클래스는 JUnit이 실행하지 않아도 `Test`를 요구한다. 예: `private` 클래스, `@Nested` 없는 내부 클래스, 물려받은 테스트를 모두 어노테이션 없이 재정의한 클래스. 이런 클래스는 이름을 `Test`로 끝내거나, 테스트 메서드를 갖지 않게 구조를 바꾼다.

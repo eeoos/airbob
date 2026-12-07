@@ -21,7 +21,7 @@ import org.springframework.data.domain.SliceImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 
-import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponse;
+import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponseDto;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
@@ -70,11 +70,11 @@ class CouponQueryServiceTest {
 		given(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(upcoming, open), PageRequest.of(0, 20), false));
 
-		CouponResponse.CouponInfos response = CouponResponse.CouponInfos.from(service.getCouponCampaigns(
+		CouponResponseDto.CouponInfos response = CouponResponseDto.CouponInfos.from(service.getCouponCampaigns(
 			new CursorRequest.CouponCampaignCursorPageRequest(20, null, null)));
 
 		assertThat(response.infos())
-			.extracting(CouponResponse.CouponInfo::id, CouponResponse.CouponInfo::issuanceStatus)
+			.extracting(CouponResponseDto.CouponInfo::id, CouponResponseDto.CouponInfo::issuanceStatus)
 			.containsExactly(
 				tuple(2L, CouponIssuanceStatus.UPCOMING),
 				tuple(1L, CouponIssuanceStatus.OPEN));
@@ -94,11 +94,11 @@ class CouponQueryServiceTest {
 		given(memberCouponRepository.findByMemberIdWithCursor(10L, null, null, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(used, available), PageRequest.of(0, 20), false));
 
-		CouponResponse.MemberCouponInfos response = CouponResponse.MemberCouponInfos.from(service.getMyCoupons(
+		CouponResponseDto.MemberCouponInfos response = CouponResponseDto.MemberCouponInfos.from(service.getMyCoupons(
 			10L, new CursorRequest.CursorPageRequest(20, null, null)));
 
 		assertThat(response.infos())
-			.extracting(CouponResponse.MemberCouponInfo::couponId, CouponResponse.MemberCouponInfo::status)
+			.extracting(CouponResponseDto.MemberCouponInfo::couponId, CouponResponseDto.MemberCouponInfo::status)
 			.containsExactly(
 				tuple(2L, MemberCouponStatus.USED),
 				tuple(1L, MemberCouponStatus.AVAILABLE));
@@ -119,7 +119,7 @@ class CouponQueryServiceTest {
 		given(couponRepository.findCampaignsWithCursor(NOW, 19L, boundary, PageRequest.of(0, 2)))
 			.willReturn(new SliceImpl<>(List.of(first, last), PageRequest.of(0, 2), true));
 
-		var result = CouponResponse.CouponInfos
+		var result = CouponResponseDto.CouponInfos
 			.from(service.getCouponCampaigns(new CursorRequest.CouponCampaignCursorPageRequest(2, 19L, boundary)));
 
 		assertThat(result.pageInfo().hasNext()).isTrue();
@@ -138,10 +138,10 @@ class CouponQueryServiceTest {
 		given(memberCouponRepository.findByMemberIdWithCursor(10L, 500L, NOW.plusHours(1), PageRequest.of(0, 2)))
 			.willReturn(new SliceImpl<>(List.of(first, last), PageRequest.of(0, 2), true));
 
-		var result = CouponResponse.MemberCouponInfos
+		var result = CouponResponseDto.MemberCouponInfos
 			.from(service.getMyCoupons(10L, new CursorRequest.CursorPageRequest(2, 500L, NOW.plusHours(1))));
 
-		assertThat(result.infos()).extracting(CouponResponse.MemberCouponInfo::couponId).containsExactly(2L, 1L);
+		assertThat(result.infos()).extracting(CouponResponseDto.MemberCouponInfo::couponId).containsExactly(2L, 1L);
 		assertThat(result.pageInfo().hasNext()).isTrue();
 		assertThat(result.pageInfo().currentSize()).isEqualTo(2);
 		assertThat(cursorDecoder.decode(result.pageInfo().nextCursor(), CursorData.class))
@@ -160,9 +160,9 @@ class CouponQueryServiceTest {
 		given(memberCouponRepository.findByMemberIdWithCursor(10L, null, null, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(), PageRequest.of(0, 20), false));
 
-		var campaigns = CouponResponse.CouponInfos
+		var campaigns = CouponResponseDto.CouponInfos
 			.from(service.getCouponCampaigns(new CursorRequest.CouponCampaignCursorPageRequest(20, null, null)));
-		var owned = CouponResponse.MemberCouponInfos
+		var owned = CouponResponseDto.MemberCouponInfos
 			.from(service.getMyCoupons(10L, new CursorRequest.CursorPageRequest(20, null, null)));
 
 		assertThat(campaigns.infos()).isEmpty();

@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.reservation.ReservationFilterType;
 import kr.kro.airbob.core.domain.reservation.ReservationQueryService;
@@ -23,25 +23,25 @@ public class ReservationGuestController {
 	private final ReservationQueryService queryService;
 
 	@GetMapping("/v1/profile/guest/reservations/{reservationUid}")
-	public ApiResponse<ReservationResponse.GuestDetail> getGuestReservationDetail(
+	public ApiResponse<ReservationResponseDto.GuestDetail> getGuestReservationDetail(
 		@PathVariable
 		String reservationUid,
 		@CurrentMemberId
 		Long memberId) {
-		ReservationResponse.GuestDetail response = ReservationResponse.GuestDetail.from(
+		ReservationResponseDto.GuestDetail response = ReservationResponseDto.GuestDetail.from(
 			queryService.getMyReservationDetail(reservationUid, memberId));
 		return ApiResponse.success(response);
 	}
 
 	@GetMapping("/v1/profile/guest/reservations")
-	public ApiResponse<ReservationResponse.GuestReservationInfos> getGuestReservations(
+	public ApiResponse<ReservationResponseDto.GuestReservationInfos> getGuestReservations(
 		@CursorParam
 		CursorRequest.CursorPageRequest request,
 		@RequestParam(required = false)
 		ReservationFilterType filterType,
 		@CurrentMemberId
 		Long memberId) {
-		ReservationResponse.GuestReservationInfos response = ReservationResponse.GuestReservationInfos.from(
+		ReservationResponseDto.GuestReservationInfos response = ReservationResponseDto.GuestReservationInfos.from(
 			queryService.getMyReservations(memberId, request, filterType));
 		return ApiResponse.success(response);
 	}

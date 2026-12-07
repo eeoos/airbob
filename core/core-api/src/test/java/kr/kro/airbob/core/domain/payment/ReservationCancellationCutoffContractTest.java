@@ -20,8 +20,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
 import kr.kro.airbob.core.domain.member.Member;
@@ -74,8 +74,9 @@ class ReservationCancellationCutoffContractTest {
 		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
 			.willReturn(Optional.of(reservation));
 
-		Throwable thrown = catchThrowable(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
+		Throwable thrown = catchThrowable(
+			() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
+				RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
 
 		assertCancellationDeadlineContract(thrown);
 		then(paymentRepository).shouldHaveNoInteractions();
@@ -92,8 +93,9 @@ class ReservationCancellationCutoffContractTest {
 		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
 			.willReturn(Optional.of(reservation));
 
-		Throwable thrown = catchThrowable(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
+		Throwable thrown = catchThrowable(
+			() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
+				RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
 
 		assertCancellationDeadlineContract(thrown);
 		then(paymentRepository).shouldHaveNoInteractions();
@@ -110,8 +112,9 @@ class ReservationCancellationCutoffContractTest {
 		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
 			.willReturn(Optional.of(reservation));
 
-		Throwable thrown = catchThrowable(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
+		Throwable thrown = catchThrowable(
+			() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
+				RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
 
 		assertCancellationDeadlineContract(thrown);
 		then(couponUsageManager).shouldHaveNoInteractions();
@@ -128,8 +131,9 @@ class ReservationCancellationCutoffContractTest {
 		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
 			.willReturn(Optional.of(reservation));
 
-		Throwable thrown = catchThrowable(() -> PaymentOperationResponse.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
+		Throwable thrown = catchThrowable(
+			() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
+				RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
 
 		assertCancellationDeadlineContract(thrown);
 		then(couponUsageManager).shouldHaveNoInteractions();
@@ -155,7 +159,7 @@ class ReservationCancellationCutoffContractTest {
 		given(operationRepository.findFirstByReservationIdAndOperationTypeOrderByIdDesc(
 			reservation.getId(), PaymentOperationType.CANCEL)).willReturn(Optional.of(existing));
 
-		var response = PaymentOperationResponse.Cancellation.from(service.requestCancellation(
+		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.operationId()).isEqualTo(existing.getOperationUid());
@@ -180,12 +184,12 @@ class ReservationCancellationCutoffContractTest {
 		given(operationRepository.findFirstByReservationIdAndOperationTypeOrderByIdDesc(
 			reservation.getId(), PaymentOperationType.CANCEL)).willReturn(Optional.of(applied));
 
-		var response = PaymentOperationResponse.Cancellation.from(service.requestCancellation(
+		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.operationId()).isEqualTo(applied.getOperationUid());
 		assertThat(response.status()).isEqualTo(
-			kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Status.SUCCEEDED);
+			kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Status.SUCCEEDED);
 		then(paymentRepository).shouldHaveNoInteractions();
 	}
 
@@ -196,7 +200,7 @@ class ReservationCancellationCutoffContractTest {
 		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
 			.willReturn(Optional.of(reservation));
 
-		var response = PaymentOperationResponse.Cancellation.from(service.requestCancellation(
+		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.completedSynchronously()).isTrue();
@@ -216,7 +220,7 @@ class ReservationCancellationCutoffContractTest {
 		given(paymentRepository.findByReservationIdWithLock(reservation.getId()))
 			.willReturn(Optional.of(payment(reservation)));
 
-		var response = PaymentOperationResponse.Cancellation.from(service.requestCancellation(
+		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.completedSynchronously()).isFalse();
@@ -233,7 +237,7 @@ class ReservationCancellationCutoffContractTest {
 		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
 			.willReturn(Optional.of(reservation));
 
-		var response = PaymentOperationResponse.Cancellation.from(service.requestCancellation(
+		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.completedSynchronously()).isTrue();
@@ -295,8 +299,8 @@ class ReservationCancellationCutoffContractTest {
 			.build();
 	}
 
-	private PaymentRequest.Cancel cancellationRequest() {
-		return new PaymentRequest.Cancel("게스트 요청", null);
+	private PaymentRequestDto.Cancel cancellationRequest() {
+		return new PaymentRequestDto.Cancel("게스트 요청", null);
 	}
 
 	private void assertCancellationDeadlineContract(Throwable thrown) {

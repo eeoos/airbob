@@ -43,10 +43,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse;
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.Address;
@@ -262,7 +262,7 @@ class ReservationConcurrencyTest {
 			.containsExactly(
 				AccommodationSearchRefreshRequestedV1.DESCRIPTOR.eventType());
 
-		PaymentOperationResponse.Cancellation.from(cancellationCommandService.requestCancellation(
+		PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
 			confirmed.getReservationUid().toString(), new PaymentCancellation("0원 예약 취소", null), guest.getId()));
 
 		Reservation cancelled = reservationRepository.findByReservationUid(confirmed.getReservationUid()).orElseThrow();
@@ -294,7 +294,7 @@ class ReservationConcurrencyTest {
 
 		try {
 			assertThatThrownBy(
-				() -> PaymentOperationResponse.Cancellation.from(cancellationCommandService.requestCancellation(
+				() -> PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
 					confirmed.getReservationUid().toString(),
 					new PaymentCancellation("0원 취소 롤백", null),
 					guest.getId())))
@@ -406,12 +406,12 @@ class ReservationConcurrencyTest {
 				accommodation.getId(), checkInDate, checkInDate.plusDays(2), 2),
 			guests.getFirst().getId(),
 			"결제 승인 선점 동시성 테스트");
-		var paymentAttempt = ReservationResponse.PaymentAttemptReady
+		var paymentAttempt = ReservationResponseDto.PaymentAttemptReady
 			.from(reservationHoldCommandService.beginPaymentAttempt(
 				pendingReservation.getReservationUid().toString(), guests.getFirst().getId()));
 		outboxRepository.deleteAllInBatch();
 
-		PaymentRequest.Confirm request = new PaymentRequest.Confirm(
+		PaymentRequestDto.Confirm request = new PaymentRequestDto.Confirm(
 			"payment-key",
 			pendingReservation.getReservationUid().toString(),
 			pendingReservation.getTotalPrice().intValue(),
@@ -491,7 +491,7 @@ class ReservationConcurrencyTest {
 		CountDownLatch done = new CountDownLatch(2);
 		List<UUID> operationUids = java.util.Collections.synchronizedList(new ArrayList<>());
 		AtomicInteger failures = new AtomicInteger();
-		PaymentRequest.Cancel request = new PaymentRequest.Cancel(
+		PaymentRequestDto.Cancel request = new PaymentRequestDto.Cancel(
 			"동일 전액 취소", reservation.getTotalPrice());
 
 		for (int index = 0; index < 2; index++) {
@@ -499,7 +499,7 @@ class ReservationConcurrencyTest {
 				try {
 					ready.countDown();
 					start.await();
-					operationUids.add(PaymentOperationResponse.Cancellation
+					operationUids.add(PaymentOperationResponseDto.Cancellation
 						.from(paymentCancellationCommandService.requestCancellation(
 							reservation.getReservationUid().toString(), request.toCancellation(), guest.getId()))
 						.operationId());
@@ -544,25 +544,25 @@ class ReservationConcurrencyTest {
 
 		LocalDate checkInDate = WINDOW_START.plusDays(30);
 		LocalDate checkOutDate = checkInDate.plusDays(2);
-		List<ReservationRequest.Checkout> checkoutRequests = new ArrayList<>();
+		List<ReservationRequestDto.Checkout> checkoutRequests = new ArrayList<>();
 		for (int i = 0; i < SAME_DATE_REQUEST_COUNT; i++) {
 			Member guest = guests.get(i % guests.size());
-			var quote = ReservationResponse.Quote.from(quoteService.createQuote(new NewReservationQuote(
+			var quote = ReservationResponseDto.Quote.from(quoteService.createQuote(new NewReservationQuote(
 				accommodation.getId(), checkInDate, checkOutDate, 2, null), guest.getId()));
-			checkoutRequests.add(new ReservationRequest.Checkout(quote.quoteUid(), null));
+			checkoutRequests.add(new ReservationRequestDto.Checkout(quote.quoteUid(), null));
 		}
 
 		// when
 		for (int i = 0; i < SAME_DATE_REQUEST_COUNT; i++) {
 			final Member guest = guests.get(i % guests.size());
-			final ReservationRequest.Checkout request = checkoutRequests.get(i);
+			final ReservationRequestDto.Checkout request = checkoutRequests.get(i);
 			final String idempotencyKey = "inventory-contention-" + i;
 			executorService.submit(() -> {
 				try {
 					readyLatch.countDown();
 					startLatch.await();
 
-					ReservationResponse.Ready.from(checkoutService.checkout(
+					ReservationResponseDto.Ready.from(checkoutService.checkout(
 						request.toCheckout(), guest.getId(), idempotencyKey));
 					successCount.incrementAndGet();
 

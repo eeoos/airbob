@@ -40,9 +40,9 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AmenityResponse;
-import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AmenityResponseDto;
+import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -131,15 +131,15 @@ class PublicAccommodationDetailReadIntegrationTest {
 	@Test
 	void preservesPublicJsonAndIndependentCollections() throws Exception {
 		Statistics statistics = prepareMeasurement();
-		var response = AccommodationResponse.DetailInfo.from(reader.read(30L), false);
+		var response = AccommodationResponseDto.DetailInfo.from(reader.read(30L), false);
 
 		try (var fixture = new ClassPathResource("contracts/public-accommodation-detail.json").getInputStream()) {
 			assertThat(objectMapper.readTree(objectMapper.writeValueAsString(response)))
 				.isEqualTo(objectMapper.readTree(fixture));
 		}
-		assertThat(response.images()).extracting(ImageResponse.ImageInfo::id).containsExactly(60L, 62L);
+		assertThat(response.images()).extracting(ImageResponseDto.ImageInfo::id).containsExactly(60L, 62L);
 		assertThat(response.amenities()).containsExactlyInAnyOrder(
-			new AmenityResponse.AmenityInfo("WIFI", 1), new AmenityResponse.AmenityInfo("TV", 2));
+			new AmenityResponseDto.AmenityInfo("WIFI", 1), new AmenityResponseDto.AmenityInfo("TV", 2));
 		assertReadQueries(statistics);
 	}
 

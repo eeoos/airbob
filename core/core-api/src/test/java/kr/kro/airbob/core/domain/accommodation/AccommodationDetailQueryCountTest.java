@@ -35,9 +35,9 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AmenityResponse;
-import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AmenityResponseDto;
+import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodingGateway;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
@@ -159,7 +159,7 @@ class AccommodationDetailQueryCountTest {
 		entityManager.persist(second);
 		Statistics statistics = prepareQueryMeasurement();
 
-		AccommodationResponse.HostDetail response = AccommodationResponse.HostDetail
+		AccommodationResponseDto.HostDetail response = AccommodationResponseDto.HostDetail
 			.from(accommodationQueryService.getHostAccommodationDetail(accommodation.getId(), host.getId()));
 
 		assertThat(response.name()).isEqualTo("host-editor-accommodation");
@@ -167,9 +167,9 @@ class AccommodationDetailQueryCountTest {
 		assertThat(response.address().city()).isEqualTo("서울");
 		assertThat(response.timeZoneId()).isEqualTo("Asia/Seoul");
 		assertThat(response.amenities()).containsExactlyInAnyOrder(
-			new AmenityResponse.AmenityInfo("WIFI", 1),
-			new AmenityResponse.AmenityInfo("TV", 2));
-		assertThat(response.images()).extracting(ImageResponse.ImageInfo::id)
+			new AmenityResponseDto.AmenityInfo("WIFI", 1),
+			new AmenityResponseDto.AmenityInfo("TV", 2));
+		assertThat(response.images()).extracting(ImageResponseDto.ImageInfo::id)
 			.containsExactly(first.getId(), second.getId());
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(3);
 		assertThat(statistics.getEntityStatistics(Member.class.getName()).getLoadCount()).isZero();
@@ -183,7 +183,7 @@ class AccommodationDetailQueryCountTest {
 		Accommodation accommodation = accommodationRepository.save(Accommodation.createAccommodation(host));
 		Statistics statistics = prepareQueryMeasurement();
 
-		AccommodationResponse.HostDetail response = AccommodationResponse.HostDetail
+		AccommodationResponseDto.HostDetail response = AccommodationResponseDto.HostDetail
 			.from(accommodationQueryService.getHostAccommodationDetail(accommodation.getId(), host.getId()));
 
 		assertThat(response.id()).isEqualTo(accommodation.getId());
@@ -205,7 +205,7 @@ class AccommodationDetailQueryCountTest {
 		Statistics statistics = prepareQueryMeasurement();
 
 		assertThatThrownBy(
-			() -> AccommodationResponse.HostDetail.from(accommodationQueryService.getHostAccommodationDetail(
+			() -> AccommodationResponseDto.HostDetail.from(accommodationQueryService.getHostAccommodationDetail(
 				missing ? Long.MAX_VALUE : accommodation.getId(), other.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
@@ -220,7 +220,7 @@ class AccommodationDetailQueryCountTest {
 		saveReviewSummary(accommodation, 4, 18L, "4.50");
 		Statistics statistics = prepareQueryMeasurement();
 
-		AccommodationResponse.DetailInfo response = AccommodationResponse.DetailInfo
+		AccommodationResponseDto.DetailInfo response = AccommodationResponseDto.DetailInfo
 			.from(accommodationQueryService.getAccommodation(accommodation.getId(), null));
 
 		assertThat(response.reviewSummary().totalCount()).isEqualTo(4);
@@ -241,7 +241,7 @@ class AccommodationDetailQueryCountTest {
 		saveReviewSummary(otherAccommodation, 9, 45L, "5.00");
 		Statistics statistics = prepareQueryMeasurement();
 
-		AccommodationResponse.DetailInfo response = AccommodationResponse.DetailInfo
+		AccommodationResponseDto.DetailInfo response = AccommodationResponseDto.DetailInfo
 			.from(accommodationQueryService.getAccommodation(accommodation.getId(), null));
 
 		assertThat(response.reviewSummary().totalCount()).isZero();
@@ -257,7 +257,7 @@ class AccommodationDetailQueryCountTest {
 		saveReviewSummary(accommodation, 2, 9L, "4.50");
 		Statistics statistics = prepareQueryMeasurement();
 
-		AccommodationResponse.DetailInfo response = AccommodationResponse.DetailInfo
+		AccommodationResponseDto.DetailInfo response = AccommodationResponseDto.DetailInfo
 			.from(accommodationQueryService.getAccommodation(accommodation.getId(), host.getId()));
 
 		assertThat(response.isInWishlist()).isFalse();
@@ -276,7 +276,7 @@ class AccommodationDetailQueryCountTest {
 			accommodation.getId(), windowStart.datesUntil(windowEndExclusive).toList());
 		Statistics statistics = prepareQueryMeasurement();
 
-		AccommodationResponse.Availability response = AccommodationResponse.Availability
+		AccommodationResponseDto.Availability response = AccommodationResponseDto.Availability
 			.from(accommodationQueryService.getAccommodationAvailability(accommodation.getId()));
 
 		assertThat(response.bookingWindowStartInclusive()).isEqualTo(windowStart);

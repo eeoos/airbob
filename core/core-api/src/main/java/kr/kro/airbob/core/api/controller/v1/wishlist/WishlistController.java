@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.wishlist.request.WishlistRequest;
-import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponse;
+import kr.kro.airbob.core.api.controller.v1.wishlist.request.WishlistRequestDto;
+import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.domain.wishlist.WishlistSummaryPage;
@@ -32,28 +32,28 @@ public class WishlistController {
 
 	@PostMapping("/v1/members/wishlists")
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<WishlistResponse.Create> createWishlist(
+	public ApiResponse<WishlistResponseDto.Create> createWishlist(
 		@Valid
 		@RequestBody
-		WishlistRequest.Create request,
+		WishlistRequestDto.Create request,
 		@CurrentMemberId
 		Long memberId) {
 		Long wishlistId = wishlistService.createWishlist(request.name(), memberId);
-		return ApiResponse.success(new WishlistResponse.Create(wishlistId));
+		return ApiResponse.success(new WishlistResponseDto.Create(wishlistId));
 	}
 
 	@PatchMapping("/v1/members/wishlists/{wishlistId}")
-	public ApiResponse<WishlistResponse.Update> updateWishlist(
+	public ApiResponse<WishlistResponseDto.Update> updateWishlist(
 		@PathVariable
 		Long wishlistId,
 		@Valid
 		@RequestBody
-		WishlistRequest.Update request,
+		WishlistRequestDto.Update request,
 		@CurrentMemberId
 		Long memberId) {
 		Long updatedId = wishlistService.updateWishlist(wishlistId, request.name(), memberId);
 
-		return ApiResponse.success(new WishlistResponse.Update(updatedId));
+		return ApiResponse.success(new WishlistResponseDto.Update(updatedId));
 	}
 
 	@DeleteMapping("/v1/members/wishlists/{wishlistId}")
@@ -67,7 +67,7 @@ public class WishlistController {
 	}
 
 	@GetMapping("/v1/members/wishlists")
-	public ApiResponse<WishlistResponse.WishlistInfos> getWishlists(
+	public ApiResponse<WishlistResponseDto.WishlistInfos> getWishlists(
 		@CursorParam
 		CursorRequest.CursorPageRequest request,
 		@RequestParam(required = false)
@@ -76,6 +76,6 @@ public class WishlistController {
 		Long memberId) {
 		WishlistSummaryPage page = wishlistService.getWishlists(request, memberId, accommodationId);
 		return ApiResponse.success(
-			WishlistResponse.WishlistInfos.from(page, accommodationId != null));
+			WishlistResponseDto.WishlistInfos.from(page, accommodationId != null));
 	}
 }

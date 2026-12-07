@@ -5,7 +5,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.support.response.ApiResponse;
@@ -19,21 +19,21 @@ public class AccommodationController {
 	private final AccommodationQueryService accommodationQueryService;
 
 	@GetMapping("/v1/accommodations/{accommodationId}")
-	public ApiResponse<AccommodationResponse.DetailInfo> getAccommodation(
+	public ApiResponse<AccommodationResponseDto.DetailInfo> getAccommodation(
 		@PathVariable
 		Long accommodationId,
 		@CurrentMemberId(required = false)
 		Long viewerId) {
-		AccommodationResponse.DetailInfo response = AccommodationResponse.DetailInfo.from(
+		AccommodationResponseDto.DetailInfo response = AccommodationResponseDto.DetailInfo.from(
 			accommodationQueryService.getAccommodation(accommodationId, viewerId));
 		return ApiResponse.success(response);
 	}
 
 	@GetMapping("/v1/accommodations/{accommodationId}/availability")
-	public ApiResponse<AccommodationResponse.Availability> getAccommodationAvailability(
+	public ApiResponse<AccommodationResponseDto.Availability> getAccommodationAvailability(
 		@PathVariable
 		Long accommodationId) {
-		AccommodationResponse.Availability response = AccommodationResponse.Availability.from(
+		AccommodationResponseDto.Availability response = AccommodationResponseDto.Availability.from(
 			accommodationQueryService.getAccommodationAvailability(accommodationId));
 		return ApiResponse.success(response);
 	}

@@ -33,8 +33,9 @@ review checks.
 - Name a query with `get` in a `core.domain` `@Service`, even when its first word would be another verb such
   as `show` or `browse`, and in any controller, including one mapped with
   `@RequestMapping(method = GET)`; the tests check `@GetMapping` methods and only the common other verbs.
-- In test code too: no class ends with `Dto`, and a `@TestFactory` method that returns a value starts with a
-  lowercase English word like any test method (`_` allowed); the Spotless lint reads `void` declarations only.
+- In test code too: outside controller `request` and `response` packages no class ends with `Dto`, and a
+  `@TestFactory` method that returns a value starts with a lowercase English word like any test method (`_`
+  allowed); the Spotless lint reads `void` declarations only.
 - A class that JUnit runs ends with `Test`, also where the test rule cannot judge it: a class that inherits an
   abstract parent's `@Nested` class (the rule checks only the parent), the class around one marked with a
   composed `@Nested` annotation, and a class whose tests use only a composed `@Test` annotation.

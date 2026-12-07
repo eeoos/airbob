@@ -46,7 +46,7 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.PathParametersSnippet;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.member.Member;
@@ -373,7 +373,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("체크아웃 본문은 견적 UID와 요청 사항만 받는다")
 		void acceptsOnlyQuoteUidAndRequestMessage() {
-			assertThat(Arrays.stream(ReservationRequest.Checkout.class.getRecordComponents())
+			assertThat(Arrays.stream(ReservationRequestDto.Checkout.class.getRecordComponents())
 				.map(component -> component.getName()))
 				.containsExactly("quoteUid", "requestMessage");
 		}

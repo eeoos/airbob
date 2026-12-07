@@ -9,6 +9,7 @@ import java.lang.annotation.Target;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Configuration;
@@ -24,13 +25,17 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.lang.ArchRule;
 
+import kr.kro.airbob.architecture.fixture.api.controller.v1.request.PartnerRequest;
+import kr.kro.airbob.architecture.fixture.api.controller.v1.response.PartnerResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AddressResponseDto;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEvent;
 
 /**
- * Checks that the naming rules with their own predicates or conditions report the names they are meant to catch
- * and pass the names they allow. Rules scoped to a package run on this package. The fixtures below break the rules
- * on purpose, so {@link TestNamingRulesTest} leaves this class out; Spring's test scanning skips classes nested in
- * test classes.
+ * 자체 조건을 가진 이름 규칙이 잡아야 할 이름을 잡고 허용할 이름은 통과시키는지 확인
+ * 패키지 범위를 가진 규칙은 이 패키지에서 실행
+ * 아래 픽스처는 일부러 규칙을 어기므로 {@link TestNamingRulesTest}는 이 클래스를 제외
+ * Spring의 테스트 스캔은 테스트 클래스 안에 중첩된 클래스를 건너뜀
  */
 class NamingRulesFixtureTest {
 
@@ -100,13 +105,24 @@ class NamingRulesFixtureTest {
 			.isFalse();
 	}
 
-	/** The rule matches implementations of the imported interface, as in the application import. */
+	/** 애플리케이션 import처럼 가져온 인터페이스의 구현을 대상으로 삼음 */
 	@Test
 	void integrationEventRuleRequiresAVersion() {
 		ArchRule rule = NamingRulesTest.integrationEventNaming;
 
 		assertThat(hasViolation(rule, PaymentCompleted.class, IntegrationEvent.class)).isTrue();
 		assertThat(hasViolation(rule, PaymentCompletedV1.class, IntegrationEvent.class)).isFalse();
+	}
+
+	/** 대상이 없는 규칙은 실패하므로 실제 컨트롤러 DTO를 함께 넘김 */
+	@Test
+	@DisplayName("컨트롤러 DTO 이름 규칙은 core.api.controller 밖의 같은 경로를 대상으로 삼지 않는다")
+	void controllerDtoRulesLeaveOutTheSamePathOutsideTheCoreController() {
+		assertThat(hasViolation(NamingRulesTest.requestNaming, PartnerRequest.class, AddressRequestDto.class))
+			.isFalse();
+		assertThat(hasViolation(NamingRulesTest.responseNaming, PartnerResponse.class, AddressResponseDto.class))
+			.isFalse();
+		assertThat(hasViolation(NamingRulesTest.otherResponseNaming, PartnerResponse.class)).isFalse();
 	}
 
 	@Test
@@ -355,11 +371,11 @@ class NamingRulesFixtureTest {
 		NOT_FOUND
 	}
 
-	/** An ArchUnit test class without @ArchTest members, so ArchUnit's engine has nothing to run. */
+	/** @ArchTest 멤버가 없어 ArchUnit 엔진이 실행할 것이 없는 ArchUnit 테스트 클래스 */
 	@AnalyzeClasses(packages = "kr.kro.airbob.architecture.fixture.none")
 	private static class PaymentArchitectureRules {}
 
-	/** An annotation composed with @AnalyzeClasses is not a test class; the classes it marks are. */
+	/** @AnalyzeClasses로 합성한 어노테이션은 테스트 클래스가 아니고, 그것을 붙인 클래스가 테스트 클래스 */
 	@Retention(RetentionPolicy.RUNTIME)
 	@Target(ElementType.TYPE)
 	@AnalyzeClasses(packages = "kr.kro.airbob.architecture.fixture.none")
@@ -371,14 +387,14 @@ class NamingRulesFixtureTest {
 	@AnalyzeFixturePackage
 	private static class ComposedRulesTest {}
 
-	/** Abstract classes and interfaces do not run, even with @AnalyzeClasses. */
+	/** 추상 클래스와 인터페이스는 @AnalyzeClasses가 있어도 실행되지 않음 */
 	@AnalyzeClasses(packages = "kr.kro.airbob.architecture.fixture.none")
 	private abstract static class AbstractArchitectureRules {}
 
 	@AnalyzeClasses(packages = "kr.kro.airbob.architecture.fixture.none")
 	private interface ArchitectureRules {}
 
-	/** Private, so JUnit does not run it. */
+	/** private이라 JUnit이 실행하지 않음 */
 	private static class ChecksWithoutSuffix {
 		@Test
 		void checks() {}
@@ -389,7 +405,7 @@ class NamingRulesFixtureTest {
 		void checks() {}
 	}
 
-	/** Only the @Nested class declares test methods; the class around it lacks the suffix. */
+	/** @Nested 클래스만 테스트 메서드를 선언, 감싸는 클래스에는 접미사 없음 */
 	private static class PaymentCases {
 		@Nested
 		class AcceptedTest {
@@ -398,7 +414,7 @@ class NamingRulesFixtureTest {
 		}
 	}
 
-	/** The @Nested class runs test methods it inherits; the class around it lacks the suffix. */
+	/** @Nested 클래스가 물려받은 테스트 메서드를 실행, 감싸는 클래스에는 접미사 없음 */
 	private static class InheritedCases {
 		@Nested
 		class ApprovedTest implements AcceptanceChecks {}
@@ -409,7 +425,7 @@ class NamingRulesFixtureTest {
 		default void accepts() {}
 	}
 
-	/** A static nested test class runs on its own, so the class around it is not a test class. */
+	/** 정적 중첩 테스트 클래스는 따로 실행되므로 감싸는 클래스는 테스트 클래스가 아님 */
 	private static class StandaloneHolder {
 		private static class StandaloneTest {
 			@Test

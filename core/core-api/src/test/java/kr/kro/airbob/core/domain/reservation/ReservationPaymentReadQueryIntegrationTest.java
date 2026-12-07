@@ -48,8 +48,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentResponse;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentResponseDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentQueryService;
 import kr.kro.airbob.core.domain.payment.PaymentReader;
@@ -143,7 +143,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	void pendingCardReservationDoesNotNeedPaymentInfo(ReservationStatus status) {
 		jdbc.update("UPDATE reservation SET status = ? WHERE id = 40", status.name());
 		Statistics statistics = prepareMeasurement();
-		var detail = ReservationResponse.GuestDetail
+		var detail = ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID));
 		assertThat(detail.status()).isEqualTo(status);
 		assertThat(detail.payment()).isNull();
@@ -160,7 +160,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		jdbc.update("UPDATE payment_transaction SET virtual_account_number = 'synthetic-account' WHERE id = 61");
 		Statistics statistics = prepareMeasurement();
 
-		assertThat(ReservationResponse.GuestDetail
+		assertThat(ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).payment()).isNull();
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(sqlCapture.statements).noneMatch(sql -> sql.contains("payment_transaction"));
@@ -186,12 +186,12 @@ class ReservationPaymentReadQueryIntegrationTest {
 		insertTransaction(64, "VIRTUAL_ISSUED", null, null, "2026-09-01 08:00:00");
 		Statistics statistics = prepareMeasurement();
 
-		var payment = ReservationResponse.GuestDetail
+		var payment = ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).payment();
 		assertGuestQuery(statistics, false);
 		assertThat(payment.totalAmount()).isEqualTo(100000L);
 		assertThat(payment.method()).isEqualTo("카드");
-		var fullPayment = PaymentResponse.PaymentInfo.from(new PaymentQueryService(
+		var fullPayment = PaymentResponseDto.PaymentInfo.from(new PaymentQueryService(
 			new PaymentReader(paymentRepository), new PaymentTransactionReader(transactionRepository))
 			.getPaymentByOrderId(RESERVATION_UID.toString(), GUEST_ID));
 		assertThat(fullPayment.balanceAmount()).isZero();
@@ -203,7 +203,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	@Test
 	void doesNotReadPaymentOrLedgerForAnotherGuestsReservation() {
 		Statistics statistics = prepareMeasurement();
-		assertThatThrownBy(() -> ReservationResponse.GuestDetail
+		assertThatThrownBy(() -> ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), 999L)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
@@ -226,7 +226,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		}
 		Statistics statistics = prepareMeasurement();
 
-		var detail = ReservationResponse.HostDetail
+		var detail = ReservationResponseDto.HostDetail
 			.from(service.getHostReservationDetail(RESERVATION_UID.toString(), 10L));
 
 		assertThat(detail.payment().totalAmount()).isEqualTo(100001L);
@@ -255,7 +255,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 			""");
 		Statistics statistics = prepareMeasurement();
 
-		var detail = ReservationResponse.HostDetail
+		var detail = ReservationResponseDto.HostDetail
 			.from(service.getHostReservationDetail(RESERVATION_UID.toString(), 10L));
 		assertThat(detail.payment()).isNull();
 		assertThat(objectMapper.readTree(objectMapper.writeValueAsString(detail.address())))
@@ -264,7 +264,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 				"""));
 		assertHostProjectionQuery(statistics);
 		statistics = prepareMeasurement();
-		assertThat(ReservationResponse.GuestDetail
+		assertThat(ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).payment()).isNull();
 		assertGuestQuery(statistics, false);
 	}
@@ -274,7 +274,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		insertPayment(0L, 0L, "DONE");
 		Statistics statistics = prepareMeasurement();
 
-		assertThat(ReservationResponse.HostDetail
+		assertThat(ReservationResponseDto.HostDetail
 			.from(service.getHostReservationDetail(RESERVATION_UID.toString(), 10L)).payment().totalAmount())
 			.isZero();
 		assertHostProjectionQuery(statistics);
@@ -286,7 +286,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		insertPayment(100001L, 100001L, "DONE");
 		Statistics statistics = prepareMeasurement();
 
-		assertThatThrownBy(() -> ReservationResponse.HostDetail
+		assertThatThrownBy(() -> ReservationResponseDto.HostDetail
 			.from(service.getHostReservationDetail(RESERVATION_UID.toString(), memberId)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
@@ -298,7 +298,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	void hostGetsNotFoundForUnknownReservation() {
 		Statistics statistics = prepareMeasurement();
 
-		assertThatThrownBy(() -> ReservationResponse.HostDetail
+		assertThatThrownBy(() -> ReservationResponseDto.HostDetail
 			.from(service.getHostReservationDetail(UUID.randomUUID().toString(), 10L)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
@@ -328,7 +328,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		insertPayment(100001L, 100001L, "DONE");
 		Statistics statistics = prepareMeasurement();
 
-		var detail = ReservationResponse.HostDetail
+		var detail = ReservationResponseDto.HostDetail
 			.from(service.getHostReservationDetail(RESERVATION_UID.toString(), 10L));
 
 		try (var fixture = new ClassPathResource("contracts/host-reservation-stay-payment.json").getInputStream()) {
@@ -369,7 +369,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		insertTransaction(63, "FAIL", 50L, null, "2026-09-01 10:01:00");
 		Statistics statistics = prepareMeasurement();
 
-		var detail = ReservationResponse.GuestDetail
+		var detail = ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID));
 
 		try (var fixture = new ClassPathResource("contracts/guest-reservation-detail-payment.json").getInputStream()) {
@@ -388,7 +388,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 			java.sql.Timestamp.from(expiry));
 		Statistics statistics = prepareMeasurement();
 
-		var detail = ReservationResponse.GuestDetail
+		var detail = ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID));
 
 		assertThat(detail.status()).isEqualTo(expectedStatus);
@@ -407,7 +407,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 			status.name());
 		Statistics statistics = prepareMeasurement();
 
-		var detail = ReservationResponse.GuestDetail
+		var detail = ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID));
 
 		assertThat(detail.status()).isEqualTo(status);
@@ -421,7 +421,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		jdbc.update("UPDATE reservation SET status = 'PAYMENT_PENDING', total_price = 0 WHERE id = 40");
 		Statistics statistics = prepareMeasurement();
 
-		var detail = ReservationResponse.GuestDetail
+		var detail = ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID));
 
 		assertThat(detail.paymentAllowed()).isFalse();
@@ -442,7 +442,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 			java.sql.Timestamp.from(NOW.plus(checkoutOffsetMicros, ChronoUnit.MICROS)));
 		Statistics statistics = prepareMeasurement();
 
-		assertThat(ReservationResponse.GuestDetail
+		assertThat(ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).canWriteReview())
 			.isEqualTo(canWriteReview);
 		assertGuestQuery(statistics, canWriteReview);
@@ -460,7 +460,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 			""", status.name());
 		Statistics statistics = prepareMeasurement();
 
-		assertThat(ReservationResponse.GuestDetail
+		assertThat(ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).canWriteReview())
 			.isEqualTo(status != ReviewStatus.PUBLISHED);
 		assertGuestQuery(statistics, true);
@@ -474,7 +474,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 			java.sql.Timestamp.from(NOW));
 		Statistics statistics = prepareMeasurement();
 
-		assertThat(ReservationResponse.GuestDetail
+		assertThat(ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).canWriteReview()).isFalse();
 		assertGuestQuery(statistics, false);
 	}
@@ -486,7 +486,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		insertTransaction(61, "CANCEL", 50L, 100000L, "2026-09-01 10:00:00");
 		Statistics statistics = prepareMeasurement();
 
-		assertThatThrownBy(() -> ReservationResponse.GuestDetail
+		assertThatThrownBy(() -> ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), memberId)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
@@ -497,7 +497,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	@Test
 	void guestGetsNotFoundForUnknownReservation() {
 		Statistics statistics = prepareMeasurement();
-		assertThatThrownBy(() -> ReservationResponse.GuestDetail
+		assertThatThrownBy(() -> ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(UUID.randomUUID().toString(), GUEST_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
@@ -511,7 +511,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		insertTransaction(61, "CANCEL", 50L, 100001L - balanceAmount, "2026-09-01 10:00:00");
 		Statistics statistics = prepareMeasurement();
 
-		var payment = ReservationResponse.GuestDetail
+		var payment = ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).payment();
 
 		assertThat(payment.totalAmount()).isEqualTo(100001L);
@@ -524,7 +524,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		insertPayment(0L, 0L, "DONE");
 		Statistics statistics = prepareMeasurement();
 
-		var payment = ReservationResponse.GuestDetail
+		var payment = ReservationResponseDto.GuestDetail
 			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).payment();
 
 		assertThat(payment.totalAmount()).isZero();

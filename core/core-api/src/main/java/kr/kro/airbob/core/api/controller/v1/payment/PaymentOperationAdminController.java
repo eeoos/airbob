@@ -13,10 +13,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentOperationAdminRequest.MarkNotPaid;
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentOperationAdminRequest.Reconciliation;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponse.ActionAccepted;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponse.ManualReviewQueue;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentOperationAdminRequestDto.MarkNotPaid;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentOperationAdminRequestDto.Reconciliation;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponseDto.ActionAccepted;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponseDto.ManualReviewQueue;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewCommandService;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewQueryService;

@@ -72,7 +72,7 @@ review는 accommodation(리뷰 대상), reservation(작성 자격), search(색�
   그래서 숙소의 평점 속성으로 보고 accommodation이 소유한다(엔티티, Repository, QueryDSL).
   - review는 `AccommodationReviewSummaryWriter`로 원자적 SQL 갱신을 요청한다.
   - 검색 문서 빌더는 `AccommodationReviewSummaryReader`로 읽는다.
-  - 응답 DTO는 `AccommodationResponse.ReviewSummary`다.
+  - 응답 DTO는 `AccommodationResponseDto.ReviewSummary`다.
 - **리뷰 작성 가능 여부**: 게스트 예약 상세가 이미 게시한 리뷰가 있는지 확인한다. reservation이 소유한 포트 `ReservationReviewReader`를 review의 `ReviewReader`가 구현한다.
 - review가 쓰는 숙소·예약 조회는 `AccommodationReader.readPublished`와 `ReservationReader.existsPastCompletedReservationByGuest`를 거친다.
 
@@ -96,7 +96,7 @@ reservation(예약 대상), search(검색 문서), review, recentlyviewed, payme
 - 숙소 상세 캐시 값(PR 13e): `AccommodationDetailSnapshot`은 도메인 루트의 레코드이고, 중첩 값도 응답 DTO 대신 도메인 레코드(주소 요약, 좌표, 호스트, 인원 정책, 편의시설, `StoredImage`, 리뷰 요약)다.
   - 캐시는 클래스 이름 없이 JSON으로 저장되므로, 필드 이름과 구조를 바꾸지 않는 한 타입을 옮겨도 이미 저장된 값을 읽는다.
   - `AccommodationDetailCacheValueJsonTest`가 저장된 JSON 문자열 그대로를 쓰고 읽는지 확인한다. 캐시 값을 바꿀 때는 이 테스트를 먼저 본다.
-  - 응답 DTO 변환은 `AccommodationResponse.DetailInfo.from`이 맡는다.
+  - 응답 DTO 변환은 `AccommodationResponseDto.DetailInfo.from`이 맡는다.
 - 숙소 조회(PR 13f): `AccommodationQueryService`도 Repository를 직접 쓰지 않고 `AccommodationReader`(게시 숙소 시간대, 호스트 목록·상세)를 쓴다.
   출력은 `PublicAccommodationDetail`(캐시 스냅샷 + 찜 여부), `AccommodationAvailability`, `HostAccommodationPage`, `HostAccommodationDetail`이고,
   Controller가 `DetailInfo`·`Availability`·`HostAccommodationInfos`·`HostDetail`의 `from`으로 응답을 만든다.
@@ -112,7 +112,7 @@ payment(결제할 예약의 잠금과 상태 전이), search(검색 문서의 �
   요청 내용이 숙소 UID 하나뿐이라 포트를 새로 만들지 않고 공유한다. reservation·payment는 이미 accommodation에 의존하므로 새 의존 방향이 생기지 않는다.
 - 날짜 재고(PR 15c-1)는 Implement가 맡는다. `ReservationInventoryManager`는 날짜 행 잠금·점유·해제와 과거 FREE 행 정리를, `ReservationInventorySeeder`는 숙소 재고 seed 포트 구현과 게시 숙소 일괄 seed를 한다.
   잠금·전이 메서드는 `MANDATORY`라서 호출한 Business의 트랜잭션 안에서만 돈다. seed와 정리 스케줄러, 시작 시 seed(`ApplicationRunner`)는 Implement 한 번 호출로 끝나는 유지보수 작업이라 Business 없이 Implement를 바로 부른다.
-- 예약 조회(PR 15c-2)는 `ReservationQueryService`가 `ReservationReader`로 읽고 도메인 레코드를 돌려준다. 게스트 목록·상세의 상태와 결제 가능 여부는 조회 시각 기준으로 Business가 계산해 담고(`GuestReservationPage.Item.of`, `GuestReservationDetail.of`), Controller가 `ReservationResponse`의 `from`으로 응답을 만든다.
+- 예약 조회(PR 15c-2)는 `ReservationQueryService`가 `ReservationReader`로 읽고 도메인 레코드를 돌려준다. 게스트 목록·상세의 상태와 결제 가능 여부는 조회 시각 기준으로 Business가 계산해 담고(`GuestReservationPage.Item.of`, `GuestReservationDetail.of`), Controller가 `ReservationResponseDto`의 `from`으로 응답을 만든다.
   조회 projection 4개는 Business 출력에 담기므로 도메인 루트에 둔다.
 - 체크아웃(PR 15c-3)은 `ReservationCheckoutService.checkout`이 하나의 `READ_COMMITTED` 트랜잭션에서 한다. 멱등 요청 행 잠금 → 견적 잠금 → 숙소 `FOR SHARE NOWAIT` 스냅샷 → 날짜 행 `FOR UPDATE NOWAIT` → 예약 저장 → 쿠폰 사용 → 재고 점유 → 이력 순서는 그대로다.
   입력은 `ReservationCheckout`(멱등성 지문도 이 두 값으로 만든다), 출력은 `ReservationReady`다. 상태와 결제 가능 여부를 커밋 직전 시각으로 계산하는 점만 전과 다르다(전에는 커밋 뒤 시각).
@@ -120,7 +120,7 @@ payment(결제할 예약의 잠금과 상태 전이), search(검색 문서의 �
   만료 정리는 `ReservationReader.readExpiredPendingBatchForCleanup`과 `ReservationHistoryWriter.recordAll`(JDBC 배치), 견적 정리는 `ReservationQuoteWriter.deleteRetentionExpiredBatch`를 쓴다. 이제 reservation의 Business는 Repository와 web DTO에 의존하지 않는다.
 - 예약 취소 API(PR 15b)는 Controller가 결제 취소 Business `PaymentCancellationCommandService`를 직접 호출한다. 전에는 `ReservationService`가 그대로 넘겼는데, 이는 Business가 다른 Business를 부르는 구조라 옮긴 뒤 엄격 규칙에 걸린다.
 - 남은 순환은 reservation ↔ payment다. 게스트·호스트 예약 상세가 결제 정보를 결제 테이블 left join으로 한 쿼리에 읽고(쿼리 수 테스트가 SQL 1개를 고정), 응답에 결제 DTO와 결제 enum을 담는다.
-  읽기 전용 간선이고 쿼리를 둘로 나누면 계약이 바뀌므로 동결로 남긴다. 예약 취소 요청·응답도 결제 DTO(`PaymentRequest.Cancel`, `PaymentOperationResponse.Cancellation`)를 쓴다.
+  읽기 전용 간선이고 쿼리를 둘로 나누면 계약이 바뀌므로 동결로 남긴다. 예약 취소 요청·응답도 결제 DTO(`PaymentRequestDto.Cancel`, `PaymentOperationResponseDto.Cancellation`)를 쓴다.
 
 #### payment의 계층 (PR 16a~16d)
 
@@ -153,11 +153,11 @@ auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`
 image는 숙소·리뷰 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, S3 업로드·삭제(`S3ImageUploader`),
 트랜잭션 결과에 맞춘 저장소 정리(`ImageStorageTransactionEvents`와 리스너: 커밋 후 삭제, 롤백 후 업로드 객체 정리)가 `core.domain.image`에 있다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
 숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 둔다.
-그래서 image는 accommodation과 review에 의존하지 않는다. 공통 응답 DTO `ImageResponse`는 `core.api.controller.v1.image.response`에 있다.
-Business가 돌려주는 저장된 이미지는 도메인 레코드 `StoredImage`(ID, 조회 주소)이고, Controller가 `ImageResponse.ImageInfo.from(StoredImage)`로 응답을 만든다.
+그래서 image는 accommodation과 review에 의존하지 않는다. 공통 응답 DTO `ImageResponseDto`는 `core.api.controller.v1.image.response`에 있다.
+Business가 돌려주는 저장된 이미지는 도메인 레코드 `StoredImage`(ID, 조회 주소)이고, Controller가 `ImageResponseDto.ImageInfo.from(StoredImage)`로 응답을 만든다.
 review는 `ReviewService`(작성·수정·삭제·목록)와 `ReviewImageService`(이미지 업로드·삭제)가 `ReviewReader`·`ReviewWriter`와
 `ReviewImageReader`·`ReviewImageWriter`를 쓴다. 목록은 도메인 레코드 `ReviewItem`(QueryDSL `@QueryProjection`)의 커서 페이지 `ReviewPage`로 돌려주고,
-Controller가 `ReviewResponse.ReviewInfos.from`으로 응답을 만든다. `ReviewReader`는 reservation이 소유한 포트 `ReservationReviewReader`도 구현한다.
+Controller가 `ReviewResponseDto.ReviewInfos.from`으로 응답을 만든다. `ReviewReader`는 reservation이 소유한 포트 `ReservationReviewReader`도 구현한다.
 coupon은 관리 `CouponService`·`CouponStockPreparationService`, 조회 `CouponQueryService`, 발급 `CouponSkipLockedIssueService`가
 `CouponReader`(MySQL UTC 시각, 정책 `FOR UPDATE` 잠금, 발급 건수, 목록)와 `CouponWriter`(정책 저장·삭제, 재고 번호 추가·회수)를 쓴다.
 발급 서비스는 재시도 예산과 시도별 트랜잭션(REQUIRES_NEW, REPEATABLE_READ, 1초 제한)만 갖고, 시도 한 번의 데이터 작업
@@ -310,7 +310,7 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **엔티티를 core-api의 도메인 모델로 유지한다.** 템플릿은 엔티티를 storage 모듈에 두고 별도 도메인 모델로 변환한다. airbob은 엔티티의 상태 전이 로직, 도메인 간 연관관계, `FOR UPDATE NOWAIT` 쿼리가 많아서 이 분리를 선택 단계로 미룬다. 그래서 `core-enum`과 `storage/db-core` 모듈도 없고, `BaseEntity`와 데이터소스·JPA 설정은 core-api에 있다.
 - **버전은 `gradle/libs.versions.toml`로 관리한다.** `gradle.properties`는 git에 올리지 않는 로컬 JDK 설정 파일이기 때문이다.
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지하고, client 모듈은 HTTP 전송만 맡는다.** 템플릿의 client 모듈은 스스로 Spring 빈과 설정 yml을 갖고 응답을 클라이언트 모델로 바꾼다. airbob은 설정·빈 연결과, 결과를 도메인 결과로 바꾸는 판단(결제 실패 분류 등)을 core-api 어댑터에 둔다.
-- **코드 모양은 [코딩 컨벤션](../development/coding-convention.md)을 따른다.** 템플릿의 spring-javaformat 대신 네이버 Java 컨벤션을 Spotless로 강제한다. 템플릿과 달리 Lombok(`@RequiredArgsConstructor`, `@Slf4j`, `@Getter`)을 쓴다. 컨트롤러 DTO 이름은 아래 "템플릿대로 하기로 정했지만 아직 하지 않은 차이"에 있다.
+- **코드 모양은 [코딩 컨벤션](../development/coding-convention.md)을 따른다.** 템플릿의 spring-javaformat 대신 네이버 Java 컨벤션을 Spotless로 강제한다. 템플릿과 달리 Lombok(`@RequiredArgsConstructor`, `@Slf4j`, `@Getter`)을 쓴다.
 - **REST Docs 테스트는 웹 계층 컨텍스트에서 쓴다.** 템플릿의 `RestDocsTest`는 `standaloneSetup`으로 컨트롤러 하나만 띄운다. airbob의 `ControllerDocsTest`는 세션 필터·관리자 인터셉터·인자 리졸버·예외 처리를 함께 띄운 컨텍스트(`ControllerTestApplication`)에서 실제 MVC 요청으로 문서를 써서, 모든 API의 공통 오류 표를 확인한다.
 - **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
 - **실행 프로필은 배포 환경을 따른다.** 템플릿의 local(H2)·local-dev·dev·staging·live 대신 dev(로컬 Compose)·oci(운영)·aws(실험실)다. MySQL 전용 쿼리 때문에 H2 프로필이 맞지 않고, API 문서를 정적 리소스로 제공해 템플릿의 `spring.web.resources.add-mappings: false`도 쓰지 않는다.
@@ -318,7 +318,6 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
   - Spring Boot 4.1·Java 25·Gradle 9.5(airbob은 Boot 3.5.8·Java 21·Gradle 8.14). 따로 트랙으로 한다.
   - 로깅 모듈의 프로필별 logback과 OpenTelemetry 트레이싱. Boot 4 트랙에서 한다. Sentry는 아직 정하지 않았다.
   - 테스트 분류(`unitTest`·`contextTest`·`developTest` 태스크와 태그, `@SpringBootTest` 테스트의 추상 `ContextTest` 상속)
-  - 컨트롤러 DTO 이름(`*RequestDto`·`*ResponseDto`, 지금은 `*Request`·`*Response`이고 코딩 컨벤션이 `Dto`를 금지한다)
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
   - `ErrorMessage`는 응답 DTO 관례대로 record로 둔다. JSON은 같다.

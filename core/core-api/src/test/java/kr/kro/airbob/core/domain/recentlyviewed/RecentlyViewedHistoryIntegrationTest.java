@@ -31,7 +31,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponse;
+import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
@@ -166,7 +166,7 @@ class RecentlyViewedHistoryIntegrationTest {
 			accommodations.findWithAddressAndReviewSummaryByIdInAndStatus(anyList(), eq(AccommodationStatus.PUBLISHED)))
 			.willReturn(List.of());
 
-		var result = RecentlyViewedResponse.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L));
+		var result = RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L));
 		assertThat(result.accommodations()).isEmpty();
 		assertThat(result.totalCount()).isZero();
 		assertThat(redis.hasKey(KEY)).isFalse();
@@ -184,7 +184,7 @@ class RecentlyViewedHistoryIntegrationTest {
 			.willReturn(List.of(card(10L), card(31L), card(9L)));
 		given(wishlists.readWishlistedAccommodationIds(eq(7L), anyList())).willReturn(Set.of(10L));
 
-		var result = RecentlyViewedResponse.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L));
+		var result = RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L));
 		assertThat(result.accommodations()).extracting(item -> item.accommodationId()).containsExactly(9L, 31L, 10L);
 		assertThat(result.accommodations()).allSatisfy(item -> {
 			assertThat(item.viewedAt()).isEqualTo(Instant.ofEpochMilli(score));
@@ -200,7 +200,7 @@ class RecentlyViewedHistoryIntegrationTest {
 		service.addRecentlyViewed(31L, 7L);
 		redis.expire(KEY, Duration.ZERO);
 		assertThat(
-			RecentlyViewedResponse.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L)).totalCount())
+			RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L)).totalCount())
 			.isZero();
 		then(accommodations).shouldHaveNoInteractions();
 		then(wishlists).shouldHaveNoInteractions();

@@ -22,10 +22,10 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Accepted;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Status;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Status;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
@@ -105,10 +105,10 @@ class PaymentOperationCommandServiceTest {
 		ArgumentCaptor<PaymentOperationExecutionRequestedV1> eventCaptor = ArgumentCaptor
 			.forClass(PaymentOperationExecutionRequestedV1.class);
 
-		PaymentRequest.Confirm request = request();
+		PaymentRequestDto.Confirm request = request();
 		assertThat(request.paymentAttemptId()).isEqualTo(PAYMENT_ATTEMPT_ID);
 
-		Accepted accepted = PaymentOperationResponse.Accepted
+		Accepted accepted = PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(request.toConfirmation(), GUEST_ID));
 
 		assertThat(accepted.status()).isEqualTo(Status.PENDING);
@@ -135,7 +135,7 @@ class PaymentOperationCommandServiceTest {
 		given(paymentOperationRepository.findByDeduplicationKey("CONFIRM:" + RESERVATION_UID))
 			.willReturn(Optional.empty());
 
-		PaymentOperationResponse.Accepted
+		PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(request(PAYMENT_ATTEMPT_ID).toConfirmation(), GUEST_ID));
 
 		InOrder order = org.mockito.Mockito.inOrder(
@@ -192,7 +192,7 @@ class PaymentOperationCommandServiceTest {
 		given(paymentOperationRepository.findByDeduplicationKey("CONFIRM:" + RESERVATION_UID))
 			.willReturn(Optional.of(existing));
 
-		Accepted replay = PaymentOperationResponse.Accepted
+		Accepted replay = PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(request(PAYMENT_ATTEMPT_ID).toConfirmation(), GUEST_ID));
 
 		assertThat(replay.operationId()).isEqualTo(EXISTING_OPERATION_UID);
@@ -224,7 +224,8 @@ class PaymentOperationCommandServiceTest {
 		givenReservationLocks(pendingReservation);
 
 		assertThatThrownBy(
-			() -> PaymentOperationResponse.Accepted.from(service.requestConfirmation(request().toConfirmation(), 999L)))
+			() -> PaymentOperationResponseDto.Accepted
+				.from(service.requestConfirmation(request().toConfirmation(), 999L)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 
@@ -241,10 +242,10 @@ class PaymentOperationCommandServiceTest {
 		given(paymentOperationRepository.findByDeduplicationKey("CONFIRM:" + RESERVATION_UID))
 			.willReturn(Optional.of(existing));
 
-		assertThat(PaymentOperationResponse.Accepted
+		assertThat(PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(request("pk-one", 100_000).toConfirmation(), GUEST_ID)).operationId())
 			.isEqualTo(EXISTING_OPERATION_UID);
-		assertThatThrownBy(() -> PaymentOperationResponse.Accepted
+		assertThatThrownBy(() -> PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(request("pk-two", 100_000).toConfirmation(), GUEST_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
@@ -268,7 +269,7 @@ class PaymentOperationCommandServiceTest {
 		given(paymentOperationRepository.findByDeduplicationKey("CONFIRM:" + RESERVATION_UID))
 			.willReturn(Optional.empty());
 
-		assertThatThrownBy(() -> PaymentOperationResponse.Accepted
+		assertThatThrownBy(() -> PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(request().toConfirmation(), GUEST_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
@@ -289,7 +290,7 @@ class PaymentOperationCommandServiceTest {
 			.given(inventoryManager).transitionHeldToOccupied(
 				ACCOMMODATION_ID, CHECK_IN, CHECK_OUT, pendingReservation.getId(), NOW);
 
-		assertThatThrownBy(() -> PaymentOperationResponse.Accepted
+		assertThatThrownBy(() -> PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(request().toConfirmation(), GUEST_ID)))
 			.isInstanceOf(ReservationInventoryInvariantViolationException.class);
 
@@ -300,10 +301,10 @@ class PaymentOperationCommandServiceTest {
 
 	@Test
 	void malformedOrderIdDoesNotAccessPersistence() {
-		PaymentRequest.Confirm malformed = new PaymentRequest.Confirm(
+		PaymentRequestDto.Confirm malformed = new PaymentRequestDto.Confirm(
 			"pk", "not-a-uuid", 100_000, PAYMENT_ATTEMPT_ID);
 
-		assertThatThrownBy(() -> PaymentOperationResponse.Accepted
+		assertThatThrownBy(() -> PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(malformed.toConfirmation(), GUEST_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
@@ -318,17 +319,17 @@ class PaymentOperationCommandServiceTest {
 			.willReturn(Optional.of(reservation));
 	}
 
-	private PaymentRequest.Confirm request() {
+	private PaymentRequestDto.Confirm request() {
 		return request(PAYMENT_ATTEMPT_ID);
 	}
 
-	private PaymentRequest.Confirm request(String paymentKey, int amount) {
-		return new PaymentRequest.Confirm(
+	private PaymentRequestDto.Confirm request(String paymentKey, int amount) {
+		return new PaymentRequestDto.Confirm(
 			paymentKey, RESERVATION_UID.toString(), amount, PAYMENT_ATTEMPT_ID);
 	}
 
-	private PaymentRequest.Confirm request(UUID paymentAttemptId) {
-		return new PaymentRequest.Confirm("pk-one", RESERVATION_UID.toString(), 100_000, paymentAttemptId);
+	private PaymentRequestDto.Confirm request(UUID paymentAttemptId) {
+		return new PaymentRequestDto.Confirm("pk-one", RESERVATION_UID.toString(), 100_000, paymentAttemptId);
 	}
 
 	private void requirePaymentAttempt(Reservation reservation) {
@@ -336,8 +337,8 @@ class PaymentOperationCommandServiceTest {
 		reservation.issuePaymentAttempt(PAYMENT_ATTEMPT_ID, NOW.minusSeconds(30));
 	}
 
-	private void assertPaymentAttemptRejected(PaymentRequest.Confirm request) {
-		Throwable thrown = catchThrowable(() -> PaymentOperationResponse.Accepted
+	private void assertPaymentAttemptRejected(PaymentRequestDto.Confirm request) {
+		Throwable thrown = catchThrowable(() -> PaymentOperationResponseDto.Accepted
 			.from(service.requestConfirmation(request.toConfirmation(), GUEST_ID)));
 
 		assertThat(thrown).isInstanceOf(CoreException.class);

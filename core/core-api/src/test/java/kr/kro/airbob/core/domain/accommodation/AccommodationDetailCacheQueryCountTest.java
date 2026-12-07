@@ -37,7 +37,7 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheConfiguration;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
@@ -171,7 +171,7 @@ class AccommodationDetailCacheQueryCountTest {
 	void anonymousColdMissThenWarmHit() {
 		Statistics cold = prepareMeasurement();
 
-		AccommodationResponse.DetailInfo first = AccommodationResponse.DetailInfo
+		AccommodationResponseDto.DetailInfo first = AccommodationResponseDto.DetailInfo
 			.from(queryService.getAccommodation(accommodation.getId(), null));
 
 		assertThat(first.reviewSummary().averageRating()).isEqualByComparingTo("4.50");
@@ -181,7 +181,7 @@ class AccommodationDetailCacheQueryCountTest {
 		assertThat(first.amenities()).hasSize(1);
 
 		Statistics warm = prepareMeasurement();
-		AccommodationResponse.DetailInfo second = AccommodationResponse.DetailInfo
+		AccommodationResponseDto.DetailInfo second = AccommodationResponseDto.DetailInfo
 			.from(queryService.getAccommodation(accommodation.getId(), null));
 
 		assertThat(second).isEqualTo(first);
@@ -193,12 +193,12 @@ class AccommodationDetailCacheQueryCountTest {
 	void authenticatedColdMissThenWarmHit() {
 		Statistics cold = prepareMeasurement();
 
-		AccommodationResponse.DetailInfo.from(queryService.getAccommodation(accommodation.getId(), host.getId()));
+		AccommodationResponseDto.DetailInfo.from(queryService.getAccommodation(accommodation.getId(), host.getId()));
 
 		assertThat(cold.getPrepareStatementCount()).isEqualTo(4);
 
 		Statistics warm = prepareMeasurement();
-		AccommodationResponse.DetailInfo second = AccommodationResponse.DetailInfo
+		AccommodationResponseDto.DetailInfo second = AccommodationResponseDto.DetailInfo
 			.from(queryService.getAccommodation(accommodation.getId(), host.getId()));
 
 		assertThat(second.isInWishlist()).isFalse();
@@ -214,14 +214,14 @@ class AccommodationDetailCacheQueryCountTest {
 		entityManager.persist(WishlistAccommodation.builder().wishlist(wishlist).accommodation(accommodation).build());
 		Statistics cold = prepareMeasurement();
 
-		var ownerView = AccommodationResponse.DetailInfo
+		var ownerView = AccommodationResponseDto.DetailInfo
 			.from(queryService.getAccommodation(accommodation.getId(), host.getId()));
 		assertThat(ownerView.isInWishlist()).isTrue();
 		assertThat(cold.getPrepareStatementCount()).isEqualTo(4);
 		assertThat(cold.getEntityLoadCount()).isZero();
 
 		Statistics otherWarm = prepareMeasurement();
-		var otherView = AccommodationResponse.DetailInfo
+		var otherView = AccommodationResponseDto.DetailInfo
 			.from(queryService.getAccommodation(accommodation.getId(), other.getId()));
 		assertThat(otherView.isInWishlist()).isFalse();
 		assertThat(otherView.images()).isEqualTo(ownerView.images());
@@ -229,14 +229,14 @@ class AccommodationDetailCacheQueryCountTest {
 		assertThat(otherWarm.getPrepareStatementCount()).isEqualTo(1);
 
 		Statistics anonymousWarm = prepareMeasurement();
-		assertThat(AccommodationResponse.DetailInfo.from(queryService.getAccommodation(accommodation.getId(), null))
+		assertThat(AccommodationResponseDto.DetailInfo.from(queryService.getAccommodation(accommodation.getId(), null))
 			.isInWishlist()).isFalse();
 		assertThat(anonymousWarm.getPrepareStatementCount()).isZero();
 
 		entityManager.createQuery("delete WishlistAccommodation wa where wa.wishlist.id = :wishlistId")
 			.setParameter("wishlistId", wishlist.getId()).executeUpdate();
 		Statistics afterRemoval = prepareMeasurement();
-		assertThat(AccommodationResponse.DetailInfo
+		assertThat(AccommodationResponseDto.DetailInfo
 			.from(queryService.getAccommodation(accommodation.getId(), host.getId())).isInWishlist()).isFalse();
 		assertThat(afterRemoval.getPrepareStatementCount()).isEqualTo(1);
 	}

@@ -11,9 +11,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.wishlist.request.WishlistAccommodationRequest;
-import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistAccommodationResponse;
-import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponse;
+import kr.kro.airbob.core.api.controller.v1.wishlist.request.WishlistAccommodationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistAccommodationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationPage;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
@@ -30,43 +30,43 @@ public class WishlistAccommodationController {
 	private final WishlistService wishlistService;
 
 	@GetMapping("/v1/members/wishlists/membership")
-	public ApiResponse<WishlistResponse.Membership> getMembership(
+	public ApiResponse<WishlistResponseDto.Membership> getMembership(
 		@RequestParam
 		Long accommodationId,
 		@RequestParam(required = false)
 		Long wishlistId,
 		@CurrentMemberId
 		Long memberId) {
-		return ApiResponse.success(WishlistResponse.Membership.from(
+		return ApiResponse.success(WishlistResponseDto.Membership.from(
 			wishlistService.getMembership(memberId, accommodationId, wishlistId)));
 	}
 
 	@PostMapping("/v1/members/wishlists/accommodations/{id}")
-	public ApiResponse<WishlistAccommodationResponse.Create> createWishlistAccommodation(
+	public ApiResponse<WishlistAccommodationResponseDto.Create> createWishlistAccommodation(
 		@PathVariable("id")
 		Long wishlistId,
 		@Valid
 		@RequestBody
-		WishlistAccommodationRequest.Create request,
+		WishlistAccommodationRequestDto.Create request,
 		@CurrentMemberId
 		Long memberId) {
 		Long wishlistAccommodationId = wishlistService.createWishlistAccommodation(wishlistId,
 			request.accommodationId(), memberId);
-		return ApiResponse.success(new WishlistAccommodationResponse.Create(wishlistAccommodationId));
+		return ApiResponse.success(new WishlistAccommodationResponseDto.Create(wishlistAccommodationId));
 	}
 
 	@PatchMapping("/v1/members/wishlists/accommodations/{id}")
-	public ApiResponse<WishlistAccommodationResponse.Update> updateWishlistAccommodation(
+	public ApiResponse<WishlistAccommodationResponseDto.Update> updateWishlistAccommodation(
 		@PathVariable("id")
 		Long wishlistAccommodationId,
 		@Valid
 		@RequestBody
-		WishlistAccommodationRequest.Update request,
+		WishlistAccommodationRequestDto.Update request,
 		@CurrentMemberId
 		Long memberId) {
 		Long updatedId = wishlistService.updateWishlistAccommodation(wishlistAccommodationId, request.memo(), memberId);
 
-		return ApiResponse.success(new WishlistAccommodationResponse.Update(updatedId));
+		return ApiResponse.success(new WishlistAccommodationResponseDto.Update(updatedId));
 	}
 
 	@DeleteMapping("/v1/members/wishlists/accommodations/{id}")
@@ -81,7 +81,7 @@ public class WishlistAccommodationController {
 	}
 
 	@GetMapping("/v1/members/wishlists/accommodations/{id}")
-	public ApiResponse<WishlistAccommodationResponse.WishlistAccommodationInfos> getWishlistAccommodations(
+	public ApiResponse<WishlistAccommodationResponseDto.WishlistAccommodationInfos> getWishlistAccommodations(
 		@CursorParam
 		CursorRequest.CursorPageRequest request,
 		@PathVariable("id")
@@ -90,6 +90,6 @@ public class WishlistAccommodationController {
 		Long memberId) {
 		WishlistAccommodationPage page = wishlistService.getWishlistAccommodations(wishlistId, request, memberId);
 
-		return ApiResponse.success(WishlistAccommodationResponse.WishlistAccommodationInfos.from(page));
+		return ApiResponse.success(WishlistAccommodationResponseDto.WishlistAccommodationInfos.from(page));
 	}
 }

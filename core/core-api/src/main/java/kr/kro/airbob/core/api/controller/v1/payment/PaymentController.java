@@ -10,9 +10,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Accepted;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.payment.PaymentOperationCommandService;
 import kr.kro.airbob.core.domain.payment.PaymentQueryService;
@@ -32,7 +32,7 @@ public class PaymentController {
 	public ApiResponse<Accepted> confirmPayment(
 		@Valid
 		@RequestBody
-		PaymentRequest.Confirm request,
+		PaymentRequestDto.Confirm request,
 		@CurrentMemberId
 		Long memberId) {
 		return ApiResponse.success(Accepted.from(
@@ -40,23 +40,23 @@ public class PaymentController {
 	}
 
 	@GetMapping("/v1/payments/{paymentKey}")
-	public ApiResponse<PaymentResponse.PaymentInfo> getPaymentByPaymentKey(
+	public ApiResponse<PaymentResponseDto.PaymentInfo> getPaymentByPaymentKey(
 		@PathVariable
 		String paymentKey,
 		@CurrentMemberId
 		Long memberId) {
-		PaymentResponse.PaymentInfo response = PaymentResponse.PaymentInfo.from(
+		PaymentResponseDto.PaymentInfo response = PaymentResponseDto.PaymentInfo.from(
 			paymentQueryService.getPaymentByPaymentKey(paymentKey, memberId));
 		return ApiResponse.success(response);
 	}
 
 	@GetMapping("/v1/payments/orders/{orderId}")
-	public ApiResponse<PaymentResponse.PaymentInfo> getPaymentByOrderId(
+	public ApiResponse<PaymentResponseDto.PaymentInfo> getPaymentByOrderId(
 		@PathVariable
 		String orderId,
 		@CurrentMemberId
 		Long memberId) {
-		PaymentResponse.PaymentInfo response = PaymentResponse.PaymentInfo.from(
+		PaymentResponseDto.PaymentInfo response = PaymentResponseDto.PaymentInfo.from(
 			paymentQueryService.getPaymentByOrderId(orderId, memberId));
 		return ApiResponse.success(response);
 	}
