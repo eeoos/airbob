@@ -80,7 +80,8 @@ Apply these to code you write or change; existing code is not rewritten for them
 
 - A test that starts a Spring context or a Testcontainers container in a way `TestClassificationRulesTest` does not
   detect (its annotation list, context classes, and `org.testcontainers` dependencies) also carries the `context`
-  tag (a `@SpringBootTest` test extends `ContextTest`).
+  tag (a `@SpringBootTest` test extends `ContextTest`). REST Docs tests (`restdocs` tag, `ControllerDocsTest`
+  subclasses) are left out; `restDocsTest` runs them.
 - The `context` tag check applies enclosing tags to a class with a direct `@Nested` or with no test methods it
   recognizes (directly annotated `@Test` and the like, inherited ones included). Review that the tag reaches the
   test itself for a runnable static nested class that holds only `@Nested` tests, a static nested class whose

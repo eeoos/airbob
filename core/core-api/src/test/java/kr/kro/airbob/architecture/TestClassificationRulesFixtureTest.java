@@ -21,7 +21,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.testcontainers.containers.GenericContainer;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -61,6 +63,8 @@ class TestClassificationRulesFixtureTest {
 		assertThat(hasViolation(rule, UntaggedWebChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedRedisChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedSpringConfigChecks.class)).isTrue();
+		assertThat(hasViolation(rule, UntaggedWebConfigChecks.class)).isTrue();
+		assertThat(hasViolation(rule, UntaggedContextConfigurationChecks.class)).isTrue();
 	}
 
 	@Test
@@ -155,6 +159,13 @@ class TestClassificationRulesFixtureTest {
 
 	@SpringJUnitConfig
 	static class UntaggedSpringConfigChecks {}
+
+	@SpringJUnitWebConfig
+	static class UntaggedWebConfigChecks {}
+
+	/** SpringExtension과 함께 쓰는 컨텍스트 설정 */
+	@ContextConfiguration
+	static class UntaggedContextConfigurationChecks {}
 
 	@DataJpaTest
 	@Tag("context")

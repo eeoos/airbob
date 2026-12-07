@@ -44,7 +44,9 @@ class TestClassificationRulesTest {
 		"org.springframework.boot.test.autoconfigure.json.JsonTest",
 		"org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest",
 		"org.springframework.boot.test.autoconfigure.data.redis.DataRedisTest",
-		"org.springframework.test.context.junit.jupiter.SpringJUnitConfig");
+		"org.springframework.test.context.junit.jupiter.SpringJUnitConfig",
+		"org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig",
+		"org.springframework.test.context.ContextConfiguration");
 	/** 테스트 코드가 직접 스프링 컨텍스트를 띄우는 클래스 */
 	private static final Set<String> CONTEXT_FACTORIES = Set.of(
 		"org.springframework.boot.test.context.runner.ApplicationContextRunner",
@@ -71,7 +73,7 @@ class TestClassificationRulesTest {
 	static ArchRule springBootTestsExtendContextTestIn(DescribedPredicate<? super JavaClass> scope) {
 		return classes()
 			.that(DescribedPredicate.describe("use @SpringBootTest directly or through a composed annotation",
-				javaClass -> annotatedOrMetaAnnotatedWith(javaClass, SPRING_BOOT_TEST)))
+				javaClass -> isAnnotatedOrMetaAnnotatedWith(javaClass, SPRING_BOOT_TEST)))
 			.and().areNotAnnotations().and(notRestDocs()).and(scope)
 			.should().beAssignableTo(ContextTest.class)
 			.as("@SpringBootTest classes outside REST Docs tests should extend ContextTest");
@@ -87,14 +89,14 @@ class TestClassificationRulesTest {
 	/** 스프링 테스트 어노테이션, 컨텍스트를 직접 만드는 클래스, Testcontainers 중 하나를 쓰는 클래스 */
 	private static DescribedPredicate<JavaClass> startSpringContextsOrContainers() {
 		return DescribedPredicate.describe("start a Spring context or a Testcontainers container",
-			javaClass -> SPRING_CONTEXT_TESTS.stream().anyMatch(name -> annotatedOrMetaAnnotatedWith(javaClass, name))
+			javaClass -> SPRING_CONTEXT_TESTS.stream().anyMatch(name -> isAnnotatedOrMetaAnnotatedWith(javaClass, name))
 				|| javaClass.getDirectDependenciesFromSelf().stream()
 					.map(dependency -> dependency.getTargetClass().getName())
 					.anyMatch(name -> CONTEXT_FACTORIES.contains(name) || name.startsWith(TESTCONTAINERS_PACKAGE)));
 	}
 
 	/** 합성 어노테이션은 테스트 소스에 있어 ArchUnit이 그 어노테이션까지 읽음 */
-	private static boolean annotatedOrMetaAnnotatedWith(JavaClass javaClass, String annotation) {
+	private static boolean isAnnotatedOrMetaAnnotatedWith(JavaClass javaClass, String annotation) {
 		return javaClass.isAnnotatedWith(annotation) || javaClass.isMetaAnnotatedWith(annotation);
 	}
 
