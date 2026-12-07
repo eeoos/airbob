@@ -46,6 +46,7 @@ dependencies {
 	implementation libs.jbcrypt
 
 	// HTTP 클라이언트
+	// import 없음, RestClient.create()가 클래스패스에서 감지해 기본 요청 팩터리로 사용(generalRestClient, Google 지오코딩)
 	implementation 'org.apache.httpcomponents.client5:httpclient5'
 
 	// Elasticsearch
@@ -97,12 +98,6 @@ dependencies {
 	// 좌표 기반 IANA 시간대 판별
 	implementation libs.timeshape
 
-	// Jackson CSV
-	implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-csv'
-
-	// JSON
-	implementation libs.org.json
-
 	// 애플리케이션 코드가 직접 쓰는 헬스 인디케이터와 메트릭
 	// actuator 스타터와 Prometheus 레지스트리는 support:monitoring에서 제공
 	implementation 'org.springframework.boot:spring-boot-actuator'
@@ -131,7 +126,6 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
 	testImplementation 'org.testcontainers:junit-jupiter'
 	testImplementation 'org.testcontainers:mysql'
-	testImplementation 'org.testcontainers:elasticsearch'
 	testImplementation 'org.testcontainers:testcontainers'
 }
 

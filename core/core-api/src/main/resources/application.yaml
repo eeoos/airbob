@@ -20,14 +20,14 @@ spring:
     # OSIV 끔(템플릿과 같음)
     # 영속성 컨텍스트는 트랜잭션과 함께 닫힘, 트랜잭션 밖 지연 로딩 불가
     open-in-view: false
-    database-platform: org.hibernate.dialect.MySQL8Dialect
+    # 방언은 지정하지 않음(템플릿과 같음)
+    # Hibernate가 JDBC 메타데이터로 MySQL과 그 버전을 판별
     hibernate:
       # 시작할 때 엔티티 매핑과 스키마 대조(템플릿과 같음)
       # 스키마 변경은 Flyway만 담당
       ddl-auto: validate
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.MySQL8Dialect
         jdbc:
           time_zone: UTC
 
