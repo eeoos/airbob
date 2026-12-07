@@ -1218,7 +1218,7 @@ grep -Fq -- '{{json .Config.Env}}' "$docker_log" \
   || fail 'producer did not verify the local Elasticsearch S3 client region'
 grep -Fq -- 's3.client.airbob_dataset_producer.region=ap-northeast-2' "$repo_root/docker-compose.yml" \
   || fail 'local Elasticsearch does not pin the dataset producer S3 client region'
-grep -Fq -- 'image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local}' "$repo_root/docker-compose.yml" \
+grep -Eq -- 'image: \$\{ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local(:[0-9][0-9.]*)?\}$' "$repo_root/docker-compose.yml" \
   || fail 'local Elasticsearch cannot select the reviewed immutable producer image'
 
 occupied_reference="$temp_dir/occupied-reference.json"

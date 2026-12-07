@@ -86,7 +86,7 @@ main CD의 self-hosted runner에는 다음 항목이 준비되어 있어야 한�
 .env.oci는 저장소에서 배포하지 않는다. 최초 배포 전에 서버에서 만들고 권한을 제한한다.
 DB, provider, Slack webhook 값을 command line이나 티켓에 복사하지 않는다.
 
-OCI는 한 인스턴스의 Compose stack으로 실행한다. MySQL 8.4.11, Elasticsearch 8.18.8,
+OCI는 한 인스턴스의 Compose stack으로 실행한다. MySQL 8.4.11, Elasticsearch 8.19.26,
 Debezium 3.0.8.Final을 로컬 개발 환경과 맞추고 Kafka 3.7.0과 Redis 7.2를 사용한다.
 Elasticsearch와 Debezium은 동기화한 저장소의 Dockerfile로 OCI에서 빌드한다.
 Dockerfile의 base image digest와 Debezium archive checksum을 사용하며,
@@ -212,6 +212,7 @@ V28은 `reservation_quote.expires_at`과 해당 CHECK만 제거한다. 기존 �
 | --- | --- | --- |
 | config 검증, app image pull, 인프라 image build | script가 실패하고 기존 app/Nginx는 건드리지 않는다 | 원인을 고친 뒤 같은 SHA 또는 수정 SHA로 재실행한다 |
 | 인프라 기동과 Kafka bootstrap 실패 | app과 Nginx를 중지하지만 Flyway는 실행하지 않는다 | 이미지 버전, 연결, health를 확인하고 수정 후 재실행한다 |
+| Elasticsearch 버전을 올린 배포가 새 ES 기동 뒤 실패 | 위 두 행과 같다 | 새 버전이 한 번 연 `es-data`는 이전 버전 ES로 열 수 없다(`cannot downgrade a node`). 이전 SHA로 되돌리지 말고 같은 ES 버전으로 원인을 고쳐 재실행한다. 이전 ES가 꼭 필요하면 빈 볼륨에 이전 버전을 띄우고 [전체 재색인](logstash-reindex.md)으로 MySQL에서 다시 채운다 |
 | V25 preflight 실패 | app과 Nginx를 중지하지만 Flyway는 실행하지 않는다 | 남은 writer와 데이터·시간대를 확인한다. 자동 V24 재시작은 하지 않으며 명시적 운영 판단 뒤 재개한다 |
 | Flyway 시작 이후 | app과 Nginx를 중지한 채 실패한다 | migration/connector 상태를 확인하고 V25 cutover·V26 inventory·V27 index·V28 quote를 이해하는 current binary로 roll-forward한다 |
 

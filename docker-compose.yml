@@ -56,7 +56,7 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Kafka (Single Node - KRaft Mode)
+  # Kafka (단일 노드, KRaft 모드)
   # --------------------------------------------------------
   kafka:
     image: apache/kafka:3.7.0
@@ -89,7 +89,7 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Kafka topic bootstrap
+  # Kafka 토픽 초기화
   # --------------------------------------------------------
   kafka-topic-init:
     image: apache/kafka:3.7.0
@@ -183,10 +183,10 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Elasticsearch (with Nori Analyzer)
+  # Elasticsearch (Nori 분석기 포함)
   # --------------------------------------------------------
   elasticsearch:
-    image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local}
+    image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local:8.19.26}
     build:
       context: ./docker/elasticsearch
       dockerfile: Dockerfile
@@ -220,11 +220,11 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Logstash (one-shot reindex)
+  # Logstash (일회성 재색인)
   # 사용법: CONFIRM_INDEXING_CONSUMER_PAUSED=true ./scripts/reindex-accommodations.sh
   # --------------------------------------------------------
   logstash:
-    image: logstash:8.18.8
+    image: logstash:8.19.26
     profiles: ["reindex"]
     depends_on:
       mysql:
@@ -267,7 +267,7 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Redis (Accommodation Detail Cache)
+  # Redis (숙소 상세 캐시)
   # --------------------------------------------------------
   redis-cache:
     image: redis:7.2-alpine
@@ -306,7 +306,7 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Prometheus (Optional - Monitoring)
+  # Prometheus (선택, 모니터링)
   # --------------------------------------------------------
   prometheus:
     image: prom/prometheus:v3.13.0
@@ -339,7 +339,7 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Grafana (Optional - Monitoring)
+  # Grafana (선택, 모니터링)
   # --------------------------------------------------------
   grafana:
     image: grafana/grafana:13.1.0
@@ -394,7 +394,7 @@ services:
   # Kibana (Optional - 개발 편의용)
   # --------------------------------------------------------
   kibana:
-    image: kibana:8.18.8
+    image: kibana:8.19.26
     container_name: kibana
     profiles: ["ui"]  # docker compose --profile ui up -d
     ports:
