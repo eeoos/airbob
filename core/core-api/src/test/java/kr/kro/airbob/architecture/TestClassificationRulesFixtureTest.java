@@ -8,14 +8,18 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Tags;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.autoconfigure.data.redis.DataRedisTest;
 import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.testcontainers.containers.GenericContainer;
@@ -29,16 +33,16 @@ import kr.kro.airbob.ContextTest;
 /**
  * 테스트 분류 규칙이 잡아야 할 클래스를 잡고 허용할 클래스는 통과시키는지 확인
  * 아래 픽스처는 일부러 규칙을 어기므로 {@link TestClassificationRulesTest}는 이 클래스를 제외
- * 픽스처에는 테스트 메서드가 없어 JUnit이 실행하지 않고, 인스턴스도 만들지 않아 컨텍스트나 컨테이너도 띄우지 않음
+ * 픽스처는 인스턴스를 만들지 않아 컨텍스트나 컨테이너를 띄우지 않음
+ * 테스트 메서드가 있는 픽스처는 private 클래스 안에 두어 JUnit이 실행하지 않음
  * 대상이 없는 규칙은 실패하므로 통과 확인에는 규칙에 걸리는 클래스를 함께 넘김
  */
 class TestClassificationRulesFixtureTest {
 
 	@Test
 	@DisplayName("ContextTest를 상속하지 않은 @SpringBootTest를 잡고, 상속한 것과 문서 테스트는 통과시킨다")
-	void springBootTestRuleRequiresContextTest() {
-		ArchRule rule = TestClassificationRulesTest.springBootTestsExtendContextTestIn(
-			DescribedPredicate.alwaysTrue());
+	void requiresContextTestForSpringBootTests() {
+		ArchRule rule = inheritanceRule();
 
 		assertThat(hasViolation(rule, StandaloneBootChecks.class)).isTrue();
 		assertThat(hasViolation(rule, InheritedBootChecks.class, DocumentedBootChecks.class, ContextTest.class))
@@ -47,43 +51,60 @@ class TestClassificationRulesFixtureTest {
 
 	@Test
 	@DisplayName("검사하는 슬라이스마다 context 태그가 없으면 잡는다")
-	void contextTagRuleCatchesEverySliceItChecks() {
+	void reportsEveryCheckedSliceWithoutTheContextTag() {
 		ArchRule rule = contextTagRule();
 
 		assertThat(hasViolation(rule, StandaloneBootChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedRepositoryChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedJdbcChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedJsonChecks.class)).isTrue();
+		assertThat(hasViolation(rule, UntaggedWebChecks.class)).isTrue();
+		assertThat(hasViolation(rule, UntaggedRedisChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedSpringConfigChecks.class)).isTrue();
 	}
 
 	@Test
 	@DisplayName("코드에서 직접 띄우는 스프링 컨텍스트와 Testcontainers 컨테이너에 context 태그가 없으면 잡는다")
-	void contextTagRuleCatchesContextsAndContainersStartedInCode() {
+	void reportsContextsAndContainersStartedInCode() {
 		ArchRule rule = contextTagRule();
 
 		assertThat(hasViolation(rule, UntaggedRunnerChecks.class)).isTrue();
+		assertThat(hasViolation(rule, UntaggedWebRunnerChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedContextChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedContainerChecks.class)).isTrue();
 	}
 
 	@Test
-	@DisplayName("직접·컨테이너·상속·감싸는 클래스로 단 태그와 문서 테스트는 통과시킨다")
-	void contextTagRuleReadsTagsLikeJUnit() {
+	@DisplayName("직접·컨테이너·상속으로 단 태그와 문서 테스트는 통과시킨다")
+	void readsContextTagsLikeJUnit() {
 		assertThat(hasViolation(contextTagRule(), TaggedRepositoryChecks.class, MultiTaggedJsonChecks.class,
-			InheritedBootChecks.class, ContextTest.class, DocumentedBootChecks.class, TaggedRunnerChecks.class,
-			TaggedContainerChecks.class, TaggedContainerChecks.Inner.class)).isFalse();
+			InheritedBootChecks.class, ContextTest.class, DocumentedBootChecks.class, TaggedRunnerChecks.class))
+			.isFalse();
 	}
 
 	@Test
-	@DisplayName("@SpringBootTest를 붙인 합성 어노테이션 선언은 두 규칙 모두 대상으로 삼지 않는다")
-	void rulesLeaveOutComposedAnnotationDeclarations() {
-		ArchRule inheritance = TestClassificationRulesTest.springBootTestsExtendContextTestIn(
-			DescribedPredicate.alwaysTrue());
+	@DisplayName("감싸는 클래스의 태그는 JUnit처럼 @Nested와 테스트를 실행하지 않는 중첩 클래스에만 적용한다")
+	void followsEnclosingTagsOnlyWhereJUnitDoes() {
+		ArchRule rule = contextTagRule();
 
-		assertThat(hasViolation(inheritance, SharedBootTest.class, InheritedBootChecks.class, ContextTest.class))
-			.isFalse();
-		assertThat(hasViolation(contextTagRule(), SharedBootTest.class, TaggedRepositoryChecks.class)).isFalse();
+		assertThat(hasViolation(rule, TaggedOuterTest.StaticSliceTest.class, TaggedOuterTest.class)).isTrue();
+		assertThat(hasViolation(rule, TaggedOuterTest.NestedSliceTest.class, TaggedOuterTest.ContainerHelper.class,
+			TaggedOuterTest.class)).isFalse();
+	}
+
+	@Test
+	@DisplayName("합성 어노테이션 선언은 빼고, 그 어노테이션을 쓰는 테스트는 두 규칙 모두 검사한다")
+	void checksComposedAnnotationUsersInsteadOfTheirDeclarations() {
+		assertThat(hasViolation(inheritanceRule(), ComposedUserChecks.class, SharedBootTest.class)).isTrue();
+		assertThat(hasViolation(contextTagRule(), ComposedUserChecks.class, SharedBootTest.class)).isTrue();
+		assertThat(hasViolation(inheritanceRule(), ComposedContextChecks.class, SharedBootTest.class,
+			ContextTest.class)).isFalse();
+		assertThat(hasViolation(contextTagRule(), ComposedContextChecks.class, SharedBootTest.class,
+			ContextTest.class)).isFalse();
+	}
+
+	private static ArchRule inheritanceRule() {
+		return TestClassificationRulesTest.springBootTestsExtendContextTestIn(DescribedPredicate.alwaysTrue());
 	}
 
 	private static ArchRule contextTagRule() {
@@ -105,10 +126,17 @@ class TestClassificationRulesFixtureTest {
 	@Tag("restdocs")
 	static class DocumentedBootChecks {}
 
+	/** 공통 설정을 담은 합성 어노테이션 */
 	@Retention(RetentionPolicy.RUNTIME)
 	@Target(ElementType.TYPE)
 	@SpringBootTest
 	@interface SharedBootTest{}
+
+	@SharedBootTest
+	static class ComposedUserChecks {}
+
+	@SharedBootTest
+	static class ComposedContextChecks extends ContextTest {}
 
 	@DataJpaTest
 	static class UntaggedRepositoryChecks {}
@@ -118,6 +146,12 @@ class TestClassificationRulesFixtureTest {
 
 	@JsonTest
 	static class UntaggedJsonChecks {}
+
+	@WebMvcTest
+	static class UntaggedWebChecks {}
+
+	@DataRedisTest
+	static class UntaggedRedisChecks {}
 
 	@SpringJUnitConfig
 	static class UntaggedSpringConfigChecks {}
@@ -134,6 +168,10 @@ class TestClassificationRulesFixtureTest {
 		private final ApplicationContextRunner runner = new ApplicationContextRunner();
 	}
 
+	static class UntaggedWebRunnerChecks {
+		private final WebApplicationContextRunner runner = new WebApplicationContextRunner();
+	}
+
 	static class UntaggedContextChecks {
 		private AnnotationConfigApplicationContext context;
 	}
@@ -147,10 +185,27 @@ class TestClassificationRulesFixtureTest {
 		private final ApplicationContextRunner runner = new ApplicationContextRunner();
 	}
 
+	/** private이라 JUnit이 실행하지 않음, 안의 테스트 메서드는 규칙이 테스트 클래스로 알아보게 하는 용도 */
 	@Tag("context")
-	static class TaggedContainerChecks {
-		/** 감싸는 클래스의 태그를 받는 내부 클래스(Nested 클래스처럼) */
-		class Inner {
+	private static class TaggedOuterTest {
+
+		/** JUnit이 따로 실행하는 정적 중첩 테스트라 바깥 태그를 받지 않음 */
+		@JsonTest
+		private static class StaticSliceTest {
+			@Test
+			void runs() {}
+		}
+
+		/** JUnit이 바깥 태그를 물려주는 @Nested 테스트 */
+		@Nested
+		@JsonTest
+		class NestedSliceTest {
+			@Test
+			void runs() {}
+		}
+
+		/** 테스트를 실행하지 않고 바깥 테스트가 쓰는 도우미라 바깥 태그를 따름 */
+		static class ContainerHelper {
 			private GenericContainer<?> redis;
 		}
 	}

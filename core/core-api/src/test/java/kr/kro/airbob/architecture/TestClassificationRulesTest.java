@@ -51,6 +51,14 @@ class TestClassificationRulesTest {
 		"org.springframework.boot.test.context.runner.WebApplicationContextRunner",
 		"org.springframework.context.annotation.AnnotationConfigApplicationContext");
 	private static final String TESTCONTAINERS_PACKAGE = "org.testcontainers.";
+	private static final String NESTED = "org.junit.jupiter.api.Nested";
+	/** 테스트 메서드 어노테이션(TestNamingRulesTest와 같은 목록) */
+	private static final Set<String> TEST_ANNOTATIONS = Set.of(
+		"org.junit.jupiter.api.Test",
+		"org.junit.jupiter.api.RepeatedTest",
+		"org.junit.jupiter.api.TestFactory",
+		"org.junit.jupiter.api.TestTemplate",
+		"org.junit.jupiter.params.ParameterizedTest");
 
 	@ArchTest
 	static final ArchRule springBootTestsExtendContextTest = springBootTestsExtendContextTestIn(
@@ -62,7 +70,9 @@ class TestClassificationRulesTest {
 	/** 공통 설정을 담은 합성 어노테이션 선언은 제외, 그것을 쓰는 테스트가 대상 */
 	static ArchRule springBootTestsExtendContextTestIn(DescribedPredicate<? super JavaClass> scope) {
 		return classes()
-			.that().areAnnotatedWith(SPRING_BOOT_TEST).and().areNotAnnotations().and(notRestDocs()).and(scope)
+			.that(DescribedPredicate.describe("use @SpringBootTest directly or through a composed annotation",
+				javaClass -> annotatedOrMetaAnnotatedWith(javaClass, SPRING_BOOT_TEST)))
+			.and().areNotAnnotations().and(notRestDocs()).and(scope)
 			.should().beAssignableTo(ContextTest.class)
 			.as("@SpringBootTest classes outside REST Docs tests should extend ContextTest");
 	}
@@ -77,10 +87,15 @@ class TestClassificationRulesTest {
 	/** 스프링 테스트 어노테이션, 컨텍스트를 직접 만드는 클래스, Testcontainers 중 하나를 쓰는 클래스 */
 	private static DescribedPredicate<JavaClass> startSpringContextsOrContainers() {
 		return DescribedPredicate.describe("start a Spring context or a Testcontainers container",
-			javaClass -> SPRING_CONTEXT_TESTS.stream().anyMatch(javaClass::isAnnotatedWith)
+			javaClass -> SPRING_CONTEXT_TESTS.stream().anyMatch(name -> annotatedOrMetaAnnotatedWith(javaClass, name))
 				|| javaClass.getDirectDependenciesFromSelf().stream()
 					.map(dependency -> dependency.getTargetClass().getName())
 					.anyMatch(name -> CONTEXT_FACTORIES.contains(name) || name.startsWith(TESTCONTAINERS_PACKAGE)));
+	}
+
+	/** 합성 어노테이션은 테스트 소스에 있어 ArchUnit이 그 어노테이션까지 읽음 */
+	private static boolean annotatedOrMetaAnnotatedWith(JavaClass javaClass, String annotation) {
+		return javaClass.isAnnotatedWith(annotation) || javaClass.isMetaAnnotatedWith(annotation);
 	}
 
 	private static DescribedPredicate<JavaClass> notRestDocs() {
@@ -101,18 +116,25 @@ class TestClassificationRulesTest {
 
 	/**
 	 * JUnit과 같은 방식으로 읽은 태그
-	 * 상위 클래스가 단 태그(Tag 어노테이션은 상속됨), Tags 컨테이너, 감싸는 클래스의 태그(Nested 클래스처럼)까지 포함
+	 * 상위 클래스가 단 태그(Tag 어노테이션은 상속됨)와 Tags 컨테이너까지 포함
+	 * 감싸는 클래스의 태그는 JUnit처럼 Nested 클래스만 받고, 따로 실행되는 정적 중첩 테스트 클래스는 받지 않음
+	 * 테스트를 실행하지 않는 중첩 클래스(익명 컨테이너 클래스, 설정 도우미)는 감싸는 테스트가 실행할 때 쓰이므로 그 태그를 따름
 	 * 라이브러리 클래스는 가져오지 않으므로(archunit.properties) 테스트 클래스패스의 클래스를 직접 읽음
 	 */
 	static Set<String> tagsOf(JavaClass javaClass) {
 		Set<String> tags = new HashSet<>();
-		Optional<JavaClass> current = Optional.of(javaClass);
-		while (current.isPresent()) {
-			AnnotationSupport.findRepeatableAnnotations(current.get().reflect(), Tag.class)
-				.forEach(tag -> tags.add(tag.value()));
-			current = current.get().getEnclosingClass();
+		AnnotationSupport.findRepeatableAnnotations(javaClass.reflect(), Tag.class)
+			.forEach(tag -> tags.add(tag.value()));
+		Optional<JavaClass> enclosing = javaClass.getEnclosingClass();
+		if (enclosing.isPresent() && (javaClass.isAnnotatedWith(NESTED) || !runsTests(javaClass))) {
+			tags.addAll(tagsOf(enclosing.get()));
 		}
 		return tags;
+	}
+
+	private static boolean runsTests(JavaClass javaClass) {
+		return javaClass.getAllMethods().stream()
+			.anyMatch(method -> TEST_ANNOTATIONS.stream().anyMatch(method::isAnnotatedWith));
 	}
 
 	private static DescribedPredicate<JavaClass> notClassificationFixtures() {
