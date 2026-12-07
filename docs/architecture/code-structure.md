@@ -211,8 +211,8 @@ kr.kro.airbob
 ├─ core.api.security                       세션 인증 필터, 관리자 인터셉터, @CurrentMemberId
 ├─ core.api.controller                     전역 예외 처리, 공통 웹 설정
 ├─ core.api.controller.v1.<도메인>         Controller
-│   ├─ request/                            요청 DTO *RequestDto (toXxx()로 도메인 입력을 만든다)
-│   └─ response/                           응답 DTO *ResponseDto (from(도메인 결과))
+│   ├─ request/                            요청 DTO (toXxx()로 도메인 입력을 만든다)
+│   └─ response/                           응답 DTO (from(도메인 결과))
 ├─ core.domain.<도메인>                    @Service(Business), @Component(Implement),
 │   │                                      엔티티, 도메인 enum·예외·record
 │   └─ repository/                         Spring Data, QueryDSL, projection (Data Access)

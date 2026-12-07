@@ -47,8 +47,8 @@ class NamingRulesTest {
 	private static final String GET_MAPPING = "org.springframework.web.bind.annotation.GetMapping";
 	private static final String INTEGRATION_EVENT = "kr.kro.airbob.core.support.messaging.event.IntegrationEvent";
 	// 템플릿처럼 컨트롤러 요청·응답 DTO만 *RequestDto·*ResponseDto로 짓는 패키지
-	private static final String CONTROLLER_REQUEST_PACKAGES = "..api.controller..request..";
-	private static final String CONTROLLER_RESPONSE_PACKAGES = "..api.controller..response..";
+	private static final String CONTROLLER_REQUEST_PACKAGES = "kr.kro.airbob.core.api.controller..request..";
+	private static final String CONTROLLER_RESPONSE_PACKAGES = "kr.kro.airbob.core.api.controller..response..";
 
 	/**
 	 * get 외의 조회 동사
