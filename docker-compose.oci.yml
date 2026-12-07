@@ -322,7 +322,7 @@ services:
       - airbob-network
 
   # --------------------------------------------------------
-  # Debezium (Kafka Connect) - reviewed Dockerfile로 OCI에서 빌드
+  # Debezium (Kafka Connect), 검토한 Dockerfile로 OCI에서 빌드
   # 검토한 워커 설정은 배포 때 바인드 마운트
   # --------------------------------------------------------
   debezium:
