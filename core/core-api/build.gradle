@@ -152,6 +152,14 @@ tasks.withType(Test).matching { !(it.name in ['restDocsTest', 'restDocsCoverageT
 	workingDir = rootProject.projectDir
 }
 
+// ES 통합 테스트가 실행 때 읽어 이미지를 만드는 Dockerfile
+// 다이제스트만 바뀌어도 이전 결과를 재사용하지 않도록 입력으로 선언
+tasks.matching { it.name in ['test', 'contextTest'] }.configureEach {
+	inputs.file(rootProject.file('docker/elasticsearch/Dockerfile'))
+		.withPropertyName('elasticsearchDockerfile')
+		.withPathSensitivity(PathSensitivity.NONE)
+}
+
 // 태그로 나눈 테스트 태스크(루트 build.gradle)도 test와 같은 힙
 // unitTest는 ArchUnit, contextTest는 여러 스프링 컨텍스트를 한 JVM에 띄움
 tasks.matching { it.name in ['unitTest', 'contextTest', 'developTest'] }.configureEach {
