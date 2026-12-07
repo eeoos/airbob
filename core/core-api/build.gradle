@@ -154,6 +154,8 @@ tasks.withType(Test).matching { !(it.name in ['restDocsTest', 'restDocsCoverageT
 
 // ES 통합 테스트가 실행 때 읽어 이미지를 만드는 Dockerfile
 // 다이제스트만 바뀌어도 이전 결과를 재사용하지 않도록 입력으로 선언
+// 실행 때 읽는 그 밖의 파일(compose, scripts/, infra/ 등)은 선언하지 않음, 운영 파일을 고칠 때마다 컨텍스트 테스트 전체가 다시 돌기 때문
+// 그 파일들은 빌드 캐시 없는 CI가 매번 확인, 로컬에서 그것만 바꿨으면 --rerun
 tasks.matching { it.name in ['test', 'contextTest'] }.configureEach {
 	inputs.file(rootProject.file('docker/elasticsearch/Dockerfile'))
 		.withPropertyName('elasticsearchDockerfile')
