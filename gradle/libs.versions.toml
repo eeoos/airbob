@@ -11,7 +11,7 @@ timeshape = "2026b.29"
 archunit = "1.5.1"
 asciidoctor-convert = "4.0.5"
 spotless = "8.11.0"
-# Pinned on purpose; upgrade it as docs/development/coding-convention.md ("기준") describes.
+# 의도한 고정, 올리는 방법은 docs/development/coding-convention.md의 "기준"
 eclipse-formatter = "4.41"
 
 [libraries]
