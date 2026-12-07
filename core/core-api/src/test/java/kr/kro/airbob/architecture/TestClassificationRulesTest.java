@@ -51,7 +51,9 @@ class TestClassificationRulesTest {
 	private static final Set<String> CONTEXT_FACTORIES = Set.of(
 		"org.springframework.boot.test.context.runner.ApplicationContextRunner",
 		"org.springframework.boot.test.context.runner.WebApplicationContextRunner",
-		"org.springframework.context.annotation.AnnotationConfigApplicationContext");
+		"org.springframework.context.annotation.AnnotationConfigApplicationContext",
+		// @ExtendWith(SpringExtension.class)의 인자도 ArchUnit이 의존으로 기록
+		"org.springframework.test.context.junit.jupiter.SpringExtension");
 	private static final String TESTCONTAINERS_PACKAGE = "org.testcontainers.";
 	private static final String NESTED = "org.junit.jupiter.api.Nested";
 	/** 테스트 메서드 어노테이션(TestNamingRulesTest와 같은 목록) */

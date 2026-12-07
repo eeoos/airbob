@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Tags;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.autoconfigure.data.redis.DataRedisTest;
 import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -22,6 +23,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.testcontainers.containers.GenericContainer;
@@ -75,6 +77,7 @@ class TestClassificationRulesFixtureTest {
 		assertThat(hasViolation(rule, UntaggedRunnerChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedWebRunnerChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedContextChecks.class)).isTrue();
+		assertThat(hasViolation(rule, UntaggedExtensionChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedContainerChecks.class)).isTrue();
 	}
 
@@ -186,6 +189,10 @@ class TestClassificationRulesFixtureTest {
 	static class UntaggedContextChecks {
 		private AnnotationConfigApplicationContext context;
 	}
+
+	/** 컨텍스트 설정 없이 SpringExtension만 등록해도 정적 중첩 설정 클래스로 컨텍스트를 띄움 */
+	@ExtendWith(SpringExtension.class)
+	static class UntaggedExtensionChecks {}
 
 	static class UntaggedContainerChecks {
 		private GenericContainer<?> redis;
