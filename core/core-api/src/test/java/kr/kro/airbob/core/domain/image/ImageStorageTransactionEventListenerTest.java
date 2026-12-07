@@ -9,6 +9,7 @@ import static org.mockito.Mockito.reset;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -26,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageDeletionRequested;
 import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageUploaded;
 
+@Tag("context")
 @SpringJUnitConfig(ImageStorageTransactionEventListenerTest.TestConfiguration.class)
 @DisplayName("이미지 저장소 트랜잭션 이벤트 테스트")
 class ImageStorageTransactionEventListenerTest {

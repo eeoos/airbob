@@ -19,6 +19,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
@@ -33,7 +34,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @MockElasticsearchAndS3
-class CouponRestoreTest {
+class CouponRestoreTest extends ContextTest {
 
 	private static final long RESERVATION_ID = 100L;
 

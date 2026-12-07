@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -21,6 +22,7 @@ import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 
+@Tag("context")
 @JsonTest
 @DisplayName("쿠폰 캠페인·보유 쿠폰 프론트 공유 JSON 계약")
 class CouponResponseDtoJsonTest {

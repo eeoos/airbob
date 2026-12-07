@@ -32,6 +32,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
@@ -42,7 +43,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("정산 생성 동시성 테스트(월 단위 분산 락)")
 @MockElasticsearchAndS3
-class SettlementGenerationConcurrencyTest {
+class SettlementGenerationConcurrencyTest extends ContextTest {
 
 	@Autowired
 	private SettlementService settlementService;

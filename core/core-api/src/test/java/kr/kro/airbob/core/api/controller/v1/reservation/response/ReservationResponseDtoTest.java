@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -32,6 +33,7 @@ import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationReady;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 
+@Tag("context")
 @JsonTest
 @DisplayName("예약 응답 시간대 테스트")
 class ReservationResponseDtoTest {

@@ -152,6 +152,12 @@ tasks.withType(Test).matching { !(it.name in ['restDocsTest', 'restDocsCoverageT
 	workingDir = rootProject.projectDir
 }
 
+// 태그로 나눈 테스트 태스크(루트 build.gradle)도 test와 같은 힙
+// unitTest는 ArchUnit, contextTest는 여러 스프링 컨텍스트를 한 JVM에 띄움
+tasks.matching { it.name in ['unitTest', 'contextTest', 'developTest'] }.configureEach {
+	maxHeapSize = '1g'
+}
+
 tasks.named('test') {
 	// 전체 로컬 빌드에서 ArchUnit이 kr.kro.airbob 클래스를 가져오는 동안 기본 512MiB 테스트 JVM 힙 부족
 	maxHeapSize = '1g'

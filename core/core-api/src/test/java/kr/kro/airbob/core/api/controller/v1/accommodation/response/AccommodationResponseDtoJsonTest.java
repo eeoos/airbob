@@ -10,6 +10,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -23,6 +24,7 @@ import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyView
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
 
+@Tag("context")
 @JsonTest
 @DisplayName("숙소 상세 응답 JSON 테스트")
 class AccommodationResponseDtoJsonTest {

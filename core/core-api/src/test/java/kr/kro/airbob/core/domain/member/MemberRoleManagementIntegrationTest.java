@@ -34,6 +34,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
@@ -52,7 +53,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("회원 역할 관리 통합 테스트")
 @MockElasticsearchAndS3
-class MemberRoleManagementIntegrationTest {
+class MemberRoleManagementIntegrationTest extends ContextTest {
 
 	private static final long TIMEOUT_SECONDS = 10;
 	private static final String EXISTING_SESSION_ID = "member-role-management-existing-session";

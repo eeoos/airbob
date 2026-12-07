@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -21,6 +22,7 @@ import kr.kro.airbob.core.domain.payment.PaymentStatus;
 import kr.kro.airbob.core.domain.payment.PaymentTransaction;
 import kr.kro.airbob.core.domain.payment.PaymentTransactionType;
 
+@Tag("context")
 @JsonTest
 @DisplayName("결제 응답 시간 테스트")
 class PaymentResponseDtoTest {

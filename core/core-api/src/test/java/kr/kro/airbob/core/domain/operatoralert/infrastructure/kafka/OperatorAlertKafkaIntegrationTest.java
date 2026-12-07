@@ -26,6 +26,7 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +60,7 @@ import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.kafka.MessagingKafkaConfiguration;
 import kr.kro.airbob.core.support.messaging.kafka.SanitizingRetryKafkaTemplateFactory;
 
+@Tag("context")
 @SpringJUnitConfig(OperatorAlertKafkaIntegrationTest.TestConfiguration.class)
 @TestPropertySource(properties = {
 	"spring.kafka.consumer.auto-offset-reset=earliest",

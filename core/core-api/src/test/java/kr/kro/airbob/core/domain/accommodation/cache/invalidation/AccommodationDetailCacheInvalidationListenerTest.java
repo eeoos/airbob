@@ -10,6 +10,7 @@ import static org.mockito.Mockito.reset;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +31,7 @@ import kr.kro.airbob.core.domain.accommodation.cache.messaging.event.Accommodati
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.outbox.OutboxAccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 
+@Tag("context")
 @SpringJUnitConfig(AccommodationDetailCacheInvalidationListenerTest.TestConfiguration.class)
 @DisplayName("숙소 상세 캐시 무효화 트랜잭션 이벤트 테스트")
 class AccommodationDetailCacheInvalidationListenerTest {

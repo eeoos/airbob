@@ -21,6 +21,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -47,6 +48,7 @@ import kr.kro.airbob.core.domain.payment.gateway.PaymentProviderGateway;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
+@Tag("context")
 @SpringJUnitConfig(PaymentOperationExecutionServiceTest.TestConfiguration.class)
 class PaymentOperationExecutionServiceTest {
 

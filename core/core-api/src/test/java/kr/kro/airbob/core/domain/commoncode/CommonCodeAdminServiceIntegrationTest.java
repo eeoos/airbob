@@ -27,6 +27,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -43,7 +44,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("공통 코드 관리 서비스 통합 테스트")
 @MockElasticsearchAndS3
-class CommonCodeAdminServiceIntegrationTest {
+class CommonCodeAdminServiceIntegrationTest extends ContextTest {
 
 	@Autowired
 	private CommonCodeAdminService adminService;

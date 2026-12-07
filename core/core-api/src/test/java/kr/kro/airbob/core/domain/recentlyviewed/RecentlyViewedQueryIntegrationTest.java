@@ -13,6 +13,7 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -51,6 +52,7 @@ import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyView
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
 
+@Tag("context")
 @DataJpaTest(showSql = false, properties = {
 	"spring.jpa.properties.hibernate.generate_statistics=true",
 	"spring.jpa.properties.hibernate.default_batch_fetch_size=0"

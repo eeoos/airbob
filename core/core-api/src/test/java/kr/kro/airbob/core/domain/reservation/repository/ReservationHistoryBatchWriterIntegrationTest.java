@@ -15,6 +15,7 @@ import java.util.stream.IntStream;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +38,7 @@ import kr.kro.airbob.core.domain.reservation.ReservationHistory;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 
+@Tag("context")
 @JdbcTest(properties = {
 	"spring.flyway.enabled=false",
 	"reservation.expiration.history-batch-size=2"

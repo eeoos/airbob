@@ -30,6 +30,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
@@ -38,7 +39,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("리뷰 요약 원자적 갱신(낙관적 락 → upsert) 테스트")
 @MockElasticsearchAndS3
-class ReviewSummaryAtomicUpdateTest {
+class ReviewSummaryAtomicUpdateTest extends ContextTest {
 
 	@Autowired
 	private AccommodationReviewSummaryRepository summaryRepository;

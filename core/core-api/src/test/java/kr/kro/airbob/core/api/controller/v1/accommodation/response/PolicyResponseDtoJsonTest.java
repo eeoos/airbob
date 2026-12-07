@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -16,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
 
+@Tag("context")
 @JsonTest
 @DisplayName("호스트 편집 정책 JSON 계약")
 class PolicyResponseDtoJsonTest {

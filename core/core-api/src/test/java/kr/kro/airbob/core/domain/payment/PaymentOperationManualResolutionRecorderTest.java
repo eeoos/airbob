@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationResolutionRepository;
 
+@Tag("context")
 @SpringJUnitConfig(PaymentOperationManualResolutionRecorderTest.TestConfiguration.class)
 class PaymentOperationManualResolutionRecorderTest {
 

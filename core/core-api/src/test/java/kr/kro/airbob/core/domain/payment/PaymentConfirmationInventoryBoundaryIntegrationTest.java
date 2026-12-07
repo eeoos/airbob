@@ -45,6 +45,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
@@ -77,7 +78,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("결제 승인 재고 경계 동시성")
 @MockElasticsearchAndS3
-class PaymentConfirmationInventoryBoundaryIntegrationTest {
+class PaymentConfirmationInventoryBoundaryIntegrationTest extends ContextTest {
 
 	private static final String TIME_ZONE_ID = "UTC";
 	private static final Instant CONFIRMATION_ACCEPTED_AT = Instant.parse("2026-08-17T00:00:00Z");

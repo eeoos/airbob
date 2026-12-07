@@ -1,0 +1,106 @@
+package kr.kro.airbob.architecture;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.platform.commons.support.AnnotationSupport;
+
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.junit.CacheMode;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+
+import kr.kro.airbob.ContextTest;
+
+/**
+ * core-api 테스트 분류 규칙, 상세는 docs/development/coding-convention.md("테스트")
+ * 스프링 테스트 컨텍스트를 띄우는 테스트는 context 태그로 unitTest에서 빠지고 contextTest에서 실행
+ * {@link TestClassificationRulesFixtureTest}의 위반 픽스처는 제외
+ */
+@AnalyzeClasses(packages = ArchitectureSlices.ROOT_PACKAGE, importOptions = ImportOption.OnlyIncludeTests.class,
+	// 이 클래스가 끝나면 가져온 클래스를 해제, 기본값은 테스트 JVM 전체에서 유지
+	cacheMode = CacheMode.PER_CLASS)
+class TestClassificationRulesTest {
+
+	static final String CONTEXT_TAG = "context";
+	/** REST Docs 문서 테스트는 restDocsTest가 따로 실행 */
+	private static final String REST_DOCS_TAG = "restdocs";
+	private static final String SPRING_BOOT_TEST = "org.springframework.boot.test.context.SpringBootTest";
+	/** 스프링 테스트 컨텍스트를 띄우는 어노테이션(이 저장소가 쓰는 슬라이스와 자주 쓰는 슬라이스) */
+	private static final Set<String> SPRING_CONTEXT_TESTS = Set.of(
+		SPRING_BOOT_TEST,
+		"org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest",
+		"org.springframework.boot.test.autoconfigure.jdbc.JdbcTest",
+		"org.springframework.boot.test.autoconfigure.json.JsonTest",
+		"org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest",
+		"org.springframework.boot.test.autoconfigure.data.redis.DataRedisTest",
+		"org.springframework.test.context.junit.jupiter.SpringJUnitConfig");
+
+	@ArchTest
+	static final ArchRule springBootTestsExtendContextTest = springBootTestsExtendContextTestIn(
+		notClassificationFixtures());
+
+	@ArchTest
+	static final ArchRule springContextTestsAreTaggedContext = springContextTestsAreTaggedContextIn(
+		notClassificationFixtures());
+
+	static ArchRule springBootTestsExtendContextTestIn(DescribedPredicate<? super JavaClass> scope) {
+		return classes()
+			.that().areAnnotatedWith(SPRING_BOOT_TEST).and(notRestDocs()).and(scope)
+			.should().beAssignableTo(ContextTest.class)
+			.as("@SpringBootTest classes outside REST Docs tests should extend ContextTest");
+	}
+
+	static ArchRule springContextTestsAreTaggedContextIn(DescribedPredicate<? super JavaClass> scope) {
+		return classes()
+			.that(startSpringTestContexts()).and(notRestDocs()).and(scope)
+			.should(beTagged(CONTEXT_TAG))
+			.as("classes that start a Spring test context should be tagged " + CONTEXT_TAG);
+	}
+
+	private static DescribedPredicate<JavaClass> startSpringTestContexts() {
+		return DescribedPredicate.describe("start a Spring test context",
+			javaClass -> SPRING_CONTEXT_TESTS.stream().anyMatch(javaClass::isAnnotatedWith));
+	}
+
+	private static DescribedPredicate<JavaClass> notRestDocs() {
+		return DescribedPredicate.describe("are not REST Docs tests",
+			javaClass -> !tagsOf(javaClass).contains(REST_DOCS_TAG));
+	}
+
+	private static ArchCondition<JavaClass> beTagged(String tag) {
+		return new ArchCondition<>("be tagged " + tag) {
+			@Override
+			public void check(JavaClass javaClass, ConditionEvents events) {
+				boolean tagged = tagsOf(javaClass).contains(tag);
+				events.add(new SimpleConditionEvent(javaClass, tagged, javaClass.getName()
+					+ (tagged ? " is tagged " : " starts a Spring test context but is not tagged ") + tag));
+			}
+		};
+	}
+
+	/**
+	 * JUnit과 같은 방식으로 읽은 태그
+	 * @Tag는 @Inherited라 상위 클래스의 태그도 포함, @Tags 컨테이너도 읽음
+	 * 라이브러리 클래스는 가져오지 않으므로(archunit.properties) 테스트 클래스패스의 클래스를 직접 읽음
+	 */
+	static Set<String> tagsOf(JavaClass javaClass) {
+		return AnnotationSupport.findRepeatableAnnotations(javaClass.reflect(), Tag.class).stream()
+			.map(Tag::value)
+			.collect(Collectors.toSet());
+	}
+
+	private static DescribedPredicate<JavaClass> notClassificationFixtures() {
+		return DescribedPredicate.describe("are not test classification rule fixtures", javaClass -> !NamingRulesTest
+			.topLevelOf(javaClass).getName().equals(TestClassificationRulesFixtureTest.class.getName()));
+	}
+}

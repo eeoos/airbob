@@ -283,7 +283,7 @@ Business의 입력과 출력, 도메인 레코드를 두는 기준이다. wishli
 규칙은 `core/core-api/src/test/java/kr/kro/airbob/architecture`의 ArchUnit 테스트가 강제한다.
 `./gradlew :core:core-api:test --tests 'kr.kro.airbob.architecture*'`로 몇 초 안에 실행된다.
 Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨벤션의 코드 규칙](../development/coding-convention.md#코드-규칙)에 있다.
-코드 규칙(`CodingRulesTest`)은 [코딩 컨벤션의 코드 규칙](../development/coding-convention.md#코드-규칙)에, 이름 규칙(`NamingRulesTest`, `TestNamingRulesTest`)은 [코딩 컨벤션의 이름](../development/coding-convention.md#이름)에 있다.
+코드 규칙(`CodingRulesTest`)은 [코딩 컨벤션의 코드 규칙](../development/coding-convention.md#코드-규칙)에, 이름 규칙(`NamingRulesTest`, `TestNamingRulesTest`)은 [코딩 컨벤션의 이름](../development/coding-convention.md#이름)에, 테스트 분류(`TestClassificationRulesTest`)는 [코딩 컨벤션의 테스트](../development/coding-convention.md#테스트)에 있다.
 
 - **`LayeredArchitectureTest`(엄격)**: 애플리케이션 코드(`kr.kro.airbob.core..`)에 규칙 1~4와 이름 규칙을 적용한다.
   `core.support`가 도메인·Presentation·설정에 의존하지 않는지도 확인한다.
@@ -317,7 +317,6 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **템플릿대로 하기로 정했지만 아직 하지 않은 차이**는 다음과 같다(2026-12-06 결정, [이전 기록](migration-history.md#pr-로드맵)의 "예정" 행).
   - Spring Boot 4.1·Java 25·Gradle 9.5(airbob은 Boot 3.5.8·Java 21·Gradle 8.14). 따로 트랙으로 한다.
   - 로깅 모듈의 프로필별 logback과 OpenTelemetry 트레이싱. Boot 4 트랙에서 한다. Sentry는 아직 정하지 않았다.
-  - 테스트 분류(`unitTest`·`contextTest`·`developTest` 태스크와 태그, `@SpringBootTest` 테스트의 추상 `ContextTest` 상속)
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
   - `ErrorMessage`는 응답 DTO 관례대로 record로 둔다. JSON은 같다.

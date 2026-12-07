@@ -30,6 +30,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequestDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
@@ -52,7 +53,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("이력 테이블 SCD2 동작 통합 테스트")
 @MockElasticsearchAndS3
-class HistorySnapshotIntegrationTest {
+class HistorySnapshotIntegrationTest extends ContextTest {
 
 	@Autowired
 	private MemberService memberService;
