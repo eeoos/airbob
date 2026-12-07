@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
@@ -16,6 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRedisClient;
 
+@Tag("context")
 class AccommodationDetailRedisConfigurationTest {
 
 	private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()

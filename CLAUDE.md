@@ -13,8 +13,9 @@ state. The README, `docs/` and `scripts/README.md` are written in Korean.
   `./gradlew spotlessApply` fixes formatting but not the lint bans; change those by hand. The Stop hook
   runs `spotlessCheck`; the edit hook does not. Do not change the formatter XML or the `eclipse-formatter`
   version; upgrading the formatter follows `docs/development/coding-convention.md` (a formatting-only commit).
-- `./gradlew test` needs Docker running (Testcontainers). `./gradlew unitTest` runs only the tests that start no
-  Spring test context; `contextTest` runs those that do (`context` tag). `test` stays the full run that CI uses.
+- `./gradlew test` needs Docker running (Testcontainers). `./gradlew unitTest` runs only the tests that start
+  neither a Spring context nor a container (no Docker); `contextTest` runs those that do (`context` tag). `test`
+  stays the full run that CI uses.
 - Datasource and AWS credentials come from environment variables (`SPRING_DATASOURCE_*`, `AWS_*`,
   `CLOUDFRONT_DOMAIN`) supplied by `.env`.
 

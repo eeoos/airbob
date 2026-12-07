@@ -228,15 +228,16 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 스프링 테스트의 목 빈은 `@MockitoBean`·`@MockitoSpyBean`으로 만든다 | `@MockitoBean` 35, `@MockBean` 0 | `@MockBean`·`@SpyBean`은 Spotless |
 | 새 테스트에는 동작을 설명하는 한국어 `@DisplayName`을 붙인다 | 테스트 메서드 1,623개 중 약 1,055개, 한국어 997·영어만 58(사용자 결정) | 리뷰 |
 | 범위에 맞는 테스트를 쓴다. 단위는 `@ExtendWith(MockitoExtension.class)`, 쿼리는 `@DataJpaTest`, 여러 계층과 MySQL 계약은 `@SpringBootTest`와 Testcontainers로 한다 | `MockitoExtension` 76, `@DataJpaTest` 33, `@SpringBootTest` 26개 파일 | 리뷰 |
-| 스프링 테스트 컨텍스트를 띄우는 테스트는 `context` 태그를 단다. `@SpringBootTest`는 `ContextTest`를 상속하고(자기 `@SpringBootTest` 설정은 그대로 둔다), 슬라이스(`@DataJpaTest`, `@JdbcTest`, `@JsonTest`, `@SpringJUnitConfig` 등)는 `@Tag("context")`를 붙인다. REST Docs 문서 테스트는 `restdocs` 태그로 따로 돈다 | `@SpringBootTest` 25, 슬라이스 53개 파일(2026-12-07 템플릿대로 도입, 사용자 결정) | ArchUnit `TestClassificationRulesTest`. 그 목록에 없는 어노테이션으로 컨텍스트를 띄우는 테스트는 리뷰 |
+| 스프링 컨텍스트나 Testcontainers 컨테이너를 띄우는 테스트는 `context` 태그를 단다. `@SpringBootTest`는 `ContextTest`를 상속하고(자기 `@SpringBootTest` 설정은 그대로 둔다), 그 밖에는 `@Tag("context")`를 붙인다. 슬라이스(`@DataJpaTest`, `@JdbcTest`, `@JsonTest`, `@SpringJUnitConfig` 등), 코드에서 직접 띄우는 컨텍스트(`ApplicationContextRunner`, `AnnotationConfigApplicationContext`), 스프링 없이 컨테이너만 쓰는 테스트(마이그레이션 검증 등)가 대상이다. REST Docs 문서 테스트는 `restdocs` 태그로 따로 돈다 | `@SpringBootTest` 25, 슬라이스 53, 직접 띄우는 컨텍스트·컨테이너 37개 파일(2026-12-07 템플릿대로 도입, 대상 범위는 사용자 결정) | ArchUnit `TestClassificationRulesTest`(위 어노테이션, 위 컨텍스트 클래스, `org.testcontainers` 의존). 그 밖의 방식으로 띄우는 테스트는 리뷰 |
 | 비동기 결과는 Awaitility로 기다린다. 고정 `Thread.sleep`으로 기다리지 않는다 | Awaitility 8, `Thread.sleep` 4개 파일(폴링 루프) | 리뷰 |
 | 클라이언트에 오류 코드로 알리는 실패는 예외 클래스가 아니라 `ErrorType`으로 단언한다: `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))` | 예외 클래스 단언 `isInstanceOf` 215·`getErrorCode` 43곳(2026-12-05 템플릿 예외 방식으로 바꾸며 사용자 결정, 같은 날 모두 바꿈) | 리뷰 |
 | `@Nested`와 given/when/then 주석은 선택이다 | `@Nested` 7, 주석 6개 파일 | — |
 
 - **BDDMockito로 통일한 이유.** 테스트를 준비·실행·검증 순서로 읽히게 한다. 다수 관행이기도 했다. 기존 Mockito 코드는 이 규칙을 넣으며 함께 바꿨다(70개 파일, 동작 불변).
-- **테스트를 태그로 나누는 이유.** 템플릿(team-dodn/spring-boot-java-template)처럼 태그로 나눠 돌린다. `./gradlew unitTest`는 스프링 테스트 컨텍스트가 없는 테스트만, `contextTest`는 컨텍스트를 띄우는 테스트만, `developTest`는 외부 시스템이 필요한 테스트(`develop` 태그, 지금은 없음)만 돌린다. `test`(build·CI·Stop 훅)는 지금처럼 `develop`과 `restdocs` 말고 모두 돌리고, 새 태스크는 `check`에 연결하지 않는다.
-  - 태그를 빠뜨리면 컨텍스트 테스트가 조용히 `unitTest`에 섞이므로 ArchUnit이 막는다. 검사 범위는 core-api의 test이고, 태그는 JUnit과 같은 방식(상속, `@Tags` 컨테이너 포함)으로 읽는다.
-  - 규칙의 시험은 `TestClassificationRulesFixtureTest`가 맡는다(태그를 직접·컨테이너·상속으로 단 경우와 문서 테스트 제외).
+- **테스트를 태그로 나누는 이유.** 템플릿(team-dodn/spring-boot-java-template)처럼 태그로 나눠 돌린다. `./gradlew unitTest`는 스프링 컨텍스트도 컨테이너도 띄우지 않는 테스트만(Docker 없이 실행), `contextTest`는 둘 중 하나를 띄우는 테스트만, `developTest`는 외부 시스템이 필요한 테스트(`develop` 태그, 지금은 없음)만 돌린다. `test`(build·CI·Stop 훅)는 지금처럼 `develop`과 `restdocs` 말고 모두 돌리고, 새 태스크는 `check`에 연결하지 않는다.
+  - 템플릿의 `context`는 스프링 컨텍스트 테스트만 뜻하지만, airbob에는 스프링 없이 Testcontainers만 쓰는 테스트(마이그레이션 검증 등)가 있어 함께 묶었다. 그래야 `unitTest`가 Docker 없이 빨리 도는 테스트로 남는다(2026-12-07 사용자 결정).
+  - 태그를 빠뜨리면 컨텍스트나 컨테이너 테스트가 조용히 `unitTest`에 섞이므로 ArchUnit이 막는다. 검사 범위는 core-api의 test이고(다른 모듈의 테스트는 지금 컨텍스트·컨테이너를 쓰지 않는다), 태그는 JUnit과 같은 방식(상속, `@Tags` 컨테이너, 감싸는 클래스)으로 읽는다. 공통 설정을 담은 합성 어노테이션 선언은 대상이 아니고, 그것을 쓰는 테스트가 대상이다.
+  - 규칙의 시험은 `TestClassificationRulesFixtureTest`가 맡는다. 검사하는 슬라이스마다의 누락, 코드에서 띄우는 컨텍스트·컨테이너, 태그를 직접·컨테이너·상속·감싸는 클래스로 단 경우, 문서 테스트와 합성 어노테이션 제외를 본다.
 - **Spotless가 보는 것.** test 소스에서 접두어 없는 `when(`·`verify(`·`doThrow(` 같은 호출과 `Mockito.when(` 같은 호출을 막는다. 주석에 같은 글을 쓰면 걸리니 문구를 바꾼다.
   - `lenient().when(…)`은 막지 않는다. BDDMockito에는 lenient 스텁이 없다.
   - `inOrder.verify(…)`는 변수 이름을 알 수 없어 막지 못하므로 리뷰가 본다.

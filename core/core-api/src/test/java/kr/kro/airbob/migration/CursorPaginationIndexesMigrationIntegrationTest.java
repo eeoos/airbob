@@ -14,6 +14,7 @@ import java.util.Map;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -21,6 +22,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
 @DisplayName("V33 커서 페이지네이션 인덱스 마이그레이션")
+@Tag("context")
 class CursorPaginationIndexesMigrationIntegrationTest {
 
 	private static final Map<String, List<String>> NEW_INDEXES = Map.of(

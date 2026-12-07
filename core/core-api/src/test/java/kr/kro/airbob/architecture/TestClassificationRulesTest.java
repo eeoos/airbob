@@ -2,8 +2,9 @@ package kr.kro.airbob.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
+import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.platform.commons.support.AnnotationSupport;
@@ -23,7 +24,7 @@ import kr.kro.airbob.ContextTest;
 
 /**
  * core-api 테스트 분류 규칙, 상세는 docs/development/coding-convention.md("테스트")
- * 스프링 테스트 컨텍스트를 띄우는 테스트는 context 태그로 unitTest에서 빠지고 contextTest에서 실행
+ * 스프링 컨텍스트나 Testcontainers 컨테이너를 띄우는 테스트는 context 태그로 unitTest에서 빠지고 contextTest에서 실행
  * {@link TestClassificationRulesFixtureTest}의 위반 픽스처는 제외
  */
 @AnalyzeClasses(packages = ArchitectureSlices.ROOT_PACKAGE, importOptions = ImportOption.OnlyIncludeTests.class,
@@ -44,32 +45,42 @@ class TestClassificationRulesTest {
 		"org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest",
 		"org.springframework.boot.test.autoconfigure.data.redis.DataRedisTest",
 		"org.springframework.test.context.junit.jupiter.SpringJUnitConfig");
+	/** 테스트 코드가 직접 스프링 컨텍스트를 띄우는 클래스 */
+	private static final Set<String> CONTEXT_FACTORIES = Set.of(
+		"org.springframework.boot.test.context.runner.ApplicationContextRunner",
+		"org.springframework.boot.test.context.runner.WebApplicationContextRunner",
+		"org.springframework.context.annotation.AnnotationConfigApplicationContext");
+	private static final String TESTCONTAINERS_PACKAGE = "org.testcontainers.";
 
 	@ArchTest
 	static final ArchRule springBootTestsExtendContextTest = springBootTestsExtendContextTestIn(
 		notClassificationFixtures());
 
 	@ArchTest
-	static final ArchRule springContextTestsAreTaggedContext = springContextTestsAreTaggedContextIn(
-		notClassificationFixtures());
+	static final ArchRule contextTestsAreTaggedContext = contextTestsAreTaggedContextIn(notClassificationFixtures());
 
+	/** 공통 설정을 담은 합성 어노테이션 선언은 제외, 그것을 쓰는 테스트가 대상 */
 	static ArchRule springBootTestsExtendContextTestIn(DescribedPredicate<? super JavaClass> scope) {
 		return classes()
-			.that().areAnnotatedWith(SPRING_BOOT_TEST).and(notRestDocs()).and(scope)
+			.that().areAnnotatedWith(SPRING_BOOT_TEST).and().areNotAnnotations().and(notRestDocs()).and(scope)
 			.should().beAssignableTo(ContextTest.class)
 			.as("@SpringBootTest classes outside REST Docs tests should extend ContextTest");
 	}
 
-	static ArchRule springContextTestsAreTaggedContextIn(DescribedPredicate<? super JavaClass> scope) {
+	static ArchRule contextTestsAreTaggedContextIn(DescribedPredicate<? super JavaClass> scope) {
 		return classes()
-			.that(startSpringTestContexts()).and(notRestDocs()).and(scope)
+			.that(startSpringContextsOrContainers()).and().areNotAnnotations().and(notRestDocs()).and(scope)
 			.should(beTagged(CONTEXT_TAG))
-			.as("classes that start a Spring test context should be tagged " + CONTEXT_TAG);
+			.as("classes that start a Spring context or a Testcontainers container should be tagged " + CONTEXT_TAG);
 	}
 
-	private static DescribedPredicate<JavaClass> startSpringTestContexts() {
-		return DescribedPredicate.describe("start a Spring test context",
-			javaClass -> SPRING_CONTEXT_TESTS.stream().anyMatch(javaClass::isAnnotatedWith));
+	/** 스프링 테스트 어노테이션, 컨텍스트를 직접 만드는 클래스, Testcontainers 중 하나를 쓰는 클래스 */
+	private static DescribedPredicate<JavaClass> startSpringContextsOrContainers() {
+		return DescribedPredicate.describe("start a Spring context or a Testcontainers container",
+			javaClass -> SPRING_CONTEXT_TESTS.stream().anyMatch(javaClass::isAnnotatedWith)
+				|| javaClass.getDirectDependenciesFromSelf().stream()
+					.map(dependency -> dependency.getTargetClass().getName())
+					.anyMatch(name -> CONTEXT_FACTORIES.contains(name) || name.startsWith(TESTCONTAINERS_PACKAGE)));
 	}
 
 	private static DescribedPredicate<JavaClass> notRestDocs() {
@@ -83,20 +94,25 @@ class TestClassificationRulesTest {
 			public void check(JavaClass javaClass, ConditionEvents events) {
 				boolean tagged = tagsOf(javaClass).contains(tag);
 				events.add(new SimpleConditionEvent(javaClass, tagged, javaClass.getName()
-					+ (tagged ? " is tagged " : " starts a Spring test context but is not tagged ") + tag));
+					+ (tagged ? " is tagged " : " starts a Spring context or a container but is not tagged ") + tag));
 			}
 		};
 	}
 
 	/**
 	 * JUnit과 같은 방식으로 읽은 태그
-	 * @Tag는 @Inherited라 상위 클래스의 태그도 포함, @Tags 컨테이너도 읽음
+	 * 상위 클래스가 단 태그(Tag 어노테이션은 상속됨), Tags 컨테이너, 감싸는 클래스의 태그(Nested 클래스처럼)까지 포함
 	 * 라이브러리 클래스는 가져오지 않으므로(archunit.properties) 테스트 클래스패스의 클래스를 직접 읽음
 	 */
 	static Set<String> tagsOf(JavaClass javaClass) {
-		return AnnotationSupport.findRepeatableAnnotations(javaClass.reflect(), Tag.class).stream()
-			.map(Tag::value)
-			.collect(Collectors.toSet());
+		Set<String> tags = new HashSet<>();
+		Optional<JavaClass> current = Optional.of(javaClass);
+		while (current.isPresent()) {
+			AnnotationSupport.findRepeatableAnnotations(current.get().reflect(), Tag.class)
+				.forEach(tag -> tags.add(tag.value()));
+			current = current.get().getEnclosingClass();
+		}
+		return tags;
 	}
 
 	private static DescribedPredicate<JavaClass> notClassificationFixtures() {

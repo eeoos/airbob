@@ -15,6 +15,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -55,6 +56,7 @@ import kr.kro.airbob.core.support.context.UserContext;
 // 실제 MVC, 인증, 세션 저장소, Redis 직렬화를 거침
 // MySQL Repository만 목
 @Testcontainers
+@Tag("context")
 class AuthSessionLifecycleIntegrationTest {
 	private static final String EMAIL = "docs@example.invalid";
 	private static final String PASSWORD = "example-password";

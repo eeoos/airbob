@@ -14,6 +14,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
@@ -34,6 +35,7 @@ import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRe
 
 @Testcontainers
 @DisplayName("숙소 상세 캐시 조회·무효화 경합 통합 테스트")
+@Tag("context")
 class AccommodationDetailCacheInvalidationRaceIntegrationTest {
 
 	private static final String CACHE_KEY = "airbob:cache:accommodation-detail:v1:{1}";

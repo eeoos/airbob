@@ -14,12 +14,14 @@ import java.time.LocalDateTime;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
+@Tag("context")
 class CouponPeriodMigrationIntegrationTest {
 
 	private static final LocalDateTime LEGACY_START = LocalDateTime.of(2026, 7, 18, 10, 0);

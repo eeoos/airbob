@@ -47,7 +47,7 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 	}
 
 	// 템플릿처럼 JUnit 태그로 테스트를 나눠 실행하는 태스크
-	// context: 스프링 테스트 컨텍스트를 띄우는 테스트, develop: 외부 시스템이 필요한 테스트, restdocs: 문서 테스트(core-api)
+	// context: 스프링 컨텍스트나 Testcontainers 컨테이너를 띄우는 테스트, develop: 외부 시스템이 필요한 테스트, restdocs: 문서 테스트(core-api)
 	// test(build·CI·Stop 훅)는 develop과 restdocs 말고 모두 실행, 아래 태스크는 check에 연결하지 않음
 	tasks.named('test') {
 		useJUnitPlatform {
@@ -56,7 +56,7 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 	}
 	tasks.register('unitTest', Test) {
 		group = 'verification'
-		description = 'Run the tests that start no Spring test context (no context, develop or restdocs tag).'
+		description = 'Run the tests that start neither a Spring context nor a container (no context, develop or restdocs tag).'
 		testClassesDirs = sourceSets.test.output.classesDirs
 		classpath = sourceSets.test.runtimeClasspath
 		useJUnitPlatform {
@@ -65,7 +65,7 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 	}
 	tasks.register('contextTest', Test) {
 		group = 'verification'
-		description = 'Run the tests that start a Spring test context (context tag, REST Docs tests excluded).'
+		description = 'Run the tests that start a Spring context or a container (context tag, REST Docs tests excluded).'
 		testClassesDirs = sourceSets.test.output.classesDirs
 		classpath = sourceSets.test.runtimeClasspath
 		useJUnitPlatform {

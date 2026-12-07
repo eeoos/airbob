@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -18,6 +19,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxCleanupService;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.scheduling.OutboxCleanupScheduler;
 
+@Tag("context")
 class OutboxCleanupConfigurationTest {
 
 	private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()

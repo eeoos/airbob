@@ -8,7 +8,7 @@ paths:
 The rules and their reasons are in `docs/development/coding-convention.md`. The build already fails on
 formatting, the code rules (`CodingRulesTest`), most naming rules (`NamingRulesTest`, `TestNamingRulesTest`,
 and the Spotless lint on test method names), the test mock APIs (Spotless), and the `context` tag on tests that
-start a Spring test context (`TestClassificationRulesTest`). This file lists only what
+start a Spring context or a container (`TestClassificationRulesTest`). This file lists only what
 review checks.
 
 ## Names
@@ -78,8 +78,9 @@ Apply these to code you write or change; existing code is not rewritten for them
 
 ## Tests
 
-- A test that starts a Spring test context through an annotation outside `TestClassificationRulesTest`'s list
-  also carries the `context` tag (a `@SpringBootTest` test extends `ContextTest`).
+- A test that starts a Spring context or a Testcontainers container in a way `TestClassificationRulesTest` does not
+  detect (its annotation list, context classes, and `org.testcontainers` dependencies) also carries the `context`
+  tag (a `@SpringBootTest` test extends `ContextTest`).
 - Mock with BDDMockito: `given(...).willReturn(...)`, `willThrow(...).given(mock)`, `then(mock).should()`,
   `then(mock).shouldHaveNoInteractions()`, and `then(mock).should(inOrder)` instead of `inOrder.verify(...)`.
   Keep `lenient().when(...)`, which has no BDDMockito form.

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
 import java.lang.reflect.Method;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -19,6 +20,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AccommodationInventorySeedScheduler")
+@Tag("context")
 class AccommodationInventorySeedSchedulerTest {
 
 	@Mock

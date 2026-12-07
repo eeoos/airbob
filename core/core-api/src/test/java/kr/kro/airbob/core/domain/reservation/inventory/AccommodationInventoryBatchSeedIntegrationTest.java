@@ -25,6 +25,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,6 +47,7 @@ import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 
 @Testcontainers
 @DisplayName("MySQL 8.4 inventory batch seed and retention")
+@Tag("context")
 class AccommodationInventoryBatchSeedIntegrationTest {
 
 	private static final int HOSTS = 1_000;

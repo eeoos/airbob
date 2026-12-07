@@ -21,6 +21,7 @@ import org.elasticsearch.client.RestClient;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.testcontainers.containers.GenericContainer;
@@ -46,6 +47,7 @@ import kr.kro.airbob.core.domain.search.infrastructure.elasticsearch.Elasticsear
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
 
 @Testcontainers
+@Tag("context")
 class AccommodationSearchContractIntegrationTest {
 
 	// 배포와 같은 고정 버전·Nori 플러그인·매핑으로 실제 검색 연산을 검증한다.
