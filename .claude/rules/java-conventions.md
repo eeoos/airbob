@@ -7,7 +7,8 @@ paths:
 
 The rules and their reasons are in `docs/development/coding-convention.md`. The build already fails on
 formatting, the code rules (`CodingRulesTest`), most naming rules (`NamingRulesTest`, `TestNamingRulesTest`,
-and the Spotless lint on test method names), and the test mock APIs (Spotless). This file lists only what
+and the Spotless lint on test method names), the test mock APIs (Spotless), and the `context` tag on tests that
+start a Spring context or a container (`TestClassificationRulesTest`). This file lists only what
 review checks.
 
 ## Names
@@ -77,6 +78,16 @@ Apply these to code you write or change; existing code is not rewritten for them
 
 ## Tests
 
+- A test that starts a Spring context or a Testcontainers container in a way `TestClassificationRulesTest` does not
+  detect (its annotation list, context classes, and `org.testcontainers` dependencies) also carries the `context`
+  tag (a `@SpringBootTest` test extends `ContextTest`). Tests with the `restdocs` tag (REST Docs tests) are
+  left out of this classification.
+- The `context` tag check applies enclosing tags to a class with a direct `@Nested` or with no test methods it
+  recognizes (directly annotated `@Test` and the like, inherited ones included). Review that the tag reaches the
+  test itself for a runnable static nested class that holds only `@Nested` tests, a static nested class whose
+  tests use only a composed `@Test`, an inner class marked with a composed `@Nested` that has recognized test
+  methods, and a `static` class marked `@Nested` (none among the tests JUnit ran when the check was added,
+  private rule fixtures aside).
 - Mock with BDDMockito: `given(...).willReturn(...)`, `willThrow(...).given(mock)`, `then(mock).should()`,
   `then(mock).shouldHaveNoInteractions()`, and `then(mock).should(inOrder)` instead of `inOrder.verify(...)`.
   Keep `lenient().when(...)`, which has no BDDMockito form.

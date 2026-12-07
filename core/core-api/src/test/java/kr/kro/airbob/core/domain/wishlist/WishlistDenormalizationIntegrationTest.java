@@ -21,6 +21,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
@@ -33,7 +34,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("위시리스트 반정규화(개수/대표 썸네일) 통합 테스트")
 @MockElasticsearchAndS3
-class WishlistDenormalizationIntegrationTest {
+class WishlistDenormalizationIntegrationTest extends ContextTest {
 
 	@Autowired
 	private WishlistService wishlistService;

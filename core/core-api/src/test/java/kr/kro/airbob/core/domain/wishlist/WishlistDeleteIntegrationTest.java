@@ -30,6 +30,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import jakarta.persistence.EntityManager;
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -48,7 +49,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("위시리스트 벌크 삭제 MySQL 통합 테스트")
 @MockElasticsearchAndS3
-class WishlistDeleteIntegrationTest {
+class WishlistDeleteIntegrationTest extends ContextTest {
 
 	@Container
 	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")

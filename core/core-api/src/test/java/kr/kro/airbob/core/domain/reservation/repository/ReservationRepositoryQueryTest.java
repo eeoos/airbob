@@ -15,6 +15,7 @@ import java.util.Map;
 
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -57,6 +58,7 @@ import kr.kro.airbob.core.domain.reservation.ReservationDateRange;
 import kr.kro.airbob.core.domain.reservation.ReservationFilterType;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 
+@Tag("context")
 @DataJpaTest
 @Testcontainers
 @ActiveProfiles("test")

@@ -13,7 +13,9 @@ state. The README, `docs/` and `scripts/README.md` are written in Korean.
   `./gradlew spotlessApply` fixes formatting but not the lint bans; change those by hand. The Stop hook
   runs `spotlessCheck`; the edit hook does not. Do not change the formatter XML or the `eclipse-formatter`
   version; upgrading the formatter follows `docs/development/coding-convention.md` (a formatting-only commit).
-- `./gradlew test` needs Docker running (Testcontainers).
+- `./gradlew test` needs Docker running (Testcontainers). `./gradlew unitTest` runs only the tests that start
+  neither a Spring context nor a container (no Docker); `contextTest` runs those that do (`context` tag). `test`
+  stays the full run that CI uses.
 - Datasource and AWS credentials come from environment variables (`SPRING_DATASOURCE_*`, `AWS_*`,
   `CLOUDFRONT_DOMAIN`) supplied by `.env`.
 
@@ -38,8 +40,9 @@ ArchUnit tests in `core/core-api/src/test/java/kr/kro/airbob/architecture` enfor
 strictly for `kr.kro.airbob.core..` and freeze legacy violations (cross-domain repository use,
 domain cycles, entity → DTO/service) in `core/core-api/src/test/resources/archunit_store`. Never add
 entries to the store to make a new violation pass; fixing a violation prunes it, so commit the
-shrunk store with the fix. `CodingRulesTest`, `NamingRulesTest` and `TestNamingRulesTest` enforce the code and
-naming rules in `docs/development/coding-convention.md`; a failure message describes the broken rule.
+shrunk store with the fix. `CodingRulesTest`, `NamingRulesTest`, `TestNamingRulesTest` and
+`TestClassificationRulesTest` enforce the code, naming and test classification rules in
+`docs/development/coding-convention.md`; a failure message describes the broken rule.
 `.claude/rules/java-conventions.md` lists what only review checks. Rules are written only in the convention
 document; when you add or change one, update the places its "규칙을 바꿀 때" section lists.
 

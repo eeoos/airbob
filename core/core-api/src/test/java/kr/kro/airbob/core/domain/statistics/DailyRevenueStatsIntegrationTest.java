@@ -23,6 +23,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @Testcontainers
@@ -33,7 +34,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("일일 매출 사전집계(daily_revenue_stats) 통합 테스트")
 @MockElasticsearchAndS3
-class DailyRevenueStatsIntegrationTest {
+class DailyRevenueStatsIntegrationTest extends ContextTest {
 
 	@Autowired
 	private RevenueStatsService revenueStatsService;

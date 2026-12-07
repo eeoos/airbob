@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -20,6 +21,7 @@ import kr.kro.airbob.core.support.messaging.outbox.monitoring.JdbcOutboxHealthSn
 import kr.kro.airbob.core.support.messaging.outbox.monitoring.OutboxHealthSnapshot;
 
 @Testcontainers
+@Tag("context")
 class OperationalHealthSnapshotRepositoryIntegrationTest {
 
 	private static final Instant NOW = Instant.parse("2026-08-17T00:00:00Z");

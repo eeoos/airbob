@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -19,6 +20,7 @@ import kr.kro.airbob.core.domain.settlement.HostSettlementDetail;
 import kr.kro.airbob.core.domain.settlement.Settlement;
 import kr.kro.airbob.core.domain.settlement.SettlementSummary;
 
+@Tag("context")
 @JsonTest
 @DisplayName("정산 응답 JSON 테스트")
 class SettlementResponseDtoJsonTest {

@@ -49,6 +49,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
@@ -62,7 +63,7 @@ import kr.kro.airbob.core.domain.review.ReviewService;
 @SpringBootTest(classes = ReviewUploadHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class ReviewUploadHttpTest {
+class ReviewUploadHttpTest extends ContextTest {
 
 	private static final int MIB = 1024 * 1024;
 	private static final String BOUNDARY = "airbob-documentation-multipart-boundary";

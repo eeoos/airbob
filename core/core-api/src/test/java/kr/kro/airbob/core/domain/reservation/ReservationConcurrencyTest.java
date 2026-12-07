@@ -43,6 +43,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
@@ -87,7 +88,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @Import(ReservationConcurrencyTest.FixedClockConfiguration.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @MockElasticsearchAndS3
-class ReservationConcurrencyTest {
+class ReservationConcurrencyTest extends ContextTest {
 
 	private static final int THREAD_COUNT = 50;
 	private static final int SAME_DATE_REQUEST_COUNT = 300;

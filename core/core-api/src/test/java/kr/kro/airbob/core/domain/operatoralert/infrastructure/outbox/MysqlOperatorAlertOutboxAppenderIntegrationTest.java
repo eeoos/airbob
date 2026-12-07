@@ -17,6 +17,7 @@ import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -46,6 +47,7 @@ import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 
 @Testcontainers
+@Tag("context")
 @SpringJUnitConfig(MysqlOperatorAlertOutboxAppenderIntegrationTest.TestConfiguration.class)
 @DisplayName("operator alert atomic outbox append")
 class MysqlOperatorAlertOutboxAppenderIntegrationTest {

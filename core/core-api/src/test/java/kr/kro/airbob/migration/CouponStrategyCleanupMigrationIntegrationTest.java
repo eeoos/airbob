@@ -8,12 +8,14 @@ import java.sql.SQLException;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
+@Tag("context")
 class CouponStrategyCleanupMigrationIntegrationTest {
 	@Container
 	static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11");

@@ -49,6 +49,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
@@ -96,7 +97,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("실제 MySQL 예약 hold 해제와 V1 결제 시도 경계")
 @MockElasticsearchAndS3
-class ReservationHoldPaymentAttemptIntegrationTest {
+class ReservationHoldPaymentAttemptIntegrationTest extends ContextTest {
 
 	private static final Instant NOW = Instant.parse("2026-08-25T03:00:00Z");
 	private static final String TIME_ZONE_ID = "Asia/Seoul";

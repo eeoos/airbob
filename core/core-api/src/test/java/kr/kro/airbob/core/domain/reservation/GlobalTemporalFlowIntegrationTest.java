@@ -62,6 +62,7 @@ import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationCommandController;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationGuestController;
@@ -102,7 +103,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @Execution(ExecutionMode.SAME_THREAD)
 @DisplayName("MySQL 8.4 시간 경계: 견적·checkout·날짜 재고·상세·검색 원본")
 @MockElasticsearchAndS3
-class GlobalTemporalFlowIntegrationTest {
+class GlobalTemporalFlowIntegrationTest extends ContextTest {
 
 	private static final Instant INITIAL_NOW = Instant.parse("2026-11-15T07:30:00Z");
 

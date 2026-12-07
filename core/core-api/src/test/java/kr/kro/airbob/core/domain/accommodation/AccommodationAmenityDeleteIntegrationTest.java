@@ -38,6 +38,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import jakarta.persistence.EntityManager;
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequestDto;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequestDto;
@@ -65,7 +66,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("편의시설 벌크 삭제 및 숙소 수정 MySQL 통합 테스트")
 @MockElasticsearchAndS3
-class AccommodationAmenityDeleteIntegrationTest {
+class AccommodationAmenityDeleteIntegrationTest extends ContextTest {
 	private static final String INACTIVE_AMENITY_CODE = "INACTIVE_TEST_AMENITY";
 
 	@Container

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.kafka.ConcurrentKafkaListenerContainerFactoryConfigurer;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
@@ -17,6 +18,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 
 @DisplayName("공통 integration-event Kafka 설정")
+@Tag("context")
 class MessagingKafkaConfigurationTest {
 
 	private final MessagingKafkaConfiguration configuration = new MessagingKafkaConfiguration();

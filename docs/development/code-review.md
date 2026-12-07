@@ -16,7 +16,7 @@ airbob의 변경은 대부분 AI 코딩 에이전트(Claude Code)가 작성한�
 
 ## 지적하지 않는 것
 
-- CI가 이미 강제하는 것: 컴파일, 테스트 통과, ArchUnit(계층·코드·이름 규칙), Spotless(포매팅과 lint), REST Docs(문서화 누락과 문서에 없는 필드), `scripts/ci/contracts.py`, 커밋 제목 검사(`scripts/ci/commit_messages.py`), GitHub Action의 SHA 고정. 장치 목록은 [AI 변경 검증](ai-change-verification.md)에, 코딩 규칙의 세부는 [코딩 컨벤션](coding-convention.md)에 있다
+- CI가 이미 강제하는 것: 컴파일, 테스트 통과, ArchUnit(계층·코드·이름 규칙, 테스트 분류), Spotless(포매팅과 lint), REST Docs(문서화 누락과 문서에 없는 필드), `scripts/ci/contracts.py`, 커밋 제목 검사(`scripts/ci/commit_messages.py`), GitHub Action의 SHA 고정. 장치 목록은 [AI 변경 검증](ai-change-verification.md)에, 코딩 규칙의 세부는 [코딩 컨벤션](coding-convention.md)에 있다
 - 비현실적인 전제가 있어야 일어나는 경로
   - 외부 API가 계약과 다른 응답을 보내는 경우(예: 정수 필드에 `null`)
   - 러너나 플랫폼의 비정상 동작(예: 러너가 제공한 파일에 쓰지 못함)

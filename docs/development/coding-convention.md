@@ -10,7 +10,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 | 코드 규칙 | 아래 [코드 규칙](#코드-규칙) | ArchUnit `CodingRulesTest`, 테스트의 단언 API 제한은 Spotless |
 | 이름 | 아래 [이름](#이름) | ArchUnit `NamingRulesTest`·`TestNamingRulesTest`, 테스트 메서드 이름은 Spotless, 나머지는 리뷰 |
 | 설계 | 아래 [설계](#설계) | 엔티티의 public setter 금지는 ArchUnit `CodingRulesTest`, 나머지는 리뷰 |
-| 테스트 | 아래 [테스트](#테스트) | 목 API 제한은 Spotless, 나머지는 리뷰 |
+| 테스트 | 아래 [테스트](#테스트) | 목 API 제한은 Spotless, 테스트 분류(`context` 태그)는 ArchUnit `TestClassificationRulesTest`, 나머지는 리뷰 |
 | 커밋 메시지 | 아래 [커밋 메시지](#커밋-메시지) | CI `scope` 잡의 `scripts/ci/commit_messages.py`(형식). 개조식은 검사하지 않음 |
 
 ## 규칙을 바꿀 때
@@ -228,11 +228,22 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 스프링 테스트의 목 빈은 `@MockitoBean`·`@MockitoSpyBean`으로 만든다 | `@MockitoBean` 35, `@MockBean` 0 | `@MockBean`·`@SpyBean`은 Spotless |
 | 새 테스트에는 동작을 설명하는 한국어 `@DisplayName`을 붙인다 | 테스트 메서드 1,623개 중 약 1,055개, 한국어 997·영어만 58(사용자 결정) | 리뷰 |
 | 범위에 맞는 테스트를 쓴다. 단위는 `@ExtendWith(MockitoExtension.class)`, 쿼리는 `@DataJpaTest`, 여러 계층과 MySQL 계약은 `@SpringBootTest`와 Testcontainers로 한다 | `MockitoExtension` 76, `@DataJpaTest` 33, `@SpringBootTest` 26개 파일 | 리뷰 |
+| 스프링 컨텍스트나 Testcontainers 컨테이너를 띄우는 테스트는 `context` 태그를 단다. `@SpringBootTest`는 `ContextTest`를 상속하고(자기 `@SpringBootTest` 설정은 그대로 둔다), 그 밖에는 `@Tag("context")`를 붙인다. 슬라이스(`@DataJpaTest`, `@JdbcTest`, `@JsonTest`, `@SpringJUnitConfig` 등), 코드에서 직접 띄우는 컨텍스트(`ApplicationContextRunner`, `AnnotationConfigApplicationContext`), 스프링 없이 컨테이너만 쓰는 테스트(마이그레이션 검증 등)가 대상이다. REST Docs 문서 테스트는 `restdocs` 태그로 따로 돈다 | `@SpringBootTest` 25, 슬라이스 53, 직접 띄우는 컨텍스트·컨테이너 37개 파일(2026-12-07 템플릿대로 도입, 대상 범위는 사용자 결정) | ArchUnit `TestClassificationRulesTest`(위 어노테이션, 위 컨텍스트 클래스, `org.testcontainers` 의존). 그 밖의 방식으로 띄우는 테스트는 리뷰 |
 | 비동기 결과는 Awaitility로 기다린다. 고정 `Thread.sleep`으로 기다리지 않는다 | Awaitility 8, `Thread.sleep` 4개 파일(폴링 루프) | 리뷰 |
 | 클라이언트에 오류 코드로 알리는 실패는 예외 클래스가 아니라 `ErrorType`으로 단언한다: `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))` | 예외 클래스 단언 `isInstanceOf` 215·`getErrorCode` 43곳(2026-12-05 템플릿 예외 방식으로 바꾸며 사용자 결정, 같은 날 모두 바꿈) | 리뷰 |
 | `@Nested`와 given/when/then 주석은 선택이다 | `@Nested` 7, 주석 6개 파일 | — |
 
 - **BDDMockito로 통일한 이유.** 테스트를 준비·실행·검증 순서로 읽히게 한다. 다수 관행이기도 했다. 기존 Mockito 코드는 이 규칙을 넣으며 함께 바꿨다(70개 파일, 동작 불변).
+- **테스트를 태그로 나누는 이유.** 템플릿(team-dodn/spring-boot-java-template)처럼 태그로 나눠 돌린다. `./gradlew unitTest`는 스프링 컨텍스트도 컨테이너도 띄우지 않는 테스트만(Docker 없이 실행), `contextTest`는 둘 중 하나를 띄우는 테스트만, `developTest`는 외부 시스템이 필요한 테스트(`develop` 태그, 지금은 없음)만 돌린다. `test`(build·CI·Stop 훅)는 지금처럼 `develop`과 `restdocs` 말고 모두 돌리고, 새 태스크는 `check`에 연결하지 않는다.
+  - 템플릿의 `context`는 스프링 컨텍스트 테스트만 뜻하지만, airbob에는 스프링 없이 Testcontainers만 쓰는 테스트(마이그레이션 검증 등)가 있어 함께 묶었다. 그래야 `unitTest`가 Docker 없이 빨리 도는 테스트로 남는다(2026-12-07 사용자 결정).
+  - 태그를 빠뜨리면 컨텍스트나 컨테이너 테스트가 조용히 `unitTest`에 섞이므로 ArchUnit이 막는다. 검사 범위는 core-api의 test이고(다른 모듈의 테스트는 지금 컨텍스트·컨테이너를 쓰지 않는다), 태그는 JUnit과 같은 방식으로 읽는다. 상위 클래스의 태그와 `@Tags` 컨테이너를 포함하고, 감싸는 클래스의 태그는 `@Nested` 클래스와 테스트를 실행하지 않는 중첩 클래스(익명 컨테이너 클래스, 설정 도우미)만 받는다. 따로 실행되는 정적 중첩 테스트 클래스는 받지 않는다. 공통 설정을 담은 합성 어노테이션 선언은 대상이 아니고, 그 어노테이션을 쓰는 테스트가 대상이다(메타 어노테이션까지 본다).
+  - 규칙의 시험은 `TestClassificationRulesFixtureTest`가 맡는다. 검사하는 슬라이스와 컨텍스트 클래스마다의 누락, 코드에서 띄우는 컨테이너, 태그를 직접·컨테이너·상속으로 단 경우, 감싸는 클래스의 태그를 받는 경우와 받지 않는 경우, 문서 테스트 제외, 합성 어노테이션을 쓰는 테스트를 본다.
+  - 감싸는 클래스의 태그는 JUnit 탐색을 그대로 흉내 내지 않고 이 저장소가 쓰는 구조까지만 맞췄다. 최상위 테스트 클래스, 일반 `@Nested` 내부 클래스, 테스트를 실행하지 않는 중첩 도우미(익명 컨테이너 클래스, 설정 클래스)다. 흉내 낼수록 경계 사례가 이어졌기 때문이다(2026-12-07 사용자 결정, [이름](#이름)의 테스트 클래스 규칙과 같은 이유).
+    - 검사기는 직접 붙은 `@Nested`가 있거나, 알아보는 테스트 메서드(직접 붙은 `@Test` 계열, 상속 포함)가 없는 클래스에 바깥 태그를 적용한다.
+    - 놓치는 곳(리뷰가 본다, 도입할 때 JUnit이 실행하는 테스트 기준 모두 0개, `private` 규칙 픽스처 제외)
+      - 테스트 메서드 없이 `@Nested` 자식만 가진 정적 중첩 클래스: 도우미로 보고 바깥 태그를 적용하지만, 실행 가능한 정적 중첩 클래스이면 JUnit은 따로 실행한다.
+      - `@Test`를 붙여 만든 합성 어노테이션만 쓰는 정적 중첩 클래스: 같은 이유로 바깥 태그를 적용한다.
+      - `@Nested`를 붙여 만든 합성 어노테이션을 쓴 내부 클래스에 알아보는 테스트 메서드가 있으면 바깥 태그를 받지 못한 것으로 판정한다. `static` 클래스에 직접 붙인 `@Nested`는 받은 것으로 판정한다. JUnit은 둘 다 반대다.
 - **Spotless가 보는 것.** test 소스에서 접두어 없는 `when(`·`verify(`·`doThrow(` 같은 호출과 `Mockito.when(` 같은 호출을 막는다. 주석에 같은 글을 쓰면 걸리니 문구를 바꾼다.
   - `lenient().when(…)`은 막지 않는다. BDDMockito에는 lenient 스텁이 없다.
   - `inOrder.verify(…)`는 변수 이름을 알 수 없어 막지 못하므로 리뷰가 본다.

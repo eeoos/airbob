@@ -49,6 +49,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
 import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
@@ -83,7 +84,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("실제 MySQL 예약 견적·V1 checkout 흐름")
 @MockElasticsearchAndS3
-class ReservationQuoteFlowIntegrationTest {
+class ReservationQuoteFlowIntegrationTest extends ContextTest {
 
 	private static final Instant NOW = Instant.parse("2026-08-25T03:00:00Z");
 	private static final String TIME_ZONE_ID = "Asia/Seoul";

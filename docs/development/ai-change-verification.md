@@ -30,7 +30,7 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 | PR CI | `scripts/ci/commit_messages.py`: PR의 머지가 아닌 커밋의 제목 형식([코딩 컨벤션](coding-convention.md#커밋-메시지)) | 계약 검사 | CI 실패 |
 | PR CI | `scripts/ci/scope.py`와 `check_result.py`: 변경에 맞는 검사를 고르고, 선택한 검사가 실패·취소·누락되면 필수 검사 `CI result`를 실패시킨다 | 계약 검사 | CI 실패 |
 | PR CI | 테스트 1,968개: core-api 1,865, API 문서 85, client 모듈 18 (2026-11-24 기준) | 테스트 | CI 실패 |
-| PR CI | ArchUnit: 엄격 계층 규칙, 동결 규칙(기록된 위반 외에 새 위반이 생기면 실패), 코드·이름 규칙([코딩 컨벤션](coding-convention.md)) | 계약 검사 | CI 실패 |
+| PR CI | ArchUnit: 엄격 계층 규칙, 동결 규칙(기록된 위반 외에 새 위반이 생기면 실패), 코드·이름 규칙, 테스트 분류(`context` 태그)([코딩 컨벤션](coding-convention.md)) | 계약 검사 | CI 실패 |
 | PR CI | Spotless `spotlessCheck`: 네이버 컨벤션 포매팅과 lint([코딩 컨벤션](coding-convention.md)) | 계약 검사 | CI 실패 |
 | PR CI | Spring REST Docs(`restDocsTest`·`restDocsCoverageTest`·`asciidoctor`): 모든 `/api/v1` API와 핸들러가 읽는 요청 입력의 문서화(`ApiDocumentationCoverageTest`), 문서에 없는 요청·응답 필드, 없는 스니펫 include, 공통 오류 일괄 검사(`CommonErrorsDocumentationTest`), `bootJar`의 문서 포함 | 계약 검사 | CI 실패 |
 | PR CI | 쿼리 수 고정 테스트: 예약 상세 SQL 1개(`ReservationPaymentReadQueryIntegrationTest`), 숙소 상세 쿼리 수 등 | 측정 | CI 실패 |

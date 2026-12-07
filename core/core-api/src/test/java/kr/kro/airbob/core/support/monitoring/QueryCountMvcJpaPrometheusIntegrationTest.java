@@ -38,6 +38,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.config.WebMvcConfiguration;
 import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
@@ -56,7 +57,7 @@ import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("MVC-JPA-Prometheus 쿼리 카운트 통합 테스트")
-class QueryCountMvcJpaPrometheusIntegrationTest {
+class QueryCountMvcJpaPrometheusIntegrationTest extends ContextTest {
 
 	private static final String ROUTE_TEMPLATE = "/monitoring-test/members/{memberId}";
 

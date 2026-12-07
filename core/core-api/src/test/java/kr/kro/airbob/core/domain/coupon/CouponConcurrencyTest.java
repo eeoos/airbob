@@ -33,6 +33,7 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
@@ -49,7 +50,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @MockElasticsearchAndS3
-class CouponConcurrencyTest {
+class CouponConcurrencyTest extends ContextTest {
 	@Container
 	static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11");
 	@Container

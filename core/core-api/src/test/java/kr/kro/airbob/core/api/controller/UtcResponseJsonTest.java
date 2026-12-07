@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -18,6 +19,7 @@ import kr.kro.airbob.core.api.controller.v1.review.response.ReviewResponseDto;
 import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistAccommodationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
 
+@Tag("context")
 @JsonTest
 @DisplayName("절대 시각 API 응답 계약 테스트")
 class UtcResponseJsonTest {

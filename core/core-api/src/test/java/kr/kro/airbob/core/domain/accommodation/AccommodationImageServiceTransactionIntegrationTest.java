@@ -15,6 +15,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ import kr.kro.airbob.core.domain.image.ImageStorageTransactionEventListener;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 
+@Tag("context")
 @SpringJUnitConfig(AccommodationImageServiceTransactionIntegrationTest.TestConfiguration.class)
 @DisplayName("숙소 이미지 서비스 트랜잭션 통합 테스트")
 class AccommodationImageServiceTransactionIntegrationTest {

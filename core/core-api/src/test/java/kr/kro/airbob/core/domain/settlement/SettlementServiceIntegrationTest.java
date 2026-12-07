@@ -24,6 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.controller.v1.settlement.response.SettlementResponseDto;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -35,7 +36,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("호스트 정산 서비스 통합 테스트")
 @MockElasticsearchAndS3
-class SettlementServiceIntegrationTest {
+class SettlementServiceIntegrationTest extends ContextTest {
 
 	@Autowired
 	private SettlementService settlementService;
