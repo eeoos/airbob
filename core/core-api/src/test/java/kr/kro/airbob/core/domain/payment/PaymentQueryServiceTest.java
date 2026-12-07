@@ -16,7 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentResponseDto;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.payment.repository.PaymentRepository;
 import kr.kro.airbob.core.domain.payment.repository.PaymentTransactionRepository;
@@ -92,7 +92,7 @@ class PaymentQueryServiceTest {
 				.willReturn(Optional.of(payment));
 
 			// when
-			PaymentResponse.PaymentInfo result = PaymentResponse.PaymentInfo
+			PaymentResponseDto.PaymentInfo result = PaymentResponseDto.PaymentInfo
 				.from(paymentQueryService.getPaymentByPaymentKey(paymentKey, memberId));
 
 			// then
@@ -141,7 +141,7 @@ class PaymentQueryServiceTest {
 				.willReturn(Optional.of(payment));
 
 			// when
-			PaymentResponse.PaymentInfo result = PaymentResponse.PaymentInfo
+			PaymentResponseDto.PaymentInfo result = PaymentResponseDto.PaymentInfo
 				.from(paymentQueryService.getPaymentByOrderId(orderId, memberId));
 
 			// then

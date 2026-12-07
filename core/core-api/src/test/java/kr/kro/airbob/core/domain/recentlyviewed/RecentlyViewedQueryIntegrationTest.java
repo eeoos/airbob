@@ -46,8 +46,8 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponse.RecentlyViewedAccommodationInfo;
-import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponse.RecentlyViewedAccommodationInfos;
+import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto.RecentlyViewedAccommodationInfo;
+import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
 

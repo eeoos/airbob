@@ -46,6 +46,10 @@ class NamingRulesTest {
 	private static final Set<String> BOOLEANS = Set.of("boolean", "java.lang.Boolean");
 	private static final String GET_MAPPING = "org.springframework.web.bind.annotation.GetMapping";
 	private static final String INTEGRATION_EVENT = "kr.kro.airbob.core.support.messaging.event.IntegrationEvent";
+	// 템플릿처럼 컨트롤러 요청·응답 DTO만 *RequestDto·*ResponseDto로 짓는 패키지
+	private static final String CONTROLLER_REQUEST_PACKAGES = "..api.controller..request..";
+	private static final String CONTROLLER_RESPONSE_PACKAGES = "..api.controller..response..";
+
 	/**
 	 * get 외의 조회 동사
 	 * Business 계층의 @Service 메서드는 이름만으로 조회인지 알 수 없어 이 목록으로 검사하고, 그 밖의 동사는 리뷰가 확인
@@ -83,8 +87,10 @@ class NamingRulesTest {
 
 	@ArchTest
 	static final ArchRule noDtoSuffix = noClasses()
+		.that().resideOutsideOfPackages(CONTROLLER_REQUEST_PACKAGES, CONTROLLER_RESPONSE_PACKAGES)
 		.should().haveSimpleNameEndingWith("Dto").orShould().haveSimpleNameEndingWith("DTO")
-		.as("classes should not be named *Dto; name the role (Request, Response, Condition, ...)");
+		.as("classes outside controller request and response packages should not be named *Dto; "
+			+ "name the role (Request, Response, Condition, ...)");
 
 	@ArchTest
 	static final ArchRule controllerNaming = classes()
@@ -112,15 +118,22 @@ class NamingRulesTest {
 
 	@ArchTest
 	static final ArchRule requestNaming = classes()
-		.that().resideInAPackage("..request..").and().areTopLevelClasses()
-		.should().haveSimpleNameEndingWith("Request")
-		.as("top-level classes in request packages should be named *Request");
+		.that().resideInAPackage(CONTROLLER_REQUEST_PACKAGES).and().areTopLevelClasses()
+		.should().haveSimpleNameEndingWith("RequestDto")
+		.as("top-level classes in controller request packages should be named *RequestDto");
 
 	@ArchTest
 	static final ArchRule responseNaming = classes()
-		.that().resideInAPackage("..response..").and().areTopLevelClasses()
+		.that().resideInAPackage(CONTROLLER_RESPONSE_PACKAGES).and().areTopLevelClasses()
+		.should().haveSimpleNameEndingWith("ResponseDto")
+		.as("top-level classes in controller response packages should be named *ResponseDto");
+
+	@ArchTest
+	static final ArchRule otherResponseNaming = classes()
+		.that().resideInAPackage("..response..").and().resideOutsideOfPackage(CONTROLLER_RESPONSE_PACKAGES)
+		.and().areTopLevelClasses()
 		.should().haveSimpleNameEndingWith("Response")
-		.as("top-level classes in response packages should be named *Response");
+		.as("top-level classes in other response packages should be named *Response");
 
 	@ArchTest
 	static final ArchRule integrationEventNaming = classes()

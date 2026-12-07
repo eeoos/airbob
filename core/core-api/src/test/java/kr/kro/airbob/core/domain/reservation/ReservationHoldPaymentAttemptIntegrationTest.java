@@ -49,11 +49,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Accepted;
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.Address;
@@ -204,16 +204,16 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@DisplayName("hold 해제가 먼저 커밋되면 대기하던 결제 승인은 상태 변경 없이 거절된다")
 	void releaseCommitsFirst_confirmationIsRejected() throws Exception {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Ready ready = createHold(0, coupon.getId(), "release-wins");
-		ReservationResponse.PaymentAttemptReady attempt = beginAttempt(ready);
+		ReservationResponseDto.Ready ready = createHold(0, coupon.getId(), "release-wins");
+		ReservationResponseDto.PaymentAttemptReady attempt = beginAttempt(ready);
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		CountDownLatch releasePrepared = new CountDownLatch(1);
 		CountDownLatch allowReleaseCommit = new CountDownLatch(1);
 
 		try {
-			Future<ReservationResponse.HoldRelease> release = executor
+			Future<ReservationResponseDto.HoldRelease> release = executor
 				.submit(() -> transactionTemplate.execute(status -> {
-					ReservationResponse.HoldRelease response = ReservationResponse.HoldRelease
+					ReservationResponseDto.HoldRelease response = ReservationResponseDto.HoldRelease
 						.from(holdCommandService.releaseHold(
 							ready.reservationUid(), guest.getId()));
 					releasePrepared.countDown();
@@ -223,7 +223,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			awaitPrepared(releasePrepared, release);
 
 			Future<Accepted> confirmation = executor
-				.submit(() -> PaymentOperationResponse.Accepted.from(paymentCommandService
+				.submit(() -> PaymentOperationResponseDto.Accepted.from(paymentCommandService
 					.requestConfirmation(confirmRequest(attempt, "release-wins-key").toConfirmation(), guest.getId())));
 			try {
 				assertBlocked(confirmation);
@@ -251,15 +251,15 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@DisplayName("결제 승인이 먼저 커밋되면 대기하던 hold 해제는 거절된다")
 	void confirmationCommitsFirst_releaseIsRejected() throws Exception {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Ready ready = createHold(0, coupon.getId(), "confirmation-wins");
-		ReservationResponse.PaymentAttemptReady attempt = beginAttempt(ready);
+		ReservationResponseDto.Ready ready = createHold(0, coupon.getId(), "confirmation-wins");
+		ReservationResponseDto.PaymentAttemptReady attempt = beginAttempt(ready);
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		CountDownLatch confirmationPrepared = new CountDownLatch(1);
 		CountDownLatch allowConfirmationCommit = new CountDownLatch(1);
 
 		try {
 			Future<Accepted> confirmation = executor.submit(() -> transactionTemplate.execute(status -> {
-				Accepted accepted = PaymentOperationResponse.Accepted.from(paymentCommandService.requestConfirmation(
+				Accepted accepted = PaymentOperationResponseDto.Accepted.from(paymentCommandService.requestConfirmation(
 					confirmRequest(attempt, "confirmation-wins-key").toConfirmation(), guest.getId()));
 				confirmationPrepared.countDown();
 				awaitRelease(allowConfirmationCommit);
@@ -267,8 +267,9 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			}));
 			awaitPrepared(confirmationPrepared, confirmation);
 
-			Future<ReservationResponse.HoldRelease> release = executor.submit(() -> ReservationResponse.HoldRelease
-				.from(holdCommandService.releaseHold(ready.reservationUid(), guest.getId())));
+			Future<ReservationResponseDto.HoldRelease> release = executor
+				.submit(() -> ReservationResponseDto.HoldRelease
+					.from(holdCommandService.releaseHold(ready.reservationUid(), guest.getId())));
 			try {
 				assertBlocked(release);
 			} finally {
@@ -295,7 +296,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@DisplayName("만료 cleanup이 먼저 잠그면 hold 해제는 커밋 뒤 멱등 응답으로 수렴한다")
 	void cleanupCommitsFirst_releaseReplaysExpiredState() throws Exception {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationResponse.Ready ready = createHold(0, coupon.getId(), "cleanup-wins");
+		ReservationResponseDto.Ready ready = createHold(0, coupon.getId(), "cleanup-wins");
 		clock.set(ready.holdExpiresAt());
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		CountDownLatch cleanupPrepared = new CountDownLatch(1);
@@ -310,8 +311,9 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			}));
 			awaitPrepared(cleanupPrepared, cleanup);
 
-			Future<ReservationResponse.HoldRelease> release = executor.submit(() -> ReservationResponse.HoldRelease
-				.from(holdCommandService.releaseHold(ready.reservationUid(), guest.getId())));
+			Future<ReservationResponseDto.HoldRelease> release = executor
+				.submit(() -> ReservationResponseDto.HoldRelease
+					.from(holdCommandService.releaseHold(ready.reservationUid(), guest.getId())));
 			try {
 				assertBlocked(release);
 			} finally {
@@ -319,7 +321,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			}
 
 			assertThat(cleanup.get(10, TimeUnit.SECONDS)).isOne();
-			ReservationResponse.HoldRelease replayed = release.get(10, TimeUnit.SECONDS);
+			ReservationResponseDto.HoldRelease replayed = release.get(10, TimeUnit.SECONDS);
 			assertThat(replayed.status()).isEqualTo(ReservationStatus.EXPIRED);
 			assertThat(replayed.releasedNow()).isFalse();
 		} finally {
@@ -336,7 +338,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@Test
 	@DisplayName("동시 결제 시작 요청은 하나의 미소비 토큰으로 수렴한다")
 	void concurrentBeginConvergesOnOneToken() throws InterruptedException {
-		ReservationResponse.Ready ready = createHold(0, null, "concurrent-begin");
+		ReservationResponseDto.Ready ready = createHold(0, null, "concurrent-begin");
 		int threadCount = 8;
 		ExecutorService executor = Executors.newFixedThreadPool(threadCount);
 		CountDownLatch prepared = new CountDownLatch(threadCount);
@@ -380,11 +382,11 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@Test
 	@DisplayName("최초 결제 시작은 정확히 90초 남으면 허용하고 89.999초면 거절하며 hold를 연장하지 않는다")
 	void beginHonorsExactCutoffWithoutExtendingHold() {
-		ReservationResponse.Ready exactBoundary = createHold(0, null, "exact-boundary");
-		ReservationResponse.Ready belowBoundary = createHold(7, null, "below-boundary");
+		ReservationResponseDto.Ready exactBoundary = createHold(0, null, "exact-boundary");
+		ReservationResponseDto.Ready belowBoundary = createHold(7, null, "below-boundary");
 
 		clock.set(exactBoundary.holdExpiresAt().minusSeconds(90));
-		ReservationResponse.PaymentAttemptReady issued = beginAttempt(exactBoundary);
+		ReservationResponseDto.PaymentAttemptReady issued = beginAttempt(exactBoundary);
 
 		assertThat(issued.holdExpiresAt()).isEqualTo(exactBoundary.holdExpiresAt());
 		assertThat(issued.remainingSeconds()).isEqualTo(90L);
@@ -405,9 +407,9 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@Test
 	@DisplayName("결제 승인 트랜잭션 롤백은 결제 시도 토큰 소비도 되돌려 같은 토큰으로 재시도할 수 있다")
 	void confirmationRollbackLeavesAttemptReusable() {
-		ReservationResponse.Ready ready = createHold(0, null, "confirm-rollback");
-		ReservationResponse.PaymentAttemptReady attempt = beginAttempt(ready);
-		PaymentRequest.Confirm request = confirmRequest(attempt, "rollback-payment-key");
+		ReservationResponseDto.Ready ready = createHold(0, null, "confirm-rollback");
+		ReservationResponseDto.PaymentAttemptReady attempt = beginAttempt(ready);
+		PaymentRequestDto.Confirm request = confirmRequest(attempt, "rollback-payment-key");
 		jdbcTemplate.execute("""
 			CREATE TRIGGER reservation_attempt_reject_payment_operation
 			BEFORE INSERT ON payment_operation
@@ -416,7 +418,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			""");
 
 		try {
-			assertThatThrownBy(() -> PaymentOperationResponse.Accepted
+			assertThatThrownBy(() -> PaymentOperationResponseDto.Accepted
 				.from(paymentCommandService.requestConfirmation(request.toConfirmation(), guest.getId())))
 				.isInstanceOf(DataAccessException.class);
 		} finally {
@@ -430,7 +432,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 		assertThat(paymentOperationRepository.count()).isZero();
 		assertThat(outboxRepository.count()).isZero();
 
-		Accepted retried = PaymentOperationResponse.Accepted
+		Accepted retried = PaymentOperationResponseDto.Accepted
 			.from(paymentCommandService.requestConfirmation(request.toConfirmation(), guest.getId()));
 
 		assertThat(retried.operationId()).isNotNull();
@@ -444,22 +446,22 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@Test
 	@DisplayName("hold API는 다른 회원의 예약과 존재하지 않는 예약을 같은 not-found로 숨긴다")
 	void holdCommandsDoNotRevealAnotherMembersReservation() {
-		ReservationResponse.Ready ready = createHold(0, null, "privacy-hold");
+		ReservationResponseDto.Ready ready = createHold(0, null, "privacy-hold");
 		String unknownUid = UUID.randomUUID().toString();
 
-		assertThatThrownBy(() -> ReservationResponse.HoldRelease
+		assertThatThrownBy(() -> ReservationResponseDto.HoldRelease
 			.from(holdCommandService.releaseHold(ready.reservationUid(), outsider.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(
-			() -> ReservationResponse.HoldRelease.from(holdCommandService.releaseHold(unknownUid, outsider.getId())))
+			() -> ReservationResponseDto.HoldRelease.from(holdCommandService.releaseHold(unknownUid, outsider.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
-		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady
+		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady
 			.from(holdCommandService.beginPaymentAttempt(ready.reservationUid(), outsider.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
-		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady
+		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady
 			.from(holdCommandService.beginPaymentAttempt(unknownUid, outsider.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
@@ -473,7 +475,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@DisplayName("결제 최종 거절은 기존 hold와 쿠폰을 풀고 새 견적과 새 키로만 동일 조건의 hold를 다시 만든다")
 	void definitiveDeclineReleasesOldHoldAndAllowsFreshCheckout() {
 		Coupon coupon = issueFixedCoupon(30_000);
-		ReservationRequest.Quote preservedQuoteRequest = new ReservationRequest.Quote(
+		ReservationRequestDto.Quote preservedQuoteRequest = new ReservationRequestDto.Quote(
 			accommodation.getId(),
 			FIRST_CHECK_IN,
 			FIRST_CHECK_IN.plusDays(3),
@@ -481,8 +483,8 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			coupon.getId());
 		String preservedRequestMessage = "유아용 침대를 준비해 주세요";
 		String oldCheckoutKey = "declined-checkout-old";
-		ReservationResponse.Quote oldQuote = createQuote(preservedQuoteRequest);
-		ReservationResponse.Ready oldReady = checkout(
+		ReservationResponseDto.Quote oldQuote = createQuote(preservedQuoteRequest);
+		ReservationResponseDto.Ready oldReady = checkout(
 			oldQuote, oldCheckoutKey, preservedRequestMessage);
 		DeclinedPayment declinedPayment = decline(oldReady, "declined-old-payment-key");
 
@@ -490,7 +492,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 		PaymentOperation declinedOperation = paymentOperationRepository
 			.findByOperationUid(declinedPayment.accepted().operationId())
 			.orElseThrow();
-		PaymentOperationResponse.Detail polling = PaymentOperationResponse.Detail
+		PaymentOperationResponseDto.Detail polling = PaymentOperationResponseDto.Detail
 			.from(paymentOperationQueryService.get(
 				declinedPayment.accepted().operationId(), guest.getId()));
 		MemberCoupon restoredCoupon = memberCoupon(coupon);
@@ -504,28 +506,29 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 		assertThat(restoredCoupon.isUsed()).isFalse();
 		assertThat(restoredCoupon.getUsedAt()).isNull();
 		assertThat(restoredCoupon.getReservationId()).isEqualTo(oldReservation.getId());
-		assertThat(polling.status()).isEqualTo(PaymentOperationResponse.Status.FAILED);
+		assertThat(polling.status()).isEqualTo(PaymentOperationResponseDto.Status.FAILED);
 		assertThat(polling.nextAction())
-			.isEqualTo(PaymentOperationResponse.NextAction.START_NEW_CHECKOUT);
+			.isEqualTo(PaymentOperationResponseDto.NextAction.START_NEW_CHECKOUT);
 		assertThat(polling.retryAfterSeconds()).isNull();
 		assertThat(polling.userFailureCode()).isEqualTo("PAYMENT_DECLINED");
 		assertThat(polling.serverTime()).isEqualTo(NOW);
 
 		long outboxCountAfterDecline = outboxRepository.count();
-		Accepted confirmationReplay = PaymentOperationResponse.Accepted.from(paymentCommandService.requestConfirmation(
-			declinedPayment.confirmRequest().toConfirmation(), guest.getId()));
-		ReservationResponse.Ready checkoutReplay = checkout(
+		Accepted confirmationReplay = PaymentOperationResponseDto.Accepted
+			.from(paymentCommandService.requestConfirmation(
+				declinedPayment.confirmRequest().toConfirmation(), guest.getId()));
+		ReservationResponseDto.Ready checkoutReplay = checkout(
 			oldQuote, oldCheckoutKey, preservedRequestMessage);
 
 		assertThat(confirmationReplay.operationId())
 			.isEqualTo(declinedPayment.accepted().operationId());
-		assertThat(confirmationReplay.status()).isEqualTo(PaymentOperationResponse.Status.FAILED);
+		assertThat(confirmationReplay.status()).isEqualTo(PaymentOperationResponseDto.Status.FAILED);
 		assertThat(checkoutReplay.reservationUid()).isEqualTo(oldReady.reservationUid());
 		assertThat(checkoutReplay.status()).isEqualTo(ReservationStatus.EXPIRED);
 		assertThat(paymentOperationRepository.count()).isOne();
 		assertThat(reservationRepository.count()).isOne();
 		assertThat(outboxRepository.count()).isEqualTo(outboxCountAfterDecline);
-		assertThatThrownBy(() -> ReservationResponse.PaymentAttemptReady.from(holdCommandService.beginPaymentAttempt(
+		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady.from(holdCommandService.beginPaymentAttempt(
 			oldReady.reservationUid(), guest.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
@@ -536,7 +539,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_QUOTE_ALREADY_CHECKED_OUT));
 
-		ReservationResponse.Quote freshQuote = createQuote(preservedQuoteRequest);
+		ReservationResponseDto.Quote freshQuote = createQuote(preservedQuoteRequest);
 		assertThat(freshQuote.quoteUid()).isNotEqualTo(oldQuote.quoteUid());
 		assertThat(freshQuote.accommodationId()).isEqualTo(preservedQuoteRequest.accommodationId());
 		assertThat(freshQuote.checkIn()).isEqualTo(preservedQuoteRequest.checkInDate());
@@ -550,7 +553,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_CHECKOUT_IDEMPOTENCY_CONFLICT));
 
-		ReservationResponse.Ready freshReady = checkout(
+		ReservationResponseDto.Ready freshReady = checkout(
 			freshQuote, "declined-checkout-fresh", preservedRequestMessage);
 		Reservation freshReservation = reservation(freshReady.reservationUid());
 		MemberCoupon reusedCoupon = memberCoupon(coupon);
@@ -569,8 +572,8 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 			.isEqualTo(ReservationStatus.EXPIRED);
 		assertThat(reservationRepository.count()).isEqualTo(2L);
 
-		ReservationResponse.PaymentAttemptReady freshAttempt = beginAttempt(freshReady);
-		PaymentRequest.Confirm oldTokenForFreshReservation = new PaymentRequest.Confirm(
+		ReservationResponseDto.PaymentAttemptReady freshAttempt = beginAttempt(freshReady);
+		PaymentRequestDto.Confirm oldTokenForFreshReservation = new PaymentRequestDto.Confirm(
 			"fresh-payment-with-old-token",
 			freshAttempt.orderId(),
 			Math.toIntExact(freshAttempt.amount()),
@@ -578,7 +581,7 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 
 		assertThat(freshAttempt.paymentAttemptId())
 			.isNotEqualTo(declinedPayment.attempt().paymentAttemptId());
-		assertThatThrownBy(() -> PaymentOperationResponse.Accepted.from(paymentCommandService.requestConfirmation(
+		assertThatThrownBy(() -> PaymentOperationResponseDto.Accepted.from(paymentCommandService.requestConfirmation(
 			oldTokenForFreshReservation.toConfirmation(), guest.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
@@ -595,25 +598,25 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 	@Test
 	@DisplayName("결제 거절 polling은 체크인 정확 시각과 그 이후에 새 checkout을 제안하지 않는다")
 	void declinedPollingAtAndAfterCheckInReturnsNone() {
-		ReservationResponse.Ready ready = createHold(0, null, "decline-poll-cutoff");
+		ReservationResponseDto.Ready ready = createHold(0, null, "decline-poll-cutoff");
 		DeclinedPayment declinedPayment = decline(ready, "decline-poll-cutoff-payment");
 		Reservation declinedReservation = reservation(ready.reservationUid());
 		long historyCount = historyRepository.count();
 		long outboxCount = outboxRepository.count();
 
 		clock.set(declinedReservation.getCheckInAt());
-		PaymentOperationResponse.Detail atCheckIn = PaymentOperationResponse.Detail
+		PaymentOperationResponseDto.Detail atCheckIn = PaymentOperationResponseDto.Detail
 			.from(paymentOperationQueryService.get(
 				declinedPayment.accepted().operationId(), guest.getId()));
 		clock.set(declinedReservation.getCheckInAt().plusNanos(1));
-		PaymentOperationResponse.Detail afterCheckIn = PaymentOperationResponse.Detail
+		PaymentOperationResponseDto.Detail afterCheckIn = PaymentOperationResponseDto.Detail
 			.from(paymentOperationQueryService.get(
 				declinedPayment.accepted().operationId(), guest.getId()));
 
-		assertThat(atCheckIn.status()).isEqualTo(PaymentOperationResponse.Status.FAILED);
-		assertThat(atCheckIn.nextAction()).isEqualTo(PaymentOperationResponse.NextAction.NONE);
-		assertThat(afterCheckIn.status()).isEqualTo(PaymentOperationResponse.Status.FAILED);
-		assertThat(afterCheckIn.nextAction()).isEqualTo(PaymentOperationResponse.NextAction.NONE);
+		assertThat(atCheckIn.status()).isEqualTo(PaymentOperationResponseDto.Status.FAILED);
+		assertThat(atCheckIn.nextAction()).isEqualTo(PaymentOperationResponseDto.NextAction.NONE);
+		assertThat(afterCheckIn.status()).isEqualTo(PaymentOperationResponseDto.Status.FAILED);
+		assertThat(afterCheckIn.nextAction()).isEqualTo(PaymentOperationResponseDto.NextAction.NONE);
 		assertThat(reservation(ready.reservationUid()).getStatus())
 			.isEqualTo(ReservationStatus.EXPIRED);
 		assertThat(paymentOperationRepository.count()).isOne();
@@ -659,9 +662,9 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 		return coupon;
 	}
 
-	private ReservationResponse.Ready createHold(int stayOffsetDays, Long couponId, String idempotencyKey) {
+	private ReservationResponseDto.Ready createHold(int stayOffsetDays, Long couponId, String idempotencyKey) {
 		LocalDate checkIn = FIRST_CHECK_IN.plusDays(stayOffsetDays);
-		ReservationResponse.Quote quote = createQuote(new ReservationRequest.Quote(
+		ReservationResponseDto.Quote quote = createQuote(new ReservationRequestDto.Quote(
 			accommodation.getId(),
 			checkIn,
 			checkIn.plusDays(3),
@@ -670,39 +673,39 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 		return checkout(quote, idempotencyKey, null);
 	}
 
-	private ReservationResponse.Quote createQuote(ReservationRequest.Quote request) {
-		return ReservationResponse.Quote.from(quoteService.createQuote(request.toNewQuote(), guest.getId()));
+	private ReservationResponseDto.Quote createQuote(ReservationRequestDto.Quote request) {
+		return ReservationResponseDto.Quote.from(quoteService.createQuote(request.toNewQuote(), guest.getId()));
 	}
 
-	private ReservationResponse.Ready checkout(
-		ReservationResponse.Quote quote,
+	private ReservationResponseDto.Ready checkout(
+		ReservationResponseDto.Quote quote,
 		String idempotencyKey,
 		String requestMessage) {
-		return ReservationResponse.Ready.from(checkoutService.checkout(
-			new ReservationRequest.Checkout(quote.quoteUid(), requestMessage).toCheckout(),
+		return ReservationResponseDto.Ready.from(checkoutService.checkout(
+			new ReservationRequestDto.Checkout(quote.quoteUid(), requestMessage).toCheckout(),
 			guest.getId(),
 			idempotencyKey));
 	}
 
-	private ReservationResponse.PaymentAttemptReady beginAttempt(ReservationResponse.Ready ready) {
-		return ReservationResponse.PaymentAttemptReady
+	private ReservationResponseDto.PaymentAttemptReady beginAttempt(ReservationResponseDto.Ready ready) {
+		return ReservationResponseDto.PaymentAttemptReady
 			.from(holdCommandService.beginPaymentAttempt(ready.reservationUid(), guest.getId()));
 	}
 
-	private PaymentRequest.Confirm confirmRequest(
-		ReservationResponse.PaymentAttemptReady attempt,
+	private PaymentRequestDto.Confirm confirmRequest(
+		ReservationResponseDto.PaymentAttemptReady attempt,
 		String paymentKey) {
-		return new PaymentRequest.Confirm(
+		return new PaymentRequestDto.Confirm(
 			paymentKey,
 			attempt.orderId(),
 			Math.toIntExact(attempt.amount()),
 			attempt.paymentAttemptId());
 	}
 
-	private DeclinedPayment decline(ReservationResponse.Ready ready, String paymentKey) {
-		ReservationResponse.PaymentAttemptReady attempt = beginAttempt(ready);
-		PaymentRequest.Confirm confirmRequest = confirmRequest(attempt, paymentKey);
-		Accepted accepted = PaymentOperationResponse.Accepted
+	private DeclinedPayment decline(ReservationResponseDto.Ready ready, String paymentKey) {
+		ReservationResponseDto.PaymentAttemptReady attempt = beginAttempt(ready);
+		PaymentRequestDto.Confirm confirmRequest = confirmRequest(attempt, paymentKey);
+		Accepted accepted = PaymentOperationResponseDto.Accepted
 			.from(paymentCommandService.requestConfirmation(confirmRequest.toConfirmation(), guest.getId()));
 		PaymentOperation queued = paymentOperationRepository.findByOperationUid(accepted.operationId())
 			.orElseThrow();
@@ -785,8 +788,8 @@ class ReservationHoldPaymentAttemptIntegrationTest {
 
 	private record DeclinedPayment(
 		Accepted accepted,
-		ReservationResponse.PaymentAttemptReady attempt,
-		PaymentRequest.Confirm confirmRequest) {
+		ReservationResponseDto.PaymentAttemptReady attempt,
+		PaymentRequestDto.Confirm confirmRequest) {
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)

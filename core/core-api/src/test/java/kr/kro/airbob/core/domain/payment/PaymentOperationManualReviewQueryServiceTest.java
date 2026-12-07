@@ -15,8 +15,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponse.AvailableAction;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponse.ManualReviewQueue;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponseDto.AvailableAction;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponseDto.ManualReviewQueue;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationManualReviewQueryRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;

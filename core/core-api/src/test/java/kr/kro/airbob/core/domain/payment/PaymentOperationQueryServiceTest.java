@@ -16,9 +16,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Detail;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.NextAction;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Status;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Detail;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.NextAction;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Status;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.support.error.CoreException;

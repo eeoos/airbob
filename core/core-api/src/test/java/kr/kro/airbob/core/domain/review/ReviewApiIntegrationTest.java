@@ -45,7 +45,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.review.response.ReviewResponse;
+import kr.kro.airbob.core.api.controller.v1.review.response.ReviewResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummaryWriter;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
@@ -218,9 +218,9 @@ class ReviewApiIntegrationTest {
 		List<Long> all = new ArrayList<>();
 		var request = CursorRequest.ReviewCursorPageRequest.builder().size(2).build();
 		for (int page = 0; page < 2; page++) {
-			var result = ReviewResponse.ReviewInfos.from(service.getReviews(101L, request, sort));
+			var result = ReviewResponseDto.ReviewInfos.from(service.getReviews(101L, request, sort));
 			assertThat(result.pageInfo().currentSize()).isEqualTo(2);
-			all.addAll(result.reviews().stream().map(ReviewResponse.ReviewInfo::id).toList());
+			all.addAll(result.reviews().stream().map(ReviewResponseDto.ReviewInfo::id).toList());
 			for (var review : result.reviews()) {
 				assertThat(review.reviewedAt()).isEqualTo(review.id() == 204
 					? CREATED_AT.plusSeconds(1).toInstant(ZoneOffset.UTC) : CREATED_AT.toInstant(ZoneOffset.UTC));

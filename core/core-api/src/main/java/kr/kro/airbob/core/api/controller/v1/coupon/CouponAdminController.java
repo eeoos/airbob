@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.coupon.request.CouponRequest;
-import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponse;
+import kr.kro.airbob.core.api.controller.v1.coupon.request.CouponRequestDto;
+import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponseDto;
 import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.support.response.ApiResponse;
@@ -35,24 +35,24 @@ public class CouponAdminController {
 		Long couponId,
 		@Valid
 		@RequestBody
-		CouponRequest.Quantity request) {
+		CouponRequestDto.Quantity request) {
 		couponService.changeQuantity(couponId, request.totalQuantity());
 		return ApiResponse.success();
 	}
 
 	@PostMapping("/v1/admin/coupons")
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<CouponResponse.Create> createCoupon(
+	public ApiResponse<CouponResponseDto.Create> createCoupon(
 		@RequestBody
-		CouponRequest.Create request) {
+		CouponRequestDto.Create request) {
 		Long id = couponService.createCoupon(request.toNewCoupon());
-		return ApiResponse.success(new CouponResponse.Create(id));
+		return ApiResponse.success(new CouponResponseDto.Create(id));
 	}
 
 	@PatchMapping("/v1/admin/coupons/{couponId}")
 	public ApiResponse<Void> updateCoupon(
 		@RequestBody
-		CouponRequest.Update request,
+		CouponRequestDto.Update request,
 		@PathVariable
 		Long couponId) {
 		couponService.updateCoupon(request.toPatch(), couponId);

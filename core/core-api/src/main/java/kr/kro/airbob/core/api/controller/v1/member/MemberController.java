@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequest;
+import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequestDto;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +25,7 @@ public class MemberController {
 	public ApiResponse<Void> signup(
 		@RequestBody
 		@Valid
-		MemberRequest.Signup request) {
+		MemberRequestDto.Signup request) {
 		memberService.createMember(request.toNewMember());
 		return ApiResponse.success();
 	}

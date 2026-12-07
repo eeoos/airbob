@@ -25,8 +25,8 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
@@ -112,11 +112,11 @@ class ReservationQuoteServiceTest {
 	@Test
 	@DisplayName("견적은 가격과 쿠폰 할인을 정확히 계산하지만 예약·재고·쿠폰을 점유하지 않는다")
 	void createsExactNoHoldQuoteWithoutMutatingReservationOrCoupon() {
-		ReservationRequest.Quote request = quoteRequest(COUPON_ID);
+		ReservationRequestDto.Quote request = quoteRequest(COUPON_ID);
 		given(couponUsageManager.preview(MEMBER_ID, COUPON_ID, 360_000L))
 			.willReturn(30_000L);
 
-		ReservationResponse.Quote response = ReservationResponse.Quote
+		ReservationResponseDto.Quote response = ReservationResponseDto.Quote
 			.from(quoteService.createQuote(request.toNewQuote(), MEMBER_ID));
 
 		assertThat(response.accommodationId()).isEqualTo(ACCOMMODATION_ID);
@@ -154,7 +154,7 @@ class ReservationQuoteServiceTest {
 	@Test
 	@DisplayName("쿠폰을 고르지 않은 견적은 쿠폰 저장소를 건드리지 않고 소계를 그대로 결제 금액으로 쓴다")
 	void createsQuoteWithoutCouponPreviewWhenCouponIsAbsent() {
-		ReservationResponse.Quote response = ReservationResponse.Quote
+		ReservationResponseDto.Quote response = ReservationResponseDto.Quote
 			.from(quoteService.createQuote(quoteRequest(null).toNewQuote(), MEMBER_ID));
 
 		assertThat(response.subtotal()).isEqualTo(360_000L);
@@ -184,7 +184,7 @@ class ReservationQuoteServiceTest {
 			.willReturn(Optional.of(accommodation));
 		given(bookingWindowProvider.currentFor("Europe/Paris", NOW))
 			.willReturn(BookingWindow.startingOn(LocalDate.of(2027, 3, 1)));
-		ReservationRequest.Quote request = new ReservationRequest.Quote(
+		ReservationRequestDto.Quote request = new ReservationRequestDto.Quote(
 			ACCOMMODATION_ID,
 			LocalDate.of(2027, 3, 27),
 			LocalDate.of(2027, 3, 28),
@@ -192,7 +192,7 @@ class ReservationQuoteServiceTest {
 			null);
 
 		assertThatThrownBy(
-			() -> ReservationResponse.Quote.from(quoteService.createQuote(request.toNewQuote(), MEMBER_ID)))
+			() -> ReservationResponseDto.Quote.from(quoteService.createQuote(request.toNewQuote(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 
@@ -200,8 +200,8 @@ class ReservationQuoteServiceTest {
 		then(couponUsageManager).shouldHaveNoInteractions();
 	}
 
-	private ReservationRequest.Quote quoteRequest(Long couponId) {
-		return new ReservationRequest.Quote(
+	private ReservationRequestDto.Quote quoteRequest(Long couponId) {
+		return new ReservationRequestDto.Quote(
 			ACCOMMODATION_ID,
 			LocalDate.of(2026, 9, 10),
 			LocalDate.of(2026, 9, 13),

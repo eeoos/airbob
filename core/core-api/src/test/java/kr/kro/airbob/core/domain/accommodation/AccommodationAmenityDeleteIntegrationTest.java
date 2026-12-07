@@ -38,10 +38,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import jakarta.persistence.EntityManager;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.PolicyRequest;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.PolicyRequestDto;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodeResult;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodingGateway;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationAmenityRepository;
@@ -173,12 +173,12 @@ class AccommodationAmenityDeleteIntegrationTest {
 		Fixture populatedFixture = createFixture(3);
 		String first = populatedFixture.activeAmenityCodes().get(0);
 		String second = populatedFixture.activeAmenityCodes().get(1);
-		List<AmenityRequest.AmenityInfo> request = List.of(
-			new AmenityRequest.AmenityInfo(first.toLowerCase(), 1),
-			new AmenityRequest.AmenityInfo(first, 2),
-			new AmenityRequest.AmenityInfo("NOT_A_REAL_AMENITY", 0),
-			new AmenityRequest.AmenityInfo(second, -1),
-			new AmenityRequest.AmenityInfo(second.toLowerCase(), 5));
+		List<AmenityRequestDto.AmenityInfo> request = List.of(
+			new AmenityRequestDto.AmenityInfo(first.toLowerCase(), 1),
+			new AmenityRequestDto.AmenityInfo(first, 2),
+			new AmenityRequestDto.AmenityInfo("NOT_A_REAL_AMENITY", 0),
+			new AmenityRequestDto.AmenityInfo(second, -1),
+			new AmenityRequestDto.AmenityInfo(second.toLowerCase(), 5));
 
 		accommodationCommandService.updateAccommodation(populatedFixture.targetAccommodationId(),
 			update(request),
@@ -212,11 +212,11 @@ class AccommodationAmenityDeleteIntegrationTest {
 		Map<String, Object> parentBefore = parentSnapshot(fixture.targetAccommodationId());
 		List<Map<String, Object>> historyBefore = historySnapshots(fixture.targetAccommodationId());
 		Map<String, Integer> controlBefore = amenityMap(fixture.controlAccommodationId());
-		AccommodationRequest.Update request = AccommodationRequest.Update.builder()
+		AccommodationRequestDto.Update request = AccommodationRequestDto.Update.builder()
 			.name("변경되면 안 되는 이름")
 			.amenityInfos(List.of(
-				new AmenityRequest.AmenityInfo(fixture.activeAmenityCodes().getFirst(), 1),
-				new AmenityRequest.AmenityInfo(INACTIVE_AMENITY_CODE, 1)))
+				new AmenityRequestDto.AmenityInfo(fixture.activeAmenityCodes().getFirst(), 1),
+				new AmenityRequestDto.AmenityInfo(INACTIVE_AMENITY_CODE, 1)))
 			.build();
 
 		assertThatThrownBy(() -> accommodationCommandService.updateAccommodation(
@@ -236,15 +236,15 @@ class AccommodationAmenityDeleteIntegrationTest {
 		Fixture fixture = createFixture(1);
 		given(geocodingService.getCoordinates(anyString()))
 			.willReturn(GeocodeResult.success(37.5665, 126.9780));
-		AccommodationRequest.Update request = new AccommodationRequest.Update(
+		AccommodationRequestDto.Update request = new AccommodationRequestDto.Update(
 			"managed parent after bulk delete",
 			null,
 			null,
 			null,
-			new AddressRequest.AddressInfo(
+			new AddressRequestDto.AddressInfo(
 				"04524", "KR", "Seoul", "Seoul", "Jung", "Sejong-daero", "110"),
-			List.of(new AmenityRequest.AmenityInfo(fixture.activeAmenityCodes().getFirst(), 2)),
-			new PolicyRequest.OccupancyPolicyInfo(4, 1, 0),
+			List.of(new AmenityRequestDto.AmenityInfo(fixture.activeAmenityCodes().getFirst(), 2)),
+			new PolicyRequestDto.OccupancyPolicyInfo(4, 1, 0),
 			null,
 			null,
 			null);
@@ -275,9 +275,9 @@ class AccommodationAmenityDeleteIntegrationTest {
 		List<Map<String, Object>> historyBefore = historySnapshots(fixture.targetAccommodationId());
 		Map<String, Integer> controlBefore = amenityMap(fixture.controlAccommodationId());
 
-		List<AmenityRequest.AmenityInfo> replacement = fixture.activeAmenityCodes().subList(0, 4)
+		List<AmenityRequestDto.AmenityInfo> replacement = fixture.activeAmenityCodes().subList(0, 4)
 			.stream()
-			.map(code -> new AmenityRequest.AmenityInfo(code, 1))
+			.map(code -> new AmenityRequestDto.AmenityInfo(code, 1))
 			.toList();
 		willAnswer(invocation -> {
 			Iterable<AccommodationAmenity> amenities = invocation.getArgument(0);
@@ -305,7 +305,7 @@ class AccommodationAmenityDeleteIntegrationTest {
 		try {
 			Locale.setDefault(Locale.forLanguageTag("tr-TR"));
 			accommodationCommandService.updateAccommodation(fixture.targetAccommodationId(),
-				update(List.of(new AmenityRequest.AmenityInfo("wifi", 2))), ownerId);
+				update(List.of(new AmenityRequestDto.AmenityInfo("wifi", 2))), ownerId);
 			assertThat(amenityMap(fixture.targetAccommodationId())).containsExactlyEntriesOf(Map.of("WIFI", 2));
 		} finally {
 			Locale.setDefault(previous);
@@ -318,7 +318,7 @@ class AccommodationAmenityDeleteIntegrationTest {
 		Fixture fixture = createFixture(3);
 		UserContext.set(new UserInfo(ownerId, "192.0.2.8", "API"));
 		var queries = captureQueries(() -> accommodationCommandService.updateAccommodation(
-			fixture.targetAccommodationId(), update(List.of(new AmenityRequest.AmenityInfo("wifi", 2))), ownerId));
+			fixture.targetAccommodationId(), update(List.of(new AmenityRequestDto.AmenityInfo("wifi", 2))), ownerId));
 
 		assertThat(queries.countOf(SqlQueryType.DELETE)).isEqualTo(1);
 		assertThat(amenityMap(fixture.targetAccommodationId())).isEqualTo(Map.of("WIFI", 2));
@@ -421,8 +421,8 @@ class AccommodationAmenityDeleteIntegrationTest {
 		List<String> activeAmenityCodes, String controlAmenityCode, int controlAmenityCount) {
 	}
 
-	private AccommodationUpdate update(List<AmenityRequest.AmenityInfo> amenities) {
-		return new AccommodationRequest.Update(
+	private AccommodationUpdate update(List<AmenityRequestDto.AmenityInfo> amenities) {
+		return new AccommodationRequestDto.Update(
 			null, null, null, null, null, amenities, null, null, null, null).toUpdate();
 	}
 

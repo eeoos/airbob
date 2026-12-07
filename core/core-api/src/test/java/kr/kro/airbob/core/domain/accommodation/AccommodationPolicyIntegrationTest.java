@@ -27,10 +27,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.PolicyRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.PolicyResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.PolicyRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.PolicyResponseDto;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodingGateway;
 import kr.kro.airbob.core.domain.accommodation.location.TimeZoneResolver;
@@ -99,15 +99,15 @@ class AccommodationPolicyIntegrationTest {
 	@DisplayName("정책이 없는 초안에 기본값을 저장하고 다시 수정해도 같은 정책 행을 사용한다")
 	void createsMissingPolicyAndUpdatesItInPlace() {
 		Fixture fixture = createAccommodation(null);
-		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponse.PolicyInfo(null, null, null));
+		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponseDto.PolicyInfo(null, null, null));
 		long beforeCount = policyRepository.count();
 
 		updatePolicy(fixture, 1, 0, 0);
-		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponse.PolicyInfo(1, 0, 0));
+		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponseDto.PolicyInfo(1, 0, 0));
 		long policyId = policyId(fixture);
 
 		updatePolicy(fixture, 6, 2, 3);
-		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponse.PolicyInfo(6, 2, 3));
+		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponseDto.PolicyInfo(6, 2, 3));
 		assertThat(policyId(fixture)).isEqualTo(policyId);
 		assertThat(policyRepository.count()).isEqualTo(beforeCount + 1);
 	}
@@ -118,13 +118,13 @@ class AccommodationPolicyIntegrationTest {
 		Fixture fixture = createAccommodation(OccupancyPolicy.builder()
 			.maxOccupancy(4).petOccupancy(2).build());
 		long policyId = policyId(fixture);
-		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponse.PolicyInfo(4, null, 2));
+		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponseDto.PolicyInfo(4, null, 2));
 
 		updatePolicy(fixture, 4, 0, 2);
 		commandService.updateAccommodation(fixture.id(),
-			AccommodationRequest.Update.builder().name("수정된 이름").build().toUpdate(), fixture.hostId());
+			AccommodationRequestDto.Update.builder().name("수정된 이름").build().toUpdate(), fixture.hostId());
 
-		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponse.PolicyInfo(4, 0, 2));
+		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponseDto.PolicyInfo(4, 0, 2));
 		assertThat(policyId(fixture)).isEqualTo(policyId);
 	}
 
@@ -139,17 +139,17 @@ class AccommodationPolicyIntegrationTest {
 			status.setRollbackOnly();
 		});
 
-		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponse.PolicyInfo(4, 1, 0));
+		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponseDto.PolicyInfo(4, 1, 0));
 	}
 
 	private void updatePolicy(Fixture fixture, int max, int infant, int pet) {
-		commandService.updateAccommodation(fixture.id(), AccommodationRequest.Update.builder()
-			.occupancyPolicyInfo(new PolicyRequest.OccupancyPolicyInfo(max, infant, pet)).build().toUpdate(),
+		commandService.updateAccommodation(fixture.id(), AccommodationRequestDto.Update.builder()
+			.occupancyPolicyInfo(new PolicyRequestDto.OccupancyPolicyInfo(max, infant, pet)).build().toUpdate(),
 			fixture.hostId());
 	}
 
-	private PolicyResponse.PolicyInfo readPolicy(Fixture fixture) {
-		return new TransactionTemplate(transactionManager).execute(status -> AccommodationResponse.HostDetail.from(
+	private PolicyResponseDto.PolicyInfo readPolicy(Fixture fixture) {
+		return new TransactionTemplate(transactionManager).execute(status -> AccommodationResponseDto.HostDetail.from(
 			accommodationRepository.findWithDetailsByIdAndHostId(fixture.id(), fixture.hostId()).orElseThrow(),
 			List.of(), List.of()).policy());
 	}

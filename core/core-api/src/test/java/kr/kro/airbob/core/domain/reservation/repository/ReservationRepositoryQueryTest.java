@@ -38,7 +38,7 @@ import jakarta.persistence.EntityManager;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.Address;
@@ -140,9 +140,9 @@ class ReservationRepositoryQueryTest {
 
 		var firstPage = reservationRepository.findMyReservationsByGuestIdWithCursor(
 			guest.getId(), null, null, filter, now, PageRequest.of(0, 2));
-		var firstDtos = firstPage.map(reservation -> ReservationResponse.GuestReservationInfo
+		var firstDtos = firstPage.map(reservation -> ReservationResponseDto.GuestReservationInfo
 			.from(GuestReservationPage.Item.of(reservation, now)));
-		assertThat(firstDtos).extracting(ReservationResponse.GuestReservationInfo::reservationId)
+		assertThat(firstDtos).extracting(ReservationResponseDto.GuestReservationInfo::reservationId)
 			.containsExactly(lastTie.getId(), middleTie.getId());
 		assertThat(firstDtos.getContent()).allSatisfy(dto -> {
 			assertThat(dto.status()).isEqualTo(status);
@@ -159,9 +159,9 @@ class ReservationRepositoryQueryTest {
 		sqlInspector.clear();
 		var lastPage = reservationRepository.findMyReservationsByGuestIdWithCursor(
 			guest.getId(), cursor.id(), cursor.createdAt(), filter, now, PageRequest.of(0, 2));
-		var lastDtos = lastPage.map(reservation -> ReservationResponse.GuestReservationInfo
+		var lastDtos = lastPage.map(reservation -> ReservationResponseDto.GuestReservationInfo
 			.from(GuestReservationPage.Item.of(reservation, now)));
-		assertThat(lastDtos).extracting(ReservationResponse.GuestReservationInfo::reservationId)
+		assertThat(lastDtos).extracting(ReservationResponseDto.GuestReservationInfo::reservationId)
 			.containsExactly(firstTie.getId(), oldest.getId());
 		assertThat(lastDtos.getContent().getLast().accommodation().name()).isEqualTo("without-address");
 		assertThat(lastPage.hasNext()).isFalse();

@@ -14,10 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequest;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse.Cancellation;
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Cancellation;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.payment.PaymentCancellationCommandService;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckoutService;
@@ -38,39 +38,39 @@ public class ReservationCommandController {
 
 	@PostMapping("/v1/reservation-quotes")
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<ReservationResponse.Quote> createQuote(
+	public ApiResponse<ReservationResponseDto.Quote> createQuote(
 		@Valid
 		@RequestBody
-		ReservationRequest.Quote request,
+		ReservationRequestDto.Quote request,
 		@CurrentMemberId
 		Long memberId) {
-		ReservationResponse.Quote response = ReservationResponse.Quote.from(
+		ReservationResponseDto.Quote response = ReservationResponseDto.Quote.from(
 			quoteService.createQuote(request.toNewQuote(), memberId));
 		return ApiResponse.success(response);
 	}
 
 	@PostMapping("/v1/reservations")
-	public ApiResponse<ReservationResponse.Ready> checkout(
+	public ApiResponse<ReservationResponseDto.Ready> checkout(
 		@Valid
 		@RequestBody
-		ReservationRequest.Checkout request,
+		ReservationRequestDto.Checkout request,
 		@RequestHeader(name = "Idempotency-Key")
 		String idempotencyKey,
 		@CurrentMemberId
 		Long memberId) {
-		ReservationResponse.Ready response = ReservationResponse.Ready.from(
+		ReservationResponseDto.Ready response = ReservationResponseDto.Ready.from(
 			checkoutService.checkout(request.toCheckout(), memberId, idempotencyKey));
 		return ApiResponse.success(response);
 	}
 
 	@DeleteMapping("/v1/reservations/{reservationUid}/hold")
-	public ApiResponse<ReservationResponse.HoldRelease> releaseHold(
+	public ApiResponse<ReservationResponseDto.HoldRelease> releaseHold(
 		@PathVariable
 		String reservationUid,
 		@CurrentMemberId
 		Long memberId,
 		HttpServletResponse response) {
-		ReservationResponse.HoldRelease holdRelease = ReservationResponse.HoldRelease.from(
+		ReservationResponseDto.HoldRelease holdRelease = ReservationResponseDto.HoldRelease.from(
 			holdCommandService.releaseHold(reservationUid, memberId));
 		// 서비스가 실패하면 오류 응답에 남지 않도록 결과를 받은 뒤 헤더 설정
 		response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
@@ -78,13 +78,13 @@ public class ReservationCommandController {
 	}
 
 	@PostMapping("/v1/reservations/{reservationUid}/payment-attempts")
-	public ApiResponse<ReservationResponse.PaymentAttemptReady> beginPaymentAttempt(
+	public ApiResponse<ReservationResponseDto.PaymentAttemptReady> beginPaymentAttempt(
 		@PathVariable
 		String reservationUid,
 		@CurrentMemberId
 		Long memberId,
 		HttpServletResponse response) {
-		ReservationResponse.PaymentAttemptReady paymentAttempt = ReservationResponse.PaymentAttemptReady.from(
+		ReservationResponseDto.PaymentAttemptReady paymentAttempt = ReservationResponseDto.PaymentAttemptReady.from(
 			holdCommandService.beginPaymentAttempt(reservationUid, memberId));
 		// 서비스가 실패하면 오류 응답에 남지 않도록 결과를 받은 뒤 헤더 설정
 		response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
@@ -98,7 +98,7 @@ public class ReservationCommandController {
 		String reservationUid,
 		@Valid
 		@RequestBody
-		PaymentRequest.Cancel request,
+		PaymentRequestDto.Cancel request,
 		@CurrentMemberId
 		Long memberId,
 		HttpServletResponse response) {

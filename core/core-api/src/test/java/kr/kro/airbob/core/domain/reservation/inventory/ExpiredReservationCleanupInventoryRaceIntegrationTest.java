@@ -45,8 +45,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.Address;
@@ -181,8 +181,8 @@ class ExpiredReservationCleanupInventoryRaceIntegrationTest {
 
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		Future<Integer> cleanup = null;
-		Future<ReservationResponse.Ready> replacementCheckout = null;
-		ReservationResponse.Ready replacement;
+		Future<ReservationResponseDto.Ready> replacementCheckout = null;
+		ReservationResponseDto.Ready replacement;
 		try {
 			cleanup = executor.submit(cleanupService::cleanupExpiredPendingReservations);
 			assertThat(cleanupReachedInventoryRelease.await(10, TimeUnit.SECONDS)).isTrue();
@@ -209,7 +209,7 @@ class ExpiredReservationCleanupInventoryRaceIntegrationTest {
 	@DisplayName("takeover 뒤 늦은 cleanup은 새 HOLD owner를 해제하지 않는다")
 	void staleCleanupNeverReleasesReplacementOwner() {
 		ExpiredHold expired = createExpiredHold(guests.get(0), "expired-stale-owner");
-		ReservationResponse.Ready replacement = checkout(
+		ReservationResponseDto.Ready replacement = checkout(
 			guests.get(1), null, "replacement-stale-owner");
 		Long replacementId = reservationId(replacement);
 
@@ -220,7 +220,7 @@ class ExpiredReservationCleanupInventoryRaceIntegrationTest {
 
 	private ExpiredHold createExpiredHold(Member guest, String idempotencyKey) {
 		Coupon coupon = issueFixedCoupon(guest, 10_000);
-		ReservationResponse.Ready checkout = checkout(guest, coupon.getId(), idempotencyKey);
+		ReservationResponseDto.Ready checkout = checkout(guest, coupon.getId(), idempotencyKey);
 		Long reservationId = reservationId(checkout);
 		jdbcTemplate.update(
 			"UPDATE reservation SET expires_at = ? WHERE id = ?", NOW, reservationId);
@@ -232,24 +232,24 @@ class ExpiredReservationCleanupInventoryRaceIntegrationTest {
 		return new ExpiredHold(reservationId, coupon.getId());
 	}
 
-	private ReservationResponse.Ready checkout(
+	private ReservationResponseDto.Ready checkout(
 		Member guest,
 		Long couponId,
 		String idempotencyKey) {
-		ReservationResponse.Quote quote = ReservationResponse.Quote
+		ReservationResponseDto.Quote quote = ReservationResponseDto.Quote
 			.from(quoteService.createQuote(new NewReservationQuote(
 				accommodation.getId(),
 				STAY_START,
 				STAY_END,
 				2,
 				couponId), guest.getId()));
-		return ReservationResponse.Ready.from(checkoutService.checkout(
-			new ReservationRequest.Checkout(quote.quoteUid(), "inventory cleanup race").toCheckout(),
+		return ReservationResponseDto.Ready.from(checkoutService.checkout(
+			new ReservationRequestDto.Checkout(quote.quoteUid(), "inventory cleanup race").toCheckout(),
 			guest.getId(),
 			idempotencyKey));
 	}
 
-	private Long reservationId(ReservationResponse.Ready checkout) {
+	private Long reservationId(ReservationResponseDto.Ready checkout) {
 		return reservationRepository.findByReservationUid(
 			UUID.fromString(checkout.reservationUid())).orElseThrow().getId();
 	}

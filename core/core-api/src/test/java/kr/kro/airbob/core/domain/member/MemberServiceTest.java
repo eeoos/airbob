@@ -24,7 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequest;
+import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequestDto;
 import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
@@ -50,7 +50,7 @@ class MemberServiceTest {
 	void createMemberStoresBCryptPasswordHash() {
 		MemberService memberService = new MemberService(new MemberReader(memberRepository),
 			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
-		MemberRequest.Signup request = MemberRequest.Signup.builder()
+		MemberRequestDto.Signup request = MemberRequestDto.Signup.builder()
 			.email("guest@airbob.test")
 			.nickname("guest")
 			.password("password1")
@@ -82,7 +82,7 @@ class MemberServiceTest {
 	void duplicateEmailIsRejectedBeforeWritingMemberOrHistory() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
 			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
-		MemberRequest.Signup request = MemberRequest.Signup.builder()
+		MemberRequestDto.Signup request = MemberRequestDto.Signup.builder()
 			.email("docs@example.invalid").nickname("여행자").password("example-password").build();
 		given(memberRepository.existsByEmail(request.getEmail())).willReturn(true);
 
@@ -99,7 +99,7 @@ class MemberServiceTest {
 	void translatesConcurrentDuplicateEmailWithItsCause() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
 			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
-		MemberRequest.Signup request = MemberRequest.Signup.builder()
+		MemberRequestDto.Signup request = MemberRequestDto.Signup.builder()
 			.email("docs@example.invalid").nickname("여행자").password("example-password").build();
 		DataIntegrityViolationException failure = new DataIntegrityViolationException("duplicate email",
 			new ConstraintViolationException("Duplicate entry",
@@ -117,7 +117,7 @@ class MemberServiceTest {
 	void unrelatedIntegrityFailureIsNotReportedAsDuplicateEmail() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
 			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
-		MemberRequest.Signup request = MemberRequest.Signup.builder()
+		MemberRequestDto.Signup request = MemberRequestDto.Signup.builder()
 			.email("docs@example.invalid").nickname("여행자").password("example-password").build();
 		DataIntegrityViolationException failure = new DataIntegrityViolationException("unrelated database constraint");
 		given(memberRepository.save(any(Member.class))).willThrow(failure);

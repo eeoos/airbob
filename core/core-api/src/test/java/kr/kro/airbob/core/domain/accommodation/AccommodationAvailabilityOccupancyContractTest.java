@@ -15,7 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationBookingProjection;
@@ -68,7 +68,7 @@ class AccommodationAvailabilityOccupancyContractTest {
 			.willReturn(new BookingWindow(WINDOW_START, WINDOW_END_EXCLUSIVE));
 		given(clock.instant()).willReturn(QUERIED_AT);
 
-		AccommodationResponse.Availability.from(service.getAccommodationAvailability(accommodationId));
+		AccommodationResponseDto.Availability.from(service.getAccommodationAvailability(accommodationId));
 
 		then(inventoryManager).should().findUnavailableRangesSnapshot(
 			accommodationId,

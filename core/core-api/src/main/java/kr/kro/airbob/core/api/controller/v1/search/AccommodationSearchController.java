@@ -1,7 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.search;
 
-import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest.DEFAULT_PAGE_SIZE;
-import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest.MAX_PAGE_NUMBER;
+import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto.DEFAULT_PAGE_SIZE;
+import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto.MAX_PAGE_NUMBER;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -12,8 +12,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest;
-import kr.kro.airbob.core.api.controller.v1.search.response.AccommodationSearchResponse;
+import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto;
+import kr.kro.airbob.core.api.controller.v1.search.response.AccommodationSearchResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
 import kr.kro.airbob.core.support.response.ApiResponse;
@@ -27,13 +27,13 @@ public class AccommodationSearchController {
 	private final AccommodationSearchService accommodationSearchService;
 
 	@GetMapping("/v1/search/accommodations")
-	public ApiResponse<AccommodationSearchResponse.AccommodationSearchInfos> getSearchResults(
+	public ApiResponse<AccommodationSearchResponseDto.AccommodationSearchInfos> getSearchResults(
 		@Valid
 		@ModelAttribute
-		AccommodationSearchRequest.MapBounds mapBounds,
+		AccommodationSearchRequestDto.MapBounds mapBounds,
 		@Valid
 		@ModelAttribute
-		AccommodationSearchRequest.Condition searchRequest,
+		AccommodationSearchRequestDto.Condition searchRequest,
 		@PageableDefault(size = DEFAULT_PAGE_SIZE, page = 0)
 		Pageable pageable,
 		@CurrentMemberId(required = false)
@@ -47,7 +47,7 @@ public class AccommodationSearchController {
 			pageable = PageRequest.of(pageable.getPageNumber(), DEFAULT_PAGE_SIZE);
 		}
 
-		AccommodationSearchResponse.AccommodationSearchInfos infos = AccommodationSearchResponse.AccommodationSearchInfos
+		AccommodationSearchResponseDto.AccommodationSearchInfos infos = AccommodationSearchResponseDto.AccommodationSearchInfos
 			.from(
 				accommodationSearchService.getSearchResults(searchRequest.toCondition(mapBounds), pageable,
 					memberId));

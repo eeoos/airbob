@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponse;
+import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
 import kr.kro.airbob.core.domain.coupon.CouponSkipLockedIssueService;
@@ -29,21 +29,21 @@ public class CouponController {
 	private final CouponSkipLockedIssueService issueService;
 
 	@GetMapping("/v1/coupons")
-	public ApiResponse<CouponResponse.CouponInfos> getCouponCampaigns(
+	public ApiResponse<CouponResponseDto.CouponInfos> getCouponCampaigns(
 		@CursorParam
 		CursorRequest.CouponCampaignCursorPageRequest request) {
-		CouponResponse.CouponInfos coupons = CouponResponse.CouponInfos
+		CouponResponseDto.CouponInfos coupons = CouponResponseDto.CouponInfos
 			.from(couponQueryService.getCouponCampaigns(request));
 		return ApiResponse.success(coupons);
 	}
 
 	@GetMapping("/v1/members/me/coupons")
-	public ApiResponse<CouponResponse.MemberCouponInfos> getMyCoupons(
+	public ApiResponse<CouponResponseDto.MemberCouponInfos> getMyCoupons(
 		@CurrentMemberId
 		Long memberId,
 		@CursorParam
 		CursorRequest.CursorPageRequest request) {
-		CouponResponse.MemberCouponInfos coupons = CouponResponse.MemberCouponInfos.from(
+		CouponResponseDto.MemberCouponInfos coupons = CouponResponseDto.MemberCouponInfos.from(
 			couponQueryService.getMyCoupons(memberId, request));
 		return ApiResponse.success(coupons);
 	}

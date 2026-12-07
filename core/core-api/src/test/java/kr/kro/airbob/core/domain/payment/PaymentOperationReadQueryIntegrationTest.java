@@ -47,7 +47,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponse;
+import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -138,11 +138,11 @@ class PaymentOperationReadQueryIntegrationTest {
 		assertThat(selectedColumnCounts()).containsExactly(30, 25);
 
 		Statistics statistics = prepareMeasurement();
-		var detail = PaymentOperationResponse.Detail.from(service.get(OPERATION_UID, OWNER_ID));
+		var detail = PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, OWNER_ID));
 		assertThat(detail).isEqualTo(previous);
 		assertThat(detail.operationId()).isEqualTo(OPERATION_UID);
 		assertThat(detail.orderId()).isEqualTo(RESERVATION_UID);
-		assertThat(detail.status()).isEqualTo(PaymentOperationResponse.Status.PENDING);
+		assertThat(detail.status()).isEqualTo(PaymentOperationResponseDto.Status.PENDING);
 		assertThat(detail.retryAfterSeconds()).isEqualTo(2L);
 		assertSingleProjection(statistics);
 	}
@@ -155,7 +155,7 @@ class PaymentOperationReadQueryIntegrationTest {
 		prepareMeasurement();
 		var previous = readThroughEntities();
 		Statistics statistics = prepareMeasurement();
-		assertThat(PaymentOperationResponse.Detail.from(service.get(OPERATION_UID, OWNER_ID))).isEqualTo(previous);
+		assertThat(PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, OWNER_ID))).isEqualTo(previous);
 		assertSingleProjection(statistics);
 	}
 
@@ -171,9 +171,10 @@ class PaymentOperationReadQueryIntegrationTest {
 		jdbc.update("UPDATE reservation SET status = 'PAYMENT_PENDING', expires_at = ? WHERE id = 40",
 			Timestamp.from(NOW.plusNanos(offsetMicros * 1000)));
 		Statistics statistics = prepareMeasurement();
-		assertThat(PaymentOperationResponse.Detail.from(service.get(OPERATION_UID, OWNER_ID)).nextAction())
+		assertThat(PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, OWNER_ID)).nextAction())
 			.isEqualTo(offsetMicros > 0
-				? PaymentOperationResponse.NextAction.NONE : PaymentOperationResponse.NextAction.START_NEW_CHECKOUT);
+				? PaymentOperationResponseDto.NextAction.NONE
+				: PaymentOperationResponseDto.NextAction.START_NEW_CHECKOUT);
 		assertSingleProjection(statistics);
 		assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = 40", String.class))
 			.isEqualTo("PAYMENT_PENDING");
@@ -186,10 +187,10 @@ class PaymentOperationReadQueryIntegrationTest {
 		jdbc.update("UPDATE reservation SET check_in_at = ? WHERE id = 40",
 			Timestamp.from(NOW.plusNanos(offsetMicros * 1000)));
 		Statistics statistics = prepareMeasurement();
-		assertThat(PaymentOperationResponse.Detail.from(service.get(OPERATION_UID, OWNER_ID)).nextAction())
+		assertThat(PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, OWNER_ID)).nextAction())
 			.isEqualTo(offsetMicros > 0
-				? PaymentOperationResponse.NextAction.RETRY_CANCELLATION
-				: PaymentOperationResponse.NextAction.CONTACT_SUPPORT);
+				? PaymentOperationResponseDto.NextAction.RETRY_CANCELLATION
+				: PaymentOperationResponseDto.NextAction.CONTACT_SUPPORT);
 		assertSingleProjection(statistics);
 	}
 
@@ -198,7 +199,7 @@ class PaymentOperationReadQueryIntegrationTest {
 		setState(PaymentOperationStatus.WAITING_RETRY, PaymentOperationType.CONFIRM);
 		jdbc.update("UPDATE payment_operation SET next_attempt_at = NULL WHERE id = 50");
 		Statistics statistics = prepareMeasurement();
-		assertThat(PaymentOperationResponse.Detail.from(service.get(OPERATION_UID, OWNER_ID)).retryAfterSeconds())
+		assertThat(PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, OWNER_ID)).retryAfterSeconds())
 			.isEqualTo(2L);
 		assertSingleProjection(statistics);
 	}
@@ -206,7 +207,7 @@ class PaymentOperationReadQueryIntegrationTest {
 	@Test
 	void rejectsTheReservationGuestWhenTheyDidNotRequestTheOperation() {
 		Statistics statistics = prepareMeasurement();
-		assertThatThrownBy(() -> PaymentOperationResponse.Detail.from(service.get(OPERATION_UID, 20L)))
+		assertThatThrownBy(() -> PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, 20L)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
 		assertSingleProjection(statistics);
@@ -215,7 +216,7 @@ class PaymentOperationReadQueryIntegrationTest {
 	@Test
 	void preservesMissingOperationError() {
 		Statistics statistics = prepareMeasurement();
-		assertThatThrownBy(() -> PaymentOperationResponse.Detail.from(service.get(UUID.randomUUID(), OWNER_ID)))
+		assertThatThrownBy(() -> PaymentOperationResponseDto.Detail.from(service.get(UUID.randomUUID(), OWNER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 		assertSingleProjection(statistics);
@@ -228,7 +229,7 @@ class PaymentOperationReadQueryIntegrationTest {
 				setState(PaymentOperationStatus.valueOf(scenario.get("operation_status").asText()),
 					PaymentOperationType.CONFIRM);
 				Statistics statistics = prepareMeasurement();
-				var detail = PaymentOperationResponse.Detail.from(service.get(OPERATION_UID, OWNER_ID));
+				var detail = PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, OWNER_ID));
 				assertThat(objectMapper.readTree(objectMapper.writeValueAsString(detail)))
 					.isEqualTo(scenario.get("response"));
 				assertSingleProjection(statistics);
@@ -245,10 +246,10 @@ class PaymentOperationReadQueryIntegrationTest {
 			type == PaymentOperationType.CONFIRM ? "EXPIRED" : "CANCELLATION_FAILED");
 	}
 
-	private PaymentOperationResponse.Detail readThroughEntities() {
+	private PaymentOperationResponseDto.Detail readThroughEntities() {
 		var operation = repository.findByOperationUid(OPERATION_UID).orElseThrow();
 		var reservation = operation.getReservation();
-		return PaymentOperationResponse.Detail.from(PaymentOperationDetail.of(new PaymentOperationDetailRow(
+		return PaymentOperationResponseDto.Detail.from(PaymentOperationDetail.of(new PaymentOperationDetailRow(
 			operation.getOperationUid(), operation.getRequesterMemberId(), operation.getOperationType(),
 			operation.getStatus(), operation.getFailureCode(), operation.getUpdatedAt(), operation.getNextAttemptAt(),
 			reservation.getReservationUid(), reservation.getStatus(), reservation.getCheckInAt(),

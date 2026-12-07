@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import kr.kro.airbob.core.api.controller.v1.settlement.response.SettlementResponse;
+import kr.kro.airbob.core.api.controller.v1.settlement.response.SettlementResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.settlement.SettlementService;
 import kr.kro.airbob.core.domain.settlement.SettlementStatus;
@@ -32,7 +32,7 @@ public class SettlementController {
 
 	// 호스트 본인 정산 목록 (settlement_month = 월초 날짜 범위)
 	@GetMapping("/v1/profile/host/settlements")
-	public ApiResponse<List<SettlementResponse.HostSettlement>> getHostSettlements(
+	public ApiResponse<List<SettlementResponseDto.HostSettlement>> getHostSettlements(
 		@RequestParam
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
 		LocalDate from,
@@ -44,34 +44,34 @@ public class SettlementController {
 
 		validateDateRange(from, to);
 		return ApiResponse.success(settlementService.getHostSettlements(hostId, from, to).stream()
-			.map(SettlementResponse.HostSettlement::from)
+			.map(SettlementResponseDto.HostSettlement::from)
 			.toList());
 	}
 
 	// 호스트 대시보드 요약(정산 예정/누적 지급 총액·건수)
 	@GetMapping("/v1/profile/host/settlements/summary")
-	public ApiResponse<SettlementResponse.HostSummary> getHostSummary(
+	public ApiResponse<SettlementResponseDto.HostSummary> getHostSummary(
 		@CurrentMemberId
 		Long hostId) {
 		return ApiResponse.success(
-			SettlementResponse.HostSummary.from(settlementService.getHostSummary(hostId)));
+			SettlementResponseDto.HostSummary.from(settlementService.getHostSummary(hostId)));
 	}
 
 	// 호스트 본인 정산 상세(숙소별 내역)
 	@GetMapping("/v1/profile/host/settlements/{settlementId}")
-	public ApiResponse<SettlementResponse.SettlementDetail> getHostSettlementDetail(
+	public ApiResponse<SettlementResponseDto.SettlementDetail> getHostSettlementDetail(
 		@PathVariable
 		Long settlementId,
 		@CurrentMemberId
 		Long hostId) {
 
 		return ApiResponse.success(
-			SettlementResponse.SettlementDetail.from(settlementService.getSettlementDetail(settlementId, hostId)));
+			SettlementResponseDto.SettlementDetail.from(settlementService.getSettlementDetail(settlementId, hostId)));
 	}
 
 	// 관리자: 월별 정산 조회 (status optional 필터)
 	@GetMapping("/v1/admin/settlements")
-	public ApiResponse<List<SettlementResponse.AdminSettlement>> getSettlements(
+	public ApiResponse<List<SettlementResponseDto.AdminSettlement>> getSettlements(
 		@RequestParam
 		String month,
 		@RequestParam(required = false)
@@ -79,7 +79,7 @@ public class SettlementController {
 
 		return ApiResponse.success(
 			settlementService.getSettlements(parseMonth(month), status).stream()
-				.map(SettlementResponse.AdminSettlement::from)
+				.map(SettlementResponseDto.AdminSettlement::from)
 				.toList());
 	}
 

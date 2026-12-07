@@ -19,7 +19,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationBookingProjection;
@@ -68,7 +68,7 @@ class AccommodationQueryServiceTest {
 	void anonymousAccommodationDetailSkipsWishlistLookup() {
 		givenCachedAccommodation(1L);
 
-		AccommodationResponse.DetailInfo response = AccommodationResponse.DetailInfo
+		AccommodationResponseDto.DetailInfo response = AccommodationResponseDto.DetailInfo
 			.from(accommodationQueryService.getAccommodation(1L, null));
 
 		assertThat(response.isInWishlist()).isFalse();
@@ -81,7 +81,7 @@ class AccommodationQueryServiceTest {
 		givenCachedAccommodation(1L);
 		given(accommodationDetailReader.isInWishlist(1L, 7L)).willReturn(true);
 
-		AccommodationResponse.DetailInfo response = AccommodationResponse.DetailInfo
+		AccommodationResponseDto.DetailInfo response = AccommodationResponseDto.DetailInfo
 			.from(accommodationQueryService.getAccommodation(1L, 7L));
 
 		assertThat(response.isInWishlist()).isTrue();
@@ -94,7 +94,7 @@ class AccommodationQueryServiceTest {
 		BookingWindow newYorkWindow = BookingWindow.startingOn(LocalDate.of(2026, 8, 11));
 		givenPublishedAccommodationAvailability(1L, "America/New_York", newYorkWindow);
 
-		AccommodationResponse.Availability response = AccommodationResponse.Availability
+		AccommodationResponseDto.Availability response = AccommodationResponseDto.Availability
 			.from(accommodationQueryService.getAccommodationAvailability(1L));
 
 		assertThat(response.bookingWindowStartInclusive()).isEqualTo(LocalDate.of(2026, 8, 11));
@@ -107,7 +107,7 @@ class AccommodationQueryServiceTest {
 	void accommodationDetailSkipsAvailabilityLookup() {
 		givenCachedAccommodation(1L);
 
-		AccommodationResponse.DetailInfo.from(accommodationQueryService.getAccommodation(1L, null));
+		AccommodationResponseDto.DetailInfo.from(accommodationQueryService.getAccommodation(1L, null));
 
 		then(accommodationDetailCache).should().getOrLoad(eq(1L), any());
 		then(bookingWindowProvider).shouldHaveNoInteractions();
@@ -119,7 +119,7 @@ class AccommodationQueryServiceTest {
 	void accommodationAvailabilityUsesAccommodationIdForInventory() {
 		givenPublishedAccommodationAvailability(1L);
 
-		AccommodationResponse.Availability response = AccommodationResponse.Availability
+		AccommodationResponseDto.Availability response = AccommodationResponseDto.Availability
 			.from(accommodationQueryService.getAccommodationAvailability(1L));
 		ArgumentCaptor<LocalDate> windowStartCaptor = ArgumentCaptor.forClass(LocalDate.class);
 		ArgumentCaptor<LocalDate> windowEndCaptor = ArgumentCaptor.forClass(LocalDate.class);
@@ -146,12 +146,12 @@ class AccommodationQueryServiceTest {
 				today.plusDays(1),
 				today.plusDays(4))));
 
-		AccommodationResponse.Availability response = AccommodationResponse.Availability
+		AccommodationResponseDto.Availability response = AccommodationResponseDto.Availability
 			.from(accommodationQueryService.getAccommodationAvailability(accommodationId));
 
 		assertThat(response.bookingWindowEndExclusive()).isEqualTo(today.plusMonths(3));
 		assertThat(response.unavailableRanges()).containsExactly(
-			new AccommodationResponse.UnavailableDateRange(today.plusDays(1), today.plusDays(4)));
+			new AccommodationResponseDto.UnavailableDateRange(today.plusDays(1), today.plusDays(4)));
 	}
 
 	@Test
@@ -171,12 +171,12 @@ class AccommodationQueryServiceTest {
 					windowEndExclusive.minusDays(1),
 					windowEndExclusive)));
 
-		AccommodationResponse.Availability response = AccommodationResponse.Availability
+		AccommodationResponseDto.Availability response = AccommodationResponseDto.Availability
 			.from(accommodationQueryService.getAccommodationAvailability(accommodationId));
 
 		assertThat(response.unavailableRanges()).containsExactly(
-			new AccommodationResponse.UnavailableDateRange(windowStart, windowStart.plusDays(6)),
-			new AccommodationResponse.UnavailableDateRange(
+			new AccommodationResponseDto.UnavailableDateRange(windowStart, windowStart.plusDays(6)),
+			new AccommodationResponseDto.UnavailableDateRange(
 				windowEndExclusive.minusDays(1), windowEndExclusive));
 	}
 
@@ -187,7 +187,8 @@ class AccommodationQueryServiceTest {
 			1L, AccommodationStatus.PUBLISHED)).willReturn(Optional.empty());
 
 		assertThatThrownBy(
-			() -> AccommodationResponse.Availability.from(accommodationQueryService.getAccommodationAvailability(1L)))
+			() -> AccommodationResponseDto.Availability
+				.from(accommodationQueryService.getAccommodationAvailability(1L)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 		then(bookingWindowProvider).shouldHaveNoInteractions();
@@ -203,7 +204,7 @@ class AccommodationQueryServiceTest {
 		given(accommodationDetailReader.readAmenities(1L)).willReturn(List.of());
 		given(accommodationDetailReader.readImages(1L)).willReturn(List.of());
 
-		AccommodationResponse.HostDetail.from(accommodationQueryService.getHostAccommodationDetail(1L, 7L));
+		AccommodationResponseDto.HostDetail.from(accommodationQueryService.getHostAccommodationDetail(1L, 7L));
 
 		then(accommodationDetailReader).should().readImages(1L);
 	}

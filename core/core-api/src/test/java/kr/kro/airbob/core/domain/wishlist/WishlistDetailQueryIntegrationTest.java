@@ -42,9 +42,9 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistAccommodationResponse.WishlistAccommodationInfo;
-import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistAccommodationResponse.WishlistAccommodationInfos;
-import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponse;
+import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistAccommodationResponseDto.WishlistAccommodationInfo;
+import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistAccommodationResponseDto.WishlistAccommodationInfos;
+import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
@@ -217,7 +217,7 @@ class WishlistDetailQueryIntegrationTest {
 		boolean inAny = false;
 		boolean inTarget = false;
 		do {
-			var page = WishlistResponse.WishlistInfos.from(service.getWishlists(CursorPageRequest.builder().size(20)
+			var page = WishlistResponseDto.WishlistInfos.from(service.getWishlists(CursorPageRequest.builder().size(20)
 				.lastId(cursor == null ? null : cursor.id())
 				.lastCreatedAt(cursor == null ? null : cursor.lastCreatedAt()).build(), OWNER_ID, 31L), true);
 			pages++;
@@ -231,7 +231,7 @@ class WishlistDetailQueryIntegrationTest {
 		assertThat(before.getEntityLoadCount()).isZero();
 
 		assertThat(membership(OWNER_ID, 31L, 100L))
-			.isEqualTo(new WishlistResponse.Membership(inAny, inTarget, true));
+			.isEqualTo(new WishlistResponseDto.Membership(inAny, inTarget, true));
 	}
 
 	@Test
@@ -248,19 +248,19 @@ class WishlistDetailQueryIntegrationTest {
 		insertItem(503, 44, 32);
 
 		assertThat(membership(OWNER_ID, 31L, WISHLIST_ID))
-			.isEqualTo(new WishlistResponse.Membership(true, true, true));
+			.isEqualTo(new WishlistResponseDto.Membership(true, true, true));
 		assertThat(membership(OWNER_ID, 32L, WISHLIST_ID))
-			.isEqualTo(new WishlistResponse.Membership(false, false, true));
+			.isEqualTo(new WishlistResponseDto.Membership(false, false, true));
 		assertThat(membership(OWNER_ID, 32L, OTHER_WISHLIST_ID))
-			.isEqualTo(new WishlistResponse.Membership(false, null, false));
+			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 		assertThat(membership(OWNER_ID, 32L, 44L))
-			.isEqualTo(new WishlistResponse.Membership(false, null, false));
+			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 		assertThat(membership(OWNER_ID, 31L, null))
-			.isEqualTo(new WishlistResponse.Membership(true, null, false));
+			.isEqualTo(new WishlistResponseDto.Membership(true, null, false));
 		assertThat(membership(999L, 31L, WISHLIST_ID))
-			.isEqualTo(new WishlistResponse.Membership(false, null, false));
+			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 		assertThat(membership(OWNER_ID, 999L, 999L))
-			.isEqualTo(new WishlistResponse.Membership(false, null, false));
+			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 	}
 
 	@Test
@@ -281,12 +281,12 @@ class WishlistDetailQueryIntegrationTest {
 		}
 		jdbc.update("DELETE FROM wishlist_accommodation WHERE id = 502");
 		assertThat(membership(OWNER_ID, 31L, WISHLIST_ID))
-			.isEqualTo(new WishlistResponse.Membership(false, false, true));
+			.isEqualTo(new WishlistResponseDto.Membership(false, false, true));
 	}
 
-	private WishlistResponse.Membership membership(long memberId, Long accommodationId, Long wishlistId) {
+	private WishlistResponseDto.Membership membership(long memberId, Long accommodationId, Long wishlistId) {
 		Statistics statistics = prepareMeasurement();
-		var result = WishlistResponse.Membership.from(service.getMembership(memberId, accommodationId, wishlistId));
+		var result = WishlistResponseDto.Membership.from(service.getMembership(memberId, accommodationId, wishlistId));
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		return result;

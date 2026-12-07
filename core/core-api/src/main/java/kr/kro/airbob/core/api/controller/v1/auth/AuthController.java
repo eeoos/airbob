@@ -9,8 +9,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.auth.request.AuthRequest.Login;
-import kr.kro.airbob.core.api.controller.v1.member.response.MemberResponse;
+import kr.kro.airbob.core.api.controller.v1.auth.request.AuthRequestDto.Login;
+import kr.kro.airbob.core.api.controller.v1.member.response.MemberResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.api.security.SessionCookie;
 import kr.kro.airbob.core.domain.auth.AuthService;
@@ -47,10 +47,10 @@ public class AuthController {
 	}
 
 	@GetMapping("/v1/auth/me")
-	public ApiResponse<MemberResponse.MeInfo> getMyInfo(
+	public ApiResponse<MemberResponseDto.MeInfo> getMyInfo(
 		@CurrentMemberId
 		Long memberId) {
-		MemberResponse.MeInfo response = MemberResponse.MeInfo.from(memberService.getMemberInfo(memberId));
+		MemberResponseDto.MeInfo response = MemberResponseDto.MeInfo.from(memberService.getMemberInfo(memberId));
 		return ApiResponse.success(response);
 	}
 }

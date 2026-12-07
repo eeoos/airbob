@@ -66,9 +66,9 @@ import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationCommandController;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationGuestController;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationHostController;
-import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequest;
-import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponse;
-import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequest;
+import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
@@ -244,13 +244,14 @@ class GlobalTemporalFlowIntegrationTest {
 		Accommodation checkOutGap = fixture("America/New_York", LocalTime.of(15, 0), LocalTime.of(2, 30), 120_000);
 
 		assertThatThrownBy(
-			() -> ReservationResponse.Quote.from(quoteService.createQuote(new NewReservationQuote(checkInGap.getId(),
+			() -> ReservationResponseDto.Quote.from(quoteService.createQuote(new NewReservationQuote(checkInGap.getId(),
 				LocalDate.of(2026, 3, 8), LocalDate.of(2026, 3, 9), 2, null), guest.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 		assertThatThrownBy(
-			() -> ReservationResponse.Quote.from(quoteService.createQuote(new NewReservationQuote(checkOutGap.getId(),
-				LocalDate.of(2026, 3, 7), LocalDate.of(2026, 3, 8), 2, null), guest.getId())))
+			() -> ReservationResponseDto.Quote
+				.from(quoteService.createQuote(new NewReservationQuote(checkOutGap.getId(),
+					LocalDate.of(2026, 3, 7), LocalDate.of(2026, 3, 8), 2, null), guest.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM reservation_quote", Long.class)).isZero();
@@ -267,14 +268,14 @@ class GlobalTemporalFlowIntegrationTest {
 				120_000);
 			LocalDate checkIn = LocalDate.of(2026, 3, checkInGap ? 8 : 7);
 			LocalDate checkOut = LocalDate.of(2026, 3, checkInGap ? 9 : 8);
-			var quote = ReservationResponse.Quote
+			var quote = ReservationResponseDto.Quote
 				.from(quoteService.createQuote(new NewReservationQuote(accommodation.getId(), checkIn,
 					checkOut, 2, null), guest.getId()));
 			String timeColumn = checkInGap ? "check_in_time" : "check_out_time";
 			jdbc.update("UPDATE accommodation SET " + timeColumn + " = '02:30:00' WHERE id = ?", accommodation.getId());
 
-			assertThatThrownBy(() -> ReservationResponse.Ready.from(checkoutService.checkout(
-				new ReservationRequest.Checkout(quote.quoteUid(), null).toCheckout(), guest.getId(),
+			assertThatThrownBy(() -> ReservationResponseDto.Ready.from(checkoutService.checkout(
+				new ReservationRequestDto.Checkout(quote.quoteUid(), null).toCheckout(), guest.getId(),
 				"gap-changed-" + timeColumn)))
 				.isInstanceOfSatisfying(CoreException.class,
 					exception -> assertThat(exception.getErrorType())
@@ -297,12 +298,12 @@ class GlobalTemporalFlowIntegrationTest {
 		LocalDate checkIn = LocalDate.of(2026, 11, 11);
 		LocalDate checkOut = LocalDate.of(2026, 11, 12);
 
-		assertThat(ReservationResponse.Quote
+		assertThat(ReservationResponseDto.Quote
 			.from(quoteService.createQuote(new NewReservationQuote(seoul.getId(), checkIn, checkOut,
 				2, null), guest.getId()))
 			.nights()).isOne();
 		assertThatThrownBy(
-			() -> ReservationResponse.Quote.from(quoteService.createQuote(new NewReservationQuote(newYork.getId(),
+			() -> ReservationResponseDto.Quote.from(quoteService.createQuote(new NewReservationQuote(newYork.getId(),
 				checkIn, checkOut, 2, null), guest.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
@@ -352,7 +353,7 @@ class GlobalTemporalFlowIntegrationTest {
 	private String quote(Accommodation accommodation, GlobalTemporalCases.Stay expected, long nightlyPrice)
 		throws Exception {
 		String response = mvc.perform(post("/api/v1/reservation-quotes").contentType(MediaType.APPLICATION_JSON)
-			.content(objectMapper.writeValueAsBytes(new ReservationRequest.Quote(accommodation.getId(),
+			.content(objectMapper.writeValueAsBytes(new ReservationRequestDto.Quote(accommodation.getId(),
 				expected.checkIn(), expected.checkOut(), 2, null))))
 			.andExpect(status().isCreated()).andExpect(jsonPath("$.data.inventory_held").value(false))
 			.andExpect(jsonPath("$.data.nights").value(expected.nights()))
@@ -365,7 +366,7 @@ class GlobalTemporalFlowIntegrationTest {
 		throws Exception {
 		String response = mvc.perform(post("/api/v1/reservations").header("Idempotency-Key", key)
 			.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(
-				new ReservationRequest.Checkout(UUID.fromString(quoteUid), null))))
+				new ReservationRequestDto.Checkout(UUID.fromString(quoteUid), null))))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value(expectedStatus))
 			.andExpect(jsonPath("$.data.check_in").value(expected.checkIn().toString()))
 			.andExpect(jsonPath("$.data.check_out").value(expected.checkOut().toString()))
@@ -408,11 +409,11 @@ class GlobalTemporalFlowIntegrationTest {
 			.hits(hits -> hits.hits(List.of())));
 		given(elasticsearchClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
 			.willReturn(emptyResponse);
-		AccommodationSearchRequest.Condition request = new AccommodationSearchRequest.Condition();
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Temporal");
 		request.setCheckIn(expected.checkIn());
 		request.setCheckOut(expected.checkOut());
-		searchService.getSearchResults(request.toCondition(new AccommodationSearchRequest.MapBounds()),
+		searchService.getSearchResults(request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
 			PageRequest.of(0, 18), null);
 		ArgumentCaptor<SearchRequest> captured = ArgumentCaptor.forClass(SearchRequest.class);
 		then(elasticsearchClient).should().search(captured.capture(), eq(AccommodationDocument.class));

@@ -17,9 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
-import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequest;
-import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponse;
-import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationImageService;
@@ -42,10 +42,10 @@ public class AccommodationHostController {
 
 	@PostMapping("/v1/accommodations")
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<AccommodationResponse.Create> registerAccommodation(
+	public ApiResponse<AccommodationResponseDto.Create> registerAccommodation(
 		@CurrentMemberId
 		Long memberId) {
-		AccommodationResponse.Create response = new AccommodationResponse.Create(
+		AccommodationResponseDto.Create response = new AccommodationResponseDto.Create(
 			accommodationCommandService.createAccommodation(memberId));
 		return ApiResponse.success(response);
 	}
@@ -56,7 +56,7 @@ public class AccommodationHostController {
 		Long accommodationId,
 		@RequestBody
 		@Valid
-		AccommodationRequest.Update request,
+		AccommodationRequestDto.Update request,
 		@CurrentMemberId
 		Long memberId) {
 		accommodationCommandService.updateAccommodation(accommodationId, request.toUpdate(), memberId);
@@ -97,7 +97,7 @@ public class AccommodationHostController {
 
 	@PostMapping(value = "/v1/accommodations/{accommodationId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<ImageResponse.ImageUploadResult> uploadAccommodationImages(
+	public ApiResponse<ImageResponseDto.ImageUploadResult> uploadAccommodationImages(
 		@PathVariable
 		Long accommodationId,
 		@RequestParam("images")
@@ -105,8 +105,8 @@ public class AccommodationHostController {
 		@CurrentMemberId
 		Long memberId) {
 		List<StoredImage> uploaded = accommodationImageService.uploadImages(accommodationId, images, memberId);
-		ImageResponse.ImageUploadResult response = ImageResponse.ImageUploadResult.from(
-			uploaded.stream().map(ImageResponse.ImageInfo::from).toList());
+		ImageResponseDto.ImageUploadResult response = ImageResponseDto.ImageUploadResult.from(
+			uploaded.stream().map(ImageResponseDto.ImageInfo::from).toList());
 
 		return ApiResponse.success(response);
 	}
@@ -125,25 +125,25 @@ public class AccommodationHostController {
 	}
 
 	@GetMapping("/v1/profile/host/accommodations")
-	public ApiResponse<AccommodationResponse.HostAccommodationInfos> getHostAccommodations(
+	public ApiResponse<AccommodationResponseDto.HostAccommodationInfos> getHostAccommodations(
 		@CursorParam
 		CursorRequest.CursorPageRequest request,
 		@RequestParam(required = false)
 		AccommodationStatus status,
 		@CurrentMemberId
 		Long memberId) {
-		AccommodationResponse.HostAccommodationInfos response = AccommodationResponse.HostAccommodationInfos.from(
+		AccommodationResponseDto.HostAccommodationInfos response = AccommodationResponseDto.HostAccommodationInfos.from(
 			accommodationQueryService.getMyAccommodations(memberId, request, status));
 		return ApiResponse.success(response);
 	}
 
 	@GetMapping("/v1/profile/host/accommodations/{accommodationId}")
-	public ApiResponse<AccommodationResponse.HostDetail> getHostAccommodationDetail(
+	public ApiResponse<AccommodationResponseDto.HostDetail> getHostAccommodationDetail(
 		@PathVariable
 		Long accommodationId,
 		@CurrentMemberId
 		Long hostId) {
-		AccommodationResponse.HostDetail response = AccommodationResponse.HostDetail.from(
+		AccommodationResponseDto.HostDetail response = AccommodationResponseDto.HostDetail.from(
 			accommodationQueryService.getHostAccommodationDetail(accommodationId, hostId));
 
 		return ApiResponse.success(response);
