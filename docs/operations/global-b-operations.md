@@ -2,6 +2,10 @@
 
 검증된 SQL release와 Elasticsearch native snapshot을 옮기고, 같은 DB 볼륨을 일반 개발 환경에서 이어 쓰기 위한 도구다. 실제 수행 결과와 한계는 [검증 요약](global-b-verification.md)에 있다. 원본 CSV, 압축 덤프, 비공개 계정, 전체 로그와 봉인된 실행 자료는 Git 외부의 영구 보관소에 둔다.
 
+## 현재 상태 (2026-12-07)
+
+이 도구들은 2026-09-12에 봉인한 데이터셋과 런타임(Elasticsearch 8.18.8, V1–V28 마이그레이션, 봉인 앱 JAR)을 정확히 검사하도록 만들어졌다. 운영과 일반 개발 Compose의 Elasticsearch는 2026-12-07에 9.5.7로 올렸고(#274, #275), 저장소의 마이그레이션은 V33까지 있다. 그래서 지금 그대로는 검색 companion 생성·복원과 일반 개발 환경 인수가 버전·마이그레이션 검사에서 멈춘다. 이미 인수한 개발 볼륨은 일반 Compose에서 그대로 쓸 수 있다. 도구를 다시 쓰려면 Elasticsearch 버전, V29 이후 마이그레이션, 앱 JAR를 함께 맞추고 새 companion을 만드는 재생산 작업이 필요하다. 검사의 Elasticsearch 고정은 `infra/aws/scripts/growth_b_search.py`에 있고, 보관한 AWS 실험 도구와 봉인한 CDC 사본(`infra/aws/vendor/global-b-cdc-20260912`)은 8.18.8을 그대로 쓴다.
+
 ## 입력과 실행 조건
 
 - MySQL 8.4.11, V1–V28 마이그레이션, 검증 당시의 앱 JAR와 ETL 실행 도구를 함께 확인한다. 임의의 최신 소스로 봉인된 release를 덮어쓰지 않는다.
