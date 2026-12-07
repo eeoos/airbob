@@ -86,7 +86,7 @@ main CD의 self-hosted runner에는 다음 항목이 준비되어 있어야 한�
 .env.oci는 저장소에서 배포하지 않는다. 최초 배포 전에 서버에서 만들고 권한을 제한한다.
 DB, provider, Slack webhook 값을 command line이나 티켓에 복사하지 않는다.
 
-OCI는 한 인스턴스의 Compose stack으로 실행한다. MySQL 8.4.11, Elasticsearch 8.18.8,
+OCI는 한 인스턴스의 Compose stack으로 실행한다. MySQL 8.4.11, Elasticsearch 8.19.26,
 Debezium 3.0.8.Final을 로컬 개발 환경과 맞추고 Kafka 3.7.0과 Redis 7.2를 사용한다.
 Elasticsearch와 Debezium은 동기화한 저장소의 Dockerfile로 OCI에서 빌드한다.
 Dockerfile의 base image digest와 Debezium archive checksum을 사용하며,
