@@ -184,9 +184,11 @@ services:
 
   # --------------------------------------------------------
   # Elasticsearch (Nori 분석기 포함)
+  # 기존 es-data가 8.18 이하면 9.x가 열지 못함(노드 시작 실패)
+  # 먼저 #274 머지 커밋 ad6bec81(8.19.26)에서 docker compose up -d --wait elasticsearch로 기동 완료까지 기다린 뒤 올림
   # --------------------------------------------------------
   elasticsearch:
-    image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local:8.19.26}
+    image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local:9.5.7}
     build:
       context: ./docker/elasticsearch
       dockerfile: Dockerfile
@@ -224,7 +226,7 @@ services:
   # 사용법: CONFIRM_INDEXING_CONSUMER_PAUSED=true ./scripts/reindex-accommodations.sh
   # --------------------------------------------------------
   logstash:
-    image: logstash:8.19.26
+    image: logstash:9.5.7
     profiles: ["reindex"]
     depends_on:
       mysql:
@@ -373,7 +375,7 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Kafka UI (Optional - 개발 편의용)
+  # Kafka UI (선택, 개발 편의용)
   # --------------------------------------------------------
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
@@ -391,10 +393,10 @@ services:
       - local-infra
 
   # --------------------------------------------------------
-  # Kibana (Optional - 개발 편의용)
+  # Kibana (선택, 개발 편의용)
   # --------------------------------------------------------
   kibana:
-    image: kibana:8.19.26
+    image: kibana:9.5.7
     container_name: kibana
     profiles: ["ui"]  # docker compose --profile ui up -d
     ports:

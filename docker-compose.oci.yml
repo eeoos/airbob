@@ -322,7 +322,7 @@ services:
       - airbob-network
 
   # --------------------------------------------------------
-  # Debezium (Kafka Connect) - reviewed Dockerfile로 OCI에서 빌드
+  # Debezium (Kafka Connect), 검토한 Dockerfile로 OCI에서 빌드
   # 검토한 워커 설정은 배포 때 바인드 마운트
   # --------------------------------------------------------
   debezium:
@@ -414,10 +414,10 @@ services:
       - airbob-network
 
   # --------------------------------------------------------
-  # Elasticsearch 8.19.26 (Nori 분석기 포함), 검토한 Dockerfile로 OCI에서 빌드
+  # Elasticsearch 9.5.7 (Nori 분석기 포함), 검토한 Dockerfile로 OCI에서 빌드
   # --------------------------------------------------------
   elasticsearch:
-    image: airbob-elasticsearch:8.19.26-oci
+    image: airbob-elasticsearch:9.5.7-oci
     pull_policy: never
     build:
       context: ./docker/elasticsearch
@@ -451,7 +451,7 @@ services:
   # 사용법: COMPOSE_FILE=docker-compose.oci.yml CONFIRM_INDEXING_CONSUMER_PAUSED=true ./scripts/reindex-accommodations.sh
   # --------------------------------------------------------
   logstash:
-    image: logstash:8.19.26
+    image: logstash:9.5.7
     profiles: ["reindex"]
     depends_on:
       mysql:
