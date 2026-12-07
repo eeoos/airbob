@@ -2,13 +2,14 @@ package kr.kro.airbob.core.api.controller.v1.payment;
 
 import java.util.UUID;
 
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
@@ -31,15 +32,15 @@ public class PaymentOperationAdminController {
 	private final PaymentOperationManualReviewCommandService commandService;
 
 	@GetMapping("/manual-review")
-	public ResponseEntity<ApiResponse<ManualReviewQueue>> getManualReviewQueue(
+	public ApiResponse<ManualReviewQueue> getManualReviewQueue(
 		@RequestParam(defaultValue = "50")
 		int limit) {
-		return ResponseEntity
-			.ok(ApiResponse.success(ManualReviewQueue.from(queryService.getManualReviewQueue(limit))));
+		return ApiResponse.success(ManualReviewQueue.from(queryService.getManualReviewQueue(limit)));
 	}
 
 	@PostMapping("/{operationId}/reconciliation")
-	public ResponseEntity<ApiResponse<ActionAccepted>> requestReconciliation(
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public ApiResponse<ActionAccepted> requestReconciliation(
 		@PathVariable
 		UUID operationId,
 		@CurrentMemberId
@@ -49,11 +50,12 @@ public class PaymentOperationAdminController {
 		Reconciliation request) {
 		ActionAccepted response = ActionAccepted.from(
 			commandService.requestReconciliation(operationId, actorMemberId, request.expectedVersion()));
-		return ResponseEntity.accepted().body(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@PostMapping("/{operationId}/mark-not-paid")
-	public ResponseEntity<ApiResponse<ActionAccepted>> markNotPaid(
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public ApiResponse<ActionAccepted> markNotPaid(
 		@PathVariable
 		UUID operationId,
 		@CurrentMemberId
@@ -67,6 +69,6 @@ public class PaymentOperationAdminController {
 			request.expectedVersion(),
 			request.reasonCode(),
 			request.evidenceReference()));
-		return ResponseEntity.accepted().body(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 }

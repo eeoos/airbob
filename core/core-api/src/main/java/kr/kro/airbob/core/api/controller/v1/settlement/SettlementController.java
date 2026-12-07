@@ -5,7 +5,6 @@ import java.time.YearMonth;
 import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,7 +32,7 @@ public class SettlementController {
 
 	// 호스트 본인 정산 목록 (settlement_month = 월초 날짜 범위)
 	@GetMapping("/v1/profile/host/settlements")
-	public ResponseEntity<ApiResponse<List<SettlementResponse.HostSettlement>>> getHostSettlements(
+	public ApiResponse<List<SettlementResponse.HostSettlement>> getHostSettlements(
 		@RequestParam
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
 		LocalDate from,
@@ -44,58 +43,58 @@ public class SettlementController {
 		Long hostId) {
 
 		validateDateRange(from, to);
-		return ResponseEntity.ok(ApiResponse.success(settlementService.getHostSettlements(hostId, from, to).stream()
+		return ApiResponse.success(settlementService.getHostSettlements(hostId, from, to).stream()
 			.map(SettlementResponse.HostSettlement::from)
-			.toList()));
+			.toList());
 	}
 
 	// 호스트 대시보드 요약(정산 예정/누적 지급 총액·건수)
 	@GetMapping("/v1/profile/host/settlements/summary")
-	public ResponseEntity<ApiResponse<SettlementResponse.HostSummary>> getHostSummary(
+	public ApiResponse<SettlementResponse.HostSummary> getHostSummary(
 		@CurrentMemberId
 		Long hostId) {
-		return ResponseEntity.ok(ApiResponse.success(
-			SettlementResponse.HostSummary.from(settlementService.getHostSummary(hostId))));
+		return ApiResponse.success(
+			SettlementResponse.HostSummary.from(settlementService.getHostSummary(hostId)));
 	}
 
 	// 호스트 본인 정산 상세(숙소별 내역)
 	@GetMapping("/v1/profile/host/settlements/{settlementId}")
-	public ResponseEntity<ApiResponse<SettlementResponse.SettlementDetail>> getHostSettlementDetail(
+	public ApiResponse<SettlementResponse.SettlementDetail> getHostSettlementDetail(
 		@PathVariable
 		Long settlementId,
 		@CurrentMemberId
 		Long hostId) {
 
-		return ResponseEntity.ok(ApiResponse.success(
-			SettlementResponse.SettlementDetail.from(settlementService.getSettlementDetail(settlementId, hostId))));
+		return ApiResponse.success(
+			SettlementResponse.SettlementDetail.from(settlementService.getSettlementDetail(settlementId, hostId)));
 	}
 
 	// 관리자: 월별 정산 조회 (status optional 필터)
 	@GetMapping("/v1/admin/settlements")
-	public ResponseEntity<ApiResponse<List<SettlementResponse.AdminSettlement>>> getSettlements(
+	public ApiResponse<List<SettlementResponse.AdminSettlement>> getSettlements(
 		@RequestParam
 		String month,
 		@RequestParam(required = false)
 		SettlementStatus status) {
 
-		return ResponseEntity.ok(ApiResponse.success(
+		return ApiResponse.success(
 			settlementService.getSettlements(parseMonth(month), status).stream()
 				.map(SettlementResponse.AdminSettlement::from)
-				.toList()));
+				.toList());
 	}
 
 	// 관리자: 단월 정산 생성/재집계 (month = YYYY-MM)
 	@PostMapping("/v1/admin/settlements/generate")
-	public ResponseEntity<ApiResponse<Void>> generate(
+	public ApiResponse<Void> generate(
 		@RequestParam
 		String month) {
 		settlementService.generateMonth(parseMonth(month));
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	// 관리자: 월 구간 백필 (from, to = YYYY-MM)
 	@PostMapping("/v1/admin/settlements/backfill")
-	public ResponseEntity<ApiResponse<Void>> backfill(
+	public ApiResponse<Void> backfill(
 		@RequestParam
 		String from,
 		@RequestParam
@@ -106,16 +105,16 @@ public class SettlementController {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		settlementService.backfill(first, last);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	// 관리자: 지급 처리(PENDING → PAID)
 	@PostMapping("/v1/admin/settlements/{settlementId}/pay")
-	public ResponseEntity<ApiResponse<Void>> pay(
+	public ApiResponse<Void> pay(
 		@PathVariable
 		Long settlementId) {
 		settlementService.markPaid(settlementId);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	private YearMonth parseMonth(String value) {

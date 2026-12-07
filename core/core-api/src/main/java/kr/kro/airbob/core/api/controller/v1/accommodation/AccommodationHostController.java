@@ -4,7 +4,6 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -41,17 +41,17 @@ public class AccommodationHostController {
 	private final AccommodationQueryService accommodationQueryService;
 
 	@PostMapping("/v1/accommodations")
-	public ResponseEntity<ApiResponse<AccommodationResponse.Create>> registerAccommodation(
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<AccommodationResponse.Create> registerAccommodation(
 		@CurrentMemberId
 		Long memberId) {
 		AccommodationResponse.Create response = new AccommodationResponse.Create(
 			accommodationCommandService.createAccommodation(memberId));
-		return ResponseEntity.status(HttpStatus.CREATED)
-			.body(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@PatchMapping("/v1/accommodations/{accommodationId}")
-	public ResponseEntity<ApiResponse<Void>> updateAccommodation(
+	public ApiResponse<Void> updateAccommodation(
 		@PathVariable
 		Long accommodationId,
 		@RequestBody
@@ -60,43 +60,44 @@ public class AccommodationHostController {
 		@CurrentMemberId
 		Long memberId) {
 		accommodationCommandService.updateAccommodation(accommodationId, request.toUpdate(), memberId);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@PatchMapping("/v1/accommodations/{accommodationId}/publish")
-	public ResponseEntity<ApiResponse<Void>> publishAccommodation(
+	public ApiResponse<Void> publishAccommodation(
 		@PathVariable
 		Long accommodationId,
 		@CurrentMemberId
 		Long memberId) {
 		accommodationCommandService.publishAccommodation(accommodationId, memberId);
 
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@PatchMapping("/v1/accommodations/{accommodationId}/unpublish")
-	public ResponseEntity<ApiResponse<Void>> unpublishAccommodation(
+	public ApiResponse<Void> unpublishAccommodation(
 		@PathVariable
 		Long accommodationId,
 		@CurrentMemberId
 		Long memberId) {
 		accommodationCommandService.unpublishAccommodation(accommodationId, memberId);
 
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@DeleteMapping("/v1/accommodations/{accommodationId}")
-	public ResponseEntity<ApiResponse<Void>> deleteAccommodation(
+	public ApiResponse<Void> deleteAccommodation(
 		@PathVariable
 		Long accommodationId,
 		@CurrentMemberId
 		Long memberId) {
 		accommodationCommandService.deleteAccommodation(accommodationId, memberId);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@PostMapping(value = "/v1/accommodations/{accommodationId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	public ResponseEntity<ApiResponse<ImageResponse.ImageUploadResult>> uploadAccommodationImages(
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<ImageResponse.ImageUploadResult> uploadAccommodationImages(
 		@PathVariable
 		Long accommodationId,
 		@RequestParam("images")
@@ -107,11 +108,11 @@ public class AccommodationHostController {
 		ImageResponse.ImageUploadResult response = ImageResponse.ImageUploadResult.from(
 			uploaded.stream().map(ImageResponse.ImageInfo::from).toList());
 
-		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@DeleteMapping("/v1/accommodations/{accommodationId}/images/{imageId}")
-	public ResponseEntity<ApiResponse<Void>> deleteAccommodationImage(
+	public ApiResponse<Void> deleteAccommodationImage(
 		@PathVariable
 		Long accommodationId,
 		@PathVariable
@@ -120,11 +121,11 @@ public class AccommodationHostController {
 		Long memberId) {
 		accommodationImageService.deleteImage(accommodationId, imageId, memberId);
 
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@GetMapping("/v1/profile/host/accommodations")
-	public ResponseEntity<ApiResponse<AccommodationResponse.HostAccommodationInfos>> getHostAccommodations(
+	public ApiResponse<AccommodationResponse.HostAccommodationInfos> getHostAccommodations(
 		@CursorParam
 		CursorRequest.CursorPageRequest request,
 		@RequestParam(required = false)
@@ -133,11 +134,11 @@ public class AccommodationHostController {
 		Long memberId) {
 		AccommodationResponse.HostAccommodationInfos response = AccommodationResponse.HostAccommodationInfos.from(
 			accommodationQueryService.getMyAccommodations(memberId, request, status));
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@GetMapping("/v1/profile/host/accommodations/{accommodationId}")
-	public ResponseEntity<ApiResponse<AccommodationResponse.HostDetail>> getHostAccommodationDetail(
+	public ApiResponse<AccommodationResponse.HostDetail> getHostAccommodationDetail(
 		@PathVariable
 		Long accommodationId,
 		@CurrentMemberId
@@ -145,6 +146,6 @@ public class AccommodationHostController {
 		AccommodationResponse.HostDetail response = AccommodationResponse.HostDetail.from(
 			accommodationQueryService.getHostAccommodationDetail(accommodationId, hostId));
 
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 }

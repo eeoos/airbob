@@ -3,7 +3,6 @@ package kr.kro.airbob.core.api.controller.v1.commoncode;
 import java.util.List;
 import java.util.Locale;
 
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,12 +24,12 @@ public class CommonCodeController {
 	private final CommonCodeService commonCodeService;
 
 	@GetMapping("/v1/common-codes/{group}")
-	public ResponseEntity<ApiResponse<List<CommonCodeResponse>>> getCommonCodes(
+	public ApiResponse<List<CommonCodeResponse>> getCommonCodes(
 		@PathVariable
 		String group) {
 		List<CommonCodeResponse> codes = commonCodeService.getCodes(group.toUpperCase(Locale.ROOT)).stream()
 			.map(CommonCodeResponse::from)
 			.toList();
-		return ResponseEntity.ok(ApiResponse.success(codes));
+		return ApiResponse.success(codes);
 	}
 }

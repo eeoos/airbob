@@ -3,7 +3,6 @@ package kr.kro.airbob.core.api.controller.v1.statistics;
 import java.time.LocalDate;
 
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,7 +24,7 @@ public class RevenueStatsController {
 	private final RevenueStatsService revenueStatsService;
 
 	@GetMapping("/revenue")
-	public ResponseEntity<ApiResponse<RevenueStatsResponse.DailyRevenues>> getDailyRevenue(
+	public ApiResponse<RevenueStatsResponse.DailyRevenues> getDailyRevenue(
 		@RequestParam
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
 		LocalDate from,
@@ -36,11 +35,11 @@ public class RevenueStatsController {
 		validateDateRange(from, to);
 		RevenueStatsResponse.DailyRevenues response = RevenueStatsResponse.DailyRevenues.of(from, to,
 			revenueStatsService.getDailyRevenue(from, to));
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 	}
 
 	@PostMapping("/revenue/recompute")
-	public ResponseEntity<ApiResponse<Void>> recompute(
+	public ApiResponse<Void> recompute(
 		@RequestParam
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
 		LocalDate from,
@@ -50,7 +49,7 @@ public class RevenueStatsController {
 
 		validateDateRange(from, to);
 		revenueStatsService.backfill(from, to);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	private void validateDateRange(LocalDate from, LocalDate to) {

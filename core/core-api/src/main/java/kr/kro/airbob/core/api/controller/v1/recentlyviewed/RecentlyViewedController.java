@@ -1,6 +1,5 @@
 package kr.kro.airbob.core.api.controller.v1.recentlyviewed;
 
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,32 +23,32 @@ public class RecentlyViewedController {
 	private final RecentlyViewedService recentlyViewedService;
 
 	@PostMapping("/v1/members/recently-viewed/{accommodationId}")
-	public ResponseEntity<ApiResponse<Void>> addRecentlyViewed(
+	public ApiResponse<Void> addRecentlyViewed(
 		@PathVariable
 		Long accommodationId,
 		@CurrentMemberId
 		Long memberId) {
 		recentlyViewedService.addRecentlyViewed(accommodationId, memberId);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@DeleteMapping("/v1/members/recently-viewed/{accommodationId}")
-	public ResponseEntity<ApiResponse<Void>> removeRecentlyViewed(
+	public ApiResponse<Void> removeRecentlyViewed(
 		@PathVariable
 		Long accommodationId,
 		@CurrentMemberId
 		Long memberId) {
 		recentlyViewedService.removeRecentlyViewed(accommodationId, memberId);
-		return ResponseEntity.ok(ApiResponse.success());
+		return ApiResponse.success();
 	}
 
 	@GetMapping("/v1/members/recently-viewed")
-	public ResponseEntity<ApiResponse<RecentlyViewedResponse.RecentlyViewedAccommodationInfos>> getRecentlyViewed(
+	public ApiResponse<RecentlyViewedResponse.RecentlyViewedAccommodationInfos> getRecentlyViewed(
 		@CurrentMemberId
 		Long memberId) {
 		RecentlyViewedResponse.RecentlyViewedAccommodationInfos response = RecentlyViewedResponse.RecentlyViewedAccommodationInfos
 			.from(recentlyViewedService.getRecentlyViewed(memberId));
-		return ResponseEntity.ok(ApiResponse.success(response));
+		return ApiResponse.success(response);
 
 	}
 }

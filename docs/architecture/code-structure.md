@@ -318,7 +318,6 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
   - Spring Boot 4.1·Java 25·Gradle 9.5(airbob은 Boot 3.5.8·Java 21·Gradle 8.14). 따로 트랙으로 한다.
   - 로깅 모듈의 프로필별 logback과 OpenTelemetry 트레이싱. Boot 4 트랙에서 한다. Sentry는 아직 정하지 않았다.
   - 테스트 분류(`unitTest`·`contextTest`·`developTest` 태스크와 태그, `@SpringBootTest` 테스트의 추상 `ContextTest` 상속)
-  - 컨트롤러 반환 타입(`ApiResponse<T>`, 지금은 `ResponseEntity<ApiResponse<T>>`)
   - 컨트롤러 DTO 이름(`*RequestDto`·`*ResponseDto`, 지금은 `*Request`·`*Response`이고 코딩 컨벤션이 `Dto`를 금지한다)
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
