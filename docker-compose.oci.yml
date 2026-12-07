@@ -4,7 +4,7 @@
 # --------------------------------------------------------
 services:
   # --------------------------------------------------------
-  # Nginx (Reverse Proxy + CORS + SSL)
+  # Nginx (리버스 프록시, CORS, SSL)
   # --------------------------------------------------------
   nginx:
     image: nginx:1.25-alpine
@@ -49,7 +49,7 @@ services:
       - airbob-network
 
   # --------------------------------------------------------
-  # Spring Boot Application
+  # Spring Boot 애플리케이션
   # --------------------------------------------------------
   app:
     image: ${APP_IMAGE:-ghcr.io/eeoos/airbob:latest}
@@ -266,7 +266,7 @@ services:
       - airbob-network
 
   # --------------------------------------------------------
-  # Kafka (Single Node - KRaft Mode)
+  # Kafka (단일 노드, KRaft 모드)
   # --------------------------------------------------------
   kafka:
     image: apache/kafka:3.7.0
@@ -304,7 +304,7 @@ services:
       - airbob-network
 
   # --------------------------------------------------------
-  # Kafka topic bootstrap
+  # Kafka 토픽 초기화
   # --------------------------------------------------------
   kafka-topic-init:
     image: apache/kafka:3.7.0
@@ -323,7 +323,7 @@ services:
 
   # --------------------------------------------------------
   # Debezium (Kafka Connect) - reviewed Dockerfile로 OCI에서 빌드
-  # The reviewed worker configuration is bind-mounted during deployment.
+  # 검토한 워커 설정은 배포 때 바인드 마운트
   # --------------------------------------------------------
   debezium:
     image: airbob-debezium:3.0.8-oci
@@ -414,7 +414,7 @@ services:
       - airbob-network
 
   # --------------------------------------------------------
-  # Elasticsearch 8.18.8 (with Nori Analyzer) - reviewed Dockerfile로 OCI에서 빌드
+  # Elasticsearch 8.18.8 (Nori 분석기 포함), 검토한 Dockerfile로 OCI에서 빌드
   # --------------------------------------------------------
   elasticsearch:
     image: airbob-elasticsearch:8.18.8-oci
@@ -447,7 +447,7 @@ services:
       - airbob-network
 
   # --------------------------------------------------------
-  # Logstash (one-shot reindex)
+  # Logstash (일회성 재색인)
   # 사용법: COMPOSE_FILE=docker-compose.oci.yml CONFIRM_INDEXING_CONSUMER_PAUSED=true ./scripts/reindex-accommodations.sh
   # --------------------------------------------------------
   logstash:
@@ -542,7 +542,7 @@ services:
       - airbob-network
 
 # --------------------------------------------------------
-# Volumes
+# 볼륨
 # --------------------------------------------------------
 volumes:
   mysql84-data:
@@ -556,7 +556,7 @@ volumes:
   grafana-data:
 
 # --------------------------------------------------------
-# Networks
+# 네트워크
 # --------------------------------------------------------
 networks:
   airbob-network:
