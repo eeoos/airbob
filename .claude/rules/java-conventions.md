@@ -81,6 +81,10 @@ Apply these to code you write or change; existing code is not rewritten for them
 - A test that starts a Spring context or a Testcontainers container in a way `TestClassificationRulesTest` does not
   detect (its annotation list, context classes, and `org.testcontainers` dependencies) also carries the `context`
   tag (a `@SpringBootTest` test extends `ContextTest`).
+- The `context` tag check follows enclosing tags only for plain `@Nested` inner classes and nested helpers without
+  tests. Review that the tag reaches the test itself for a static nested class that holds only `@Nested` tests, a
+  static nested class whose tests use only a composed `@Test`, an inner class marked with a composed `@Nested`,
+  and a `static` class marked `@Nested` (none existed when the check was added).
 - Mock with BDDMockito: `given(...).willReturn(...)`, `willThrow(...).given(mock)`, `then(mock).should()`,
   `then(mock).shouldHaveNoInteractions()`, and `then(mock).should(inOrder)` instead of `inOrder.verify(...)`.
   Keep `lenient().when(...)`, which has no BDDMockito form.
