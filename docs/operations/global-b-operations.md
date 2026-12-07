@@ -4,7 +4,7 @@
 
 ## 현재 상태 (2026-12-07)
 
-이 도구들은 2026-09-12에 봉인한 데이터셋과 런타임(Elasticsearch 8.18.8, V1–V28 마이그레이션, 봉인 앱 JAR)을 정확히 검사하도록 만들어졌다. 운영과 일반 개발 Compose의 Elasticsearch는 2026-12-07에 9.5.7로 올렸고(#274, #275), 저장소의 마이그레이션은 V33까지 있다. 그래서 지금 그대로는 검색 companion 생성·복원과 일반 개발 환경 인수가 버전·마이그레이션 검사에서 멈춘다. 이미 인수한 개발 볼륨은 일반 Compose에서 그대로 쓸 수 있다. 도구를 다시 쓰려면 Elasticsearch 버전, V29 이후 마이그레이션, 앱 JAR를 함께 맞추고 새 companion을 만드는 재생산 작업이 필요하다. 검사의 Elasticsearch 고정은 `infra/aws/scripts/growth_b_search.py`에 있고, 보관한 AWS 실험 도구와 봉인한 CDC 사본(`infra/aws/vendor/global-b-cdc-20260912`)은 8.18.8을 그대로 쓴다.
+이 도구들은 2026-09-12에 봉인한 데이터셋과 런타임(Elasticsearch 8.18.8, V1–V28 마이그레이션, 봉인 앱 JAR)을 정확히 검사하도록 만들어졌다. 운영과 일반 개발 Compose의 Elasticsearch는 2026-12-07에 9.5.7로 올렸고(#274, #275), 저장소의 마이그레이션은 V33까지 있다. 그래서 지금의 일반 개발 환경을 대상으로 하면 검색 companion 생성·복원과 일반 개발 환경 인수가 버전·마이그레이션 검사에서 멈춘다. 이미 인수한 MySQL 볼륨은 일반 Compose에서 그대로 쓸 수 있다. Elasticsearch 볼륨이 아직 8.18이면 9.5.7이 바로 열지 못하므로, `docker-compose.yml`의 Elasticsearch 서비스 주석 순서대로 먼저 #274 머지 커밋(8.19.26)에서 기동을 마친 뒤 올린다. 봉인 당시 런타임(Elasticsearch 8.18.8, V1–V28 마이그레이션, 봉인 앱 JAR)과 입력을 갖춘 환경에서는 기존 companion으로 복원할 수 있다. 지금의 Elasticsearch 9.5.7·V33 환경을 대상으로 도구를 다시 쓰려면 Elasticsearch 버전, V29 이후 마이그레이션, 앱 JAR를 함께 맞추고 새 companion을 만드는 재생산 작업이 필요하다. 검사의 Elasticsearch 고정은 `infra/aws/scripts/growth_b_search.py`에 있고, 보관한 AWS 실험 도구와 봉인한 CDC 사본(`infra/aws/vendor/global-b-cdc-20260912`)은 8.18.8을 그대로 쓴다.
 
 ## 입력과 실행 조건
 
