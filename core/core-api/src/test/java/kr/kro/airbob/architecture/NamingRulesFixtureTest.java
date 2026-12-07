@@ -9,6 +9,7 @@ import java.lang.annotation.Target;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,10 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.lang.ArchRule;
 
+import kr.kro.airbob.architecture.fixture.api.controller.v1.request.PartnerRequest;
+import kr.kro.airbob.architecture.fixture.api.controller.v1.response.PartnerResponse;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.response.AddressResponseDto;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEvent;
 
 /**
@@ -107,6 +112,17 @@ class NamingRulesFixtureTest {
 
 		assertThat(hasViolation(rule, PaymentCompleted.class, IntegrationEvent.class)).isTrue();
 		assertThat(hasViolation(rule, PaymentCompletedV1.class, IntegrationEvent.class)).isFalse();
+	}
+
+	/** 대상이 없는 규칙은 실패하므로 실제 컨트롤러 DTO를 함께 넘김 */
+	@Test
+	@DisplayName("컨트롤러 DTO 이름 규칙은 core.api.controller 밖의 같은 경로를 대상으로 삼지 않는다")
+	void controllerDtoRulesLeaveOutTheSamePathOutsideTheCoreController() {
+		assertThat(hasViolation(NamingRulesTest.requestNaming, PartnerRequest.class, AddressRequestDto.class))
+			.isFalse();
+		assertThat(hasViolation(NamingRulesTest.responseNaming, PartnerResponse.class, AddressResponseDto.class))
+			.isFalse();
+		assertThat(hasViolation(NamingRulesTest.otherResponseNaming, PartnerResponse.class)).isFalse();
 	}
 
 	@Test
