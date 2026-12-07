@@ -186,7 +186,7 @@ services:
   # Elasticsearch (Nori 분석기 포함)
   # --------------------------------------------------------
   elasticsearch:
-    image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local}
+    image: ${ELASTICSEARCH_IMAGE:-airbob-elasticsearch-local:8.19.26}
     build:
       context: ./docker/elasticsearch
       dockerfile: Dockerfile
