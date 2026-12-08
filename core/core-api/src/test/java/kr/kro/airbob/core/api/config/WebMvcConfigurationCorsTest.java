@@ -5,7 +5,6 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
-import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,16 +16,11 @@ import org.springframework.web.filter.CorsFilter;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
-import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
-import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
-import kr.kro.airbob.core.api.security.SessionAuthFilter;
-import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
-import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 
 @DisplayName("일반 API CORS 설정 테스트")
 class WebMvcConfigurationCorsTest {
 
-	private final CorsFilter corsFilter = createWebMvcConfig().corsFilter().getFilter();
+	private final CorsFilter corsFilter = WebMvcConfiguration.corsFilter().getFilter();
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = {"http://localhost:3000", "https://www.airbob.cloud"})
@@ -42,15 +36,6 @@ class WebMvcConfigurationCorsTest {
 		then(chain).should().doFilter(request, response);
 		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isEqualTo(allowedOrigin);
 		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS)).isEqualTo("true");
-	}
-
-	private WebMvcConfiguration createWebMvcConfig() {
-		return new WebMvcConfiguration(
-			mock(CurrentMemberIdArgumentResolver.class),
-			List.of(mock(CursorParamArgumentResolver.class)),
-			mock(SessionAuthFilter.class),
-			mock(AdminAuthInterceptor.class),
-			mock(QueryCountInterceptor.class));
 	}
 
 	private MockHttpServletRequest request(String method, String path) {
