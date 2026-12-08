@@ -27,9 +27,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -78,7 +78,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 class AccommodationDetailQueryCountTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_accommodation_detail_query");
 
 	@DynamicPropertySource

@@ -19,9 +19,9 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
@@ -53,7 +53,7 @@ class PaymentOperationManualReviewRepositoryIntegrationTest {
 	private static final Instant REVIEWED_AT = Instant.parse("2026-08-17T00:00:00Z");
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_manual_payment_resolution_repository");
 
 	@DynamicPropertySource

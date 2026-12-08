@@ -24,9 +24,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -89,7 +89,7 @@ import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
 class AccommodationDetailCacheQueryCountTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_accommodation_detail_cache_query");
 
 	@Container

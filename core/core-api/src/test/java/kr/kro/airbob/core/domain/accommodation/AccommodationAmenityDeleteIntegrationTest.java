@@ -32,9 +32,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import jakarta.persistence.EntityManager;
@@ -70,7 +70,7 @@ class AccommodationAmenityDeleteIntegrationTest extends ContextTest {
 	private static final String INACTIVE_AMENITY_CODE = "INACTIVE_TEST_AMENITY";
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbob_amenity_delete_test");
 
 	@Container

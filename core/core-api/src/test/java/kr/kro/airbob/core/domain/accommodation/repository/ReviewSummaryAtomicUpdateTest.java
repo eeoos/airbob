@@ -25,9 +25,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.ContextTest;
@@ -49,7 +49,7 @@ class ReviewSummaryAtomicUpdateTest extends ContextTest {
 	private PlatformTransactionManager txManager;
 
 	@Container
-	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_test");
 
 	@Container

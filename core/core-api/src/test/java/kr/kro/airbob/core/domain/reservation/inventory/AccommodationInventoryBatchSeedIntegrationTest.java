@@ -32,9 +32,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 import com.zaxxer.hikari.HikariDataSource;
 
@@ -59,7 +59,7 @@ class AccommodationInventoryBatchSeedIntegrationTest {
 	private static final List<Long> IDS = LongStream.rangeClosed(1, HOSTS).boxed().toList();
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_inventory_batch")
 		.withUsername("airbob")
 		.withPassword("airbob");

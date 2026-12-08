@@ -32,9 +32,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
@@ -62,7 +62,7 @@ class QueryCountMvcJpaPrometheusIntegrationTest extends ContextTest {
 	private static final String ROUTE_TEMPLATE = "/monitoring-test/members/{memberId}";
 
 	@Container
-	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbob_query_monitoring_test");
 
 	@DynamicPropertySource

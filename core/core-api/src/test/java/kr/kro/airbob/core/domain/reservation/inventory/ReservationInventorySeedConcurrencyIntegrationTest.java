@@ -22,9 +22,9 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 @Testcontainers
 @DisplayName("실제 MySQL inventory concurrent seed")
@@ -37,7 +37,7 @@ class ReservationInventorySeedConcurrencyIntegrationTest {
 	private static final LocalDate END_EXCLUSIVE = START.plusDays(3);
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_inventory_seed_concurrency")
 		.withUsername("airbob")
 		.withPassword("airbob");

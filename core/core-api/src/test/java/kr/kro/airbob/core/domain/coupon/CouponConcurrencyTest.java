@@ -29,9 +29,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
@@ -52,7 +52,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @MockElasticsearchAndS3
 class CouponConcurrencyTest extends ContextTest {
 	@Container
-	static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11");
+	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11");
 	@Container
 	static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.2-alpine").withExposedPorts(6379);
 
