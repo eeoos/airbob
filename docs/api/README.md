@@ -26,7 +26,7 @@ Notion에서는 이 문서와 API 문서의 링크를 공유할 수 있다. API 
 
 ## 문서 생성
 
-JDK 21에서 실행한다. 문서 테스트는 실제 Controller, DTO, Jackson 설정, 인증 필터와 매개변수 해석기를 쓰고 서비스를 테스트 대역으로 바꾼다. MySQL·Redis·Kafka·Elasticsearch·외부 결제 연결이 필요하지 않다.
+JDK 25에서 실행한다. 문서 테스트는 실제 Controller, DTO, Jackson 설정, 인증 필터와 매개변수 해석기를 쓰고 서비스를 테스트 대역으로 바꾼다. MySQL·Redis·Kafka·Elasticsearch·외부 결제 연결이 필요하지 않다.
 
 ```bash
 # 컨트롤러 문서 테스트를 실행해 스니펫을 core/core-api/build/generated-snippets/에 쓴다.
