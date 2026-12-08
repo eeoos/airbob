@@ -258,6 +258,10 @@ tasks.named('bootJar') {
 			if (page == null || page.size <= 0) {
 				throw new GradleException("${jar.name} has no API documentation at BOOT-INF/classes/static/docs/index.html")
 			}
+			// 위 preserveFileTimestamps가 빠지면 문서 시각이 1980-02-01로 고정되므로 함께 확인
+			if (page.lastModifiedTime.toInstant().isBefore(java.time.Instant.parse('2000-01-01T00:00:00Z'))) {
+				throw new GradleException("${jar.name} stores the API documentation with the fixed archive time ${page.lastModifiedTime}; keep preserveFileTimestamps = true on bootJar")
+			}
 		}
 	}
 }
