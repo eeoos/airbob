@@ -15,9 +15,9 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 @Testcontainers
 @DisplayName("숙소와 예약 시간 모델 마이그레이션 통합 테스트")
@@ -25,7 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class AccommodationTimeZoneMigrationIntegrationTest {
 
 	@Container
-	private final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4.11")
+	private final MySQLContainer mysql = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_accommodation_time_zone")
 		.withUsername("airbob")
 		.withPassword("airbob");

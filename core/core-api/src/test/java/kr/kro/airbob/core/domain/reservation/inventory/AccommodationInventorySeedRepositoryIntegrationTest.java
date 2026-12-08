@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 @Testcontainers
 @DisplayName("실제 MySQL inventory rolling seed")
@@ -31,7 +31,7 @@ class AccommodationInventorySeedRepositoryIntegrationTest {
 	private static final Instant HOLD_EXPIRES_AT = Instant.parse("2026-08-25T03:15:00.123456Z");
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_inventory_seed")
 		.withUsername("airbob")
 		.withPassword("airbob");

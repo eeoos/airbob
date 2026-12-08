@@ -27,9 +27,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import jakarta.persistence.EntityManager;
@@ -74,7 +74,7 @@ class MemberRoleManagementIntegrationTest extends ContextTest {
 	private EntityManagerFactory entityManagerFactory;
 
 	@Container
-	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_test");
 
 	@Container

@@ -44,9 +44,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.ContextTest;
@@ -108,7 +108,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContextTest {
 	private static final String FAILURE_TRIGGER = "reservation_attempt_reject_payment_operation";
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_reservation_hold_payment_attempt")
 		.withCommand("--log-bin-trust-function-creators=1");
 

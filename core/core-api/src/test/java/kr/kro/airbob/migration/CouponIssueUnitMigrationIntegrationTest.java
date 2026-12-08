@@ -9,16 +9,16 @@ import java.sql.SQLException;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 @Testcontainers
 @Tag("context")
 class CouponIssueUnitMigrationIntegrationTest {
 
 	@Container
-	static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11");
+	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11");
 
 	@Test
 	void refusesRedisReadinessAndPreservesHistoricalIssuanceAfterExplicitReconciliation() throws Exception {

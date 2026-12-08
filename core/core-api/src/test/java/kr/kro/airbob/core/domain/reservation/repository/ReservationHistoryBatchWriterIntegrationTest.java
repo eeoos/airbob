@@ -30,9 +30,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.domain.reservation.ReservationHistory;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
@@ -51,7 +51,7 @@ import kr.kro.airbob.core.support.persistence.history.ChangeType;
 class ReservationHistoryBatchWriterIntegrationTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbob_reservation_history_writer");
 
 	@DynamicPropertySource

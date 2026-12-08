@@ -14,9 +14,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.ContextTest;
@@ -48,7 +48,7 @@ class CouponRestoreTest extends ContextTest {
 	private MemberRepository memberRepository;
 
 	@Container
-	private static final MySQLContainer<?> mysqlContainer = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_test");
 
 	@Container

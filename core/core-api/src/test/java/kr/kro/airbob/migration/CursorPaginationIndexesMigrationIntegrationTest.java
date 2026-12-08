@@ -16,9 +16,9 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 @Testcontainers
 @DisplayName("V33 커서 페이지네이션 인덱스 마이그레이션")
@@ -49,7 +49,7 @@ class CursorPaginationIndexesMigrationIntegrationTest {
 			"wishlist_id:A:BTREE:YES:1", "created_at:D:BTREE:YES:1", "id:D:BTREE:YES:1"));
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11");
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11");
 
 	@Test
 	@DisplayName("기존 데이터·날짜 소유권·제약조건과 V32 인덱스를 보존하고 커서 인덱스 여덟 개만 추가")

@@ -17,9 +17,9 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 @Testcontainers
 @DisplayName("V28 예약 견적 유효기간 제거 마이그레이션")
@@ -27,7 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class ReservationQuoteExpiryRemovalMigrationIntegrationTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_quote_expiry_removal")
 		.withUsername("airbob")
 		.withPassword("airbob");

@@ -25,9 +25,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.HandlerMapping;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 import com.p6spy.engine.spy.P6SpyDriver;
 import com.zaxxer.hikari.HikariDataSource;
@@ -42,7 +42,7 @@ import ch.qos.logback.core.read.ListAppender;
 class LocalSqlTraceIntegrationTest {
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbob_sql_trace_test");
 
 	private final Logger logger = (Logger)LoggerFactory.getLogger(LocalReadSqlTraceListener.LOGGER_NAME);

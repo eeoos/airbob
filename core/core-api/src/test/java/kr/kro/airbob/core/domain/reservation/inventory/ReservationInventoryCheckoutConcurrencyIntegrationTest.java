@@ -39,9 +39,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.ContextTest;
@@ -89,7 +89,7 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest extends ContextTest
 	private static final Duration FAST_BUSY_LIMIT = Duration.ofSeconds(2);
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbobdb_inventory_checkout_concurrency")
 		.withCommand("--log-bin-trust-function-creators=1");
 

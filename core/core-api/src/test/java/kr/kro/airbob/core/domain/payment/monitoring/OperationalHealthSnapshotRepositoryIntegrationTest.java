@@ -12,9 +12,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.domain.payment.PaymentOperationResolutionAction;
 import kr.kro.airbob.core.support.messaging.outbox.monitoring.JdbcOutboxHealthSnapshotRepository;
@@ -27,7 +27,7 @@ class OperationalHealthSnapshotRepositoryIntegrationTest {
 	private static final Instant NOW = Instant.parse("2026-08-17T00:00:00Z");
 
 	@Container
-	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
+	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
 		.withDatabaseName("airbob_operational_health")
 		.withUsername("test")
 		.withPassword("test")
