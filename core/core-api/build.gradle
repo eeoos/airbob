@@ -233,6 +233,9 @@ tasks.named('asciidoctor') {
 }
 
 asciidoctorj {
+	// Spring REST Docs 4의 Asciidoctor 확장(spring-restdocs-asciidoctor)은 AsciidoctorJ 3.0 필요
+	// 플러그인 기본값(2.x)이 아닌 REST Docs가 선언한 3.0.0 사용
+	version = '3.0.0'
 	fatalWarnings missingIncludes()
 }
 
