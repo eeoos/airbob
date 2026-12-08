@@ -99,7 +99,8 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 				'Import each class by name; only static imports may use *')
 			// 테스트 단언에 AssertJ 사용
 			// core-api의 ArchUnit 규칙과 달리 이 lint는 모든 모듈의 테스트에 적용
-			// JUnit 4와 Hamcrest는 Testcontainers와 spring-boot-starter-test를 거쳐 테스트 클래스패스에 있음
+			// Hamcrest는 spring-boot-starter-test를 거쳐 테스트 클래스패스에 있음
+			// JUnit 4는 Spring Boot 4(Testcontainers 2)부터 테스트 클래스패스에 없지만 금지 목록에 유지
 			// MockMvc jsonPath 매처용 org.hamcrest.Matchers는 허용
 			forbidRegex('Non-AssertJ assertions',
 				'org\\.junit\\.jupiter\\.api\\.Assertions\\b|org\\.junit\\.Assert\\b|junit\\.framework\\.Assert\\b|org\\.hamcrest\\.MatcherAssert\\b',
@@ -111,7 +112,7 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 			forbidRegex('Method name in Korean or starting uppercase',
 				'\\bvoid\\s+(?:[A-Z]|[^\\s(]*\\p{IsHangul})[^\\s(]*\\s*\\(',
 				'Name methods in lowerCamelCase English (Naver 2.1, 2.9); put a Korean description in @DisplayName')
-			// Spring Boot 3.4에서 @MockBean·@SpyBean 폐기 예정, 대신 @MockitoBean·@MockitoSpyBean
+			// Spring Boot 3.4에서 폐기 예정, 4.0에서 삭제된 @MockBean·@SpyBean 대신 @MockitoBean·@MockitoSpyBean
 			forbidRegex('Deprecated Spring mock bean annotation', '@(MockBean|SpyBean)\\b',
 				'Use @MockitoBean or @MockitoSpyBean')
 			// Spotless를 올려도 포매터가 바뀌지 않도록 버전 고정(libs.versions.toml의 eclipse-formatter)
