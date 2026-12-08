@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -22,16 +23,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * HTTP transport for the Toss Payments core API (confirm, cancel, payment lookup).
+ * 토스페이먼츠 코어 API(승인, 취소, 결제 조회)의 HTTP 전송
  *
- * <p>It does not interpret outcomes. Callers classify them:
+ * <p>결과는 해석하지 않고 호출자가 분류
  * <ul>
- *   <li>4xx/5xx: {@link TossPaymentsApiException} with the status and the provider error code
- *   ({@code code}, else {@code failure.code}, else {@link TossPaymentsApiException#UNKNOWN_ERROR}).</li>
- *   <li>Unreadable or malformed error body: {@link TossPaymentsResponseParsingException}.</li>
- *   <li>Transport failures and unreadable success bodies: Spring's
- *   {@link org.springframework.web.client.RestClientException}, with the original cause chain
- *   (for example {@link java.net.ConnectException}) intact.</li>
+ *   <li>4xx/5xx: 상태와 결제사 오류 코드({@code code}, 없으면 {@code failure.code},
+ *   없으면 {@link TossPaymentsApiException#UNKNOWN_ERROR})를 담은 {@link TossPaymentsApiException}</li>
+ *   <li>읽을 수 없거나 형식이 틀린 오류 본문: {@link TossPaymentsResponseParsingException}</li>
+ *   <li>전송 실패와 읽을 수 없는 성공 본문: 원래 원인 사슬(예: {@link java.net.ConnectException})을 유지한
+ *   Spring의 {@link org.springframework.web.client.RestClientException}</li>
  * </ul>
  */
 public class TossPaymentsClient {
@@ -66,6 +66,9 @@ public class TossPaymentsClient {
 
 		RestClient restClient = RestClient.builder()
 			.requestFactory(requestFactory)
+			// Jackson 3이 함께 있으면 기본 JSON 변환기가 Jackson 3, Jackson 3 전환 전까지 Jackson 2 기본값 유지
+			.configureMessageConverters(converters -> converters.registerDefaults()
+				.withJsonConverter(new MappingJackson2HttpMessageConverter()))
 			.baseUrl(baseUrl)
 			.defaultHeader(HttpHeaders.AUTHORIZATION, basicAuth(secretKey))
 			.defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
