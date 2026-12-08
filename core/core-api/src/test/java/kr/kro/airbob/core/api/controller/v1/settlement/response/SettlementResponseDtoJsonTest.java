@@ -13,12 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.settlement.HostSettlementDetail;
 import kr.kro.airbob.core.domain.settlement.Settlement;
 import kr.kro.airbob.core.domain.settlement.SettlementSummary;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest
@@ -56,6 +55,6 @@ class SettlementResponseDtoJsonTest {
 		assertThat(adminSettledAt).isEqualTo(SETTLED_AT);
 
 		JsonNode json = objectMapper.valueToTree(admin);
-		assertThat(json.path("settled_at").asText()).isEqualTo("2026-08-12T05:30:00Z");
+		assertThat(json.path("settled_at").asString()).isEqualTo("2026-08-12T05:30:00Z");
 	}
 }

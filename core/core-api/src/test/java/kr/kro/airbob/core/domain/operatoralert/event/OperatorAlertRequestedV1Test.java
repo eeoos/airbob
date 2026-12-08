@@ -8,11 +8,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
+import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("operator alert integration event contract")
 class OperatorAlertRequestedV1Test {
@@ -38,7 +37,7 @@ class OperatorAlertRequestedV1Test {
 				+ SUBJECT_UID + ":" + event.alertUid());
 
 		IntegrationEventCodec codec = new IntegrationEventCodec(
-			new ObjectMapper().findAndRegisterModules());
+			JsonMapper.builderWithJackson2Defaults().build());
 		String encoded = codec.encode(EventEnvelope.of(
 			UUID.fromString("0e129431-0b47-46fd-af02-3874571cbb16"),
 			java.time.Instant.parse("2026-08-17T00:00:00Z"),

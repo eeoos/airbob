@@ -6,26 +6,28 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class IntegrationEventCodec {
 
 	private final ObjectMapper objectMapper;
 
-	public IntegrationEventCodec(ObjectMapper objectMapper) {
-		this.objectMapper = objectMapper.copy()
-			.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
-			.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+	public IntegrationEventCodec(JsonMapper jsonMapper) {
+		this.objectMapper = jsonMapper.rebuild()
+			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+			.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
 			.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
 			.enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
 			.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-			.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+			.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+			.build();
 	}
 
 	public String encode(EventEnvelope<? extends IntegrationEvent> envelope) {
@@ -50,7 +52,7 @@ public class IntegrationEventCodec {
 			UUID eventId = UUID.fromString(rawEnvelope.eventId());
 			Instant occurredAt = parseCanonicalInstant(rawEnvelope.occurredAt());
 			T payload = objectMapper.readerFor(payloadType)
-				.readValue(rawEnvelope.payload().traverse(objectMapper));
+				.readValue(rawEnvelope.payload());
 			validatePayload(payload, expectedDescriptor);
 
 			return new EventEnvelope<>(

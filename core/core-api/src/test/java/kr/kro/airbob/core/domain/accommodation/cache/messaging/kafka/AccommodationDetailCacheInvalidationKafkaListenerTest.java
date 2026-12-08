@@ -25,9 +25,6 @@ import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.event.AccommodationDetailCacheInvalidationRequestedV1;
@@ -36,6 +33,8 @@ import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertKind;
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class AccommodationDetailCacheInvalidationKafkaListenerTest {
@@ -55,9 +54,8 @@ class AccommodationDetailCacheInvalidationKafkaListenerTest {
 
 	@BeforeEach
 	void setUp() {
-		IntegrationEventCodec codec = new IntegrationEventCodec(new ObjectMapper()
-			.findAndRegisterModules()
-			.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE));
+		IntegrationEventCodec codec = new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults()
+			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
 		listener = new AccommodationDetailCacheInvalidationKafkaListener(
 			codec, cache, alertEnqueueService);
 		message = codec.encode(EventEnvelope.of(

@@ -8,8 +8,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,6 +18,7 @@ import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 @Slf4j

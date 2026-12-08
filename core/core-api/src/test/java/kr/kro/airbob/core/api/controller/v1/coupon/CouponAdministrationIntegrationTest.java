@@ -20,7 +20,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -34,11 +34,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
@@ -48,6 +43,10 @@ import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.domain.coupon.CouponWriter;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("context")
 @DataJpaTest
@@ -83,9 +82,9 @@ class CouponAdministrationIntegrationTest {
 	CouponIssueUnitStore units;
 	@Autowired
 	JdbcTemplate jdbc;
-	private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules()
-		.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
-		.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+	private final JsonMapper mapper = JsonMapper.builderWithJackson2Defaults()
+		.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+		.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 	private MockMvc mvc;
 	private LocalDateTime start;
 
@@ -97,7 +96,7 @@ class CouponAdministrationIntegrationTest {
 		start = units.databaseNow().plusDays(1).withNano(123456000);
 		mvc = MockMvcBuilders.standaloneSetup(new CouponAdminController(service, preparation))
 			.setControllerAdvice(new ApiControllerAdvice())
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(mapper)).build();
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(mapper)).build();
 	}
 
 	@Test

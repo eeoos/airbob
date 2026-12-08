@@ -18,9 +18,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.SliceImpl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-
 import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponseDto;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
@@ -31,6 +28,9 @@ import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class CouponQueryServiceTest {
@@ -51,8 +51,8 @@ class CouponQueryServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules()
-			.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+		ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults()
+			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 		cursorDecoder = new CursorDecoder(objectMapper);
 		service = new CouponQueryService(
 			new CouponReader(couponRepository, memberCouponRepository, units),

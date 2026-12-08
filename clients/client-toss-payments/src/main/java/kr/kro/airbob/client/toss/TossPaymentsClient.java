@@ -15,12 +15,14 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 토스페이먼츠 코어 API(승인, 취소, 결제 조회)의 HTTP 전송
@@ -66,14 +68,15 @@ public class TossPaymentsClient {
 
 		RestClient restClient = RestClient.builder()
 			.requestFactory(requestFactory)
-			// Jackson 3이 함께 있으면 기본 JSON 변환기가 Jackson 3, Jackson 3 전환 전까지 Jackson 2 기본값 유지
+			// 외부 API 본문은 Jackson 2 기본값과 같게 읽고 씀(원시형 null은 기본값, 모르는 필드는 무시)
 			.configureMessageConverters(converters -> converters.registerDefaults()
-				.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+				.withJsonConverter(new JacksonJsonHttpMessageConverter(JsonMapper.builderWithJackson2Defaults()
+					.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES))))
 			.baseUrl(baseUrl)
 			.defaultHeader(HttpHeaders.AUTHORIZATION, basicAuth(secretKey))
 			.defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
 			.build();
-		return new TossPaymentsClient(restClient, new ObjectMapper());
+		return new TossPaymentsClient(restClient, JsonMapper.builderWithJackson2Defaults().build());
 	}
 
 	public TossPaymentResponse confirm(String paymentKey, String orderId, long amount, String idempotencyKey) {
@@ -137,12 +140,12 @@ public class TossPaymentsClient {
 		}
 		try {
 			JsonNode root = objectMapper.readTree(body);
-			String topLevelCode = root.path("code").asText(null);
+			String topLevelCode = root.path("code").asString(null);
 			if (topLevelCode != null) {
 				return topLevelCode;
 			}
-			return root.path("failure").path("code").asText(TossPaymentsApiException.UNKNOWN_ERROR);
-		} catch (JsonProcessingException e) {
+			return root.path("failure").path("code").asString(TossPaymentsApiException.UNKNOWN_ERROR);
+		} catch (JacksonException e) {
 			log.error("토스페이먼츠 에러 응답 파싱 실패: type={}", e.getClass().getSimpleName());
 			throw new TossPaymentsResponseParsingException();
 		}

@@ -13,14 +13,13 @@ import java.util.UUID;
 
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheJitter;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRedisClient;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 숙소 상세 캐시의 Redis 저장 형식과 원자 연산을 담당함
@@ -98,25 +97,30 @@ final class AccommodationDetailRedisStore {
 			if (value.status() == null
 				|| value.status() == AccommodationDetailCacheValue.Status.FOUND && value.snapshot() == null
 				|| value.status() == AccommodationDetailCacheValue.Status.NOT_FOUND && value.snapshot() != null) {
-				throw new JsonProcessingException("invalid accommodation detail cache state") {};
+				return discardCorruptEntry(accommodationId,
+					new IllegalStateException("invalid accommodation detail cache state"));
 			}
 			metricRecorder.recordRedis(GET, SUCCESS);
 			return switch (value.status()) {
 				case FOUND -> CacheLookup.hit(value.snapshot());
 				case NOT_FOUND -> CacheLookup.negativeHit();
 			};
-		} catch (JsonProcessingException exception) {
-			// 손상된 엔트리는 삭제한 뒤 정상적인 cache miss와 동일하게 복구
-			metricRecorder.recordRedis(GET, ERROR);
-			log.warn("숙소 상세 캐시 역직렬화 실패. accommodationId={}", accommodationId, exception);
-			deleteCorruptEntry(accommodationId);
-			return CacheLookup.miss();
+		} catch (JacksonException exception) {
+			return discardCorruptEntry(accommodationId, exception);
 		} catch (RuntimeException exception) {
 			// Redis 장애는 miss와 구분해 이후 분산 락 시도까지 건너뛰고 DB로 우회
 			metricRecorder.recordRedis(GET, ERROR);
 			log.warn("숙소 상세 캐시 조회 실패. accommodationId={}", accommodationId, exception);
 			return CacheLookup.failure();
 		}
+	}
+
+	// 손상된 엔트리는 삭제한 뒤 정상적인 cache miss와 동일하게 복구
+	private CacheLookup<AccommodationDetailSnapshot> discardCorruptEntry(Long accommodationId, RuntimeException cause) {
+		metricRecorder.recordRedis(GET, ERROR);
+		log.warn("숙소 상세 캐시 역직렬화 실패. accommodationId={}", accommodationId, cause);
+		deleteCorruptEntry(accommodationId);
+		return CacheLookup.miss();
 	}
 
 	String acquireLoadPermit(Long accommodationId) {
@@ -194,7 +198,7 @@ final class AccommodationDetailRedisStore {
 			if (written == 1L) {
 				metricRecorder.recordRedis(PUT, SUCCESS);
 			}
-		} catch (JsonProcessingException | RuntimeException exception) {
+		} catch (RuntimeException exception) {
 			metricRecorder.recordRedis(PUT, ERROR);
 			log.warn("숙소 상세 캐시 저장 실패. accommodationId={}", accommodationId, exception);
 		}

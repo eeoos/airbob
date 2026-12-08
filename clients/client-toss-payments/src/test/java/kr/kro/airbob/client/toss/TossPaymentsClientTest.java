@@ -26,7 +26,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("Toss Payments client")
 class TossPaymentsClientTest {
@@ -35,7 +35,8 @@ class TossPaymentsClientTest {
 
 	private final RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
 	private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-	private final TossPaymentsClient client = new TossPaymentsClient(builder.build(), new ObjectMapper());
+	private final TossPaymentsClient client = new TossPaymentsClient(builder.build(),
+		JsonMapper.builderWithJackson2Defaults().build());
 
 	@Test
 	void confirmPostsTheIdempotentCommandAndParsesTheResponse() {
@@ -134,7 +135,8 @@ class TossPaymentsClientTest {
 			})
 			.build();
 
-		assertThatThrownBy(() -> new TossPaymentsClient(failing, new ObjectMapper()).getPayment("pk_test"))
+		assertThatThrownBy(() -> new TossPaymentsClient(failing, JsonMapper.builderWithJackson2Defaults().build())
+			.getPayment("pk_test"))
 			.isInstanceOf(RestClientException.class)
 			.hasRootCauseInstanceOf(ConnectException.class);
 	}

@@ -13,12 +13,11 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorPayload;
 import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
 @JsonTest
@@ -30,7 +29,7 @@ class CursorStoredJsonTest {
 	private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 8, 17, 8, 0, 0, 123_456_000);
 
 	@Autowired
-	private ObjectMapper objectMapper;
+	private JsonMapper objectMapper;
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("issuedCursors")

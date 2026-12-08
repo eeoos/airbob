@@ -10,20 +10,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
-import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Jackson 2와 Jackson 3이 함께 있을 때 MVC가 고르는 JSON 변환기
- * 응답 JSON은 application.yaml의 spring.http.converters.preferred-json-mapper와 spring.jackson2.*에 달려 있음
+ * MVC가 쓰는 JSON 변환기
+ * 응답 JSON은 application.yaml의 spring.jackson.*(Jackson 2 기본값에서 시작)에 달려 있음
  */
 @DisplayName("MVC JSON 변환기 선택 테스트")
 @Tag("context")
@@ -34,24 +34,28 @@ class MvcJsonConverterSelectionTest {
 		.withPropertyValues("spring.profiles.active=test")
 		.withConfiguration(AutoConfigurations.of(
 			JacksonAutoConfiguration.class,
-			Jackson2AutoConfiguration.class,
 			HttpMessageConvertersAutoConfiguration.class,
 			WebMvcAutoConfiguration.class));
 
 	@Test
-	@DisplayName("Jackson 3이 함께 있어도 MVC는 SNAKE_CASE로 설정한 Jackson 2 변환기를 쓴다")
-	void usesJackson2ConverterConfiguredByApplicationYaml() {
+	@DisplayName("MVC는 SNAKE_CASE와 선언 순서로 설정한 Jackson 3 변환기 하나만 쓴다")
+	void usesJackson3ConverterConfiguredByApplicationYaml() {
 		contextRunner.run(context -> {
 			assertThat(context).hasNotFailed();
 			List<HttpMessageConverter<?>> converters = context.getBean(RequestMappingHandlerAdapter.class)
 				.getMessageConverters();
 
-			assertThat(converters).noneMatch(JacksonJsonHttpMessageConverter.class::isInstance);
-			assertThat(converters).filteredOn(MappingJackson2HttpMessageConverter.class::isInstance)
+			assertThat(converters)
+				.noneMatch(
+					converter -> converter.getClass().getSimpleName().equals("MappingJackson2HttpMessageConverter"));
+			assertThat(converters).filteredOn(JacksonJsonHttpMessageConverter.class::isInstance)
 				.singleElement()
-				.satisfies(converter -> assertThat(
-					((MappingJackson2HttpMessageConverter)converter).getObjectMapper().getPropertyNamingStrategy())
-					.isSameAs(PropertyNamingStrategies.SNAKE_CASE));
+				.satisfies(converter -> {
+					JsonMapper mapper = ((JacksonJsonHttpMessageConverter)converter).getMapper();
+					assertThat(mapper.serializationConfig().getPropertyNamingStrategy())
+						.isSameAs(PropertyNamingStrategies.SNAKE_CASE);
+					assertThat(mapper.isEnabled(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)).isFalse();
+				});
 		});
 	}
 }

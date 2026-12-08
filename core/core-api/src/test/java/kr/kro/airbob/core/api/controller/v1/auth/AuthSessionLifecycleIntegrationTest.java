@@ -21,16 +21,13 @@ import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.config.RedisConfiguration;
@@ -52,6 +49,8 @@ import kr.kro.airbob.core.domain.member.MemberWriter;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.context.UserContext;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 // 실제 MVC, 인증, 세션 저장소, Redis 직렬화를 거침
 // MySQL Repository만 목
@@ -68,8 +67,8 @@ class AuthSessionLifecycleIntegrationTest {
 
 	private static LettuceConnectionFactory connections;
 	private static RedisTemplate<String, Object> redis;
-	private final ObjectMapper mapper = new ObjectMapper()
-		.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+	private final JsonMapper mapper = JsonMapper.builderWithJackson2Defaults()
+		.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 	private MockMvc mvc;
 
 	@BeforeAll
@@ -109,7 +108,7 @@ class AuthSessionLifecycleIntegrationTest {
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(authentication, profiles))
 			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
 			.addFilter(new SessionAuthFilter(new SessionAuthenticationService(new SessionReader(sessions)), mapper),
 				"/api/v1/*")
 			.build();

@@ -26,14 +26,13 @@ import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.core.domain.payment.PaymentOperationDltIncidentService;
 import kr.kro.airbob.core.domain.payment.PaymentOperationExecutionService;
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("payment-operation Kafka 소비자 테스트")
@@ -67,7 +66,7 @@ class PaymentOperationExecutionListenerTest {
 	@BeforeEach
 	void setUp() {
 		listener = new PaymentOperationExecutionListener(
-			new IntegrationEventCodec(new ObjectMapper().findAndRegisterModules()),
+			new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults().build()),
 			executor,
 			dltIncidentService);
 	}

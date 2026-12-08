@@ -12,8 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import org.springframework.core.io.ClassPathResource;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.coupon.Coupon;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
@@ -21,6 +19,7 @@ import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest

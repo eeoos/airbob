@@ -12,9 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.event.AccommodationDetailCacheInvalidationRequestedV1;
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.kafka.AccommodationDetailCacheInvalidationKafkaListener;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertRequestedV1;
@@ -23,6 +20,9 @@ import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecuti
 import kr.kro.airbob.core.domain.payment.messaging.kafka.PaymentOperationExecutionListener;
 import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefreshRequestedV1;
 import kr.kro.airbob.core.domain.search.messaging.kafka.AccommodationSearchRefreshListener;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 class MessagingDeploymentContractTest {
 
@@ -41,7 +41,7 @@ class MessagingDeploymentContractTest {
 		"OPERATOR_ALERT.events.RETRY",
 		"OPERATOR_ALERT.events.DLT");
 
-	private final ObjectMapper objectMapper = new ObjectMapper();
+	private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
 	@Test
 	@DisplayName("하나의 connector 설정이 canonical outbox 컬럼을 Kafka record 계약으로 변환한다")
@@ -223,7 +223,7 @@ class MessagingDeploymentContractTest {
 	}
 
 	private String text(JsonNode config, String property) {
-		return config.path(property).asText();
+		return config.path(property).asString();
 	}
 
 	private void assertCanonicalListenerTopic(Class<?> listenerType, String expectedTopic)

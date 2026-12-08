@@ -44,8 +44,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.payment.PaymentOperationRecoveryService.RecoveryBatch;
@@ -57,6 +55,8 @@ import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessage;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
 @DataJpaTest
@@ -346,7 +346,7 @@ class PaymentOperationRecoveryServiceIntegrationTest {
 
 		@Bean
 		ObjectMapper paymentRecoveryObjectMapper() {
-			return new ObjectMapper().findAndRegisterModules();
+			return JsonMapper.builderWithJackson2Defaults().build();
 		}
 
 		@Bean

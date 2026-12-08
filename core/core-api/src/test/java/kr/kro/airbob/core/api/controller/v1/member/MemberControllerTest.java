@@ -28,14 +28,13 @@ import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.member.NewMember;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @DisplayName("회원 API")
 class MemberControllerTest extends ControllerDocsTest {
@@ -116,8 +115,8 @@ class MemberControllerTest extends ControllerDocsTest {
 			assertThat(errors).isNotEmpty();
 			for (JsonNode error : errors) {
 				assertThat(error.has("value")).isFalse();
-				if (error.path("field").asText().equals("password")) {
-					assertThat(error.path("reason").asText()).matches("[A-Za-z]+");
+				if (error.path("field").asString().equals("password")) {
+					assertThat(error.path("reason").asString()).matches("[A-Za-z]+");
 				}
 			}
 			then(memberService).shouldHaveNoInteractions();

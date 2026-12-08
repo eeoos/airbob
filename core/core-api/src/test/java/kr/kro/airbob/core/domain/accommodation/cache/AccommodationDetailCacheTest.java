@@ -38,14 +38,14 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.script.RedisScript;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheJitter;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRedisClient;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 상세 Cache-Aside 단위 테스트")
@@ -71,7 +71,7 @@ class AccommodationDetailCacheTest {
 
 	@BeforeEach
 	void setUp() {
-		objectMapper = new ObjectMapper().findAndRegisterModules();
+		objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 		lenient().when(redisClient.execute(any(RedisScript.class), anyList(), any(Object[].class)))
 			.thenReturn(1L);
 		cache = new AccommodationDetailCache(

@@ -47,8 +47,6 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.ParameterDescriptor;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
@@ -71,6 +69,7 @@ import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
+import tools.jackson.databind.ObjectMapper;
 
 @DisplayName("숙소 관리 API")
 class AccommodationHostControllerTest extends ControllerDocsTest {

@@ -14,8 +14,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.event.AccommodationDetailCacheInvalidationRequestedV1;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertKind;
@@ -23,6 +21,7 @@ import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertRequestedV1;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSummaryCode;
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
 import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefreshRequestedV1;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
 @JsonTest
@@ -38,7 +37,7 @@ class IntegrationEventStoredJsonTest {
 		+ "\"payload\":";
 
 	@Autowired
-	private ObjectMapper objectMapper;
+	private JsonMapper objectMapper;
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("storedEvents")

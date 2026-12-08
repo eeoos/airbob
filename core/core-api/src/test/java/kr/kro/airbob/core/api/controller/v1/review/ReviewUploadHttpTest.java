@@ -28,7 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
-import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.servlet.autoconfigure.MultipartAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -46,8 +46,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
@@ -58,6 +56,7 @@ import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewService;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(classes = ReviewUploadHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -134,7 +133,7 @@ class ReviewUploadHttpTest extends ContextTest {
 
 	private void assertError(HttpResponse<String> response, int status, String code) throws Exception {
 		assertThat(response.statusCode()).isEqualTo(status);
-		assertThat(mapper.readTree(response.body()).at("/error/code").asText()).isEqualTo(code);
+		assertThat(mapper.readTree(response.body()).at("/error/code").asString()).isEqualTo(code);
 		then(reviewService).shouldHaveNoInteractions();
 		then(reviewImageService).shouldHaveNoInteractions();
 	}
@@ -162,7 +161,7 @@ class ReviewUploadHttpTest extends ContextTest {
 	@ImportAutoConfiguration({PropertyPlaceholderAutoConfiguration.class,
 		TomcatServletWebServerAutoConfiguration.class,
 		DispatcherServletAutoConfiguration.class, WebMvcAutoConfiguration.class, MultipartAutoConfiguration.class,
-		Jackson2AutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
+		JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
 	@Import({ReviewController.class, ApiControllerAdvice.class, SessionAuthFilter.class,
 		SessionAuthenticationService.class, SessionReader.class, SessionRedisRepository.class, ClockConfiguration.class,
 		CurrentMemberIdArgumentResolver.class})

@@ -7,8 +7,11 @@ import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestClient;
+
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Slack 수신 웹훅으로 일반 텍스트 메시지 전송
@@ -32,9 +35,10 @@ public class SlackWebhookClient {
 
 		return new SlackWebhookClient(RestClient.builder()
 			.requestFactory(requestFactory)
-			// Jackson 3이 함께 있으면 기본 JSON 변환기가 Jackson 3, Jackson 3 전환 전까지 Jackson 2 기본값 유지
+			// 외부 API 본문은 Jackson 2 기본값과 같게 읽고 씀(원시형 null은 기본값, 모르는 필드는 무시)
 			.configureMessageConverters(converters -> converters.registerDefaults()
-				.withJsonConverter(new MappingJackson2HttpMessageConverter()))
+				.withJsonConverter(new JacksonJsonHttpMessageConverter(JsonMapper.builderWithJackson2Defaults()
+					.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES))))
 			.defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
 			.build());
 	}

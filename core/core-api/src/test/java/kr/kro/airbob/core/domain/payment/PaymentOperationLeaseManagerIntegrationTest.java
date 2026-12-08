@@ -42,8 +42,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxAppender;
@@ -57,6 +55,7 @@ import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecuti
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
 @DataJpaTest
@@ -481,7 +480,7 @@ class PaymentOperationLeaseManagerIntegrationTest {
 
 		@Bean
 		IntegrationEventCodec integrationEventCodec() {
-			return new IntegrationEventCodec(new ObjectMapper().findAndRegisterModules());
+			return new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults().build());
 		}
 
 		@Bean

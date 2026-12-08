@@ -1,17 +1,16 @@
 package kr.kro.airbob.core.support.cursor.util;
 
-import java.io.IOException;
 import java.util.Base64;
 
 import org.springframework.stereotype.Component;
-
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.core.support.cursor.dto.CursorPayload;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 @RequiredArgsConstructor
@@ -37,7 +36,7 @@ public class CursorDecoder {
 			}
 			cursorData.validate();
 			return cursorData;
-		} catch (IOException | IllegalArgumentException exception) {
+		} catch (JacksonException | IllegalArgumentException exception) {
 			throw new CoreException(ErrorType.CURSOR_DECODING_ERROR, exception);
 		}
 	}

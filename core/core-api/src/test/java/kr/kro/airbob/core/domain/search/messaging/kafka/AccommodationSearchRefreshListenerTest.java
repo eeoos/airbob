@@ -26,10 +26,6 @@ import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertEnqueueService;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertRequest;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
@@ -38,6 +34,8 @@ import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefre
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("숙소 검색 refresh Kafka listener")
@@ -57,8 +55,7 @@ class AccommodationSearchRefreshListenerTest {
 
 	@BeforeEach
 	void setUp() {
-		eventCodec = new IntegrationEventCodec(JsonMapper.builder()
-			.addModule(new JavaTimeModule())
+		eventCodec = new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults()
 			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 			.build());
 		listener = new AccommodationSearchRefreshListener(

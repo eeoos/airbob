@@ -22,11 +22,11 @@ import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.annotation.DirtiesContext;
@@ -43,8 +43,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
@@ -59,13 +57,14 @@ import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
 @DataJpaTest(showSql = false)
 @Testcontainers
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ImportAutoConfiguration(Jackson2AutoConfiguration.class)
+@ImportAutoConfiguration(JacksonAutoConfiguration.class)
 @Import({ClockConfiguration.class, JpaAuditingConfiguration.class, QueryDslConfiguration.class, MemberService.class,
 	MemberReader.class,
 	MemberWriter.class})
@@ -97,7 +96,7 @@ class MemberSignupIntegrationTest {
 	@Autowired
 	private JdbcTemplate jdbc;
 	@Autowired
-	private ObjectMapper mapper;
+	private JsonMapper mapper;
 	@MockitoSpyBean
 	private MemberRepository memberRepository;
 	@MockitoBean
@@ -110,7 +109,7 @@ class MemberSignupIntegrationTest {
 		memberRepository.deleteAllInBatch();
 		mvc = MockMvcBuilders.standaloneSetup(new MemberController(memberService))
 			.setControllerAdvice(new ApiControllerAdvice())
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
 			.build();
 	}
 
@@ -147,7 +146,7 @@ class MemberSignupIntegrationTest {
 		var response = signup(signupRequest().toString());
 
 		assertThat(response.getStatus()).isEqualTo(409);
-		assertThat(mapper.readTree(response.getContentAsString()).at("/error/code").asText()).isEqualTo("M002");
+		assertThat(mapper.readTree(response.getContentAsString()).at("/error/code").asString()).isEqualTo("M002");
 		assertThat(memberRepository.count()).isEqualTo(1);
 		assertThat(historyRepository.count()).isZero();
 		assertThat(jdbc.queryForObject("SELECT status FROM member WHERE id = ?", String.class, original.getId()))
@@ -171,7 +170,7 @@ class MemberSignupIntegrationTest {
 			assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(201, 409);
 			for (var response : responses) {
 				if (response.getStatus() == 409) {
-					assertThat(mapper.readTree(response.getContentAsString()).at("/error/code").asText())
+					assertThat(mapper.readTree(response.getContentAsString()).at("/error/code").asString())
 						.isEqualTo("M002");
 				}
 			}
@@ -190,7 +189,7 @@ class MemberSignupIntegrationTest {
 		assertThat(historyRepository.count()).isZero();
 	}
 
-	private com.fasterxml.jackson.databind.node.ObjectNode signupRequest() {
+	private tools.jackson.databind.node.ObjectNode signupRequest() {
 		return mapper.createObjectNode().put("email", EMAIL).put("password", PASSWORD).put("nickname", "여행자");
 	}
 

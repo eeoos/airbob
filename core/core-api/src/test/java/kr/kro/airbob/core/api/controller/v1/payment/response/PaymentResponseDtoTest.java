@@ -12,15 +12,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.payment.Payment;
 import kr.kro.airbob.core.domain.payment.PaymentDetail;
 import kr.kro.airbob.core.domain.payment.PaymentMethod;
 import kr.kro.airbob.core.domain.payment.PaymentStatus;
 import kr.kro.airbob.core.domain.payment.PaymentTransaction;
 import kr.kro.airbob.core.domain.payment.PaymentTransactionType;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest
@@ -80,9 +79,9 @@ class PaymentResponseDtoTest {
 			.build();
 		JsonNode json = objectMapper.readTree(objectMapper.writeValueAsString(response));
 
-		assertThat(json.path("requested_at").asText())
+		assertThat(json.path("requested_at").asString())
 			.isEqualTo("2026-08-12T05:29:00.123456Z");
-		assertThat(json.path("approved_at").asText())
+		assertThat(json.path("approved_at").asString())
 			.isEqualTo("2026-08-12T05:30:00.654321Z");
 	}
 }

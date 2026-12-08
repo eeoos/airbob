@@ -9,10 +9,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 class IntegrationEventCodecTest {
 
@@ -27,8 +25,7 @@ class IntegrationEventCodecTest {
 	private static final Instant OCCURRED_AT = Instant.parse("2026-08-17T08:00:00.123456Z");
 	private static final String SECRET = "provider-secret-must-not-escape";
 
-	private final ObjectMapper objectMapper = JsonMapper.builder()
-		.addModule(new JavaTimeModule())
+	private final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults()
 		.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 		.build();
 	private final IntegrationEventCodec codec = new IntegrationEventCodec(objectMapper);

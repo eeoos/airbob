@@ -49,7 +49,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -63,10 +63,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
-
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
@@ -107,6 +103,9 @@ import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessage;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
 @DataJpaTest
@@ -179,7 +178,7 @@ class PaymentOperationFlowIntegrationTest {
 	@Autowired
 	private JdbcTemplate jdbc;
 	@Autowired
-	private ObjectMapper objectMapper;
+	private JsonMapper objectMapper;
 	@Autowired
 	private AdjustableClock clock;
 	@Autowired
@@ -235,7 +234,7 @@ class PaymentOperationFlowIntegrationTest {
 		mockMvc = MockMvcBuilders.standaloneSetup(paymentController, operationController)
 			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
 			.build();
 		listener = new PaymentOperationExecutionListener(eventCodec, executor, null);
 	}
@@ -250,7 +249,7 @@ class PaymentOperationFlowIntegrationTest {
 	void ownerRequest_thenApproved() throws Exception {
 		MvcResult accepted = accept(ownerId, status().isAccepted());
 		UUID operationUid = acceptedOperationUid(accepted);
-		assertThat(responseData(accepted).path("status").asText()).isEqualTo("PENDING");
+		assertThat(responseData(accepted).path("status").asString()).isEqualTo("PENDING");
 		assertNoSecret(accepted.getResponse().getContentAsString());
 		assertDurableState(operationUid, QUEUED, PAYMENT_PROCESSING, 0, 0, List.of());
 
@@ -758,9 +757,9 @@ class PaymentOperationFlowIntegrationTest {
 
 	private UUID acceptedOperationUid(MvcResult result) throws Exception {
 		JsonNode data = responseData(result);
-		UUID operationUid = UUID.fromString(data.path("operation_id").asText());
+		UUID operationUid = UUID.fromString(data.path("operation_id").asString());
 		String expectedStatusUrl = "/api/v1/payment-operations/" + operationUid;
-		String returnedStatusUrl = data.path("status_url").asText();
+		String returnedStatusUrl = data.path("status_url").asString();
 		assertThat(returnedStatusUrl).isEqualTo(expectedStatusUrl);
 		acceptedStatusUrls.put(operationUid, returnedStatusUrl);
 		return operationUid;
@@ -829,7 +828,7 @@ class PaymentOperationFlowIntegrationTest {
 	private void assertOperationPrivacy(UUID operationUid, String expectedStatus) throws Exception {
 		MvcResult statusResponse = readOperation(operationUid, ownerId, status().isOk());
 		String serializedStatus = statusResponse.getResponse().getContentAsString();
-		assertThat(responseData(statusResponse).path("status").asText()).isEqualTo(expectedStatus);
+		assertThat(responseData(statusResponse).path("status").asString()).isEqualTo(expectedStatus);
 		assertNoSecret(serializedStatus);
 
 		List<OutboxMessage> executionOutboxes = executionOutboxes();
@@ -846,8 +845,8 @@ class PaymentOperationFlowIntegrationTest {
 		JsonNode payload = objectMapper.readTree(outbox.getPayload()).path("payload");
 		assertThat(fieldNames(payload)).containsExactlyInAnyOrder(
 			"operation_uid", "reservation_uid", "dispatch_generation");
-		assertThat(payload.path("operation_uid").asText()).isEqualTo(operationUid.toString());
-		assertThat(payload.path("reservation_uid").asText()).isEqualTo(RESERVATION_UID.toString());
+		assertThat(payload.path("operation_uid").asString()).isEqualTo(operationUid.toString());
+		assertThat(payload.path("reservation_uid").asString()).isEqualTo(RESERVATION_UID.toString());
 		assertThat(payload.path("dispatch_generation").asLong()).isPositive();
 	}
 
@@ -879,7 +878,7 @@ class PaymentOperationFlowIntegrationTest {
 
 	private void assertForbiddenResponseHasNoDataOrDetails(MvcResult result) throws Exception {
 		JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
-		assertThat(response.path("result").asText()).isEqualTo("ERROR");
+		assertThat(response.path("result").asString()).isEqualTo("ERROR");
 		assertThat(fieldNames(response)).containsExactlyInAnyOrder("result", "data", "error");
 		assertThat(response.findValues("data")).allSatisfy(data -> assertThat(data.isNull()).isTrue());
 		assertThat(response.findValues("detail")).isEmpty();
@@ -892,7 +891,7 @@ class PaymentOperationFlowIntegrationTest {
 
 	private List<String> fieldNames(JsonNode node) {
 		List<String> names = new ArrayList<>();
-		node.fieldNames().forEachRemaining(names::add);
+		names.addAll(node.propertyNames());
 		return names;
 	}
 
@@ -1118,10 +1117,9 @@ class PaymentOperationFlowIntegrationTest {
 		}
 
 		@Bean
-		ObjectMapper paymentOperationFlowObjectMapper() {
-			return new ObjectMapper()
-				.findAndRegisterModules()
-				.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+		JsonMapper paymentOperationFlowObjectMapper() {
+			return JsonMapper.builderWithJackson2Defaults()
+				.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 		}
 
 		@Bean

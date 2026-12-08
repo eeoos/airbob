@@ -93,8 +93,6 @@ dependencies {
 	// 좌표 기반 IANA 시간대 판별
 	implementation libs.timeshape
 
-	// Jackson 2 ObjectMapper 자동 설정(spring.jackson2.*), Jackson 3 전환 전까지 유지
-	implementation 'org.springframework.boot:spring-boot-jackson2'
 
 	// 애플리케이션 코드가 직접 쓰는 헬스 인디케이터와 메트릭
 	// actuator 스타터와 Prometheus 레지스트리는 support:monitoring에서 제공

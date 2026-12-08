@@ -29,14 +29,10 @@ import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.Refresh;
 import co.elastic.clients.elasticsearch.core.BulkRequest;
-import co.elastic.clients.json.jackson.JacksonJsonpMapper;
+import co.elastic.clients.json.jackson.Jackson3JsonpMapper;
 import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
 import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto.Condition;
@@ -45,6 +41,8 @@ import kr.kro.airbob.core.api.controller.v1.search.response.AccommodationSearchR
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.search.infrastructure.elasticsearch.ElasticsearchAccommodationIndexAliasBootstrap;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 @Testcontainers
 @Tag("context")
@@ -70,9 +68,9 @@ class AccommodationSearchContractIntegrationTest {
 	@BeforeAll
 	static void connect() {
 		var rest = Rest5Client.builder(URI.create("http://" + ES.getHost() + ":" + ES.getMappedPort(9200))).build();
-		var mapper = new ObjectMapper().registerModule(new JavaTimeModule())
-			.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-		transport = new Rest5ClientTransport(rest, new JacksonJsonpMapper(mapper));
+		var mapper = JsonMapper.builderWithJackson2Defaults()
+			.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
+		transport = new Rest5ClientTransport(rest, new Jackson3JsonpMapper(mapper));
 		client = new ElasticsearchClient(transport);
 		new ElasticsearchAccommodationIndexAliasBootstrap(client).ensureReady();
 	}
