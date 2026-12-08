@@ -1,5 +1,5 @@
-# Temurin 21.0.12.1+1 JRE on Ubuntu 24.04 (noble), multi-platform index.
-ARG APP_BASE_IMAGE=docker.io/library/eclipse-temurin@sha256:b8b0f4780402db75dc6a734c3cdfa733b119d38ac7dd7bc03bf1d4bc743f6931
+# Temurin 25.0.5.1+2 JRE on Ubuntu 24.04 (noble), multi-platform index.
+ARG APP_BASE_IMAGE=docker.io/library/eclipse-temurin@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
 FROM ${APP_BASE_IMAGE}
 
 WORKDIR /app
