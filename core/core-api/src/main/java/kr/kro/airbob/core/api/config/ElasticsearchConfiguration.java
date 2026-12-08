@@ -1,12 +1,11 @@
 package kr.kro.airbob.core.api.config;
 
-import org.apache.http.HttpHost;
-import org.apache.http.auth.AuthScope;
-import org.apache.http.auth.UsernamePasswordCredentials;
-import org.apache.http.client.CredentialsProvider;
-import org.apache.http.client.config.RequestConfig;
-import org.apache.http.impl.client.BasicCredentialsProvider;
-import org.elasticsearch.client.RestClient;
+import java.net.URI;
+
+import org.apache.hc.client5.http.auth.AuthScope;
+import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
+import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider;
+import org.apache.hc.core5.util.Timeout;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,7 +16,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
 import co.elastic.clients.transport.ElasticsearchTransport;
-import co.elastic.clients.transport.rest_client.RestClientTransport;
+import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
+import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 
 @Configuration
 @EnableElasticsearchRepositories
@@ -31,20 +31,21 @@ public class ElasticsearchConfiguration {
 		String username,
 		@Value("${spring.elasticsearch.password:}")
 		String password) {
-		CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
-		credentialsProvider.setCredentials(AuthScope.ANY,
-			new UsernamePasswordCredentials(username, password));
+		BasicCredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+		credentialsProvider.setCredentials(new AuthScope(null, -1),
+			new UsernamePasswordCredentials(username, password.toCharArray()));
 
-		RestClient restClient = RestClient.builder(HttpHost.create(elasticsearchUrl))
+		// 타임아웃은 클라이언트 단위로만 지정(요청별 RequestOptions 없음)
+		// 연결 10초, 소켓 30초는 HttpClient 4 RestClient 때와 같은 값
+		Rest5Client restClient = Rest5Client.builder(URI.create(elasticsearchUrl))
 			.setHttpClientConfigCallback(httpClientBuilder -> httpClientBuilder
-				.setDefaultCredentialsProvider(credentialsProvider)
-				.setDefaultRequestConfig(RequestConfig.custom()
-					.setConnectTimeout(10000)
-					.setSocketTimeout(30000)
-					.build()))
+				.setDefaultCredentialsProvider(credentialsProvider))
+			.setConnectionConfigCallback(connectionConfig -> connectionConfig
+				.setConnectTimeout(Timeout.ofMilliseconds(10000))
+				.setSocketTimeout(Timeout.ofMilliseconds(30000)))
 			.build();
 
-		ElasticsearchTransport transport = new RestClientTransport(
+		ElasticsearchTransport transport = new Rest5ClientTransport(
 			restClient, new JacksonJsonpMapper(objectMapper));
 
 		return new ElasticsearchClient(transport);

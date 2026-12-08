@@ -21,12 +21,12 @@ public class DailyRevenueStatsRepositoryImpl implements DailyRevenueStatsReposit
 		return queryFactory
 			.select(Projections.constructor(DailyRevenueTotal.class,
 				dailyRevenueStats.statDate,
-				dailyRevenueStats.grossAmount.sum(),
-				dailyRevenueStats.refundAmount.sum(),
-				dailyRevenueStats.netAmount.sum(),
+				dailyRevenueStats.grossAmount.sumAggregate(),
+				dailyRevenueStats.refundAmount.sumAggregate(),
+				dailyRevenueStats.netAmount.sumAggregate(),
 				// paymentCount/refundCount 는 Integer -> SUM 결과는 BIGINT(Long) 이므로 longValue()로 캐스팅
-				dailyRevenueStats.paymentCount.sum().longValue(),
-				dailyRevenueStats.refundCount.sum().longValue()))
+				dailyRevenueStats.paymentCount.sumAggregate().longValue(),
+				dailyRevenueStats.refundCount.sumAggregate().longValue()))
 			.from(dailyRevenueStats)
 			.where(dailyRevenueStats.statDate.between(from, to))
 			.groupBy(dailyRevenueStats.statDate)

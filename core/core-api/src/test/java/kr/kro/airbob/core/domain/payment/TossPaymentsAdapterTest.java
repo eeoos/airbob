@@ -33,7 +33,7 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.retry.annotation.Retryable;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -459,7 +459,7 @@ class TossPaymentsAdapterTest {
 	}
 
 	@Test
-	void operationCancellationHasNoSpringRetryAnnotation() throws Exception {
+	void operationCancellationHasNoRetryAnnotation() throws Exception {
 		assertThat(TossPaymentsAdapter.class
 			.getMethod("cancel", PaymentProviderCommand.class)
 			.getAnnotation(Retryable.class)).isNull();

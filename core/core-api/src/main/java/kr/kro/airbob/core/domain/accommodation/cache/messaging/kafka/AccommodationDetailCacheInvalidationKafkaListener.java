@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.accommodation.cache.messaging.kafka;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
@@ -9,7 +10,6 @@ import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
@@ -30,7 +30,7 @@ public class AccommodationDetailCacheInvalidationKafkaListener {
 	private final AccommodationDetailCache cache;
 	private final OperatorAlertEnqueueService alertEnqueueService;
 
-	@RetryableTopic(attempts = "${accommodation.detail-cache.invalidation.kafka.attempts:4}", backoff = @Backoff(delayExpression = "${accommodation.detail-cache.invalidation.kafka.backoff-ms:30000}"), kafkaTemplate = "accommodationDetailCacheRetryKafkaTemplate", listenerContainerFactory = AccommodationDetailCacheKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
+	@RetryableTopic(attempts = "${accommodation.detail-cache.invalidation.kafka.attempts:4}", backOff = @BackOff(delayString = "${accommodation.detail-cache.invalidation.kafka.backoff-ms:30000}"), kafkaTemplate = "accommodationDetailCacheRetryKafkaTemplate", listenerContainerFactory = AccommodationDetailCacheKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
 	@KafkaListener(topics = AccommodationDetailCacheInvalidationRequestedV1.TOPIC, groupId = "${accommodation.detail-cache.invalidation.kafka.group:accommodation-detail-cache-invalidation-group}", containerFactory = AccommodationDetailCacheKafkaConsumerConfiguration.CONTAINER_FACTORY, autoStartup = "${accommodation.detail-cache.invalidation.kafka.auto-startup:true}")
 	public void handle(
 		@Payload

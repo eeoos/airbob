@@ -33,8 +33,8 @@ dependencies {
 
 	growthBContractTestRuntime libs.jbcrypt
 
-	// Spring Web
-	implementation 'org.springframework.boot:spring-boot-starter-web'
+	// Spring Web MVC
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 
 	// Spring Validation
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -46,18 +46,13 @@ dependencies {
 	implementation libs.jbcrypt
 
 	// HTTP 클라이언트
-	// import 없음, RestClient.create()가 클래스패스에서 감지해 기본 요청 팩터리로 사용(generalRestClient, Google 지오코딩)
+	// RestClient.create()가 클래스패스에서 감지해 기본 요청 팩터리로 사용(generalRestClient, Google 지오코딩)
+	// Elasticsearch Rest5Client 설정(ElasticsearchConfiguration)도 직접 사용
 	implementation 'org.apache.httpcomponents.client5:httpclient5'
 
 	// Elasticsearch
 	implementation 'org.springframework.boot:spring-boot-starter-data-elasticsearch'
 	implementation 'co.elastic.clients:elasticsearch-java'
-
-	// 재시도
-	implementation 'org.springframework.retry:spring-retry'
-
-	// AOP
-	implementation 'org.springframework.boot:spring-boot-starter-aop'
 
 	// Redis
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
@@ -70,7 +65,7 @@ dependencies {
 
 	// Flyway
 	// 보관한 AWS 실험 도구가 boot JAR의 BOOT-INF/classes/db/migration을 읽어 마이그레이션은 이 모듈 리소스에 유지
-	implementation 'org.flywaydb:flyway-core'
+	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.flywaydb:flyway-mysql'
 
 	// Lombok
@@ -87,7 +82,7 @@ dependencies {
 	testImplementation libs.p6spy
 
 	// Kafka
-	implementation 'org.springframework.kafka:spring-kafka'
+	implementation 'org.springframework.boot:spring-boot-starter-kafka'
 
 	// Spring Cloud AWS
 	implementation 'io.awspring.cloud:spring-cloud-aws-starter-s3'
@@ -98,34 +93,39 @@ dependencies {
 	// 좌표 기반 IANA 시간대 판별
 	implementation libs.timeshape
 
+	// Jackson 2 ObjectMapper 자동 설정(spring.jackson2.*), Jackson 3 전환 전까지 유지
+	implementation 'org.springframework.boot:spring-boot-jackson2'
+
 	// 애플리케이션 코드가 직접 쓰는 헬스 인디케이터와 메트릭
 	// actuator 스타터와 Prometheus 레지스트리는 support:monitoring에서 제공
-	implementation 'org.springframework.boot:spring-boot-actuator'
+	implementation 'org.springframework.boot:spring-boot-health'
 	implementation 'io.micrometer:micrometer-core'
 	testImplementation 'io.micrometer:micrometer-registry-prometheus'
 
-	// 테스트
-	testImplementation 'org.springframework.kafka:spring-kafka-test'
-
 	// QueryDSL
-	implementation variantOf(libs.querydsl.jpa) { classifier('jakarta') }
-	annotationProcessor variantOf(libs.querydsl.apt) { classifier('jakarta') }
+	implementation libs.querydsl.jpa
+	annotationProcessor variantOf(libs.querydsl.apt) { classifier('jpa') }
 	annotationProcessor 'jakarta.annotation:jakarta.annotation-api'
 	annotationProcessor 'jakarta.persistence:jakarta.persistence-api'
 
 	// 테스트
-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	// 기술별 test 스타터가 spring-boot-starter-test와 해당 슬라이스 모듈(@DataJpaTest, @WebMvcTest 등)을 함께 제공
+	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-data-redis-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-kafka-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-restdocs'
 	// 컨트롤러 문서 테스트(Spring REST Docs)와 그 스니펫용 Asciidoctor 확장
 	testImplementation project(':tests:api-docs')
 	asciidoctorExt 'org.springframework.restdocs:spring-restdocs-asciidoctor'
 	// 계층·의존성 규칙(src/test/java/kr/kro/airbob/architecture)
-	testImplementation libs.archunit.junit5
+	testImplementation libs.archunit.junit6
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
 	// Testcontainers
 	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
-	testImplementation 'org.testcontainers:junit-jupiter'
-	testImplementation 'org.testcontainers:mysql'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-mysql'
 	testImplementation 'org.testcontainers:testcontainers'
 }
 
