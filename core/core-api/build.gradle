@@ -242,9 +242,6 @@ asciidoctorj {
 tasks.named('bootJar') {
 	archiveFileName = 'airbob.jar'
 	destinationDirectory = rootBuildDirectory.dir('libs')
-	// Gradle 9 기본값(재현 가능 아카이브)은 항목 시각을 1980-02-01로 고정
-	// 정적 파일(/docs/index.html)의 Last-Modified가 그 시각이 되어 배포 뒤에도 브라우저 캐시·304가 남으므로 빌드 시각 유지
-	preserveFileTimestamps = true
 	// /docs/index.html로 제공하는 API 문서 HTML
 	// asciidoctor 태스크의 출력을 받아 문서 테스트·커버리지 검사·asciidoctor가 먼저 실행, processResources에 걸면 순환 의존
 	from(tasks.named('asciidoctor')) {
@@ -257,10 +254,6 @@ tasks.named('bootJar') {
 			def page = zip.getEntry('BOOT-INF/classes/static/docs/index.html')
 			if (page == null || page.size <= 0) {
 				throw new GradleException("${jar.name} has no API documentation at BOOT-INF/classes/static/docs/index.html")
-			}
-			// 위 preserveFileTimestamps가 빠지면 문서 시각이 1980-02-01로 고정되므로 함께 확인
-			if (page.lastModifiedTime.toInstant().isBefore(java.time.Instant.parse('2000-01-01T00:00:00Z'))) {
-				throw new GradleException("${jar.name} stores the API documentation with the fixed archive time ${page.lastModifiedTime}; keep preserveFileTimestamps = true on bootJar")
 			}
 		}
 	}
