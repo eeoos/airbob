@@ -14,7 +14,6 @@ import org.springframework.web.util.ServletRequestPathUtils;
 
 import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
-import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
 import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 
@@ -28,7 +27,6 @@ class WebMvcConfigurationDocsTest {
 		WebMvcConfiguration config = new WebMvcConfiguration(
 			mock(CurrentMemberIdArgumentResolver.class),
 			List.of(mock(CursorParamArgumentResolver.class)),
-			mock(SessionAuthFilter.class),
 			mock(AdminAuthInterceptor.class),
 			queryCountInterceptor);
 		InspectableInterceptorRegistry registry = new InspectableInterceptorRegistry();

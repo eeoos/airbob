@@ -28,7 +28,6 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 
 	private final CurrentMemberIdArgumentResolver currentMemberIdArgumentResolver;
 	private final List<AbstractCursorParamArgumentResolver<?, ?>> cursorParamArgumentResolvers;
-	private final SessionAuthFilter sessionAuthFilter;
 	private final AdminAuthInterceptor adminAuthInterceptor;
 	private final QueryCountInterceptor queryCountInterceptor;
 
@@ -58,8 +57,11 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 			.addPathPatterns("/api/v1/admin/**");
 	}
 
+	// 필터 등록 빈은 내장 Tomcat 시작 때 먼저 만들어짐
+	// 인스턴스 메서드면 이 설정의 생성자 의존(관리자 인터셉터 → 회원 서비스 → JPA 저장소)까지 그때 만들어
+	// Spring Boot 4에서는 그 시점에 EntityManager 빈을 찾지 못해 시작 실패, 그래서 static
 	@Bean
-	public FilterRegistrationBean<SessionAuthFilter> sessionFilter() {
+	public static FilterRegistrationBean<SessionAuthFilter> sessionFilter(SessionAuthFilter sessionAuthFilter) {
 		log.info("sessionFilter");
 		FilterRegistrationBean<SessionAuthFilter> bean = new FilterRegistrationBean<>(sessionAuthFilter);
 
@@ -70,7 +72,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 	}
 
 	@Bean
-	public FilterRegistrationBean<CorsFilter> corsFilter() {
+	public static FilterRegistrationBean<CorsFilter> corsFilter() {
 		CorsConfiguration config = new CorsConfiguration();
 
 		// 자격 증명 허용

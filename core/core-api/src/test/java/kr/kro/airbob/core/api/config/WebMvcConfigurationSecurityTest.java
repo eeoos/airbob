@@ -28,7 +28,6 @@ class WebMvcConfigurationSecurityTest {
 		WebMvcConfiguration config = new WebMvcConfiguration(
 			currentMemberIdArgumentResolver,
 			List.of(mock(CursorParamArgumentResolver.class)),
-			mock(SessionAuthFilter.class),
 			mock(AdminAuthInterceptor.class),
 			mock(QueryCountInterceptor.class));
 		List<HandlerMethodArgumentResolver> resolvers = new ArrayList<>();
@@ -45,11 +44,10 @@ class WebMvcConfigurationSecurityTest {
 		WebMvcConfiguration config = new WebMvcConfiguration(
 			mock(CurrentMemberIdArgumentResolver.class),
 			List.of(mock(CursorParamArgumentResolver.class)),
-			mock(SessionAuthFilter.class),
 			adminAuthInterceptor,
 			mock(QueryCountInterceptor.class));
 
-		assertThat(config.sessionFilter().getUrlPatterns())
+		assertThat(WebMvcConfiguration.sessionFilter(mock(SessionAuthFilter.class)).getUrlPatterns())
 			.contains("/api/v1/*");
 
 		InspectableInterceptorRegistry registry = new InspectableInterceptorRegistry();
