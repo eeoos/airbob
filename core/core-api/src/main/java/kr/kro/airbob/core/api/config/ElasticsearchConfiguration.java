@@ -36,14 +36,15 @@ public class ElasticsearchConfiguration {
 		@Value("${spring.elasticsearch.password:}")
 		String password) {
 		ElasticsearchTransport transport = new Rest5ClientTransport(
-			restClient(elasticsearchUrl, username, password, RESPONSE_TIMEOUT), new JacksonJsonpMapper(objectMapper));
+			createRestClient(elasticsearchUrl, username, password, RESPONSE_TIMEOUT),
+			new JacksonJsonpMapper(objectMapper));
 
 		return new ElasticsearchClient(transport);
 	}
 
 	// 타임아웃은 클라이언트 단위로만 지정(요청별 RequestOptions 없음)
 	// Rest5Client는 요청을 보낼 때 요청 설정의 응답 타임아웃(빌더 기본 0, 무제한)으로 소켓 타임아웃을 덮어 응답 타임아웃도 지정
-	static Rest5Client restClient(String url, String username, String password, Timeout responseTimeout) {
+	static Rest5Client createRestClient(String url, String username, String password, Timeout responseTimeout) {
 		BasicCredentialsProvider credentialsProvider = new BasicCredentialsProvider();
 		credentialsProvider.setCredentials(new AuthScope(null, -1),
 			new UsernamePasswordCredentials(username, password.toCharArray()));

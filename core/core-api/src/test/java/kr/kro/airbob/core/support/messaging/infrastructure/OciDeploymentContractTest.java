@@ -9,6 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
@@ -396,8 +398,8 @@ class OciDeploymentContractTest {
 		String inventoryPreflight = serviceBlock(compose, "reservation-inventory-cutover-preflight");
 		String connectorInit = serviceBlock(compose, "debezium-connector-init");
 
+		assertThat(imageOf(migration)).isEqualTo("flyway/flyway:" + applicationFlywayVersion());
 		assertThat(migration)
-			.contains("flyway/flyway:" + applicationFlywayVersion())
 			.contains("./core/core-api/src/main/resources/db/migration:/flyway/sql:ro")
 			.contains("FLYWAY_BASELINE_ON_MIGRATE: \"true\"")
 			.contains("condition: service_healthy")
@@ -592,6 +594,13 @@ class OciDeploymentContractTest {
 			assertThat(version).as("flyway-core version resource").isNotNull();
 			return new String(version.readAllBytes(), StandardCharsets.UTF_8).strip();
 		}
+	}
+
+	// 서비스 블록의 image 값(주석 제외)
+	private static String imageOf(String serviceBlock) {
+		Matcher image = Pattern.compile("(?m)^\\s+image:\\s*(\\S+)").matcher(serviceBlock);
+		assertThat(image.find()).as("service image").isTrue();
+		return image.group(1);
 	}
 
 	private String read(String path) throws IOException {
