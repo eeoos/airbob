@@ -242,6 +242,11 @@ asciidoctorj {
 tasks.named('bootJar') {
 	archiveFileName = 'airbob.jar'
 	destinationDirectory = rootBuildDirectory.dir('libs')
+	// JDK 24+ 네이티브 접근 제한(JEP 472): TimeShape의 zstd-jni가 System.loadLibrary를 불러 경고, 앞으로 막힐 예정
+	// java -jar로 띄우는 실행 jar의 매니페스트로 허용, 이미지·로컬 어디서 띄워도 같은 설정
+	manifest {
+		attributes('Enable-Native-Access': 'ALL-UNNAMED')
+	}
 	// /docs/index.html로 제공하는 API 문서 HTML
 	// asciidoctor 태스크의 출력을 받아 문서 테스트·커버리지 검사·asciidoctor가 먼저 실행, processResources에 걸면 순환 의존
 	from(tasks.named('asciidoctor')) {
