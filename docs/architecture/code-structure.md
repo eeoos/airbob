@@ -315,7 +315,7 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
 - **실행 프로필은 배포 환경을 따른다.** 템플릿의 local(H2)·local-dev·dev·staging·live 대신 dev(로컬 Compose)·oci(운영)·aws(실험실)다. MySQL 전용 쿼리 때문에 H2 프로필이 맞지 않고, API 문서를 정적 리소스로 제공해 템플릿의 `spring.web.resources.add-mappings: false`도 쓰지 않는다.
 - **템플릿대로 하기로 정했지만 아직 하지 않은 차이**는 다음과 같다(2026-12-06 결정, [이전 기록](migration-history.md#pr-로드맵)의 "예정" 행).
-  - Java 25·Gradle 9.5(airbob은 Java 21·Gradle 8.14). Spring Boot는 템플릿과 같은 4.1 줄(4.1.3)로 올렸다. 따로 트랙으로 한다.
+  - Java 25·Gradle 9.5(airbob은 Java 21·Gradle 9.9.3). Spring Boot는 템플릿과 같은 4.1 줄(4.1.3)로 올렸다. 따로 트랙으로 한다.
   - 로깅 모듈의 프로필별 logback과 OpenTelemetry 트레이싱. Boot 4 트랙에서 한다. Sentry는 아직 정하지 않았다.
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
