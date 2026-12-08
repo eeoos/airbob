@@ -1,6 +1,5 @@
-# Actuator exposure and metric conventions shared by every deployment profile.
-# Application-specific health composition (the readiness group's members, such as
-# accommodationInventory) stays in core-api's application*.yaml.
+# 모든 배포 프로필이 함께 쓰는 Actuator 노출과 메트릭 관례
+# 애플리케이션 헬스 구성(accommodationInventory 같은 readiness 그룹 구성원)은 core-api의 application*.yaml
 
 ---
 spring.config.activate.on-profile: dev
@@ -11,6 +10,12 @@ management:
       base-path: /actuator
       exposure:
         include: health, prometheus
+
+  # Spring Boot 4에서 기본값이 true로 바뀜, 로컬에서는 지금처럼 프로브를 열지 않음
+  endpoint:
+    health:
+      probes:
+        enabled: false
 
   metrics:
     tags:
