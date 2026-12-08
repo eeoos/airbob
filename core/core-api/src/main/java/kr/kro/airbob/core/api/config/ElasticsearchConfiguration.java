@@ -23,6 +23,10 @@ import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 @EnableElasticsearchRepositories
 public class ElasticsearchConfiguration {
 
+	// HttpClient 4 RestClient 때와 같은 연결 10초, 응답 대기 30초
+	static final Timeout CONNECT_TIMEOUT = Timeout.ofSeconds(10);
+	static final Timeout RESPONSE_TIMEOUT = Timeout.ofSeconds(30);
+
 	@Bean
 	public ElasticsearchClient elasticsearchClient(ObjectMapper objectMapper,
 		@Value("${spring.elasticsearch.uris}")
@@ -31,23 +35,27 @@ public class ElasticsearchConfiguration {
 		String username,
 		@Value("${spring.elasticsearch.password:}")
 		String password) {
+		ElasticsearchTransport transport = new Rest5ClientTransport(
+			restClient(elasticsearchUrl, username, password, RESPONSE_TIMEOUT), new JacksonJsonpMapper(objectMapper));
+
+		return new ElasticsearchClient(transport);
+	}
+
+	// 타임아웃은 클라이언트 단위로만 지정(요청별 RequestOptions 없음)
+	// Rest5Client는 요청을 보낼 때 요청 설정의 응답 타임아웃(빌더 기본 0, 무제한)으로 소켓 타임아웃을 덮어 응답 타임아웃도 지정
+	static Rest5Client restClient(String url, String username, String password, Timeout responseTimeout) {
 		BasicCredentialsProvider credentialsProvider = new BasicCredentialsProvider();
 		credentialsProvider.setCredentials(new AuthScope(null, -1),
 			new UsernamePasswordCredentials(username, password.toCharArray()));
 
-		// 타임아웃은 클라이언트 단위로만 지정(요청별 RequestOptions 없음)
-		// 연결 10초, 소켓 30초는 HttpClient 4 RestClient 때와 같은 값
-		Rest5Client restClient = Rest5Client.builder(URI.create(elasticsearchUrl))
+		return Rest5Client.builder(URI.create(url))
 			.setHttpClientConfigCallback(httpClientBuilder -> httpClientBuilder
 				.setDefaultCredentialsProvider(credentialsProvider))
 			.setConnectionConfigCallback(connectionConfig -> connectionConfig
-				.setConnectTimeout(Timeout.ofMilliseconds(10000))
-				.setSocketTimeout(Timeout.ofMilliseconds(30000)))
+				.setConnectTimeout(CONNECT_TIMEOUT)
+				.setSocketTimeout(responseTimeout))
+			.setRequestConfigCallback(requestConfig -> requestConfig
+				.setResponseTimeout(responseTimeout))
 			.build();
-
-		ElasticsearchTransport transport = new Rest5ClientTransport(
-			restClient, new JacksonJsonpMapper(objectMapper));
-
-		return new ElasticsearchClient(transport);
 	}
 }
