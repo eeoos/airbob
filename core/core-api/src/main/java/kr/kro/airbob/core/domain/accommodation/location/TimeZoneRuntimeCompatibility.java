@@ -62,7 +62,7 @@ public final class TimeZoneRuntimeCompatibility {
 	static void requireCurrentRules(ZoneRules vancouverRules, Set<String> availableZoneIds) {
 		if (!availableZoneIds.contains(COYHAIQUE)) {
 			throw new IllegalStateException("JVM time-zone data does not support " + COYHAIQUE
-				+ "; install a supported Java 21 patch with current TZDB before starting Airbob");
+				+ "; install a supported Java 25 patch with current TZDB before starting Airbob");
 		}
 		Instant actualCheckIn = VANCOUVER_CHECK_IN.toInstant(vancouverRules.getOffset(VANCOUVER_CHECK_IN));
 		LocalDate actualToday = LocalDateTime.ofInstant(
@@ -71,7 +71,7 @@ public final class TimeZoneRuntimeCompatibility {
 			throw new IllegalStateException("JVM time-zone data has obsolete America/Vancouver rules: "
 				+ "expected check-in 2026-11-15T22:00:00Z and local date 2026-11-15, got "
 				+ actualCheckIn + " and " + actualToday
-				+ "; install a supported Java 21 patch with TZDB 2026b or newer");
+				+ "; install a supported Java 25 patch with TZDB 2026b or newer");
 		}
 	}
 
