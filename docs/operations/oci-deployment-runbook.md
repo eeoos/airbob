@@ -152,7 +152,7 @@ docker-compose.oci.yml을 명시해서 다음 순서로 실행한다.
 6. V25 예약 재고 컷오버 preflight one-shot 실행
 7. kafka-topic-init one-shot 실행
 8. 기존 Debezium과 connector monitor 중지
-9. 애플리케이션과 동일한 Flyway 11.7.2로 V1~현재 migration 적용
+9. 애플리케이션과 동일한 Flyway 12.4.0으로 V1~현재 migration 적용
 10. Debezium 기동 및 health 대기
 11. debezium-connector-init one-shot 실행
 12. debezium-connector-monitor 기동 및 health 대기

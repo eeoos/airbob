@@ -3,12 +3,14 @@ package kr.kro.airbob.core.support.messaging.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -395,7 +397,7 @@ class OciDeploymentContractTest {
 		String connectorInit = serviceBlock(compose, "debezium-connector-init");
 
 		assertThat(migration)
-			.contains("flyway/flyway:11.7.2")
+			.contains("flyway/flyway:" + applicationFlywayVersion())
 			.contains("./core/core-api/src/main/resources/db/migration:/flyway/sql:ro")
 			.contains("FLYWAY_BASELINE_ON_MIGRATE: \"true\"")
 			.contains("condition: service_healthy")
@@ -582,6 +584,14 @@ class OciDeploymentContractTest {
 	}
 
 	private record DeploymentAttempt(int exitCode, String commands, String output) {
+	}
+
+	// 앱 클래스패스의 Flyway 버전(flyway-core의 internal/version.txt), 배포 Flyway 이미지는 이 버전과 같아야 함
+	private static String applicationFlywayVersion() throws IOException {
+		try (InputStream version = Flyway.class.getResourceAsStream("internal/version.txt")) {
+			assertThat(version).as("flyway-core version resource").isNotNull();
+			return new String(version.readAllBytes(), StandardCharsets.UTF_8).strip();
+		}
 	}
 
 	private String read(String path) throws IOException {
