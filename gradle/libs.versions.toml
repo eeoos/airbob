@@ -13,6 +13,8 @@ p6spy = "3.9.1"
 timeshape = "2026b.29"
 archunit = "1.5.1"
 asciidoctor-convert = "4.0.5"
+# Spring REST Docs 4의 Asciidoctor 확장(spring-restdocs-asciidoctor)이 선언한 AsciidoctorJ, Boot를 올릴 때 함께 확인
+asciidoctorj = "3.0.0"
 spotless = "8.11.0"
 # 의도한 고정, 올리는 방법은 docs/development/coding-convention.md의 "기준"
 eclipse-formatter = "4.41"
