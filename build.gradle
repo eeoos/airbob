@@ -117,7 +117,7 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 				'Use @MockitoBean or @MockitoSpyBean')
 			// Testcontainers 2에서 폐기 예정인 옛 MySQL 컨테이너 클래스 금지
 			// 옛 클래스는 Testcontainers 기본 my.cnf를 붙여, 섞이면 테스트마다 MySQL 설정이 달라짐
-			// jdbc:tc:mysql: URL도 옛 클래스를 만들어 함께 금지, Java 소스 밖(yaml·properties)은 리뷰
+			// jdbc:tc:mysql: URL도 옛 클래스를 만들어 함께 금지, Java 소스 밖(yaml·properties)은 PR 전 Codex 리뷰와 작성자
 			forbidRegex('Deprecated Testcontainers MySQL container',
 				'org\\.testcontainers\\.containers\\.MySQLContainer\\b|jdbc:tc:mysql:',
 				'Create org.testcontainers.mysql.MySQLContainer instead of the deprecated class or a jdbc:tc:mysql: URL')

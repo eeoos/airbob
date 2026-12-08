@@ -226,7 +226,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 | 단언은 AssertJ로 한다 | | Spotless([코드 규칙](#코드-규칙)) |
 | 목은 BDDMockito로 다룬다. 스텁은 `given(…).willReturn(…)`·`willThrow(…).given(mock)…`, 검증은 `then(mock).should()…`·`then(mock).shouldHaveNoInteractions()`, 순서 검증은 `then(mock).should(inOrder)…`로 쓴다 | 스텁 BDD 64·Mockito 37개 파일(사용자 결정). 기존 70개 파일을 바꿨다 | Mockito의 `when`·`verify`·`do…`·`verifyNo…Interactions` 호출은 Spotless(test 소스). `InOrder.verify`는 리뷰 |
 | 스프링 테스트의 목 빈은 `@MockitoBean`·`@MockitoSpyBean`으로 만든다 | `@MockitoBean` 35, `@MockBean` 0 | `@MockBean`·`@SpyBean`은 Spotless |
-| MySQL 컨테이너는 `org.testcontainers.mysql.MySQLContainer`로 만든다. Testcontainers 2에서 폐기 예정인 `org.testcontainers.containers.MySQLContainer`와, 그 클래스를 만드는 JDBC URL `jdbc:tc:mysql:`은 쓰지 않는다 | 새 클래스 80, 옛 클래스 0, `jdbc:tc:` 0개 파일(2026-12-08 #280에서 모두 옮김, 금지는 #280 Claude 리뷰 뒤 사용자 결정) | Java 소스(모든 모듈의 main·test)는 Spotless, 설정 파일(yaml·properties)의 URL은 리뷰 |
+| MySQL 컨테이너는 `org.testcontainers.mysql.MySQLContainer`로 만든다. Testcontainers 2에서 폐기 예정인 `org.testcontainers.containers.MySQLContainer`와, 그 클래스를 만드는 JDBC URL `jdbc:tc:mysql:`은 쓰지 않는다 | 새 클래스 80, 옛 클래스 0, `jdbc:tc:` 0개 파일(2026-12-08 #280에서 모두 옮김, 금지는 #280 Claude 리뷰 뒤 사용자 결정) | Java 소스(모든 모듈의 main·test)는 Spotless, 설정 파일(yaml·properties)의 URL은 PR 전 Codex 리뷰와 작성자 |
 | 새 테스트에는 동작을 설명하는 한국어 `@DisplayName`을 붙인다 | 테스트 메서드 1,623개 중 약 1,055개, 한국어 997·영어만 58(사용자 결정) | 리뷰 |
 | 범위에 맞는 테스트를 쓴다. 단위는 `@ExtendWith(MockitoExtension.class)`, 쿼리는 `@DataJpaTest`, 여러 계층과 MySQL 계약은 `@SpringBootTest`와 Testcontainers로 한다 | `MockitoExtension` 76, `@DataJpaTest` 33, `@SpringBootTest` 26개 파일 | 리뷰 |
 | 스프링 컨텍스트나 Testcontainers 컨테이너를 띄우는 테스트는 `context` 태그를 단다. `@SpringBootTest`는 `ContextTest`를 상속하고(자기 `@SpringBootTest` 설정은 그대로 둔다), 그 밖에는 `@Tag("context")`를 붙인다. 슬라이스(`@DataJpaTest`, `@JdbcTest`, `@JsonTest`, `@SpringJUnitConfig` 등), 코드에서 직접 띄우는 컨텍스트(`ApplicationContextRunner`, `AnnotationConfigApplicationContext`), 스프링 없이 컨테이너만 쓰는 테스트(마이그레이션 검증 등)가 대상이다. REST Docs 문서 테스트는 `restdocs` 태그로 따로 돈다 | `@SpringBootTest` 25, 슬라이스 53, 직접 띄우는 컨텍스트·컨테이너 37개 파일(2026-12-07 템플릿대로 도입, 대상 범위는 사용자 결정) | ArchUnit `TestClassificationRulesTest`(위 어노테이션, 위 컨텍스트 클래스, `org.testcontainers` 의존). 그 밖의 방식으로 띄우는 테스트는 리뷰 |
@@ -248,7 +248,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
 - **옛 MySQL 컨테이너를 막는 이유.** 옛 클래스는 `TC_MY_CNF`를 주지 않으면 Testcontainers의 테스트용 `my.cnf`(`max_allowed_packet=1M`, 작은 버퍼 등)를 붙이고, 새 클래스는 붙이지 않아 운영처럼 MySQL 이미지 기본값으로 돈다. 폐기 예정 경고는 빌드를 실패시키지 않아, 옛 클래스가 다시 섞이면 그 테스트만 다른 MySQL 설정으로 돈다.
   - `jdbc:tc:mysql:` URL은 Testcontainers 2.0.5의 `MySQLContainerProvider`가 옛 클래스로 컨테이너를 만들어 같은 차이가 생긴다.
   - Java 소스에서 이어 쓴 완전한 이름과 URL을 찾으므로 주석과 문자열에 쓴 것도 걸린다. 이전 이유를 적을 때는 클래스 이름을 줄여 쓴다.
-- **Spotless가 보는 것.** test 소스에서 접두어 없는 `when(`·`verify(`·`doThrow(` 같은 호출과 `Mockito.when(` 같은 호출을 막는다. 주석에 같은 글을 쓰면 걸리니 문구를 바꾼다.
+- **Spotless가 보는 목 호출.** test 소스에서 접두어 없는 `when(`·`verify(`·`doThrow(` 같은 호출과 `Mockito.when(` 같은 호출을 막는다. 주석에 같은 글을 쓰면 걸리니 문구를 바꾼다.
   - `lenient().when(…)`은 막지 않는다. BDDMockito에는 lenient 스텁이 없다.
   - `inOrder.verify(…)`는 변수 이름을 알 수 없어 막지 못하므로 리뷰가 본다.
 
