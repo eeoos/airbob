@@ -7,7 +7,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 
 @DisplayName("쿼리 모니터링 JPA 설정 테스트")
 class QueryMonitoringJpaConfigurationTest {

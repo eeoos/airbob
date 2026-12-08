@@ -86,7 +86,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 	}
 
 	private static String contentDescription() {
-		return "리뷰 본문. 빈 값·공백만은 불가, 1~1024자(이모지 등 일부 문자는 2자로 셈). 전각 공백 같은 유니코드 공백만 있는 본문은 지금 받음";
+		return "리뷰 본문. 빈 값·공백만은 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함), 1~1024자(이모지 등 일부 문자는 2자로 셈)";
 	}
 
 	@Nested
@@ -104,6 +104,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of("숫자가 아닌 평점", "{\"rating\":\"abc\",\"content\":\"본문\"}"),
 				Arguments.of("소수 문자열 평점", "{\"rating\":\"5.9\",\"content\":\"본문\"}"),
 				Arguments.of("공백만 있는 본문", "{\"rating\":5,\"content\":\"  \"}"),
+				Arguments.of("전각 공백만 있는 본문", "{\"rating\":5,\"content\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
 				Arguments.of("1025자 본문", "{\"rating\":5,\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("2자로 세는 이모지 513개", "{\"rating\":5,\"content\":\"" + EMOJI.repeat(513) + "\"}"),
 				Arguments.of("null 본문", "null"));
@@ -169,24 +170,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 			then(reviewService).should().createReview(101L, 5, "본문", MEMBER_ID);
 		}
 
-		@Test
-		@DisplayName("전각 공백 같은 유니코드 공백만 있는 본문은 거절하지 않고 그대로 넘긴다")
-		void acceptsUnicodeWhitespaceOnlyContent() throws Exception {
-			given(reviewService.createReview(101L, 5, IDEOGRAPHIC_SPACE, MEMBER_ID)).willReturn(201L);
-
-			mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"rating\":5,\"content\":\"" + IDEOGRAPHIC_SPACE + "\"}"))
-				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.data.id").value(is(201)));
-		}
-
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidReviews")
 		@DisplayName("평점이나 본문이 없거나 범위·형식이 맞지 않으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidReview(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"평점 누락·null·1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 본문 누락·공백만·1024자 초과, 요청 본문이 JSON null");
+				"평점 누락·null·1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 본문 누락·공백만(String.isBlank() 기준)·1024자 초과, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -224,6 +214,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of("null 본문 필드", "{\"content\":null}"),
 				Arguments.of("빈 본문 필드", "{\"content\":\"\"}"),
 				Arguments.of("공백만 있는 본문", "{\"content\":\" \"}"),
+				Arguments.of("전각 공백만 있는 본문", "{\"content\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
 				Arguments.of("1025자 본문", "{\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("0점", "{\"content\":\"본문\",\"rating\":0}"),
 				Arguments.of("6점", "{\"content\":\"본문\",\"rating\":6}"),
@@ -273,9 +264,9 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("유니코드 공백만 있는 본문, 1024자 본문, 2자로 세는 이모지 512개 본문도 수정 요청으로 넘긴다")
+		@DisplayName("1024자 본문과 2자로 세는 이모지 512개 본문도 수정 요청으로 넘긴다")
 		void acceptsBoundaryContent() throws Exception {
-			for (String content : List.of(IDEOGRAPHIC_SPACE, "가".repeat(1024), EMOJI.repeat(512))) {
+			for (String content : List.of("가".repeat(1024), EMOJI.repeat(512))) {
 				given(reviewService.updateReviewContent(201L, content, null, MEMBER_ID)).willReturn(201L);
 
 				mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
@@ -305,7 +296,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidUpdate(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"본문 누락·null·빈 값·공백만·1024자 초과, 평점 1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 요청 본문이 JSON null");
+				"본문 누락·null·빈 값·공백만(String.isBlank() 기준)·1024자 초과, 평점 1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -381,7 +372,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
-					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
+					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘거나 파트가 50개를 넘음(서버의 multipart 한도)"),
 				Arguments.of(new CoreException(ErrorType.IMAGE_UPLOAD_FAILED), ErrorType.IMAGE_UPLOAD_FAILED,
 					"업로드할 파일의 입력 스트림을 열지 못함"));
 		}

@@ -229,7 +229,7 @@ services:
       - airbob-network
 
   flyway-migrate:
-    image: flyway/flyway:11.7.2
+    image: flyway/flyway:12.4.0
     depends_on:
       mysql:
         condition: service_healthy

@@ -27,15 +27,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
-import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
-import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.embedded.EmbeddedWebServerFactoryCustomizerAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.servlet.MultipartAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
+import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
+import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
+import org.springframework.boot.servlet.autoconfigure.MultipartAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebServerAutoConfiguration;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
+import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -98,11 +97,11 @@ class AccommodationUploadHttpTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("크기 한도 안에서 한 요청의 multipart 파트는 50개까지 받고 51개부터는 앱의 파트 수 한도에 걸려 500(C003)으로 응답한다")
-	void answersRequestsOverFiftyPartsWithInternalError() throws Exception {
+	@DisplayName("크기 한도 안에서 한 요청의 multipart 파트는 50개까지 받고 51개부터는 파트 수 한도에 걸려 413(I009)으로 응답한다")
+	void rejectsRequestsOverFiftyPartsAsUploadLimitExceeded() throws Exception {
 		int[] fiftyOne = new int[51];
 		Arrays.fill(fiftyOne, 1);
-		assertError(upload(fiftyOne), 500, "C003");
+		assertError(upload(fiftyOne), 413, "I009");
 
 		int[] fifty = new int[50];
 		Arrays.fill(fifty, 1);
@@ -162,9 +161,9 @@ class AccommodationUploadHttpTest extends ContextTest {
 
 	@Configuration(proxyBeanMethods = false)
 	@ImportAutoConfiguration({PropertyPlaceholderAutoConfiguration.class,
-		ServletWebServerFactoryAutoConfiguration.class, EmbeddedWebServerFactoryCustomizerAutoConfiguration.class,
+		TomcatServletWebServerAutoConfiguration.class,
 		DispatcherServletAutoConfiguration.class, WebMvcAutoConfiguration.class, MultipartAutoConfiguration.class,
-		JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
+		Jackson2AutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
 	@Import({AccommodationHostController.class, ApiControllerAdvice.class, SessionAuthFilter.class,
 		SessionAuthenticationService.class, SessionReader.class, SessionRedisRepository.class, ClockConfiguration.class,
 		CurrentMemberIdArgumentResolver.class})

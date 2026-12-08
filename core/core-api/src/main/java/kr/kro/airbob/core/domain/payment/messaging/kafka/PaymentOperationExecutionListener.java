@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.payment.messaging.kafka;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
@@ -9,7 +10,6 @@ import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
@@ -29,7 +29,7 @@ public class PaymentOperationExecutionListener {
 	private final PaymentOperationExecutionService executionService;
 	private final PaymentOperationDltIncidentService dltIncidentService;
 
-	@RetryableTopic(attempts = "${payment.operation.kafka.attempts:4}", backoff = @Backoff(delayExpression = "${payment.operation.kafka.backoff-ms:30000}"), kafkaTemplate = "paymentOperationRetryKafkaTemplate", listenerContainerFactory = PaymentOperationKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
+	@RetryableTopic(attempts = "${payment.operation.kafka.attempts:4}", backOff = @BackOff(delayString = "${payment.operation.kafka.backoff-ms:30000}"), kafkaTemplate = "paymentOperationRetryKafkaTemplate", listenerContainerFactory = PaymentOperationKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
 	@KafkaListener(topics = PaymentOperationExecutionRequestedV1.TOPIC, groupId = "${payment.operation.kafka.group:payment-operation-execution-group}", containerFactory = PaymentOperationKafkaConsumerConfiguration.CONTAINER_FACTORY)
 	public void handle(
 		@Payload

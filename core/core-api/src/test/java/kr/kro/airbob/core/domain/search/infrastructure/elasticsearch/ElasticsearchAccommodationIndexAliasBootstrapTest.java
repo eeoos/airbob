@@ -180,33 +180,33 @@ class ElasticsearchAccommodationIndexAliasBootstrapTest {
 			Arguments.of(
 				"복수 target",
 				GetAliasResponse.of(response -> response
-					.result("accommodations-v20260817090000", index -> index.aliases(
+					.aliases("accommodations-v20260817090000", index -> index.aliases(
 						"accommodations", alias -> alias.isWriteIndex(true)))
-					.result("accommodations-v20260817100000", index -> index.aliases(
+					.aliases("accommodations-v20260817100000", index -> index.aliases(
 						"accommodations", alias -> alias.isWriteIndex(true)))),
 				"exactly one version index"),
 			Arguments.of(
 				"비관리 index target",
-				GetAliasResponse.of(response -> response.result(
+				GetAliasResponse.of(response -> response.aliases(
 					"legacy-accommodations",
 					index -> index.aliases(
 						"accommodations", alias -> alias.isWriteIndex(true)))),
 				"versioned index"),
 			Arguments.of(
 				"alias definition 누락",
-				GetAliasResponse.of(response -> response.result(
+				GetAliasResponse.of(response -> response.aliases(
 					"accommodations-v20260817090000",
 					index -> index.aliases(Map.of()))),
 				"exactly one write index"),
 			Arguments.of(
 				"write flag 누락",
-				GetAliasResponse.of(response -> response.result(
+				GetAliasResponse.of(response -> response.aliases(
 					"accommodations-v20260817090000",
 					index -> index.aliases("accommodations", alias -> alias))),
 				"exactly one write index"),
 			Arguments.of(
 				"write flag false",
-				GetAliasResponse.of(response -> response.result(
+				GetAliasResponse.of(response -> response.aliases(
 					"accommodations-v20260817090000",
 					index -> index.aliases(
 						"accommodations", alias -> alias.isWriteIndex(false)))),
@@ -214,7 +214,7 @@ class ElasticsearchAccommodationIndexAliasBootstrapTest {
 	}
 
 	private GetAliasResponse validAliasResponse() {
-		return GetAliasResponse.of(response -> response.result(
+		return GetAliasResponse.of(response -> response.aliases(
 			"accommodations-v20260817090000",
 			index -> index.aliases(
 				"accommodations", alias -> alias.isWriteIndex(true))));

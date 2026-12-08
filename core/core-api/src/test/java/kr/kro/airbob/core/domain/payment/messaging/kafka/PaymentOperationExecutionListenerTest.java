@@ -241,7 +241,7 @@ class PaymentOperationExecutionListenerTest {
 		assertThat(retryableTopic).isNotNull();
 		assertThat(retryableTopic.attempts())
 			.isEqualTo("${payment.operation.kafka.attempts:4}");
-		assertThat(retryableTopic.backoff().delayExpression())
+		assertThat(retryableTopic.backOff().delayString())
 			.isEqualTo("${payment.operation.kafka.backoff-ms:30000}");
 		assertThat(retryableTopic.kafkaTemplate()).isEqualTo("paymentOperationRetryKafkaTemplate");
 		assertThat(retryableTopic.listenerContainerFactory())

@@ -39,11 +39,11 @@ class TestClassificationRulesTest {
 	/** 스프링 테스트 컨텍스트를 띄우는 어노테이션(이 저장소가 쓰는 슬라이스와 자주 쓰는 슬라이스) */
 	private static final Set<String> SPRING_CONTEXT_TESTS = Set.of(
 		SPRING_BOOT_TEST,
-		"org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest",
-		"org.springframework.boot.test.autoconfigure.jdbc.JdbcTest",
+		"org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest",
+		"org.springframework.boot.jdbc.test.autoconfigure.JdbcTest",
 		"org.springframework.boot.test.autoconfigure.json.JsonTest",
-		"org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest",
-		"org.springframework.boot.test.autoconfigure.data.redis.DataRedisTest",
+		"org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest",
+		"org.springframework.boot.data.redis.test.autoconfigure.DataRedisTest",
 		"org.springframework.test.context.junit.jupiter.SpringJUnitConfig",
 		"org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig",
 		"org.springframework.test.context.ContextConfiguration");

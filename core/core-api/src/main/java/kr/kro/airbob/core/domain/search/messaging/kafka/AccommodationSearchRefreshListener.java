@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
@@ -12,7 +13,6 @@ import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertEnqueueService;
@@ -36,7 +36,7 @@ public class AccommodationSearchRefreshListener {
 	private final AccommodationIndexingService indexingService;
 	private final OperatorAlertEnqueueService alertEnqueueService;
 
-	@RetryableTopic(attempts = "${accommodation.indexing.kafka.attempts:4}", backoff = @Backoff(delayExpression = "${accommodation.indexing.kafka.backoff-ms:30000}"), kafkaTemplate = "accommodationSearchRetryKafkaTemplate", listenerContainerFactory = AccommodationSearchKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
+	@RetryableTopic(attempts = "${accommodation.indexing.kafka.attempts:4}", backOff = @BackOff(delayString = "${accommodation.indexing.kafka.backoff-ms:30000}"), kafkaTemplate = "accommodationSearchRetryKafkaTemplate", listenerContainerFactory = AccommodationSearchKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
 	@KafkaListener(id = LISTENER_ID, topics = AccommodationSearchRefreshRequestedV1.TOPIC, groupId = "${accommodation.indexing.kafka.group:accommodation-indexing-group}", containerFactory = AccommodationSearchKafkaConsumerConfiguration.CONTAINER_FACTORY, autoStartup = "#{@accommodationIndexAliasReadiness.shouldAutoStart()}")
 	public void handle(
 		@Payload

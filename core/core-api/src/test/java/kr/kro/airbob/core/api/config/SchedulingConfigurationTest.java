@@ -6,12 +6,13 @@ import static org.mockito.Mockito.mock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.kafka.ConcurrentKafkaListenerContainerFactoryConfigurer;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.ConcurrentKafkaListenerContainerFactoryConfigurer;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.scheduling.config.TaskManagementConfigUtils;
 
 import kr.kro.airbob.AirbobApplication;
 import kr.kro.airbob.core.domain.search.messaging.kafka.AccommodationSearchKafkaConsumerConfiguration;
@@ -53,8 +54,7 @@ class SchedulingConfigurationTest {
 			.withUserConfiguration(SchedulingConfiguration.class)
 			.run(context -> {
 				assertThat(context).hasSingleBean(SchedulingConfiguration.class);
-				assertThat(context)
-					.hasBean("org.springframework.context.annotation.internalScheduledAnnotationProcessor");
+				assertThat(context).hasBean(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME);
 			});
 	}
 

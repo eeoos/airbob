@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
@@ -12,7 +13,6 @@ import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertGateway;
@@ -40,7 +40,7 @@ public class OperatorAlertKafkaListener {
 		this.metrics = metrics;
 	}
 
-	@RetryableTopic(attempts = "${operator-alert.kafka.attempts:4}", backoff = @Backoff(delayExpression = "${operator-alert.kafka.backoff-ms:30000}"), kafkaTemplate = "operatorAlertRetryKafkaTemplate", listenerContainerFactory = OperatorAlertKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
+	@RetryableTopic(attempts = "${operator-alert.kafka.attempts:4}", backOff = @BackOff(delayString = "${operator-alert.kafka.backoff-ms:30000}"), kafkaTemplate = "operatorAlertRetryKafkaTemplate", listenerContainerFactory = OperatorAlertKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
 	@KafkaListener(topics = OperatorAlertRequestedV1.TOPIC, groupId = "${operator-alert.kafka.group:operator-alert-delivery-group}", containerFactory = OperatorAlertKafkaConsumerConfiguration.CONTAINER_FACTORY, autoStartup = "${operator-alert.kafka.auto-startup:true}")
 	public void handle(
 		@Payload

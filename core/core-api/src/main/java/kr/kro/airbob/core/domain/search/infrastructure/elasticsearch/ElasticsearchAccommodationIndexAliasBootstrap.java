@@ -89,7 +89,7 @@ public class ElasticsearchAccommodationIndexAliasBootstrap
 	private void verifyManagedWriteAlias() throws IOException {
 		GetAliasResponse response = elasticsearchClient.indices()
 			.getAlias(request -> request.name(ALIAS));
-		Map<String, co.elastic.clients.elasticsearch.indices.get_alias.IndexAliases> indices = response.result();
+		Map<String, co.elastic.clients.elasticsearch.indices.get_alias.IndexAliases> indices = response.aliases();
 		if (indices.size() != 1) {
 			throw new IllegalStateException(
 				"Accommodation alias must point to exactly one version index.");

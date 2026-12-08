@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -16,8 +17,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 
-import org.apache.http.HttpHost;
-import org.elasticsearch.client.RestClient;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +37,8 @@ import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.Refresh;
 import co.elastic.clients.elasticsearch.core.BulkRequest;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
-import co.elastic.clients.transport.rest_client.RestClientTransport;
+import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
+import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto.Condition;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto.MapBounds;
 import kr.kro.airbob.core.api.controller.v1.search.response.AccommodationSearchResponseDto.AccommodationSearchInfos;
@@ -62,17 +62,17 @@ class AccommodationSearchContractIntegrationTest {
 		.waitingFor(Wait.forHttp("/").forPort(9200).forStatusCode(200))
 		.withStartupTimeout(Duration.ofMinutes(2));
 
-	private static RestClientTransport transport;
+	private static Rest5ClientTransport transport;
 	private static ElasticsearchClient client;
 	private SearchWishlistReader wishlists;
 	private AccommodationSearchService service;
 
 	@BeforeAll
 	static void connect() {
-		var rest = RestClient.builder(new HttpHost(ES.getHost(), ES.getMappedPort(9200), "http")).build();
+		var rest = Rest5Client.builder(URI.create("http://" + ES.getHost() + ":" + ES.getMappedPort(9200))).build();
 		var mapper = new ObjectMapper().registerModule(new JavaTimeModule())
 			.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-		transport = new RestClientTransport(rest, new JacksonJsonpMapper(mapper));
+		transport = new Rest5ClientTransport(rest, new JacksonJsonpMapper(mapper));
 		client = new ElasticsearchClient(transport);
 		new ElasticsearchAccommodationIndexAliasBootstrap(client).ensureReady();
 	}
