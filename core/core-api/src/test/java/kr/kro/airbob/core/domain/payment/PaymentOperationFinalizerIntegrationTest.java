@@ -73,7 +73,6 @@ import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryReposi
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
@@ -882,7 +881,7 @@ class PaymentOperationFinalizerIntegrationTest {
 		}
 
 		@Bean
-		ObjectMapper finalizerTestObjectMapper() {
+		JsonMapper finalizerTestObjectMapper() {
 			return JsonMapper.builderWithJackson2Defaults().build();
 		}
 

@@ -55,7 +55,6 @@ import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessage;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
@@ -345,7 +344,7 @@ class PaymentOperationRecoveryServiceIntegrationTest {
 		}
 
 		@Bean
-		ObjectMapper paymentRecoveryObjectMapper() {
+		JsonMapper paymentRecoveryObjectMapper() {
 			return JsonMapper.builderWithJackson2Defaults().build();
 		}
 

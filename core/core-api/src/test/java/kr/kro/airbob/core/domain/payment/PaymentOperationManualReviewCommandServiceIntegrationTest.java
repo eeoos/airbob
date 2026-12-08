@@ -58,7 +58,6 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
@@ -499,7 +498,7 @@ class PaymentOperationManualReviewCommandServiceIntegrationTest {
 		}
 
 		@Bean
-		ObjectMapper manualCommandObjectMapper() {
+		JsonMapper manualCommandObjectMapper() {
 			return JsonMapper.builderWithJackson2Defaults().build();
 		}
 

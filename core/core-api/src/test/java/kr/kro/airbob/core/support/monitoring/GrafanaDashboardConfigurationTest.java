@@ -35,11 +35,11 @@ class GrafanaDashboardConfigurationTest {
 			.contains("result=\\\"success\\\"");
 
 		assertThat(expressions).doesNotContain("coupon_lock_", "coupon_lua_", "coupon_compensation_");
-		assertThat(dashboard.path("templating").path("list").findValuesAsString("name"))
+		assertThat(stringValues(dashboard.path("templating").path("list"), "name"))
 			.doesNotContain("strategy");
 		assertThat(expressions).doesNotContain("skip_composite", "skip_surrogate_rc");
 
-		List<String> links = dashboard.path("links").findValuesAsString("url");
+		List<String> links = stringValues(dashboard.path("links"), "url");
 		assertThat(links)
 			.contains("/d/spring_boot_21", "/d/airbob-query-count");
 	}
@@ -105,7 +105,7 @@ class GrafanaDashboardConfigurationTest {
 		assertThat(dashboard.has("__inputs")).isFalse();
 		assertPrometheusDatasourcesUseProvisionedUid(dashboard);
 
-		List<String> titles = dashboard.findValuesAsString("title");
+		List<String> titles = stringValues(dashboard, "title");
 		assertThat(titles)
 			.contains("Basic Statistics", "JVM Statistics - Memory", "JVM Statistics - GC",
 				"Database Connection Pool HikariCP  Statistics", "HTTP Statistics", "Logback Statistics");
@@ -132,7 +132,7 @@ class GrafanaDashboardConfigurationTest {
 			.contains("redis_keyspace_hits_total")
 			.contains("redis_evicted_keys_total");
 
-		List<String> variableQueries = dashboard.path("templating").findValuesAsString("query");
+		List<String> variableQueries = stringValues(dashboard.path("templating"), "query");
 		assertThat(variableQueries)
 			.contains("label_values(redis_up, namespace)")
 			.contains("label_values(redis_up{namespace=~\"$namespace\"}, instance)");
@@ -158,7 +158,7 @@ class GrafanaDashboardConfigurationTest {
 			.contains("source=\\\"after_commit\\\"")
 			.contains("source=\\\"outbox\\\"");
 
-		assertThat(dashboard.findValuesAsString("title"))
+		assertThat(stringValues(dashboard, "title"))
 			.contains(
 				"DB offload ratio",
 				"Redis hit ratio",
@@ -169,13 +169,13 @@ class GrafanaDashboardConfigurationTest {
 				"DB load outcome RPS",
 				"Redis operation failure ratio");
 
-		assertThat(dashboard.path("links").findValuesAsString("url"))
+		assertThat(stringValues(dashboard.path("links"), "url"))
 			.contains(
 				"/d/airbob-redis?var-namespace=cache&var-instance=redis-cache",
 				"/d/spring_boot_21",
 				"/d/airbob-query-count");
 
-		assertThat(dashboard.path("templating").findValuesAsString("query"))
+		assertThat(stringValues(dashboard.path("templating"), "query"))
 			.contains("after_commit,outbox", "accommodation,image,review");
 	}
 
@@ -194,5 +194,10 @@ class GrafanaDashboardConfigurationTest {
 		assertThat(prometheusDatasources).isNotEmpty();
 		assertThat(prometheusDatasources)
 			.allSatisfy(datasource -> assertThat(datasource.path("uid").asString()).isEqualTo("prometheus"));
+	}
+
+	// Jackson 3의 findValuesAsString은 객체 값에서 실패, Jackson 2 때처럼 문자열 값만 모음
+	private static List<String> stringValues(JsonNode node, String fieldName) {
+		return node.findValues(fieldName).stream().filter(JsonNode::isString).map(JsonNode::asString).toList();
 	}
 }

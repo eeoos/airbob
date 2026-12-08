@@ -60,7 +60,6 @@ import kr.kro.airbob.core.domain.wishlist.Wishlist;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodation;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
@@ -255,7 +254,7 @@ class AccommodationDetailCacheQueryCountTest {
 	static class TestRedisConfiguration {
 
 		@Bean
-		ObjectMapper objectMapper() {
+		JsonMapper objectMapper() {
 			return JsonMapper.builderWithJackson2Defaults().build();
 		}
 
