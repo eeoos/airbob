@@ -727,7 +727,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		void rejectsInvalidCancel(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"사유 누락·공백만 있는 사유(유니코드 공백 포함)·200자 초과, 금액 1 미만, 요청 본문이 JSON null");
+				"사유 누락·공백만 있는 사유(String.isBlank() 기준)·200자 초과, 금액 1 미만, 요청 본문이 JSON null");
 
 			then(paymentCancellationCommandService).shouldHaveNoInteractions();
 		}

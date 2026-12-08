@@ -169,7 +169,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		void rejectsInvalidConfirmation(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"필드 누락, 공백만 있는 결제 키·주문 ID(유니코드 공백 포함), 201자 이상 결제 키, 금액이 1~2147483647 밖, 시도 ID가 UUID가 아님, 요청 본문이 JSON null");
+				"필드 누락, 공백만 있는 결제 키·주문 ID(String.isBlank() 기준), 201자 이상 결제 키, 금액이 1~2147483647 밖, 시도 ID가 UUID가 아님, 요청 본문이 JSON null");
 
 			then(paymentOperationCommandService).shouldHaveNoInteractions();
 		}

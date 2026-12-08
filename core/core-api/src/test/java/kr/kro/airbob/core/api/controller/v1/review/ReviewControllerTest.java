@@ -86,7 +86,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 	}
 
 	private static String contentDescription() {
-		return "리뷰 본문. 빈 값·공백만은 불가(전각 공백 같은 유니코드 공백 포함), 1~1024자(이모지 등 일부 문자는 2자로 셈)";
+		return "리뷰 본문. 빈 값·공백만은 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함), 1~1024자(이모지 등 일부 문자는 2자로 셈)";
 	}
 
 	@Nested
@@ -176,7 +176,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidReview(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"평점 누락·null·1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 본문 누락·공백만(유니코드 공백 포함)·1024자 초과, 요청 본문이 JSON null");
+				"평점 누락·null·1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 본문 누락·공백만(String.isBlank() 기준)·1024자 초과, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -296,7 +296,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidUpdate(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"본문 누락·null·빈 값·공백만(유니코드 공백 포함)·1024자 초과, 평점 1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 요청 본문이 JSON null");
+				"본문 누락·null·빈 값·공백만(String.isBlank() 기준)·1024자 초과, 평점 1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -372,7 +372,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
-					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘음(서버의 multipart 한도)"),
+					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘거나 파트가 50개를 넘음(서버의 multipart 한도)"),
 				Arguments.of(new CoreException(ErrorType.IMAGE_UPLOAD_FAILED), ErrorType.IMAGE_UPLOAD_FAILED,
 					"업로드할 파일의 입력 스트림을 열지 못함"));
 		}
