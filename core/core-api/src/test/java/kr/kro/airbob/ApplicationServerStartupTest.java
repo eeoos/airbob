@@ -23,8 +23,9 @@ import org.testcontainers.utility.DockerImageName;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
- * 내장 Tomcat으로 앱 전체를 띄우는 시작 확인
- * 다른 컨텍스트 테스트는 모의 웹 환경이라 서버 시작 때 먼저 만드는 필터 등록 빈의 의존 경로를 타지 않음
+ * 운영 MVC 설정과 실제 JPA 저장소를 함께 올린 전체 앱의 내장 Tomcat 기동 확인
+ * 다른 컨텍스트 테스트는 모의 웹 환경이거나, 내장 Tomcat을 쓰더라도 필요한 빈만 넣은 전용 앱이라
+ * 서버 시작 때 먼저 만드는 필터 등록 빈이 JPA까지 끌어오는 경로를 타지 않음
  * Spring Boot 4 전환 때 이 경로에서만 EntityManager 빈을 찾지 못해 운영 배포가 시작 실패
  */
 @Testcontainers
@@ -33,6 +34,8 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @MockElasticsearchAndS3
 @DisplayName("앱 서버 시작 테스트")
 class ApplicationServerStartupTest extends ContextTest {
+
+	private static final String ALLOWED_ORIGIN = "http://localhost:3000";
 
 	@Container
 	private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4.11")
@@ -59,12 +62,17 @@ class ApplicationServerStartupTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("내장 Tomcat으로 앱 전체가 시작되고 요청에 응답한다")
-	void startsTheEmbeddedServerWithTheWholeApplication() throws Exception {
+	@DisplayName("내장 Tomcat으로 앱 전체가 시작되고 CORS 다음 세션 인증 필터가 요청을 거절한다")
+	void startsTheEmbeddedServerAndAppliesTheRegisteredFilters() throws Exception {
+		// 세션이 필요한 경로를 세션 없이 호출: 서버 기동, 세션 필터 등록, 그보다 앞선 CORS 필터를 한 요청으로 확인
 		HttpResponse<String> response = HttpClient.newHttpClient().send(
-			HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/health")).GET().build(),
+			HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/members/wishlists"))
+				.header("Origin", ALLOWED_ORIGIN)
+				.GET()
+				.build(),
 			HttpResponse.BodyHandlers.ofString());
 
-		assertThat(response.statusCode()).isIn(200, 503);
+		assertThat(response.statusCode()).isEqualTo(401);
+		assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains(ALLOWED_ORIGIN);
 	}
 }
