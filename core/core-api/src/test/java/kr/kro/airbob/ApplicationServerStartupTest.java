@@ -9,7 +9,10 @@ import java.net.http.HttpResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -32,6 +35,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @MockElasticsearchAndS3
+@ExtendWith(OutputCaptureExtension.class)
 @DisplayName("앱 서버 시작 테스트")
 class ApplicationServerStartupTest extends ContextTest {
 
@@ -63,7 +67,7 @@ class ApplicationServerStartupTest extends ContextTest {
 
 	@Test
 	@DisplayName("내장 Tomcat으로 앱 전체가 시작되고 CORS 다음 세션 인증 필터가 요청을 거절한다")
-	void startsTheEmbeddedServerAndAppliesTheRegisteredFilters() throws Exception {
+	void startsTheEmbeddedServerAndAppliesTheRegisteredFilters(CapturedOutput output) throws Exception {
 		// 세션이 필요한 경로를 세션 없이 호출: 서버 기동, 세션 필터 등록, 그보다 앞선 CORS 필터를 한 요청으로 확인
 		HttpResponse<String> response = HttpClient.newHttpClient().send(
 			HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/members/wishlists"))
@@ -74,5 +78,7 @@ class ApplicationServerStartupTest extends ContextTest {
 
 		assertThat(response.statusCode()).isEqualTo(401);
 		assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains(ALLOWED_ORIGIN);
+		// 핸들러의 @CurrentMemberId 처리도 같은 401을 내므로 세션 필터가 거절했는지는 필터 로그로 확인
+		assertThat(output).contains("[SessionAuthFilter] 필수 인증 실패 (401): GET /api/v1/members/wishlists");
 	}
 }
