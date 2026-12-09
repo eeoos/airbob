@@ -12,7 +12,7 @@ airbob은 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 |---|---|
 | `core/core-api` | 유일한 실행 모듈이다. 애플리케이션 코드, 설정, Flyway 마이그레이션, Elasticsearch 인덱스 정의가 모두 여기에 있다 |
 | `support/monitoring` | actuator starter, Prometheus 레지스트리, `monitoring.yml`(프로필별 actuator 노출·probe·메트릭 태그·히스토그램) |
-| `support/logging` | `logging.yml`(프로필별 로그 레벨) |
+| `support/logging` | `logging.yml`(프로필별 로그 레벨, 활성 프로필 이름으로 고르는 logback 파일), `logback/logback-{dev,oci,aws,test}.xml`(traceId·spanId 열을 넣은 콘솔 패턴), OpenTelemetry 스타터(로그 상관관계만, 트레이스·메트릭은 내보내지 않음) |
 | `clients/client-slack` | Slack incoming webhook 전송(`SlackWebhookClient`). 2xx만 성공으로 보고, 실패는 URL·cause를 숨긴 `SlackWebhookException`으로 알린다 |
 | `clients/client-toss-payments` | Toss Payments 승인·취소·조회 전송(`TossPaymentsClient`), 응답 DTO, Basic 인증, 타임아웃. 4xx/5xx는 상태와 provider 코드만 담은 `TossPaymentsApiException`, 전송 실패는 cause 체인을 유지한 `RestClientException`으로 알린다 |
 | `clients/client-google-geocoding` | Google Geocoding 주소 조회 전송(`GoogleGeocodingClient`)과 응답 DTO(`GoogleGeocodeResponse`). 응답 `status`는 해석하지 않고 그대로 돌려주며, 전송 실패와 4xx/5xx는 Spring `RestClientException`으로 알린다 |
@@ -193,7 +193,7 @@ PR 17j 기준으로 core-api의 애플리케이션 코드는 모두 템플릿 �
 airbob/
 ├─ core/core-api        유일한 실행 모듈 (Presentation, Business, Implement, JPA 엔티티)
 ├─ support/monitoring   actuator, prometheus 의존성과 monitoring.yml
-├─ support/logging      logging.yml
+├─ support/logging      logging.yml, 프로필별 logback 설정, OpenTelemetry 스타터
 ├─ tests/api-docs       REST Docs 문서 테스트 도우미 (core-api 테스트만 의존)
 └─ clients/client-slack, clients/client-toss-payments, clients/client-google-geocoding, clients/client-aws-s3   외부 연동 전송 계층만 담당
 ```
@@ -314,8 +314,7 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **REST Docs 테스트는 웹 계층 컨텍스트에서 쓴다.** 템플릿의 `RestDocsTest`는 `standaloneSetup`으로 컨트롤러 하나만 띄운다. airbob의 `ControllerDocsTest`는 세션 필터·관리자 인터셉터·인자 리졸버·예외 처리를 함께 띄운 컨텍스트(`ControllerTestApplication`)에서 실제 MVC 요청으로 문서를 써서, 모든 API의 공통 오류 표를 확인한다.
 - **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
 - **실행 프로필은 배포 환경을 따른다.** 템플릿의 local(H2)·local-dev·dev·staging·live 대신 dev(로컬 Compose)·oci(운영)·aws(실험실)다. MySQL 전용 쿼리 때문에 H2 프로필이 맞지 않고, API 문서를 정적 리소스로 제공해 템플릿의 `spring.web.resources.add-mappings: false`도 쓰지 않는다.
-- **템플릿대로 하기로 정했지만 아직 하지 않은 차이**는 다음과 같다(2026-12-06 결정, [이전 기록](migration-history.md#pr-로드맵)의 "예정" 행). 버전은 템플릿과 같은 Spring Boot 4.1 줄(4.1.3)·Java 25·Jackson 3으로 맞췄고, Gradle은 템플릿의 9.5.1보다 새 9.9.3이다.
-  - 로깅 모듈의 프로필별 logback과 OpenTelemetry 트레이싱. Boot 4 트랙에서 한다. Sentry는 아직 정하지 않았다.
+- **템플릿대로 하기로 정한 차이는 모두 맞췄다**(2026-12-06 결정, [이전 기록](migration-history.md#pr-로드맵)의 "완료" 행). 버전은 템플릿과 같은 Spring Boot 4.1 줄(4.1.3)·Java 25·Jackson 3이고, Gradle은 템플릿의 9.5.1보다 새 9.9.3이다. 로깅은 템플릿처럼 `support/logging`의 프로필별 logback 파일과 OpenTelemetry 스타터를 쓰되, 패턴에 날짜와 UTC를 더했고 트레이스는 내보내지 않는다. Sentry는 아직 정하지 않았다.
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
   - `ErrorMessage`는 응답 DTO 관례대로 record로 둔다. JSON은 같다.

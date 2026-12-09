@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 템플릿의 패턴(시각|수준|traceId,spanId|로거|메시지)에 날짜와 UTC를 더함 -->
+<!-- 운영 로그는 docker logs로 사람이 읽고 여러 시간에 걸친 장애도 봐서 날짜가 필요 -->
+<!-- 로그 수준은 logging.yml의 프로필별 logging.level, Sentry appender는 넣지 않음(미정) -->
+<configuration>
+	<include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+	<appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+		<!-- Boot 기본 콘솔 appender처럼 logging.threshold.console을 따름(defaults.xml의 CONSOLE_LOG_THRESHOLD) -->
+		<filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+			<level>${CONSOLE_LOG_THRESHOLD}</level>
+		</filter>
+		<encoder>
+			<pattern>%clr(%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX, UTC}){faint}|%clr(${level:-%5p})|%32X{traceId:-},%16X{spanId:-}|%clr(%-40.40logger{39}){cyan}%clr(|){faint}%m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}</pattern>
+			<charset>utf8</charset>
+		</encoder>
+	</appender>
+
+	<root level="INFO">
+		<appender-ref ref="STDOUT"/>
+	</root>
+</configuration>

@@ -1,1 +1,5 @@
-// Logging configuration only (logging.yml). Add appender or tracing libraries here when needed.
+// 로깅 설정(logging.yml)과 프로필별 logback 설정(logback/)
+// OpenTelemetry 스타터는 로그의 traceId·spanId 상관관계용, 수집기가 없어 트레이스는 내보내지 않음
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
+}

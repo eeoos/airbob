@@ -10,10 +10,12 @@ import java.net.http.HttpResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.Environment;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -32,7 +34,9 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
  * Spring Boot 4 전환 때 이 경로에서만 EntityManager 빈을 찾지 못해 운영 배포가 시작 실패
  */
 @Testcontainers
-@SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// ANSI 색을 끄고 운영 docker 로그와 같은 조건에서 로그 열을 확인
+@SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false",
+	"spring.output.ansi.enabled=never"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @MockElasticsearchAndS3
 @ExtendWith(OutputCaptureExtension.class)
@@ -49,6 +53,9 @@ class ApplicationServerStartupTest extends ContextTest {
 	@Container
 	private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2-alpine"))
 		.withExposedPorts(6379);
+
+	@Autowired
+	private Environment environment;
 
 	@LocalServerPort
 	private int port;
@@ -80,5 +87,10 @@ class ApplicationServerStartupTest extends ContextTest {
 		assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains(ALLOWED_ORIGIN);
 		// 핸들러의 @CurrentMemberId 처리도 같은 401을 내므로 세션 필터가 거절했는지는 필터 로그로 확인
 		assertThat(output).contains("[SessionAuthFilter] 필수 인증 실패 (401): GET /api/v1/members/wishlists");
+		// 테스트 프로필의 logback 파일로 초기화하고, 요청 처리 중 로그는 트레이싱이 MDC에 넣은 traceId·spanId를 열로 남김
+		assertThat(environment.getProperty("logging.config")).isEqualTo("classpath:logback/logback-test.xml");
+		assertThat(output.getOut()).containsPattern(
+			"(?m)^\\d{4}-\\d{2}-\\d{2}T[^|]+Z\\|[^|]+\\|[0-9a-f]{32},[0-9a-f]{16}\\|.*"
+				+ "\\[SessionAuthFilter\\] 필수 인증 실패 \\(401\\): GET /api/v1/members/wishlists$");
 	}
 }
