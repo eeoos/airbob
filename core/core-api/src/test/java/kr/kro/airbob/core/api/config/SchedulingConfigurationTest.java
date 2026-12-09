@@ -29,7 +29,7 @@ class SchedulingConfigurationTest {
 	private final ApplicationContextRunner profileContextRunner = new ApplicationContextRunner()
 		.withInitializer(new ConfigDataApplicationContextInitializer())
 		.withUserConfiguration(SchedulingConfiguration.class);
-	private final ApplicationContextRunner integratedSmokeContextRunner = new ApplicationContextRunner()
+	private final ApplicationContextRunner testOverProductionContextRunner = new ApplicationContextRunner()
 		.withInitializer(new ConfigDataApplicationContextInitializer())
 		.withPropertyValues(
 			"spring.profiles.active=oci,test",
@@ -71,9 +71,9 @@ class SchedulingConfigurationTest {
 	}
 
 	@Test
-	@DisplayName("integrated-smoke 안전 프로필은 스케줄러만 제외하고 Kafka 구성을 유지한다")
-	void integratedSmokeSafetyProfileDisablesSchedulingButRetainsKafka() {
-		integratedSmokeContextRunner.run(context -> {
+	@DisplayName("test 프로필은 운영 프로필과 함께 켜도 스케줄러만 제외하고 Kafka 구성을 유지한다")
+	void testProfileOverProductionDisablesSchedulingButRetainsKafka() {
+		testOverProductionContextRunner.run(context -> {
 			assertThat(context).hasNotFailed();
 			assertThat(context.getEnvironment().getActiveProfiles())
 				.containsExactly("oci", "test");
