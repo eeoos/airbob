@@ -68,6 +68,8 @@ import kr.kro.airbob.core.support.messaging.kafka.SanitizingRetryKafkaTemplateFa
 	"spring.kafka.producer.key-serializer=org.apache.kafka.common.serialization.StringSerializer",
 	"spring.kafka.producer.value-serializer=org.apache.kafka.common.serialization.StringSerializer",
 	"spring.jackson.property-naming-strategy=SNAKE_CASE",
+	// application.yaml을 읽지 않는 컨텍스트라 운영과 같은 Jackson 2 기본값을 직접 지정
+	"spring.jackson.use-jackson2-defaults=true",
 	"accommodation.indexing.kafka.group=accommodation-indexing-group",
 	"accommodation.indexing.kafka.attempts=2",
 	"accommodation.indexing.kafka.backoff-ms=100",
