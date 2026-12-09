@@ -224,7 +224,9 @@ class OciDeploymentContractTest {
 		String debezium = read("docker/debezium/Dockerfile");
 		int verify = debezium.indexOf("\"${DEBEZIUM_SHA256}\" /downloads/debezium.tar.gz | sha256sum -c -");
 		assertThat(verify).as("Debezium plugin download is verified by DEBEZIUM_SHA256").isNotNegative();
-		assertThat(debezium.substring(0, verify)).containsPattern("(?m)^ARG DEBEZIUM_SHA256=[0-9a-f]{64}$");
+		// Dockerfile의 ARG는 빌드 단계마다 따로라 검증 명령과 같은 단계(직전 FROM 뒤)에 선언돼야 함
+		String verifyingStage = debezium.substring(debezium.lastIndexOf("\nFROM ", verify), verify);
+		assertThat(verifyingStage).containsPattern("(?m)^ARG DEBEZIUM_SHA256=[0-9a-f]{64}$");
 		assertThat(debezium.indexOf("tar -xzf /downloads/debezium.tar.gz")).isGreaterThan(verify);
 	}
 
