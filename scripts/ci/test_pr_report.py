@@ -8,7 +8,7 @@ import unittest
 
 import contracts
 import pr_report
-from test_contracts import TempRepo, manifest
+from test_contracts import TempRepo
 
 MAIN = pr_report.MAIN
 TEST = pr_report.TEST
@@ -90,11 +90,10 @@ class AreaTests(unittest.TestCase):
             'config/formatter/naver-eclipse-formatter.xml': 'build',
             '.github/workflows/ci.yml': 'ci', 'scripts/ci/scope.py': 'ci',
             'scripts/deploy-oci.sh': 'deploy', 'docker-compose.oci.yml': 'deploy', 'docker/kafka/init-topics.sh': 'deploy',
-            'scripts/restore-growth-b-local.py': 'dataset-tools',
-            'infra/aws/lab/main.tf': 'infra', 'load-test/k6/a.js': 'load-test',
+            'infra/aws/dns/records.tf': 'infra',
             'docs/architecture/code-structure.md': 'docs',
             '.claude/rules/payment.md': 'agent-policy', 'CLAUDE.md': 'agent-policy',
-            'README.md': 'docs', 'scripts/README.md': 'docs', 'load-test/README.md': 'load-test',
+            'README.md': 'docs', 'scripts/README.md': 'docs',
             'Makefile': 'other',
         }
         for path, area in cases.items():
@@ -171,8 +170,6 @@ class FactsTests(unittest.TestCase):
         r.write(pr_report.ARCHUNIT_STORE + 'stored.rules', '#\nDomain\\ dependencies\\ should\\ be\\ free\\ of\\ cycles=cycles-file\n')
         r.write(pr_report.ARCHUNIT_STORE + 'cycles-file', 'Domain dependency cycle edge: payment -> reservation\n')
         r.write('core/core-api/src/main/resources/application-oci.yaml', 'a: ${KNOWN}\nb: ${OPTIONAL:x}\n')
-        r.write(contracts.ARCHIVE_MANIFEST, manifest(('load-test/a.js', 'a')))
-        r.write('load-test/a.js', 'a')
         r.write('.claude/rules/payment.md', '---\npaths:\n  - "**/src/**/domain/payment/**/*"\n---\n# Payment\n')
         return r.commit('base')
 
@@ -213,7 +210,6 @@ class FactsTests(unittest.TestCase):
         r.write(pr_report.ARCHUNIT_STORE + 'cycles-file',
                 'Domain dependency cycle edge: payment -> reservation\nDomain dependency cycle edge: review -> search\n')
         r.write('core/core-api/src/main/resources/application-oci.yaml', 'a: ${KNOWN}\nb: ${OPTIONAL:x}\nc: ${NEW_SECRET}\n')
-        r.write('load-test/a.js', 'edited')
         r.write(MAIN + 'domain/payment/PaymentService.java', 'class PaymentService {}')
         head = r.commit('head')
 
@@ -233,7 +229,6 @@ class FactsTests(unittest.TestCase):
         cycles = signals['archunit']['rules'][0]
         self.assertEqual((cycles['label'], cycles['before'], cycles['after'], cycles['added']),
                          ('도메인 순환 간선', 1, 2, ['Domain dependency cycle edge: review -> search']))
-        self.assertEqual(signals['archive']['problems'], ['load-test/a.js: content differs from the recorded restored_sha256'])
         self.assertEqual(signals['config']['files'][0]['new_required'], ['NEW_SECRET'])
         self.assertEqual(signals['build'], dict(modules_added=['clients/client-new'], modules_removed=[],
                                                 versions=[dict(name='spring-boot', before='3.5.8', after='3.5.9')]))
@@ -242,8 +237,7 @@ class FactsTests(unittest.TestCase):
 
         report = pr_report.render(facts)
         self.assertTrue(report.startswith(pr_report.MARKER + '\n'))
-        for expected in ('| 보관 부하 테스트 | ⚠️ 계약 위반 1건(CI 실패 대상) |',
-                         '| ArchUnit 동결 | 도메인 순환 간선 1 → 2 ⚠️ |',
+        for expected in ('| ArchUnit 동결 | 도메인 순환 간선 1 → 2 ⚠️ |',
                          '| 빌드·모듈 | 모듈 추가 `clients/client-new`, spring-boot 3.5.8 → 3.5.9 |',
                          '⚠️ 새 필수 환경변수 `NEW_SECRET` (application-oci.yaml)'):
             self.assertIn(expected, report)
@@ -255,7 +249,7 @@ class FactsTests(unittest.TestCase):
         facts = pr_report.collect_facts(base, head, cwd=self.repo.root)
         report = pr_report.render(facts)
         for expected in ('| DB 마이그레이션 | 변경 없음 (base 최신 V1) |', '| 오류 코드 | 변경 없음 (3개) |',
-                         '| 보관 부하 테스트 | 기록된 해시와 일치 |', '| 설정 | 변경 없음 |', '| 빌드·모듈 | 변경 없음 |'):
+                         '| 설정 | 변경 없음 |', '| 빌드·모듈 | 변경 없음 |'):
             self.assertIn(expected, report)
 
         facts['contracts']['migrations'] = pr_report.safely(lambda: 1 / 0)
@@ -264,8 +258,8 @@ class FactsTests(unittest.TestCase):
 
 class CiAndRenderTests(unittest.TestCase):
     def needs(self, app_result='success'):
-        return {'scope': {'result': 'success', 'outputs': {'app': 'true', 'infrastructure': 'false', 'data': 'false'}},
-                'app': {'result': app_result}, 'infrastructure': {'result': 'skipped'}, 'data': {'result': 'skipped'}}
+        return {'scope': {'result': 'success', 'outputs': {'app': 'true', 'infrastructure': 'false'}},
+                'app': {'result': app_result}, 'infrastructure': {'result': 'skipped'}}
 
     def test_ci_jobs_predict_the_required_check(self):
         self.assertIsNone(pr_report.ci_jobs(self.needs())['verdict'])
@@ -286,7 +280,7 @@ class CiAndRenderTests(unittest.TestCase):
                     contracts=dict(migrations=dict(base_latest=33, added=[], problems=[], violations=[]),
                                    error_codes=dict(count=98, added=[], removed=[], changed=[], reassigned=[]),
                                    archunit=dict(rules=[], stored_rules_changed=False, properties_changed=False),
-                                   archive=dict(problems=[], changed=[]), config=dict(files=[]),
+                                   config=dict(files=[]),
                                    build=dict(modules_added=[], modules_removed=[], versions=[])))
 
     def test_failed_tests_are_listed_and_marked(self):

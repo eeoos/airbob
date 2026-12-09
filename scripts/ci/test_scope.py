@@ -8,41 +8,42 @@ import scope
 
 
 class ScopeTests(unittest.TestCase):
-    def test_docs_and_archived_measurements_do_not_run_or_deploy_application(self):
+    def test_docs_and_frozen_dns_terraform_do_not_run_or_deploy_application(self):
+        # 운영 DNS Terraform은 동결해 검사 없음(2026-12-09 보관 도구 은퇴 결정)
         self.assertEqual(scope.classify(['docs/performance/cache.md', 'README.md',
-            'load-test/k6/cache/comparison.js', 'scripts/archive/bootstrap.py',
+            'infra/aws/foundation/dns.tf', 'infra/aws/dns/records.tf',
             'CLAUDE.md', 'AGENTS.md', '.claude/rules/reservation.md', '.editorconfig', '.git-blame-ignore-revs']),
-            dict(app=False, infrastructure=False, data=False, oci=False))
+            dict(app=False, infrastructure=False, oci=False))
 
     def test_formatter_configuration_runs_the_java_build_without_deploying(self):
         self.assertEqual(scope.classify(['config/formatter/naver-eclipse-formatter.xml']),
-            dict(app=True, infrastructure=False, data=False, oci=False))
+            dict(app=True, infrastructure=False, oci=False))
 
     def test_api_guides_are_documentation_only(self):
         # REST Docs HTML의 원본은 core/core-api/src/docs, docs/api에는 사용 가이드만 존재
         for path in ('docs/api/README.md', 'docs/api/settlements.md'):
             with self.subTest(path=path):
-                self.assertEqual(scope.classify([path]), dict(app=False, infrastructure=False, data=False, oci=False))
+                self.assertEqual(scope.classify([path]), dict(app=False, infrastructure=False, oci=False))
 
     def test_application_change_does_not_wait_for_unrelated_aws_tools(self):
         self.assertEqual(scope.classify(['core/core-api/src/main/java/example/Service.java']),
-            dict(app=True, infrastructure=False, data=False, oci=True))
+            dict(app=True, infrastructure=False, oci=True))
         self.assertEqual(scope.classify(['core/core-api/src/test/java/example/ServiceTest.java']),
-            dict(app=True, infrastructure=False, data=False, oci=False))
+            dict(app=True, infrastructure=False, oci=False))
 
     def test_rest_docs_source_ships_but_documentation_tests_wait_for_the_next_deployment(self):
         # bootJar가 asciidoctor HTML을 static/docs에 넣어 AsciiDoc 원본은 main 코드처럼 배포
         self.assertEqual(scope.classify(['core/core-api/src/docs/asciidoc/index.adoc']),
-            dict(app=True, infrastructure=False, data=False, oci=True))
+            dict(app=True, infrastructure=False, oci=True))
         # 문서를 JAR에 넣는 모듈은 core-api뿐
         self.assertEqual(scope.classify(['support/logging/src/docs/asciidoc/index.adoc']),
-            dict(app=True, infrastructure=False, data=False, oci=False))
+            dict(app=True, infrastructure=False, oci=False))
         # 문서 테스트는 공개 문구만 바꿔 다음 배포 때 함께 반영(사용자 결정)
         self.assertEqual(scope.classify([
             'core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/settlement/SettlementControllerTest.java',
             'core/core-api/src/test/resources/org/springframework/restdocs/templates/asciidoctor/response-fields.snippet',
             'tests/api-docs/src/main/java/kr/kro/airbob/test/api/RestDocsUtils.java']),
-            dict(app=True, infrastructure=False, data=False, oci=False))
+            dict(app=True, infrastructure=False, oci=False))
 
     def test_shipped_modules_deploy_but_test_support_modules_do_not(self):
         for path in ('clients/client-example/src/main/java/example/Client.java',
@@ -50,10 +51,10 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(scope.classify([path])['oci'])
         self.assertEqual(scope.classify(['tests/api-docs/src/main/java/example/RestDocsTest.java']),
-            dict(app=True, infrastructure=False, data=False, oci=False))
+            dict(app=True, infrastructure=False, oci=False))
         # 테스트 지원 모듈의 빌드 파일은 다른 빌드 파일처럼 모든 검사를 실행하지만 배포 대상 없음
         self.assertEqual(scope.classify(['tests/api-docs/build.gradle']),
-            dict(app=True, infrastructure=True, data=True, oci=False))
+            dict(app=True, infrastructure=True, oci=False))
 
     def test_shared_schema_configuration_and_workflow_inputs_run_all_checks(self):
         for path in ['core/core-api/src/main/resources/db/migration/V32__example.sql',
@@ -62,21 +63,19 @@ class ScopeTests(unittest.TestCase):
                      'docker-compose.yml', '.github/workflows/cd.yml', 'scripts/ci/scope.py']:
             with self.subTest(path=path):
                 selected = scope.classify([path])
-                self.assertTrue(all(selected[group] for group in ('app', 'infrastructure', 'data')))
+                self.assertTrue(all(selected[group] for group in ('app', 'infrastructure')))
 
-    def test_aws_and_dataset_tools_do_not_deploy_oci(self):
-        self.assertEqual(scope.classify(['infra/aws/lab/main.tf']),
-            dict(app=False, infrastructure=True, data=True, oci=False))
-        self.assertEqual(scope.classify(['scripts/restore-growth-b-local.py']),
-            dict(app=False, infrastructure=False, data=True, oci=False))
-        self.assertTrue(scope.classify(['infra/aws/images/release.json'])['app'])
+    def test_mysql_init_script_test_runs_infrastructure_check_without_deploying(self):
+        self.assertEqual(scope.classify(['docker/mysql/tests/init-script-test.sh']),
+            dict(app=True, infrastructure=True, oci=False))
+        self.assertTrue(scope.classify(['docker/mysql/init/01-create-infrastructure-users.sh'])['oci'])
 
     def test_deployment_scripts_and_unknown_code_are_not_silently_skipped(self):
         for path in scope.DEPLOYMENT_SCRIPTS:
             with self.subTest(path=path):
-                self.assertTrue(all(scope.classify([path])[key] for key in ('app', 'infrastructure', 'data', 'oci')))
+                self.assertTrue(all(scope.classify([path])[key] for key in ('app', 'infrastructure', 'oci')))
         self.assertEqual(scope.classify(['new-runtime/tool.py']),
-            dict(app=True, infrastructure=True, data=True, oci=False))
+            dict(app=True, infrastructure=True, oci=False))
 
     def test_real_git_diff_detects_deleted_runtime_files_and_more_than_300_changes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -120,8 +119,8 @@ class ScopeTests(unittest.TestCase):
 
 class ResultTests(unittest.TestCase):
     def needs(self):
-        return {'scope': {'result': 'success', 'outputs': {'app': 'true', 'infrastructure': 'false', 'data': 'false'}},
-                'app': {'result': 'success'}, 'infrastructure': {'result': 'skipped'}, 'data': {'result': 'skipped'}}
+        return {'scope': {'result': 'success', 'outputs': {'app': 'true', 'infrastructure': 'false'}},
+                'app': {'result': 'success'}, 'infrastructure': {'result': 'skipped'}}
 
     def test_only_intentionally_unselected_checks_may_be_skipped(self):
         check_result.verify(self.needs())

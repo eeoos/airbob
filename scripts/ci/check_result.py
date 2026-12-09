@@ -1,4 +1,4 @@
-"""The required check fails if any selected job failed, was cancelled, or skipped."""
+"""선택한 잡 하나라도 실패·취소·건너뜀이면 필수 검사 실패"""
 import json
 import os
 
@@ -7,7 +7,7 @@ def verify(needs):
     if needs['scope']['result'] != 'success':
         raise ValueError('change selection did not succeed')
     scopes = needs['scope']['outputs']
-    for job in ('app', 'infrastructure', 'data'):
+    for job in ('app', 'infrastructure'):
         selected = scopes[job]
         if selected not in ('true', 'false'):
             raise ValueError(f'{job} selection is missing')
