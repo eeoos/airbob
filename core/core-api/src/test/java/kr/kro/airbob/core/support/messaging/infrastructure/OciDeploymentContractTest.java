@@ -154,13 +154,13 @@ class OciDeploymentContractTest {
 
 	@Test
 	@DisplayName("앱 이미지는 compose 헬스 검사가 부르는 명령을 직접 설치한다")
-	void appImageInstallsTheHealthCheckCommand() throws IOException {
-		String app = serviceBlock(Files.readString(Path.of("docker-compose.oci.yml")), "app");
+	void installsHealthCheckCommandInAppImage() throws IOException {
+		String app = serviceBlock(read("docker-compose.oci.yml"), "app");
 		Matcher healthCheck = Pattern.compile("(?m)^    healthcheck:\\n      test: \\[\"CMD\", \"([^\"]+)\"")
 			.matcher(app);
 		assertThat(healthCheck.find()).as("app healthcheck runs an exec-form command").isTrue();
 		// 주석 줄을 빼고 줄 연속을 합쳐 실제 RUN 명령만 확인
-		String instructions = Files.readAllLines(Path.of("docker/app/Dockerfile")).stream()
+		String instructions = read("docker/app/Dockerfile").lines()
 			.filter(line -> !line.stripLeading().startsWith("#"))
 			.collect(Collectors.joining("\n"))
 			.replaceAll("\\\\\\n\\s*", " ");
