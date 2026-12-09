@@ -32,7 +32,7 @@ class SchedulingConfigurationTest {
 	private final ApplicationContextRunner integratedSmokeContextRunner = new ApplicationContextRunner()
 		.withInitializer(new ConfigDataApplicationContextInitializer())
 		.withPropertyValues(
-			"spring.profiles.active=aws,test",
+			"spring.profiles.active=oci,test",
 			"spring.kafka.listener.auto-startup=true",
 			"operator-alert.kafka.auto-startup=true",
 			"accommodation.indexing.kafka.auto-startup=true",
@@ -76,7 +76,7 @@ class SchedulingConfigurationTest {
 		integratedSmokeContextRunner.run(context -> {
 			assertThat(context).hasNotFailed();
 			assertThat(context.getEnvironment().getActiveProfiles())
-				.containsExactly("aws", "test");
+				.containsExactly("oci", "test");
 			assertThat(context.getEnvironment().getProperty(
 				"spring.kafka.listener.auto-startup", Boolean.class)).isTrue();
 			assertThat(context.getEnvironment().getProperty(
@@ -99,7 +99,7 @@ class SchedulingConfigurationTest {
 	@DisplayName("운영 프로필에서는 스케줄러와 작업별 풀을 유지한다")
 	void enablesSchedulingInProductionProfile() {
 		profileContextRunner
-			.withPropertyValues("spring.profiles.active=aws")
+			.withPropertyValues("spring.profiles.active=oci")
 			.run(context -> {
 				assertThat(context).hasSingleBean(SchedulingConfiguration.class);
 				assertThat(context).hasBean(SchedulingConfiguration.DEFAULT_TASK_SCHEDULER);

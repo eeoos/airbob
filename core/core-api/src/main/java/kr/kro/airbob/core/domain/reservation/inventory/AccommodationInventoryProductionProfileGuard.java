@@ -9,10 +9,10 @@ import org.springframework.stereotype.Component;
  * 예약 기능을 제공하는 운영 profile에서 inventory lifecycle 비활성화를 막는다.
  */
 @Component
-@Profile({"aws", "oci"})
+@Profile("oci")
 public class AccommodationInventoryProductionProfileGuard implements InitializingBean {
 
-	private static final String ERROR_MESSAGE = "AWS/OCI reservation deployments require inventory startup and rolling seed";
+	private static final String ERROR_MESSAGE = "OCI reservation deployments require inventory startup and rolling seed";
 
 	private final boolean startupEnabled;
 	private final boolean seedEnabled;

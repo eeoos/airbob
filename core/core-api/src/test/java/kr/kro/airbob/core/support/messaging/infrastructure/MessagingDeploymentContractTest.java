@@ -189,7 +189,7 @@ class MessagingDeploymentContractTest {
 			.contains("value-serializer: org.apache.kafka.common.serialization.StringSerializer")
 			.doesNotContain("value-serializer: org.springframework.kafka.support.serializer.JsonSerializer");
 
-		for (String profile : List.of("dev", "aws", "oci")) {
+		for (String profile : List.of("dev", "oci")) {
 			String profileConfig = read("core/core-api/src/main/resources/application-" + profile + ".yaml");
 			assertThat(profileConfig)
 				.contains("  kafka:\n    bootstrap-servers:")

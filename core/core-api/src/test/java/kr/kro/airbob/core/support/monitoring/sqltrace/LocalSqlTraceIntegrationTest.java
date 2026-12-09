@@ -109,7 +109,7 @@ class LocalSqlTraceIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"test", "aws", "oci", "dev,aws", "dev,oci", "dev,test"})
+	@ValueSource(strings = {"test", "oci", "dev,oci", "dev,test"})
 	void nonDevelopmentEnvironmentsKeepTheOriginalDataSource(String profiles) {
 		context(profiles).run(application -> {
 			assertThat(application).hasNotFailed();
