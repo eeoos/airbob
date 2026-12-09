@@ -17,6 +17,9 @@ import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequestDto;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
@@ -55,7 +58,21 @@ class MvcJsonConverterSelectionTest {
 					assertThat(mapper.serializationConfig().getPropertyNamingStrategy())
 						.isSameAs(PropertyNamingStrategies.SNAKE_CASE);
 					assertThat(mapper.isEnabled(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)).isFalse();
+					assertThat(mapper.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)).isTrue();
 				});
+		});
+	}
+
+	@Test
+	@DisplayName("숙소 수정 요청의 amenity_infos에 객체 하나만 보내도 목록으로 받는다")
+	void readsSingleAmenityObjectAsList() {
+		contextRunner.run(context -> {
+			JsonMapper mapper = context.getBean(JsonMapper.class);
+
+			AccommodationRequestDto.Update update = mapper.readValue(
+				"{\"amenity_infos\":{\"name\":\"WIFI\",\"count\":1}}", AccommodationRequestDto.Update.class);
+
+			assertThat(update.amenityInfos()).containsExactly(new AmenityRequestDto.AmenityInfo("WIFI", 1));
 		});
 	}
 }

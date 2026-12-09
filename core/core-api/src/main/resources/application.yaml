@@ -60,6 +60,9 @@ spring:
         write-dates-as-timestamps: false
     deserialization:
       fail-on-unknown-properties: false
+      # 목록 필드에 값 하나만 보내도 목록으로 받음
+      # 전환 전에는 ES 클라이언트(JacksonJsonpMapper)가 공유 Jackson 2 매퍼에 이 기능을 켜 두어 생기던 동작 유지
+      accept-single-value-as-array: true
 
   kafka:
     consumer:
