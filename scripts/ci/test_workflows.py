@@ -47,6 +47,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('IMAGE_DIGEST: ${{ needs.publish-oci-image.outputs.digest }}', cd)
         # CD는 다시 빌드하지 않고 AWS 자격 증명·보관 이미지 명세도 읽지 않음
         self.assertNotRegex(cd, r'gradlew|publish-ecr-image|id-token: write|AWS_IMAGE_PUBLISHER_ROLE_ARN|release\.json')
+        # 앱 베이스 이미지는 docker/app/Dockerfile의 APP_BASE_IMAGE 기본값 하나, CD가 덮어쓰지 않음
+        self.assertNotRegex(job(cd, 'publish-oci-image'), r'build-args|APP_BASE_IMAGE')
 
     def test_oci_deployment_reads_ghcr_with_the_workflow_token_only(self):
         deploy = job(read('cd.yml'), 'deploy-oci')

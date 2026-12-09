@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -173,34 +174,42 @@ class OciDeploymentContractTest {
 	}
 
 	// 보관 AWS 이미지 발행 검사(image-publication-test.sh)가 지키던 운영 Dockerfile 계약을 은퇴 때 옮김
+	// 대상은 CD와 OCI compose가 빌드하는 Dockerfile, 베이스 이미지의 저장소도 고정
 	@Test
-	@DisplayName("운영 Dockerfile은 베이스 이미지를 첫 FROM 앞의 다이제스트 기본값 ARG로 고정한다")
+	@DisplayName("운영 Dockerfile은 정한 저장소의 베이스 이미지를 첫 FROM 앞의 다이제스트 기본값 ARG로 고정한다")
 	void pinsEveryDeployedBaseImageByDigest() throws IOException {
-		for (String dockerfile : List.of("docker/app/Dockerfile", "docker/debezium/Dockerfile",
-			"docker/elasticsearch/Dockerfile", "docker/kafka/Dockerfile")) {
-			List<String> lines = read(dockerfile).lines().toList();
+		Map<String, Map<String, String>> baseImages = Map.of(
+			"docker/app/Dockerfile", Map.of("APP_BASE_IMAGE", "docker.io/library/eclipse-temurin"),
+			"docker/debezium/Dockerfile", Map.of(
+				"ALPINE_IMAGE", "docker.io/library/alpine",
+				"KAFKA_BASE_IMAGE", "docker.io/apache/kafka"),
+			"docker/elasticsearch/Dockerfile", Map.of("ELASTICSEARCH_BASE_IMAGE", "docker.io/library/elasticsearch"));
+
+		for (Map.Entry<String, Map<String, String>> dockerfile : baseImages.entrySet()) {
+			List<String> lines = read(dockerfile.getKey()).lines().toList();
 			int firstFrom = IntStream.range(0, lines.size())
 				.filter(index -> lines.get(index).startsWith("FROM "))
 				.findFirst()
 				.orElseThrow();
-			List<String> fromArguments = lines.stream()
+			List<String> fromImages = lines.stream()
 				.filter(line -> line.startsWith("FROM "))
 				.map(line -> line.split("\\s+")[1])
 				.toList();
 
-			assertThat(fromArguments).as("%s FROM uses only ARG references", dockerfile)
-				.allSatisfy(image -> assertThat(image).matches("\\$\\{[A-Z_]+_IMAGE}"));
-			for (String image : fromArguments) {
-				String argument = image.substring(2, image.length() - 1);
-				assertThat(lines.subList(0, firstFrom)).as("%s declares %s before the first FROM", dockerfile, argument)
+			assertThat(fromImages).as("%s FROM uses only its pinned ARGs", dockerfile.getKey())
+				.containsExactlyInAnyOrderElementsOf(
+					dockerfile.getValue().keySet().stream().map(argument -> "${" + argument + "}").toList());
+			for (Map.Entry<String, String> base : dockerfile.getValue().entrySet()) {
+				assertThat(lines.subList(0, firstFrom))
+					.as("%s declares %s before the first FROM", dockerfile.getKey(), base.getKey())
 					.anySatisfy(line -> assertThat(line).matches(
-						"ARG " + argument + "=[^\\s@]+@sha256:[0-9a-f]{64}"));
+						"ARG " + base.getKey() + "=" + Pattern.quote(base.getValue()) + "@sha256:[0-9a-f]{64}"));
 			}
 		}
 	}
 
 	@Test
-	@DisplayName("앱 이미지는 테스트한 airbob.jar만 빌드 문맥에 넣어 복사한다")
+	@DisplayName("앱 이미지는 테스트한 airbob.jar만 빌드 문맥에 넣어 복사하고 Debezium은 받은 플러그인을 해시로 검증한다")
 	void copiesOnlyTheTestedJarIntoTheAppImage() throws IOException {
 		assertThat(read("docker/app/Dockerfile"))
 			.contains("COPY build/libs/airbob.jar app.jar")
@@ -211,7 +220,11 @@ class OciDeploymentContractTest {
 		assertThat(read("docker/debezium/Dockerfile.dockerignore"))
 			.contains("!connect-distributed.properties")
 			.doesNotContainPattern("connector-(local|oci)\\.json");
-		assertThat(read("docker/debezium/Dockerfile")).contains("sha256sum -c -");
+		// 압축을 풀기 전에 Debezium 플러그인 자체를 선언한 해시로 검증
+		String debezium = read("docker/debezium/Dockerfile");
+		int verify = debezium.indexOf("\"${DEBEZIUM_SHA256}\" /downloads/debezium.tar.gz | sha256sum -c -");
+		assertThat(verify).as("Debezium plugin download is verified by DEBEZIUM_SHA256").isNotNegative();
+		assertThat(debezium.indexOf("tar -xzf /downloads/debezium.tar.gz")).isGreaterThan(verify);
 	}
 
 	@Test

@@ -3,10 +3,14 @@ package kr.kro.airbob.core.support.monitoring;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.Yaml;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -16,6 +20,23 @@ class GrafanaDashboardConfigurationTest {
 
 	private static final Path DASHBOARD_DIRECTORY = Path.of("monitoring", "grafana", "dashboards");
 	private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builderWithJackson2Defaults().build();
+
+	// 대시보드가 참조하는 UID와 운영·로컬 Grafana가 마운트하는 데이터소스 설정을 함께 확인
+	// 은퇴한 AWS 모니터링 묶음 테스트가 같은 파일을 검사하던 것을 옮김
+	@Test
+	@DisplayName("Grafana가 대시보드가 참조하는 UID의 Prometheus 데이터소스를 프로비저닝한다")
+	@SuppressWarnings("unchecked")
+	void provisionsThePrometheusDatasourceTheDashboardsReference() throws IOException {
+		Map<String, Object> provisioning = new Yaml().load(
+			Files.readString(Path.of("monitoring", "grafana", "provisioning", "datasources", "prometheus.yml")));
+
+		assertThat((List<Map<String, Object>>)provisioning.get("datasources")).singleElement()
+			.satisfies(datasource -> assertThat(datasource)
+				.containsEntry("name", "Prometheus")
+				.containsEntry("uid", "prometheus")
+				.containsEntry("type", "prometheus")
+				.containsEntry("url", "http://prometheus:9090"));
+	}
 
 	@Test
 	void couponIssuanceDashboardContainsTheProductionMetrics() throws IOException {
