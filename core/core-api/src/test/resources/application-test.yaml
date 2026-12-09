@@ -1,3 +1,8 @@
+# @ActiveProfiles는 spring.profiles.active 속성을 바꾸지 않아 logging.yml의 ${spring.profiles.active}가 application.yaml의 dev로 풀림
+# 테스트 프로필의 logback 파일을 직접 지정
+logging:
+  config: classpath:logback/logback-test.xml
+
 spring:
   config:
     activate:
