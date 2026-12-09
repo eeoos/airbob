@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
@@ -149,6 +150,25 @@ class OciDeploymentContractTest {
 		assertThat(process.waitFor(5, TimeUnit.SECONDS)).isTrue();
 		assertThat(process.exitValue()).isNotZero();
 		assertThat(target.resolve("docker-compose.oci.yml")).hasContent("existing\n");
+	}
+
+	@Test
+	@DisplayName("앱 이미지는 compose 헬스 검사가 부르는 명령을 직접 설치한다")
+	void appImageInstallsTheHealthCheckCommand() throws IOException {
+		String app = serviceBlock(Files.readString(Path.of("docker-compose.oci.yml")), "app");
+		Matcher healthCheck = Pattern.compile("(?m)^    healthcheck:\\n      test: \\[\"CMD\", \"([^\"]+)\"")
+			.matcher(app);
+		assertThat(healthCheck.find()).as("app healthcheck runs an exec-form command").isTrue();
+		// 주석 줄을 빼고 줄 연속을 합쳐 실제 RUN 명령만 확인
+		String instructions = Files.readAllLines(Path.of("docker/app/Dockerfile")).stream()
+			.filter(line -> !line.stripLeading().startsWith("#"))
+			.collect(Collectors.joining("\n"))
+			.replaceAll("\\\\\\n\\s*", " ");
+
+		// 베이스 이미지를 올리면 wget 같은 도구가 빠질 수 있어(Temurin 25) 이미지에 직접 설치
+		assertThat(instructions).containsPattern(
+			"(?m)^RUN .*apt-get install -y --no-install-recommends [^&]*\\b" + Pattern.quote(healthCheck.group(1))
+				+ "\\b");
 	}
 
 	@Test
