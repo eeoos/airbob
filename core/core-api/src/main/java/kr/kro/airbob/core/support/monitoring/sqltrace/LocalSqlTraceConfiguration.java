@@ -13,7 +13,7 @@ import com.p6spy.engine.spy.P6SpyFactory;
 import com.zaxxer.hikari.HikariDataSource;
 
 @Configuration(proxyBeanMethods = false)
-@Profile("dev & !aws & !oci & !test")
+@Profile("dev & !oci & !test")
 @ConditionalOnClass(P6SpyDriver.class)
 public class LocalSqlTraceConfiguration {
 

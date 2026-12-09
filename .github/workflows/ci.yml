@@ -4,11 +4,6 @@ on:
   pull_request:
     branches: [ main ]
   workflow_call:
-    inputs:
-      build_app:
-        description: Build a verified JAR for an explicit AWS image publication
-        type: boolean
-        default: false
     outputs:
       oci_required:
         value: ${{ jobs.scope.outputs.oci }}
@@ -27,7 +22,6 @@ jobs:
     outputs:
       app: ${{ steps.scope.outputs.app }}
       infrastructure: ${{ steps.scope.outputs.infrastructure }}
-      data: ${{ steps.scope.outputs.data }}
       oci: ${{ steps.scope.outputs.oci }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -36,7 +30,7 @@ jobs:
           persist-credentials: false
       - name: Verify change selection and CI result handling
         run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py'
-      - name: Reject archived load-test and applied migration changes
+      - name: Reject applied migration changes
         run: python3 -B scripts/ci/contracts.py
       - name: 'Require "<type>: <Korean summary>" commit subjects'
         if: github.event_name == 'pull_request'
@@ -46,8 +40,6 @@ jobs:
         run: python3 -B scripts/ci/commit_messages.py
       - name: Select checks from the exact change
         id: scope
-        env:
-          FORCE_APP: ${{ inputs.build_app || false }}
         run: python3 -B scripts/ci/scope.py
 
   app:
@@ -63,15 +55,15 @@ jobs:
       - name: Set up Temurin JDK 25.0.5.1+2
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
-          # Adoptium SemVer for the four-part Java version 25.0.5.1+2-LTS.
+          # 네 자리 Java 버전 25.0.5.1+2-LTS의 Adoptium SemVer 표기
           java-version: '25.0.5+100000002.0.LTS'
           distribution: 'temurin'
           cache: gradle
       - name: Build and test the application
         id: build
         run: ./gradlew build
-      # The PR report reads this summary; a reporting problem must not fail the build.
-      # A failed build may have run only some modules' tests, so the summary records the outcome.
+      # PR 보고서가 읽는 요약, 보고 문제로 빌드를 실패시키지 않음
+      # 실패한 빌드는 일부 모듈의 테스트만 돌았을 수 있어 요약에 결과 기록
       - name: Summarize test results for the PR report
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -100,134 +92,18 @@ jobs:
     needs: scope
     if: needs.scope.outputs.infrastructure == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      PYTHONDONTWRITEBYTECODE: '1'
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Set up Terraform 1.15.5
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
-        with:
-          terraform_version: 1.15.5
-          terraform_wrapper: false
-      - name: Install pinned Docker Compose
-        run: |
-          source infra/aws/toolchain.env
-          compose_config="$RUNNER_TEMP/docker-config"
-          compose_plugin="$compose_config/cli-plugins/docker-compose"
-          install -d -m 700 "$(dirname "$compose_plugin")"
-          curl --fail --silent --show-error --location --retry 5 \
-            --output "$compose_plugin" \
-            "https://github.com/docker/compose/releases/download/v${AIRBOB_DOCKER_COMPOSE_VERSION}/docker-compose-linux-x86_64"
-          printf '%s  %s\n' "$AIRBOB_DOCKER_COMPOSE_LINUX_AMD64_SHA256" "$compose_plugin" \
-            | sha256sum --check --status
-          chmod 755 "$compose_plugin"
-          printf 'DOCKER_CONFIG=%s\n' "$compose_config" >> "$GITHUB_ENV"
-          [[ "$(DOCKER_CONFIG="$compose_config" docker compose version --short)" \
-            == "$AIRBOB_DOCKER_COMPOSE_VERSION" ]]
-
-      - name: Verify AWS service bundle contracts
-        run: |
-          bash infra/aws/tests/service-bundle-verifier-test.sh
-          bash infra/aws/tests/app-runtime-env-test.sh
-          bash infra/aws/tests/all-service-bundles-test.sh
-          bash infra/aws/tests/package-service-bundles-test.sh
-
-      - name: Verify local MySQL initialization contract
-        run: bash infra/aws/tests/mysql-init-script-test.sh
-
-      - name: Verify immutable AWS image publication contracts
-        run: |
-          bash infra/aws/tests/image-publication-test.sh
-          python3 -m unittest discover -s infra/aws/tests -p 'test_image_publication_scope.py'
-
-      - name: Verify AWS foundation and Phase 2-4 Terraform contracts
-        run: |
-          bash infra/aws/tests/foundation-test.sh
-          bash infra/aws/tests/dns-lab-state-test.sh
-          bash infra/aws/tests/lab-phase2-test.sh
-          bash infra/aws/tests/data-bootstrap-test.sh
-          bash infra/aws/tests/app-asg-test.sh
-          bash infra/aws/tests/network-egress-test.sh
-          bash infra/aws/tests/service-bundle-publisher-test.sh
-
-      - name: Verify AWS performance-lab operator contracts
-        run: |
-          bash infra/aws/tests/orchestration-lease-test.sh
-          bash infra/aws/tests/aws-dns-cutover-test.sh
-          bash infra/aws/tests/aws-lab-operator-test.sh
-          bash infra/aws/tests/reset-accommodation-cache-test.sh
-          bash infra/aws/tests/expiry-cleanup-test.sh
-          bash infra/aws/tests/measurement-policy-test.sh
-
-      - name: Verify AWS dataset manifest validation
-        run: bash infra/aws/tests/benchmark-dataset-v2-validator-test.sh
-
-      - name: Verify AWS cache resource contracts
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: |
-          python3 -m unittest discover -s infra/aws/tests -p 'test_cache_*.py'
-
-
-  data:
-    needs: scope
-    if: needs.scope.outputs.data == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      PYTHONDONTWRITEBYTECODE: '1'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # Archived Global B helpers are sealed to Java 21 (growth_b_runtime.py requires javaFeature == 21).
-      # Keep this JDK apart from the app job until those tools retire.
-      - name: Set up Temurin JDK 21.0.12.1+1
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
-        with:
-          # Adoptium SemVer for the four-part Java version 21.0.12.1+1-LTS.
-          java-version: '21.0.12+101.0.LTS'
-          distribution: 'temurin'
-          cache: gradle
-      - name: Set up Terraform 1.15.5
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
-        with:
-          terraform_version: 1.15.5
-          terraform_wrapper: false
-      - name: Verify AWS dataset release production contracts
-        run: |
-          bash infra/aws/tests/target-fingerprint-test.sh
-          bash infra/aws/tests/aws-lab-target-preflight-test.sh
-          bash infra/aws/tests/etl-release-database-verifier-test.sh
-          bash infra/aws/tests/dataset-attestation-test.sh
-          bash infra/aws/tests/elasticsearch-snapshot-producer-test.sh
-          bash infra/aws/tests/dataset-release-assembler-test.sh
-          bash infra/aws/tests/dataset-release-publisher-test.sh
-          bash infra/aws/tests/dataset-release-test.sh
-          bash infra/aws/tests/rds-snapshot-promotion-test.sh
-
-      - name: Verify Global B offline Python contracts (Python 3.12+)
-        timeout-minutes: 10
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: |
-          python3 -c "import sys; sys.version_info >= (3, 12) or sys.exit('Global B offline contracts require Python 3.12+'); print(sys.version)"
-          (cd infra/aws/tests/fixtures/etl-account-runtime && sha256sum --check SHA256SUMS)
-          ./gradlew prepareGrowthBContractTestRuntime
-          python3 -m unittest discover -s infra/aws/tests -p 'test_growth_b_*.py' -v
-          python3 -m unittest discover -s infra/aws/tests -p 'test_airbob_lab_cli.py' -v
-          python3 infra/aws/scripts/test_growth_b_publication.py -v
-          python3 infra/aws/tests/test_global_b_infrastructure.py -v
+      - name: Verify the MySQL initialization script
+        run: bash docker/mysql/tests/init-script-test.sh
 
   result:
     name: CI result
     if: always()
-    needs: [scope, app, infrastructure, data]
+    needs: [scope, app, infrastructure]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -240,13 +116,13 @@ jobs:
           CI_NEEDS: ${{ toJSON(needs) }}
         run: python3 -B scripts/ci/check_result.py
 
-  # Deterministic PR facts (tests, changed areas, contract signals) for the PR report comment.
-  # CD reuses this workflow with contents: read, so this job only collects; pr-report.yml posts the
-  # comment after the run. It is informational and not part of CI result.
+  # PR 보고서 댓글용 결정적 사실(테스트, 바뀐 영역, 계약 신호) 수집
+  # CD가 contents: read로 이 워크플로를 재사용해 이 잡은 수집만, 댓글은 실행 뒤 pr-report.yml이 게시
+  # 정보용이라 CI result에 포함하지 않음
   report:
     name: PR report
     if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: [scope, app, infrastructure, data]
+    needs: [scope, app, infrastructure]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

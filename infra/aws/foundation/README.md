@@ -1,5 +1,12 @@
 # AWS performance-lab foundation
 
+> **Frozen (2026-12-09).** The AWS performance lab was retired and its tools moved to the tag
+> `archive/aws-lab-20261209` ([`fc1ed6a7`](https://github.com/eeoos/airbob/tree/fc1ed6a7e5b2736eccea39824bd632862f469e7b/infra/aws)).
+> This root stays because its state owns the public hosted zone of `airbob.cloud`, the production DNS.
+> It has no CI checks; the helper scripts and tests referenced below (`infra/aws/scripts/`,
+> `infra/aws/tests/`, `infra/aws/toolchain.env`) exist only in that tag. Do not apply it; replace it
+> with a DNS-only root when the AWS account is cleaned up.
+
 This root owns persistent resources only. Ephemeral VPC, compute, database,
 load-generator, and service hosts belong to the separate `lab` state and must
 never be added here.

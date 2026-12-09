@@ -8,10 +8,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
@@ -88,12 +90,12 @@ class OciDeploymentContractTest {
 			Files.createDirectories(assetDirectory);
 			Files.writeString(assetDirectory.resolve("reviewed"), directory);
 		}
-		Files.createDirectories(source.resolve("scripts/archive"));
+		Files.createDirectories(source.resolve("scripts/tools"));
 		for (String script : DEPLOYMENT_SCRIPTS) {
 			Files.writeString(source.resolve("scripts/" + script), script);
 		}
-		Files.writeString(source.resolve("scripts/restore-growth-b-local.py"), "local tool\n");
-		Files.writeString(source.resolve("scripts/archive/bootstrap.py"), "archived tool\n");
+		Files.writeString(source.resolve("scripts/local-tool.py"), "local tool\n");
+		Files.writeString(source.resolve("scripts/tools/helper.py"), "local helper\n");
 		Files.writeString(source.resolve("scripts/README.md"), "guide\n");
 
 		Files.writeString(target.resolve(".env.oci"), "SERVER_SECRET=preserve\n");
@@ -103,7 +105,7 @@ class OciDeploymentContractTest {
 		Files.writeString(target.resolve("generated-certs/cert.pem"), "preserve\n");
 		Files.createDirectories(target.resolve("scripts"));
 		Files.writeString(target.resolve("scripts/stale"), "delete\n");
-		Files.writeString(target.resolve("scripts/restore-growth-b-local.py"), "old local tool\n");
+		Files.writeString(target.resolve("scripts/local-tool.py"), "old local tool\n");
 
 		Process process = new ProcessBuilder(
 			"/bin/sh",
@@ -169,6 +171,63 @@ class OciDeploymentContractTest {
 		assertThat(instructions).containsPattern(
 			"(?m)^RUN .*apt-get install -y --no-install-recommends [^&]*\\b" + Pattern.quote(healthCheck.group(1))
 				+ "\\b");
+	}
+
+	// 보관 AWS 이미지 발행 검사(image-publication-test.sh)가 지키던 운영 Dockerfile 계약을 은퇴 때 옮김
+	// 대상은 CD와 OCI compose가 빌드하는 Dockerfile, 베이스 이미지의 저장소도 고정
+	@Test
+	@DisplayName("운영 Dockerfile은 정한 저장소의 베이스 이미지를 첫 FROM 앞의 다이제스트 기본값 ARG로 고정한다")
+	void pinsEveryDeployedBaseImageByDigest() throws IOException {
+		Map<String, Map<String, String>> baseImages = Map.of(
+			"docker/app/Dockerfile", Map.of("APP_BASE_IMAGE", "docker.io/library/eclipse-temurin"),
+			"docker/debezium/Dockerfile", Map.of(
+				"ALPINE_IMAGE", "docker.io/library/alpine",
+				"KAFKA_BASE_IMAGE", "docker.io/apache/kafka"),
+			"docker/elasticsearch/Dockerfile", Map.of("ELASTICSEARCH_BASE_IMAGE", "docker.io/library/elasticsearch"));
+
+		for (Map.Entry<String, Map<String, String>> dockerfile : baseImages.entrySet()) {
+			List<String> lines = read(dockerfile.getKey()).lines().toList();
+			int firstFrom = IntStream.range(0, lines.size())
+				.filter(index -> lines.get(index).startsWith("FROM "))
+				.findFirst()
+				.orElseThrow();
+			List<String> fromImages = lines.stream()
+				.filter(line -> line.startsWith("FROM "))
+				.map(line -> line.split("\\s+")[1])
+				.toList();
+
+			assertThat(fromImages).as("%s FROM uses only its pinned ARGs", dockerfile.getKey())
+				.containsExactlyInAnyOrderElementsOf(
+					dockerfile.getValue().keySet().stream().map(argument -> "${" + argument + "}").toList());
+			for (Map.Entry<String, String> base : dockerfile.getValue().entrySet()) {
+				assertThat(lines.subList(0, firstFrom))
+					.as("%s declares %s before the first FROM", dockerfile.getKey(), base.getKey())
+					.anySatisfy(line -> assertThat(line).matches(
+						"ARG " + base.getKey() + "=" + Pattern.quote(base.getValue()) + "@sha256:[0-9a-f]{64}"));
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("앱 이미지는 테스트한 airbob.jar만 빌드 문맥에 넣어 복사하고 Debezium은 받은 플러그인을 해시로 검증한다")
+	void copiesOnlyTheTestedJarIntoTheAppImage() throws IOException {
+		assertThat(read("docker/app/Dockerfile"))
+			.contains("COPY build/libs/airbob.jar app.jar")
+			.doesNotContainPattern("COPY\\s+build/libs/\\*\\.jar");
+		assertThat(read("docker/app/Dockerfile.dockerignore"))
+			.contains("!build/libs/airbob.jar")
+			.doesNotContainPattern("connector|\\.env|\\.git");
+		assertThat(read("docker/debezium/Dockerfile.dockerignore"))
+			.contains("!connect-distributed.properties")
+			.doesNotContainPattern("connector-(local|oci)\\.json");
+		// 압축을 풀기 전에 Debezium 플러그인 자체를 선언한 해시로 검증
+		String debezium = read("docker/debezium/Dockerfile");
+		int verify = debezium.indexOf("\"${DEBEZIUM_SHA256}\" /downloads/debezium.tar.gz | sha256sum -c -");
+		assertThat(verify).as("Debezium plugin download is verified by DEBEZIUM_SHA256").isNotNegative();
+		// Dockerfile의 ARG는 빌드 단계마다 따로라 검증 명령과 같은 단계(직전 FROM 뒤)에 선언돼야 함
+		String verifyingStage = debezium.substring(debezium.lastIndexOf("\nFROM ", verify), verify);
+		assertThat(verifyingStage).containsPattern("(?m)^ARG DEBEZIUM_SHA256=[0-9a-f]{64}$");
+		assertThat(debezium.indexOf("tar -xzf /downloads/debezium.tar.gz")).isGreaterThan(verify);
 	}
 
 	@Test
@@ -526,10 +585,6 @@ class OciDeploymentContractTest {
 		assertThat(read("scripts/preflight-reservation-inventory-cutover.sh"))
 			.contains(plausibleZoneIdPattern)
 			.doesNotContain("|UTC|GMT");
-		assertThat(read("infra/aws/scripts/bootstrap-data.sh"))
-			.contains(plausibleZoneIdPattern);
-		assertThat(read("infra/aws/scripts/capture-dataset-attestation.sh"))
-			.contains(plausibleZoneIdPattern);
 	}
 
 	@Test

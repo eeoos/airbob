@@ -26,7 +26,7 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 | 편집 직후 | `.claude/hooks/compile-on-edit.sh`: 편집한 Java 파일을 Spotless로 포매팅하고, 그 파일이 속한 모듈의 소스셋을 컴파일한다 | 테스트 | 에이전트에 컴파일 오류를 돌려준다 |
 | 응답 종료 전 | `.claude/hooks/test-before-stop.sh`: 커밋하지 않은 변경이 있는 영역의 테스트와 ArchUnit, 바뀐 모듈의 `spotlessCheck`(포매팅 설정이 바뀌면 모든 모듈)를 실행한다 | 테스트 | 에이전트가 작업을 끝내지 못한다 |
 | push 전 | Codex 리뷰(`.claude/skills/pr-ai-review`): 작성자와 계열이 다른 모델이 브랜치 diff를 [리뷰 기준](code-review.md)에 따라 리뷰한다 | 리뷰 | 작성자가 지적을 검증해 고치거나 사유를 남긴다 |
-| PR CI | `scripts/ci/contracts.py`: 보관 부하 테스트 파일의 해시·모드, 적용된 Flyway 마이그레이션의 수정·삭제 | 계약 검사 | CI 실패 |
+| PR CI | `scripts/ci/contracts.py`: 적용된 Flyway 마이그레이션의 수정·삭제 | 계약 검사 | CI 실패 |
 | PR CI | `scripts/ci/commit_messages.py`: PR의 머지가 아닌 커밋의 제목 형식([코딩 컨벤션](coding-convention.md#커밋-메시지)) | 계약 검사 | CI 실패 |
 | PR CI | `scripts/ci/scope.py`와 `check_result.py`: 변경에 맞는 검사를 고르고, 선택한 검사가 실패·취소·누락되면 필수 검사 `CI result`를 실패시킨다 | 계약 검사 | CI 실패 |
 | PR CI | 테스트 1,968개: core-api 1,865, API 문서 85, client 모듈 18 (2026-11-24 기준) | 테스트 | CI 실패 |
@@ -34,8 +34,8 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 | PR CI | Spotless `spotlessCheck`: 네이버 컨벤션 포매팅과 lint([코딩 컨벤션](coding-convention.md)) | 계약 검사 | CI 실패 |
 | PR CI | Spring REST Docs(`restDocsTest`·`restDocsCoverageTest`·`asciidoctor`): 모든 `/api/v1` API와 핸들러가 읽는 요청 입력의 문서화(`ApiDocumentationCoverageTest`), 문서에 없는 요청·응답 필드, 없는 스니펫 include, 공통 오류 일괄 검사(`CommonErrorsDocumentationTest`), `bootJar`의 문서 포함 | 계약 검사 | CI 실패 |
 | PR CI | 쿼리 수 고정 테스트: 예약 상세 SQL 1개(`ReservationPaymentReadQueryIntegrationTest`), 숙소 상세 쿼리 수 등 | 측정 | CI 실패 |
-| PR CI | 배포 계약 테스트: `OciDeploymentContractTest`, `MessagingDeploymentContractTest`, 모든 GitHub Action의 SHA 고정(`infra/aws/tests/image-publication-test.sh`) | 계약 검사 | CI 실패 |
-| PR 댓글 | PR 점검 보고서(`scripts/ci/pr_report.py`, `pr_baseline.py`, `pr_comment.py`): CI 잡 결과, 모듈별 테스트, main 대비 테스트 증감, 계약 신호(마이그레이션·오류 코드·ArchUnit·보관 해시·설정·빌드), 바뀐 영역 | 측정 | 표시만 한다(⚠️) |
+| PR CI | 배포 계약 테스트: `OciDeploymentContractTest`, `MessagingDeploymentContractTest`, 운영 Dockerfile의 다이제스트 고정, 모든 GitHub Action의 SHA 고정과 CD가 테스트한 JAR·이미지 다이제스트로 배포하는지(`scripts/ci/test_workflows.py`), MySQL 초기화 스크립트(`docker/mysql/tests/init-script-test.sh`) | 계약 검사 | CI 실패 |
+| PR 댓글 | PR 점검 보고서(`scripts/ci/pr_report.py`, `pr_baseline.py`, `pr_comment.py`): CI 잡 결과, 모듈별 테스트, main 대비 테스트 증감, 계약 신호(마이그레이션·오류 코드·ArchUnit·설정·빌드), 바뀐 영역 | 측정 | 표시만 한다(⚠️) |
 | PR 댓글 | Claude 리뷰(`.github/workflows/claude-review-request.yml` → `claude-review.yml`, `scripts/ci/claude_review.py`, main의 코드와 기준으로): 초안이 아닌 PR에 `claude-review` 라벨을 붙일 때 리뷰하고 요약 댓글을 단다. 작성자가 PR을 만들 때 붙인다 | 리뷰 | 표시만 한다. 작성자가 검증해 [AI 리뷰 기록](ai-review-log.md)에 판정을 남긴다 |
 
 에이전트가 따를 영역 불변식은 `CLAUDE.md`와 `.claude/rules/*.md`에 둔다. 위 장치들은 그 불변식 중 기계로 확인할 수 있는 부분을 강제한다.

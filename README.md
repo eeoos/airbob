@@ -76,7 +76,7 @@ DB 로딩은 숙소 상세 데이터를 읽는 로더의 실행 횟수이며, �
 
 ![AWS 인프라 구성도 · AZ 분산 배치안](https://github.com/user-attachments/assets/afde963c-b9ff-4ba5-a7bc-b33818ac7b4d)
 > AWS 프리티어 크레딧 소진 이후에는 OCI에서 Docker Compose로 서비스를 운영하고 있습니다.  
-> 성능 실험이 필요할 때 이미지의 AWS 환경을 구성해 사용합니다.
+> 성능 실험에 쓴 AWS 환경 구성 도구는 측정을 마친 뒤 저장소에서 정리하고 보관 태그(`archive/aws-lab-20261209`)로 남겼습니다.
 
 ### ERD
 

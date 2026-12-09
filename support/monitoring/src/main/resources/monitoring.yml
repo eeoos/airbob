@@ -27,7 +27,7 @@ management:
             requests: true
 
 ---
-spring.config.activate.on-profile: "aws | oci"
+spring.config.activate.on-profile: oci
 
 management:
   endpoints:

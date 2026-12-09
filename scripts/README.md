@@ -14,36 +14,24 @@
 검색 복구는 [전체 재색인 절차](../docs/operations/logstash-reindex.md)를 따른다.
 옛 CodeDeploy의 JAR 직접 실행·종료 스크립트와 ZIP 패키징 경로는 제거했다.
 
-## B 데이터셋 복원과 개발 환경
+## 은퇴한 도구
 
-| 파일 | 용도 |
-|---|---|
-| [restore-growth-b-local.py](restore-growth-b-local.py) | 검토한 데이터셋을 로컬 MySQL에 복원한다. |
-| [restore-growth-b-oci.py](restore-growth-b-oci.py) | 같은 복원 절차를 OCI 호스트에서 실행한다. |
-| [adopt-growth-b-dev.py](adopt-growth-b-dev.py) | 보존한 데이터 볼륨을 일반 개발 Compose에 연결·검증한다. |
-| [produce-growth-b-search-snapshot.py](produce-growth-b-search-snapshot.py) | 데이터셋에 대응하는 검색 스냅샷을 생성한다. |
-| [restore-growth-b-search.py](restore-growth-b-search.py) | 검색 스냅샷을 복원하고 검증한다. |
-| [verify-growth-b-dev.py](verify-growth-b-dev.py) | 실행 중인 일반 개발 앱에서 대표 계정의 조회를 확인한다. |
-| [complete-growth-b-local.py](complete-growth-b-local.py) | 별도 로컬 스택에 MySQL과 검색 데이터 준비를 완료한다. |
-| [serve-growth-b-local.py](serve-growth-b-local.py) | 위 별도 로컬 스택의 고정된 앱 이미지를 실행·관리한다. |
-
-입력 파일·버전·복원 순서는 [B 데이터셋 운영 안내](../docs/operations/global-b-operations.md)를 따른다.
-일반 개발 Compose 인수와 별도 로컬 스택은 서로 다른 경로다. 이 도구들은 필요한
-`infra/aws/scripts/` 모듈과 함께 저장소에서 사용하며, 일반 OCI 앱 배포에는 복사하지 않는다.
+B 데이터셋 복원·개발 환경 인수 도구(`*-growth-b-*.py`)와 AWS 성능 실험실 도구(`infra/aws/`의 실험실 스크립트, `load-test/`)는
+2026-12-09에 저장소에서 은퇴했다. 보관 태그 `archive/aws-lab-20261209`([`fc1ed6a7`](https://github.com/eeoos/airbob/tree/fc1ed6a7e5b2736eccea39824bd632862f469e7b))에 있고,
+재현은 각 기록에 남긴 앱·이미지·데이터셋 버전으로 한다. 운영 DNS를 관리하는 `infra/aws/foundation`·`infra/aws/dns` Terraform은
+동결해 남겼고 CI 검사는 없다. 실행 도구(백엔드 준비 스크립트 등)는 태그에서 꺼내 쓴다.
 
 ## CI 검사 선택과 결과
 
-- [ci/scope.py](ci/scope.py): 정확한 Git 변경 범위에서 앱·인프라·데이터 검사와 OCI 배포 여부를 고른다.
+- [ci/scope.py](ci/scope.py): 정확한 Git 변경 범위에서 앱·인프라 검사와 OCI 배포 여부를 고른다. 인프라 검사는 운영 MySQL 초기화 스크립트 검사([docker/mysql/tests/init-script-test.sh](../docker/mysql/tests/init-script-test.sh))다.
 - [ci/check_result.py](ci/check_result.py): 선택한 모든 검사가 성공했는지 확인하는 필수 `CI result` 검사다.
-- [ci/contracts.py](ci/contracts.py): 아래 두 가지가 바뀌면 `scope` 잡을 실패시킨다. 이 경우 `CI result`도 실패한다.
-  - 보관 부하 테스트 파일: `load-test/archive-source.json`에 기록된 해시·모드와 다르거나, 기록되지 않은 파일이 있는 경우
-  - 이미 적용된 Flyway 마이그레이션: 수정·삭제된 경우
+- [ci/contracts.py](ci/contracts.py): 이미 적용된 Flyway 마이그레이션이 수정·삭제되면 `scope` 잡을 실패시킨다. 이 경우 `CI result`도 실패한다.
   - 로컬에서는 `--base <커밋> [--head <커밋>]`으로 과거 변경도 검사할 수 있다.
 - [ci/commit_messages.py](ci/commit_messages.py): PR의 머지가 아닌 커밋이 [코딩 컨벤션의 커밋 메시지](../docs/development/coding-convention.md#커밋-메시지) 규칙의 제목 형식을 어기면 `scope` 잡을 실패시킨다.
   - PR에서만 돈다. 로컬에서는 `BASE_SHA=<커밋> [HEAD_SHA=<커밋>]`으로 검사할 수 있다.
 - [ci/pr_report.py](ci/pr_report.py): PR 점검 보고서의 사실을 결정적으로 모은다. AI는 쓰지 않는다.
   - `tests`: `app` 잡에서 모든 모듈의 JUnit XML을 `test-summary.json`으로 요약한다.
-  - `facts`: `report` 잡에서 CI 잡 결과, 테스트, 바뀐 영역, 계약 신호를 `facts.json`과 `report.md`로 만든다. 계약 신호는 마이그레이션, 오류 코드, ArchUnit 동결, 보관 해시, 설정, 빌드다.
+  - `facts`: `report` 잡에서 CI 잡 결과, 테스트, 바뀐 영역, 계약 신호를 `facts.json`과 `report.md`로 만든다. 계약 신호는 마이그레이션, 오류 코드, ArchUnit 동결, 설정, 빌드다.
   - 로컬에서는 `facts --base <커밋> --head <커밋> --out-dir <폴더>`로 과거 변경을 재현할 수 있다.
 - [ci/pr_baseline.py](ci/pr_baseline.py): PR과 비교할 main 테스트 요약을 찾는다.
   - main 실행이 올린 `test-summary-<sha>`를 쓴다. PR base 커밋에 없으면 first-parent로 거슬러 올라가 가장 가까운 이전 main 커밋을 쓴다(최대 30개).
@@ -73,15 +61,10 @@
 - 수집: `ci.yml`의 `report` 잡(읽기 전용, `CI result`에 포함되지 않음)
 - 게시: main의 `pr-report.yml`
 
-`scripts/ci/test_*.py`는 `scope` 잡에서 매번 실행된다.
+`scripts/ci/test_*.py`는 `scope` 잡에서 매번 실행된다. 그중 [ci/test_workflows.py](ci/test_workflows.py)는 모든 GitHub Action의 SHA 고정, CI result의 검사 요구, CD가 테스트한 JAR·이미지 다이제스트로 배포하고 OCI 배포는 워크플로 토큰으로 GHCR만 읽는지 확인한다.
 
 PR과 main 배포는 같은 CI 정의를 사용한다. 전체 흐름은 [CI·CD 안내](../docs/operations/oci-deployment-runbook.md#ci와-cd의-역할)를 따른다.
 
-## 보관한 일회성 도구
-
-[bootstrap-oci-b-host-runtime.py](archive/bootstrap-oci-b-host-runtime.py)는 당시 OCI ARM64 호스트에
-고정된 Python 런타임을 설치·검증한 원본이다. 버전·경로·입력 해시를 당시 값으로 보존했다.
-현재 배포나 데이터 복원의 자동 단계로 실행하지 않는다.
-
 `scripts/` 중 배포와 검색 운영 표의 5개 파일만 OCI CD 대상이다.
-데이터셋 도구·보관 코드·이 안내만 바뀌면 OCI 앱을 다시 배포하지 않는다.
+이 안내만 바뀌면 OCI 앱을 다시 배포하지 않는다. 당시 OCI ARM64 호스트에 Python 런타임을 설치한
+일회성 도구(`scripts/archive/`)도 보관 태그로 옮겼다.

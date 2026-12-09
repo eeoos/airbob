@@ -1,6 +1,6 @@
 # 리뷰 요약 반정규화 AWS 측정 결과
 
-[로컬 비교와 구현 설명](history/review-summary-local.md) · [N+1과 리뷰 요약의 단계별 비교](recently-viewed.md) · [측정 스크립트](../../load-test/k6/review-summary/MEASUREMENT.md)
+[로컬 비교와 구현 설명](history/review-summary-local.md) · [N+1과 리뷰 요약의 단계별 비교](recently-viewed.md) · [측정 스크립트](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/review-summary/MEASUREMENT.md)
 
 원본 계측 파일·설정·검증 기록: [측정 당시 보관본](https://github.com/eeoos/airbob/tree/a10b89a1bfdc173f3f327ed4657a1df2db14d2cd/docs/performance/results/review-summary-aws-2026-10-12).
 

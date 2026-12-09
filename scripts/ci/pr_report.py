@@ -51,7 +51,7 @@ ARCHUNIT_LABELS = {
     'Domain dependencies should be free of cycles': '도메인 순환 간선',
     'Entities and embeddables should not depend on web DTOs, controllers, or services': '엔티티의 DTO·서비스 의존',
 }
-CI_JOBS = ('app', 'infrastructure', 'data')
+CI_JOBS = ('app', 'infrastructure')
 
 
 # ---------------------------------------------------------------- 테스트 결과
@@ -182,12 +182,8 @@ def area_of(path):
         return 'ci'
     if path in scope.DEPLOYMENT_SCRIPTS or path.startswith(('docker-compose', 'docker/', 'monitoring/')):
         return 'deploy'
-    if path.startswith('scripts/archive/') or (path.startswith('scripts/') and path.endswith('.py')):
-        return 'dataset-tools'
     if path.startswith('infra/'):
         return 'infra'
-    if path.startswith('load-test/'):
-        return 'load-test'
     if path.startswith('docs/') or path.endswith('.md') and not path.startswith('.claude/') and path not in ('CLAUDE.md', 'AGENTS.md'):
         return 'docs'
     if path.startswith('.claude/') or path in ('CLAUDE.md', 'AGENTS.md'):
@@ -324,11 +320,6 @@ def archunit_signal(repo, base, head, paths):
                 properties_changed=ARCHUNIT_PROPERTIES in paths)
 
 
-def archive_signal(head, paths, cwd='.'):
-    return dict(problems=contracts.archive_mismatches(contracts.RevisionFiles(head, cwd)),
-                changed=sorted(path for path in paths if path.startswith(contracts.ARCHIVE_DIR)))
-
-
 def config_signal(repo, base, head, paths):
     files = []
     for path in sorted(p for p in paths if CONFIG_FILE.match(p)):
@@ -401,7 +392,6 @@ def collect_facts(base, head, needs=None, tests=None, pr=None, pr_head=None, cwd
             migrations=safely(lambda: migration_signal(repo, merge_base, entries)),
             error_codes=safely(lambda: error_code_signal(repo, merge_base, head)),
             archunit=safely(lambda: archunit_signal(repo, merge_base, head, set(paths))),
-            archive=safely(lambda: archive_signal(head, paths, cwd)),
             config=safely(lambda: config_signal(repo, merge_base, head, paths)),
             build=safely(lambda: build_signal(repo, merge_base, head)),
         ))
@@ -531,15 +521,6 @@ def render_contracts(signals):
         rows.append(('ArchUnit 동결', ' · '.join(parts) or '저장소 없음'))
         notes += details(f'{WARN} 새로 동결된 위반', [f"- {r['label']}: {code(line)}" for r in archunit['rules'] for line in r['added']])
 
-    archive = signals['archive']
-    if failed(archive):
-        rows.append(('보관 부하 테스트', failed(archive)))
-    elif archive['problems']:
-        rows.append(('보관 부하 테스트', f"{WARN} 계약 위반 {len(archive['problems'])}건(CI 실패 대상)"))
-        notes += details(f'{WARN} 보관 파일 불일치', [f'- {p}' for p in archive['problems']])
-    else:
-        rows.append(('보관 부하 테스트', '기록된 해시와 일치' + (f" (변경 파일 {len(archive['changed'])}개)" if archive['changed'] else '')))
-
     config = signals['config']
     if failed(config):
         rows.append(('설정', failed(config)))
@@ -591,7 +572,7 @@ def render(facts, compact=False):
              '### 테스트', *render_tests(facts['tests'], facts['ci'], compact), '',
              '### 계약 신호', *render_contracts(facts['contracts']), '',
              '### 바뀐 영역', *render_areas(facts['areas'], compact), '',
-             '<sub>보관 부하 테스트 해시와 적용된 마이그레이션 수정은 CI가 실패시키고, 나머지는 표시만 합니다. '
+             '<sub>적용된 마이그레이션 수정은 CI가 실패시키고, 나머지는 표시만 합니다. '
              '생성: scripts/ci/pr_report.py</sub>']
     return '\n'.join(lines) + '\n'
 

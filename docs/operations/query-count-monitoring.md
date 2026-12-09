@@ -42,7 +42,7 @@ SQL 출력·문자열 변환을 끄고, 양쪽의 P6Spy 포함 여부도 같게 
 
 P6Spy 의존성은 개발 실행과 테스트에서만 사용하고 운영 `bootJar`에는 포함하지 않는다.
 Hikari DataSource와 풀의 Connection은 유지하고 `dev`에서 내부 JDBC 드라이버만
-계측한다. `aws`, `oci`, `test`이 함께 활성화된 환경에서는 동작하지 않는다.
+계측한다. `oci`나 `test`가 함께 활성화된 환경에서는 동작하지 않는다.
 
 근거: [P6Spy 설정](https://p6spy.readthedocs.io/en/latest/configandusage.html),
 [P6Spy JDBC 드라이버 방식](https://p6spy.readthedocs.io/en/latest/install.html).

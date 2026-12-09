@@ -58,6 +58,6 @@ RDS db.t3.small(MySQL 8.4.11·버퍼 풀 512MiB), 별도 c6i.xlarge 부하 발�
 측정 이미지는 기준 커밋에 패치를 적용해 만들었으므로 커밋 하나만으로 같은 바이너리라고 표현하지 않는다.
 원본의 source patch·JAR 해시·이미지와 V30 데이터셋을 함께 사용한다.
 
-[보관된 k6 가이드](../../load-test/k6/MEASUREMENT.md#recently-viewed-n1-beforeafter-comparison)의 초기 통합 비교는
+[보관된 k6 가이드](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/MEASUREMENT.md#recently-viewed-n1-beforeafter-comparison)의 초기 통합 비교는
 주소 N+1 제거와 리뷰 요약 JOIN을 함께 적용한 `N+3 → 2` 조건이다. 주소만 분리한 위 비교의 `103 → 3`과 구분한다.
 현재 앱에는 비교용 V2 API와 실험 프로필이 없다.

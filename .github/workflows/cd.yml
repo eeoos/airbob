@@ -47,11 +47,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Read pinned application base
-        id: image
-        run: |
-          printf 'app_base=%s\n' "$(jq -r '.app.buildArgs.APP_BASE_IMAGE' infra/aws/images/release.json)" >> "$GITHUB_OUTPUT"
-
       - name: Build and push the tested application image
         id: image_build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
@@ -61,8 +56,6 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           labels: org.opencontainers.image.revision=${{ github.sha }}
-          build-args: |
-            APP_BASE_IMAGE=${{ steps.image.outputs.app_base }}
           tags: |
             ghcr.io/${{ github.repository_owner }}/airbob:${{ github.sha }}
 

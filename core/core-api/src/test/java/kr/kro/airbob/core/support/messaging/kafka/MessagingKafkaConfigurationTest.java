@@ -53,7 +53,7 @@ class MessagingKafkaConfigurationTest {
 	void retainsSharedKafkaInfrastructureInProduction() {
 		profileContextRunner
 			.withInitializer(context -> context.getEnvironment()
-				.setActiveProfiles("aws"))
+				.setActiveProfiles("oci"))
 			.run(context -> {
 				assertThat(context).hasNotFailed();
 				assertThat(context).hasSingleBean(MessagingKafkaConfiguration.class);

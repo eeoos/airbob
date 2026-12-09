@@ -14,7 +14,7 @@
 | [리뷰 요약](performance/review-summary.md) | 원본 리뷰 집계와 요약 테이블 조회의 AWS 비교 |
 | [ALB·ASG 확장](performance/asg.md) | 같은 부하 단계의 지연·완료 처리량·확장 및 축소 |
 
-[결과와 실험 이력 전체 목차](performance/README.md) · [부하 테스트 스크립트와 실행 가이드](../load-test/README.md)
+[결과와 실험 이력 전체 목차](performance/README.md) · [부하 테스트 스크립트와 실행 가이드](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/README.md)(보관 태그 `archive/aws-lab-20261209`)
 
 ## API 명세와 연동
 
@@ -36,12 +36,11 @@ API 문서는 컨트롤러 테스트(Spring REST Docs)가 실제 요청으로 �
 | 변경 전달·운영자 알림 | [Outbox·Debezium](operations/outbox-operations.md), [알림](operations/operator-alert-operations.md) |
 | 검색 갱신·전체 재색인 | [색인 운영](operations/accommodation-indexing-operations.md), [Logstash 재색인](operations/logstash-reindex.md) |
 | 운영 배포 | [OCI 배포](operations/oci-deployment-runbook.md), [실행 도구 안내](../scripts/README.md) |
-| AWS 자원 기동·정지 | [빠른 실행 안내](operations/aws-lab-quickstart.md), [고정 이미지·리소스 계약](operations/aws-performance-lab.md) |
-| B 데이터셋 복원·검증 | [복원 도구](operations/global-b-operations.md), [Mac → RDS 적재](operations/global-b-mac-import.md), [기록된 검증 결과](operations/global-b-verification.md) |
+| 은퇴한 AWS 성능 실험실·B 데이터셋 도구(2026-12-09) | 과거 실행 절차(GitHub 워크플로 실행은 2026-12-09 종료). 보관 태그 `archive/aws-lab-20261209`의 [빠른 실행 안내](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/docs/operations/aws-lab-quickstart.md), [고정 이미지·리소스 계약](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/docs/operations/aws-performance-lab.md), [B 데이터셋 복원 도구](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/docs/operations/global-b-operations.md), [Mac → RDS 적재](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/docs/operations/global-b-mac-import.md), [기록된 검증 결과](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/docs/operations/global-b-verification.md) |
 
 ## 구성도와 근거 자료
 
 - 서비스 구성도·AWS 배치안·ERD는 [메인 README](../README.md#시스템-아키텍처)에서 확인한다.
-- [데이터 규모와 근거 해시](operations/global-b-evidence-summary.json)는 기록된 데이터셋 검증 결과다.
+- [데이터 규모와 근거 해시](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/docs/operations/global-b-evidence-summary.json)는 기록된 데이터셋 검증 결과다(보관 태그).
 - 중간 실험은 [성능 목차의 실험 이력](performance/README.md#실험-이력과-추가-분석)에 보존한다.
   최종 선택에 쓰지 않은 후보, 무효 실행과 측정 한계도 함께 남긴다.

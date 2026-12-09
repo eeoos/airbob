@@ -60,7 +60,7 @@ RR 후보는 RR 기본 풀, RC 후보는 RC 기본 풀을 사용하고 후보마
 ## 당시 발급 비교 계약
 
 아래 계약은 V30 당시의 발급 비교 실험에 해당한다. 재현은
-[과거 실행 가이드](../../../load-test/k6/coupon/MEASUREMENT.md)에 기록된 소스·이미지와 별도 V30 DB를 사용한다.
+[과거 실행 가이드](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/coupon/MEASUREMENT.md)에 기록된 소스·이미지와 별도 V30 DB를 사용한다.
 현재 앱에서는 아래 전략별 발급 API와 조회 비교 API, 실험 전용 프로필을 모두 제거했다.
 
 | 식별자 | 재고 방식 | 격리 수준 |

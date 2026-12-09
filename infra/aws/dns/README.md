@@ -1,5 +1,13 @@
 # AWS performance-lab DNS state
 
+> **Frozen (2026-12-09).** The AWS performance lab was retired and its tools moved to the tag
+> `archive/aws-lab-20261209` ([`fc1ed6a7`](https://github.com/eeoos/airbob/tree/fc1ed6a7e5b2736eccea39824bd632862f469e7b/infra/aws)).
+> This root stays because its state owns the `api.airbob.cloud` records that point at OCI, the production
+> origin (the foundation root owns the hosted zone).
+> It has no CI checks; the helper scripts and tests referenced below (`infra/aws/scripts/`,
+> `infra/aws/tests/`, `infra/aws/toolchain.env`) exist only in that tag. Do not apply it; replace it
+> with a DNS-only root when the AWS account is cleaned up.
+
 This state owns only the two weighted `api.airbob.cloud` A origins. The
 foundation state owns the hosted zone, reviewed static records, and ACM
 validation. The ephemeral lab state owns neither public DNS record.

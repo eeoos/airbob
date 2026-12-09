@@ -5,9 +5,9 @@
 
 ## CI와 CD의 역할
 
-PR은 `ci.yml`에서 변경 범위에 맞는 앱·인프라·데이터 검사를 병렬로 실행한다.
+PR은 `ci.yml`에서 변경 범위에 맞는 앱·인프라 검사를 병렬로 실행한다. 인프라 검사는 운영 MySQL 초기화 스크립트 검사다.
 `CI result`는 항상 실행하며, 선택한 검사가 실패·취소·누락되면 실패한다.
-문서와 보관한 측정 코드만 바뀌면 무거운 검사는 생략하고 결과 검사만 통과한다.
+문서만 바뀌면 무거운 검사는 생략하고 결과 검사만 통과한다.
 필수 통과 검사 이름은 `CI result`다. 같은 PR의 이전 실행은 새 실행이 시작되면 취소한다.
 
 `main`의 CD도 같은 CI 정의를 호출한다. 해당 커밋의 검사가 모두 통과한 뒤,
@@ -20,23 +20,21 @@ CD에서 테스트를 생략한 JAR를 다시 만들거나 PR 실행의 산출�
 | 앱 Java 코드 | 앱 | 실행 |
 | API 문서 원문(`core/core-api/src/docs/`) | 앱 | 실행(JAR의 `/docs/index.html`) |
 | 앱 테스트·REST Docs 스니펫 템플릿·`tests/*` 모듈 코드만 | 앱 | 생략. REST Docs 테스트가 바꾼 문서 내용은 다음 배포 때 함께 나간다 |
-| `tests/*` 모듈 빌드 파일 | 앱·인프라·데이터 | 생략 |
-| DB migration·앱 설정·공유 빌드·Docker 설정 | 관련 앱·인프라·데이터 검사 | 운영 입력이 바뀌면 실행 |
-| AWS 인프라·도구 | 인프라·데이터 | 앱 이미지 정의 등 공유 운영 입력만 실행 |
-| B 복원 Python 도구 | 데이터 | 생략 |
-| 문서·보관한 load-test 코드 | 결과 검사 | 생략 |
+| `tests/*` 모듈 빌드 파일 | 앱·인프라 | 생략 |
+| DB migration·앱 설정·공유 빌드·Docker 설정 | 관련 앱·인프라 검사 | 운영 입력이 바뀌면 실행 |
+| 동결한 운영 DNS Terraform(`infra/aws/foundation`, `infra/aws/dns`) | 결과 검사 | 생략 |
+| 문서 | 결과 검사 | 생략 |
 
 경로 선택은 [scope.py](../../scripts/ci/scope.py)에 모았다. Git 전체 diff를 사용하므로
 파일 삭제와 300개가 넘는 변경도 포함한다. CI 설정 변경은 모든 검사 그룹을 실행한다.
 정의가 없는 새 코드 경로도 모든 검사를 실행한다.
 
-**계약 검사:** `scope` 잡은 [contracts.py](../../scripts/ci/contracts.py)로 아래 두 경우를 막는다.
-이 검사는 문서만 바뀐 PR에서도 실행된다.
-- 보관 부하 테스트 파일이 기록된 해시와 다른 경우
-- 적용된 마이그레이션이 수정·삭제된 경우
+**계약 검사:** `scope` 잡은 [contracts.py](../../scripts/ci/contracts.py)로 적용된 마이그레이션의 수정·삭제를 막는다.
+이 검사는 문서만 바뀐 PR에서도 실행된다. 같은 잡의 [워크플로 계약 테스트](../../scripts/ci/test_workflows.py)는
+모든 GitHub Action의 SHA 고정과 CD가 테스트한 JAR·이미지 다이제스트로 배포하는지 확인한다.
 
 **PR 점검 보고서:** PR마다 고정 댓글 하나로 아래 내용을 보여 준다.
-- 내용: CI 잡 결과, 모듈별 테스트, 바뀐 영역, 계약 신호(마이그레이션·오류 코드·ArchUnit·보관 해시·설정·빌드)
+- 내용: CI 잡 결과, 모듈별 테스트, 바뀐 영역, 계약 신호(마이그레이션·오류 코드·ArchUnit·설정·빌드)
 - 수집: `ci.yml`의 `report` 잡. `CI result`에는 포함되지 않는다.
 - 게시: `main`의 `pr-report.yml`
 - 각 실행의 Step Summary에도 같은 보고서가 남는다.
@@ -66,10 +64,9 @@ CD에서 테스트를 생략한 JAR를 다시 만들거나 PR 실행의 산출�
   - 인증이 실패하면 Console의 authentication history에서 원인을 본다.
 - 기준과 판정 기록: [AI 코드 리뷰 기준](../development/code-review.md), [AI 리뷰 기록](../development/ai-review-log.md)
 
-AWS 앱 이미지가 새로 필요하면 `Publish AWS application image`를 수동 실행한다.
-검토한 `main` SHA를 입력하고 같은 CI를 통과한 뒤 ECR에 게시하며 OCI 배포는 하지 않는다.
-고정된 과거 B 이미지 게시와 AWS 자원 기동·종료 워크플로는 별도로 유지한다.
-OCI에서 사용하지 않던 GHCR 인프라 이미지 게시 작업은 제거했고, Elasticsearch·Debezium은
+AWS 성능 실험실(ECR 이미지 게시, B 이미지 게시, AWS 자원 기동·종료 워크플로)은 2026-12-09에 은퇴했다.
+도구와 안내는 보관 태그 `archive/aws-lab-20261209`(`fc1ed6a7`)에 있다. 앱 이미지의 베이스는
+`docker/app/Dockerfile`의 `APP_BASE_IMAGE` 기본값 하나로 정하고, Elasticsearch·Debezium은
 아래와 같이 서버에서 검토한 소스로 빌드한다.
 
 ## 배포 전제
@@ -135,8 +132,7 @@ Flyway container는 `core/core-api/src/main/resources/db/migration/`만 마운�
 
 배포 디렉터리의 `scripts/`는 위 5개 파일로 맞춘다. 이전에 복사된 CodeDeploy·데이터셋·
 보관용 도구도 이 디렉터리에서는 제거되므로, 개인 도구는 managed directory 밖에 둔다.
-데이터셋 도구는 필요한 모듈이 포함된 별도 저장소에서 사용한다.
-CD의 변경 감지도 같은 5개 스크립트만 포함하며, 데이터셋 도구나 안내 문서 변경은
+CD의 변경 감지도 같은 5개 스크립트만 포함하며, 안내 문서 변경은
 OCI 앱 빌드·배포를 유발하지 않는다. 전체 역할은 [실행 도구 안내](../../scripts/README.md)에 있다.
 
 ## 정상 배포 순서
@@ -173,7 +169,7 @@ IANA ZoneId의 완전한 유효성은 새 애플리케이션의
 기동 bootstrap이 다시 검증하고, 실패하면 health가 열리지 않는다. preflight 실패를 Flyway로
 넘기지 않아 V25 guard 실패를 `repair`해야 하는 정상 운영 시나리오를 만들지 않는다.
 
-운영 `aws`/`oci` profile은 inventory startup과 rolling seed를 둘 다 필수로 검증한다.
+운영 `oci` profile은 inventory startup과 rolling seed를 둘 다 필수로 검증한다.
 현재 운영 프로필에서는 lifecycle과 readiness 검증을 수행한다. 실험 프로필은 제거됐으며,
 테스트의 격리 설정을 운영 배포에 적용하지 않는다.
 OCI app이 실행 중인 채 bootstrap으로 health가 `unhealthy`여도 배포 스크립트는 전체

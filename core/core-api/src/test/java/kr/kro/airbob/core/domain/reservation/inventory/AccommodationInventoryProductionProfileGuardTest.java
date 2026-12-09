@@ -6,8 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 @Tag("context")
@@ -29,12 +27,11 @@ class AccommodationInventoryProductionProfileGuardTest {
 			.doesNotThrowAnyException();
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"aws", "oci"})
-	void productionContextFailsBeforeStartupWhenLifecycleIsDisabled(String profile) {
+	@Test
+	void productionContextFailsBeforeStartupWhenLifecycleIsDisabled() {
 		new ApplicationContextRunner()
 			.withUserConfiguration(AccommodationInventoryProductionProfileGuard.class)
-			.withInitializer(context -> context.getEnvironment().setActiveProfiles(profile))
+			.withInitializer(context -> context.getEnvironment().setActiveProfiles("oci"))
 			.withPropertyValues(
 				"reservation.inventory.startup.enabled=false",
 				"reservation.inventory.seed.enabled=true")
@@ -42,7 +39,7 @@ class AccommodationInventoryProductionProfileGuardTest {
 				assertThat(context).hasFailed();
 				assertThat(context.getStartupFailure())
 					.hasRootCauseMessage(
-						"AWS/OCI reservation deployments require inventory startup and rolling seed");
+						"OCI reservation deployments require inventory startup and rolling seed");
 			});
 	}
 

@@ -1,6 +1,6 @@
 # 쿠폰 발급 AWS 성능 비교 결과
 
-[현재 발급 구조와 전환 절차](../operations/coupon-issuance-operations.md) · [로컬 후보 검증](history/coupon-local-results.md) · [측정 스크립트](../../load-test/k6/coupon/MEASUREMENT.md)
+[현재 발급 구조와 전환 절차](../operations/coupon-issuance-operations.md) · [로컬 후보 검증](history/coupon-local-results.md) · [측정 스크립트](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/coupon/MEASUREMENT.md)
 
 원본 계측 파일·설정·검증 기록: [측정 당시 보관본](https://github.com/eeoos/airbob/tree/a10b89a1bfdc173f3f327ed4657a1df2db14d2cd/docs/performance/results/coupon-aws-2026-10-11).
 

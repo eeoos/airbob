@@ -28,7 +28,7 @@ trap 'exit 143' TERM
   || fail 'init script is missing or unsafe'
 [[ -x "$init_script" ]] \
   || fail 'init script must be executable instead of relying on entrypoint sourcing'
-grep -Fq 'bash infra/aws/tests/mysql-init-script-test.sh' "$ci_workflow" \
+grep -Fq 'bash docker/mysql/tests/init-script-test.sh' "$ci_workflow" \
   || fail 'CI does not execute the MySQL init contract test'
 
 mock_bin="$temp_dir/bin"

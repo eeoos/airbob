@@ -188,6 +188,9 @@ ORDER BY a.id;
 
 ## 재현과 종료 상태
 
+아래 실행기는 저장소에서 은퇴했다. 측정 당시 보관본 `a10b89a1`을 별도 디렉터리에 체크아웃해 그 루트에서 빌드·실행한다.
+그 커밋에 세 실행기와 아래 Gradle 태스크(`generateAdoc`, `copyDocument`)가 함께 있다.
+
 ```bash
 python3 load-test/mysql/analyze-read-apis-local.py \
   --output build/read-api-analysis-new --passes 3

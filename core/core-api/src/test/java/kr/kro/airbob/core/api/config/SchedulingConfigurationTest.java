@@ -29,10 +29,10 @@ class SchedulingConfigurationTest {
 	private final ApplicationContextRunner profileContextRunner = new ApplicationContextRunner()
 		.withInitializer(new ConfigDataApplicationContextInitializer())
 		.withUserConfiguration(SchedulingConfiguration.class);
-	private final ApplicationContextRunner integratedSmokeContextRunner = new ApplicationContextRunner()
+	private final ApplicationContextRunner testOverProductionContextRunner = new ApplicationContextRunner()
 		.withInitializer(new ConfigDataApplicationContextInitializer())
 		.withPropertyValues(
-			"spring.profiles.active=aws,test",
+			"spring.profiles.active=oci,test",
 			"spring.kafka.listener.auto-startup=true",
 			"operator-alert.kafka.auto-startup=true",
 			"accommodation.indexing.kafka.auto-startup=true",
@@ -71,12 +71,12 @@ class SchedulingConfigurationTest {
 	}
 
 	@Test
-	@DisplayName("integrated-smoke 안전 프로필은 스케줄러만 제외하고 Kafka 구성을 유지한다")
-	void integratedSmokeSafetyProfileDisablesSchedulingButRetainsKafka() {
-		integratedSmokeContextRunner.run(context -> {
+	@DisplayName("test 프로필은 운영 프로필과 함께 켜도 스케줄러만 제외하고 Kafka 구성을 유지한다")
+	void testProfileOverProductionDisablesSchedulingButRetainsKafka() {
+		testOverProductionContextRunner.run(context -> {
 			assertThat(context).hasNotFailed();
 			assertThat(context.getEnvironment().getActiveProfiles())
-				.containsExactly("aws", "test");
+				.containsExactly("oci", "test");
 			assertThat(context.getEnvironment().getProperty(
 				"spring.kafka.listener.auto-startup", Boolean.class)).isTrue();
 			assertThat(context.getEnvironment().getProperty(
@@ -99,7 +99,7 @@ class SchedulingConfigurationTest {
 	@DisplayName("운영 프로필에서는 스케줄러와 작업별 풀을 유지한다")
 	void enablesSchedulingInProductionProfile() {
 		profileContextRunner
-			.withPropertyValues("spring.profiles.active=aws")
+			.withPropertyValues("spring.profiles.active=oci")
 			.run(context -> {
 				assertThat(context).hasSingleBean(SchedulingConfiguration.class);
 				assertThat(context).hasBean(SchedulingConfiguration.DEFAULT_TASK_SCHEDULER);

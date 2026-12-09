@@ -9,12 +9,6 @@ configurations {
 	}
 	// Spring REST Docs의 Asciidoctor 확장, index.adoc의 {snippets} 속성 설정
 	asciidoctorExt
-	// 오프라인 Python·Java 자격 증명 계약 테스트가 쓰는 라이브러리만 해석
-	growthBContractTestRuntime {
-		canBeConsumed = false
-		canBeResolved = true
-		transitive = false
-	}
 }
 
 dependencyManagement {
@@ -30,8 +24,6 @@ dependencies {
 	implementation project(':clients:client-toss-payments')
 	implementation project(':clients:client-google-geocoding')
 	implementation project(':clients:client-aws-s3')
-
-	growthBContractTestRuntime libs.jbcrypt
 
 	// Spring Web MVC
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
@@ -64,7 +56,7 @@ dependencies {
 	implementation 'com.github.ben-manes.caffeine:caffeine'
 
 	// Flyway
-	// 보관한 AWS 실험 도구가 boot JAR의 BOOT-INF/classes/db/migration을 읽어 마이그레이션은 이 모듈 리소스에 유지
+	// OCI Flyway 컨테이너가 core/core-api/src/main/resources/db/migration을 마운트해 마이그레이션은 이 모듈 리소스에 유지
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.flywaydb:flyway-mysql'
 
@@ -127,18 +119,11 @@ dependencies {
 	testImplementation 'org.testcontainers:testcontainers'
 }
 
-// 배포·CI·보관 도구가 저장소 루트의 산출물(build/libs/airbob.jar, build/growth-b-contract-test-runtime)을 읽음
+// 배포·CI가 저장소 루트의 산출물(build/libs/airbob.jar)을 읽음
 // 그래서 core-api도 core/core-api/build가 아닌 루트 build에 작성
 def rootBuildDirectory = rootProject.layout.buildDirectory
 
-tasks.register('prepareGrowthBContractTestRuntime', Sync) {
-	group = 'verification'
-	description = 'Prepare BCrypt for the offline Global B credential contract tests.'
-	from configurations.growthBContractTestRuntime
-	into rootBuildDirectory.dir('growth-b-contract-test-runtime')
-}
-
-// 테스트는 docker/, scripts/, infra/, monitoring/, docs/를 저장소 루트 기준으로 읽음
+// 테스트는 docker/, scripts/, monitoring/, docs/를 저장소 루트 기준으로 읽음
 // 예외는 이 모듈에서 실행하는 restDocsTest와 restDocsCoverageTest(아래)
 tasks.withType(Test).matching { !(it.name in ['restDocsTest', 'restDocsCoverageTest']) }.configureEach {
 	workingDir = rootProject.projectDir
@@ -146,7 +131,7 @@ tasks.withType(Test).matching { !(it.name in ['restDocsTest', 'restDocsCoverageT
 
 // ES 통합 테스트가 실행 때 읽어 이미지를 만드는 Dockerfile
 // 다이제스트만 바뀌어도 이전 결과를 재사용하지 않도록 입력으로 선언
-// 실행 때 읽는 그 밖의 파일(compose, scripts/, infra/ 등)은 선언하지 않음, 운영 파일을 고칠 때마다 컨텍스트 테스트 전체가 다시 돌기 때문
+// 실행 때 읽는 그 밖의 파일(compose, scripts/ 등)은 선언하지 않음, 운영 파일을 고칠 때마다 컨텍스트 테스트 전체가 다시 돌기 때문
 // 그 파일들은 빌드 캐시 없는 CI가 매번 확인, 로컬에서 그것만 바꿨으면 --rerun
 tasks.matching { it.name in ['test', 'contextTest'] }.configureEach {
 	inputs.file(rootProject.file('docker/elasticsearch/Dockerfile'))
