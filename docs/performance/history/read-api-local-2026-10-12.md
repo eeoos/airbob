@@ -188,6 +188,9 @@ ORDER BY a.id;
 
 ## 재현과 종료 상태
 
+아래 실행기는 저장소에서 은퇴했다. 보관 태그 `archive/aws-lab-20261209`(`fc1ed6a7`)를 별도 디렉터리에 체크아웃해 그 루트에서 실행하고,
+측정 대상 앱은 당시 기록의 소스·스키마로 맞춘다.
+
 ```bash
 python3 load-test/mysql/analyze-read-apis-local.py \
   --output build/read-api-analysis-new --passes 3

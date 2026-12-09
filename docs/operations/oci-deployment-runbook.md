@@ -169,7 +169,7 @@ IANA ZoneId의 완전한 유효성은 새 애플리케이션의
 기동 bootstrap이 다시 검증하고, 실패하면 health가 열리지 않는다. preflight 실패를 Flyway로
 넘기지 않아 V25 guard 실패를 `repair`해야 하는 정상 운영 시나리오를 만들지 않는다.
 
-운영 `aws`/`oci` profile은 inventory startup과 rolling seed를 둘 다 필수로 검증한다.
+운영 `oci` profile은 inventory startup과 rolling seed를 둘 다 필수로 검증한다.
 현재 운영 프로필에서는 lifecycle과 readiness 검증을 수행한다. 실험 프로필은 제거됐으며,
 테스트의 격리 설정을 운영 배포에 적용하지 않는다.
 OCI app이 실행 중인 채 bootstrap으로 health가 `unhealthy`여도 배포 스크립트는 전체

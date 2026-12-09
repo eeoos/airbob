@@ -46,9 +46,10 @@ guard and do not infer inventory ownership without a separately reviewed backfil
 - The OCI application profile rejects disabled startup or rolling seed during context
   initialization. Setting the property to false cannot open readiness outside `test`. Readiness
   opens only after the full timezone and booking-horizon check succeeds.
-- The retired AWS performance lab (tag `archive/aws-lab-20261209`) accepted only an immutable V27
-  dataset and ran a read-only `performance-lab` profile without inventory startup; that path no
-  longer exists in this repository.
+- The retired AWS performance lab (tag `archive/aws-lab-20261209`) ran a read-only
+  `performance-lab` profile without inventory startup; its dataset launcher accepted only an
+  immutable V27 dataset. Other recorded experiments used their own schemas (for example V30). That
+  path no longer exists in this repository.
 
 These controls assume writer credentials and alternate deployment paths are operationally
 restricted. The V25 SQL guard alone does not provide writer fencing.
