@@ -28,7 +28,8 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 | 이 문서 | 언제나. 규칙, 이유, 도입할 때 관행, 강제 방식, 맨 위 표 |
 | 강제 장치 | 기계가 막는 규칙일 때. Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 Stop 훅(`.claude/hooks/test-before-stop.sh`)의 경로 조건과 CI의 검사 선택(`scripts/ci/scope.py`)도 본다. 검사 파일을 새로 만들면 `scripts/ci/claude_review.py`의 `CONVENTION_PATHS`에도 더한다 |
 | `.claude/rules/java-conventions.md` | 리뷰만 보는 Java 규칙일 때. 기계 검사로 옮긴 규칙은 여기서 뺀다 |
-| 그 도구를 가리키는 문서: `CLAUDE.md`, `docs/development/code-review.md`, `docs/development/ai-change-verification.md`, 커밋 검사기면 `.claude/rules/deploy-ci.md`·`scripts/README.md` | 검사 도구를 새로 들이거나 빼거나 바꿀 때만. 이 문서들은 도구 이름과 실행 방법만 적는다 |
+| 그 도구를 가리키는 문서: `docs/development/code-review.md`, `docs/development/ai-change-verification.md`, 커밋 검사기면 `.claude/rules/deploy-ci.md`·`scripts/README.md` | 검사 도구를 새로 들이거나 빼거나 바꿀 때만. 이 문서들은 도구 이름과 실행 방법만 적는다 |
+| `CLAUDE.md` | 포매터를 올리는 절차나 ArchUnit 동결 저장소를 다루는 규칙이 바뀔 때만. 검사 도구의 목록과 실행 방법은 적지 않는다 |
 
 ## 포매팅
 

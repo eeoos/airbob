@@ -144,7 +144,7 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 
 2026-12-09에 템플릿의 엔티티 분리를 하지 않기로 정했다(사용자 결정).
 
-- 엔티티는 상태 전이 로직을 가진 도메인 모델로 core-api의 `core.domain.<도메인>`에 남는다.
+- 엔티티는 모두 core-api에 남는다. 도메인 엔티티는 상태 전이 로직을 가진 도메인 모델로 `core.domain.<도메인>`에, outbox 엔티티는 `core.support.messaging`에 있다.
 - `core/core-enum`·`storage/db-core` 모듈은 만들지 않는다.
 - 템플릿의 `storage/db-core`가 갖는 `BaseEntity`와 데이터소스·JPA 설정(`storage.datasource.core`, `db-core.yml`)도 core-api에 남는다.
 
@@ -153,12 +153,12 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 
 | 방식 | 하는 일 | 판단 |
 |---|---|---|
-| 옮기기만 | 엔티티·Repository·`BaseEntity`·JPA 설정을 `storage/db-core`로, enum을 `core-enum`으로 옮긴다. 모든 엔티티가 한 모듈에 있으므로 연관관계는 그대로 둔다 | 상태 전이 로직까지 저장 모듈로 옮겨져 템플릿의 의도(storage는 영속성만)와 맞지 않는다. 운영 Flyway가 마운트하는 마이그레이션 경로 계약이 바뀌는데, 얻는 것은 ArchUnit이 이미 막는 엔티티의 DTO·service 의존을 컴파일로 막는 정도다 |
-| 저장 모델과 도메인 모델 분리 | 엔티티는 저장 모델로만 두고, 상태 전이는 core-api의 도메인 모델로 옮겨 서로 변환한다. 순수 도메인 객체는 지연 로딩으로 다른 애그리거트를 따라갈 수 없으므로 ID를 들고, 필요하면 그 도메인의 Reader로 읽는다 | 풀려던 문제가 거의 남지 않았는데(아래) 위험은 잠금 경로에 몰린다. 변경 감지와 1차 캐시가 없어져, 잠가 읽은 뒤 변환·변경·되돌려 저장하는 과정을 한 곳이라도 빠뜨리면 변경이 사라진다. `FOR UPDATE NOWAIT`·`FOR SHARE` 같은 MySQL 전용 쿼리를 쓰고 MySQL이 재고의 기준이라, JPA에서 독립해 얻는 것도 없다 |
+| 옮기기만 | 엔티티·Repository·`BaseEntity`·JPA 설정을 `storage/db-core`로, enum을 `core-enum`으로 옮긴다. 모든 엔티티가 한 모듈에 있으므로 연관관계는 그대로 둔다 | 상태 전이 로직까지 저장 모듈로 옮겨져 템플릿의 의도(storage는 영속성만)와 맞지 않는다. 마이그레이션까지 옮기면 운영 Flyway가 마운트하는 경로 계약도 바뀌는데, 얻는 것은 ArchUnit이 이미 막는 엔티티의 DTO·service 의존을 컴파일로 막는 정도다 |
+| 저장 모델과 도메인 모델 분리 | 엔티티는 저장 모델로만 두고, 상태 전이는 core-api의 도메인 모델로 옮겨 서로 변환한다. 순수 도메인 객체는 지연 로딩으로 다른 애그리거트를 따라갈 수 없으므로 ID를 들고, 필요하면 그 도메인의 Reader로 읽는다 | 풀려던 문제가 거의 남지 않았는데(아래) 위험은 잠금 경로에 몰린다. 도메인 모델은 변경 감지와 1차 캐시 밖에 있어, 잠가 읽은 엔티티를 변환하고 바꾼 값을 그 엔티티에 되돌려 반영하는 과정을 한 곳이라도 빠뜨리면 변경이 사라진다. `FOR UPDATE NOWAIT`·`FOR SHARE` 같은 MySQL 전용 쿼리를 쓰고 MySQL이 재고의 기준이라, JPA에서 독립해 얻는 것도 없다 |
 | 도메인별 모듈 | payment 모듈처럼 도메인마다 모듈을 둔다. 다른 모듈의 엔티티와 연관관계를 맺으면 그 모듈에 컴파일 의존이 생기므로 ID로 끊는다 | 개발자 한 명, 배포 단위 하나다. 결제와 예약이 한 트랜잭션의 잠금 순서로 묶여 있어 모듈로 나눠도 포트로 다시 이어야 한다 |
 
 - **풀려던 문제**: 이 분리가 풀려던 경계 문제는 도메인 이전(PR 7a~18)으로 거의 풀렸다. 동결 위반 중 다른 도메인의 Repository 사용과 엔티티의 DTO·service 의존은 0이고, 남은 것은 reservation ↔ payment 순환 간선 2개뿐이다(위 "ArchUnit 동결 위반의 변화").
-- **남은 순환**: 이 순환은 엔티티 연관관계가 아니라, 예약 상세가 결제 테이블을 left join하는 조회에서 생긴다([코드 구조](code-structure.md)의 "reservation의 경계"). 그래서 어느 방식을 택해도 따로 고쳐야 하고, 지금처럼 동결로 둔다(2026-12-09 사용자 결정).
+- **남은 순환**: payment → reservation 쪽은 엔티티 연관관계(`Payment.reservation`, `PaymentOperation.reservation`)이고, reservation → payment 쪽은 예약 상세가 결제 테이블을 left join하는 조회에서 생긴다([코드 구조](code-structure.md)의 "reservation의 경계"). 엔티티 참조를 ID로 바꿔도 결제가 예약을 잠그고 상태를 바꾸는 의존(`ReservationReader`)과 예약 상세의 결제 조회가 남는다. 그래서 어느 방식을 택해도 따로 고쳐야 하고, 지금처럼 동결로 둔다(2026-12-09 사용자 결정).
 - **다시 볼 조건**: 결제를 별도 서비스로 떼어 내거나 여러 사람이 도메인을 나눠 맡게 되면, 도메인별 모듈을 payment부터 다시 검토한다.
 
 ### 도메인 이전 레시피 (wishlist 파일럿에서 확정, PR 7a~7c)

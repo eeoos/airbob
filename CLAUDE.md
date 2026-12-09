@@ -2,7 +2,7 @@
 
 Airbob is an accommodation booking platform. MySQL is authoritative for reservation inventory,
 payment-operation state, and search projection input. Kafka records are wake-up signals, not domain
-state.
+state. Write the README, `docs/`, and `scripts/README.md` in Korean.
 
 ## Commands
 
@@ -22,8 +22,8 @@ properties, bean wiring, and the mapping of provider responses to domain outcome
 Build outputs stay at the repository root (`build/libs/airbob.jar`) because deployment and CI read them there.
 The layering rules and Business inputs and outputs (domain records) are in `docs/architecture/code-structure.md`;
 follow it when adding or moving code. The finished migration and the decision on each template difference are
-in `docs/architecture/migration-history.md`. JPA entities stay in core-api as domain models with their
-state-transition logic; they are not split into `core-enum`/`storage/db-core` (decided 2026-12-09).
+in `docs/architecture/migration-history.md`. JPA entities stay in core-api and are not split into
+`core-enum`/`storage/db-core` (decided 2026-12-09); domain entities are domain models with their state-transition logic.
 
 The ArchUnit store `core/core-api/src/test/resources/archunit_store` freezes legacy violations
 (cross-domain repository use, domain cycles, entity → DTO/service). Never add entries to the store to make a
