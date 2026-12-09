@@ -15,8 +15,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class AwsMonitoringBundleConfigurationTest {
 
@@ -217,12 +217,12 @@ class AwsMonitoringBundleConfigurationTest {
 				.withFailMessage("Docker Compose disclosed the synthetic Grafana password")
 				.isTrue();
 
-			JsonNode resolved = new ObjectMapper().readTree(composeOutput.toFile());
+			JsonNode resolved = JsonMapper.builderWithJackson2Defaults().build().readTree(composeOutput.toFile());
 			String effectivePassword = resolved.path("services")
 				.path("grafana")
 				.path("environment")
 				.path("GRAFANA_ADMIN_PASSWORD")
-				.asText();
+				.asString();
 			assertThat(effectivePassword.equals(CANONICAL_SYNTHETIC_PASSWORD))
 				.withFailMessage("Effective Grafana password did not preserve the runtime env bytes")
 				.isTrue();

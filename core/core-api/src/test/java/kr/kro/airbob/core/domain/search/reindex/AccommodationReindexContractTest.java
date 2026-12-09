@@ -15,11 +15,11 @@ import org.springframework.data.elasticsearch.annotations.Document;
 import org.springframework.data.elasticsearch.annotations.WriteTypeHint;
 import org.springframework.kafka.annotation.KafkaListener;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.search.AccommodationDocument;
 import kr.kro.airbob.core.domain.search.messaging.kafka.AccommodationSearchRefreshListener;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 class AccommodationReindexContractTest {
 
@@ -27,7 +27,7 @@ class AccommodationReindexContractTest {
 		"core/core-api/src/main/resources/elasticsearch/accommodations-index.json");
 	private static final Path LOGSTASH_PIPELINE = Path.of("docker/logstash/pipeline/airbob.conf");
 
-	private final ObjectMapper objectMapper = new ObjectMapper();
+	private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
 	@Test
 	@DisplayName("애플리케이션은 물리 인덱스를 자동 생성하지 않고 alias만 사용한다")
@@ -56,24 +56,24 @@ class AccommodationReindexContractTest {
 		JsonNode root = objectMapper.readTree(Files.readString(INDEX_DEFINITION));
 		JsonNode properties = root.path("mappings").path("properties");
 		Set<String> mappedFields = new TreeSet<>();
-		properties.fieldNames().forEachRemaining(mappedFields::add);
+		mappedFields.addAll(properties.propertyNames());
 		Set<String> documentFields = Arrays.stream(AccommodationDocument.class.getRecordComponents())
 			.map(component -> component.getName())
 			.collect(Collectors.toSet());
 
-		assertThat(root.path("mappings").path("dynamic").asText()).isEqualTo("strict");
+		assertThat(root.path("mappings").path("dynamic").asString()).isEqualTo("strict");
 		assertThat(mappedFields).containsExactlyInAnyOrderElementsOf(documentFields);
 		assertThat(root.path("settings").path("analysis").path("normalizer")
-			.path("lowercase_normalizer").path("filter").get(0).asText()).isEqualTo("lowercase");
-		assertThat(properties.path("id").path("type").asText()).isEqualTo("keyword");
-		assertThat(properties.path("name").path("analyzer").asText()).isEqualTo("nori");
-		assertThat(properties.path("city").path("fields").path("keyword").path("type").asText())
+			.path("lowercase_normalizer").path("filter").get(0).asString()).isEqualTo("lowercase");
+		assertThat(properties.path("id").path("type").asString()).isEqualTo("keyword");
+		assertThat(properties.path("name").path("analyzer").asString()).isEqualTo("nori");
+		assertThat(properties.path("city").path("fields").path("keyword").path("type").asString())
 			.isEqualTo("keyword");
-		assertThat(properties.path("location").path("type").asText()).isEqualTo("geo_point");
-		assertThat(properties.path("reservationRanges").path("type").asText())
+		assertThat(properties.path("location").path("type").asString()).isEqualTo("geo_point");
+		assertThat(properties.path("reservationRanges").path("type").asString())
 			.isEqualTo("date_range");
-		assertThat(properties.path("thumbnailUrl").path("type").asText()).isEqualTo("keyword");
-		assertThat(properties.path("averageRating").path("type").asText()).isEqualTo("double");
+		assertThat(properties.path("thumbnailUrl").path("type").asString()).isEqualTo("keyword");
+		assertThat(properties.path("averageRating").path("type").asString()).isEqualTo("double");
 	}
 
 	@Test

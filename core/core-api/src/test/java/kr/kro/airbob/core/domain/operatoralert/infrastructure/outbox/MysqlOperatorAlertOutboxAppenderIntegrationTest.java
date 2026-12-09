@@ -33,8 +33,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertEnqueueService;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertPublication;
@@ -45,6 +43,7 @@ import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSummaryCode;
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
+import tools.jackson.databind.json.JsonMapper;
 
 @Testcontainers
 @Tag("context")
@@ -241,7 +240,7 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 
 		@Bean
 		IntegrationEventCodec codec() {
-			return new IntegrationEventCodec(new ObjectMapper().findAndRegisterModules());
+			return new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults().build());
 		}
 
 		@Bean

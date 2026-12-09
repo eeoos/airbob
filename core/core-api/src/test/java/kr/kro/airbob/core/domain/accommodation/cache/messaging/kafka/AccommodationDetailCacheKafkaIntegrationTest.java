@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -74,7 +74,9 @@ import kr.kro.airbob.core.support.messaging.kafka.SanitizingRetryKafkaTemplateFa
 	"spring.kafka.listener.ack-mode=manual",
 	"spring.kafka.producer.key-serializer=org.apache.kafka.common.serialization.StringSerializer",
 	"spring.kafka.producer.value-serializer=org.apache.kafka.common.serialization.StringSerializer",
-	"spring.jackson2.property-naming-strategy=SNAKE_CASE",
+	"spring.jackson.property-naming-strategy=SNAKE_CASE",
+	// application.yaml을 읽지 않는 컨텍스트라 운영과 같은 Jackson 2 기본값을 직접 지정
+	"spring.jackson.use-jackson2-defaults=true",
 	"accommodation.detail-cache.invalidation.kafka.group="
 		+ AccommodationDetailCacheKafkaIntegrationTest.CACHE_GROUP,
 	"accommodation.detail-cache.invalidation.kafka.attempts=2",
@@ -375,7 +377,7 @@ class AccommodationDetailCacheKafkaIntegrationTest {
 	@Configuration(proxyBeanMethods = false)
 	@EnableKafka
 	@Import({
-		Jackson2AutoConfiguration.class,
+		JacksonAutoConfiguration.class,
 		KafkaAutoConfiguration.class,
 		MessagingKafkaConfiguration.class,
 		IntegrationEventCodec.class,

@@ -12,17 +12,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
@@ -33,6 +27,10 @@ import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("커서 요청 HTTP 계약 테스트")
 class CursorArgumentResolverMvcTest {
@@ -42,11 +40,10 @@ class CursorArgumentResolverMvcTest {
 
 	@BeforeEach
 	void setUp() {
-		ObjectMapper objectMapper = new ObjectMapper()
-			.registerModule(new JavaTimeModule())
-			.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
-			.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-			.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+		JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults()
+			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+			.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+			.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 		CursorDecoder cursorDecoder = new CursorDecoder(objectMapper);
 		CursorParamArgumentResolver argumentResolver = new CursorParamArgumentResolver(cursorDecoder);
 		ReviewCursorParamArgumentResolver reviewArgumentResolver = new ReviewCursorParamArgumentResolver(cursorDecoder);
@@ -56,7 +53,7 @@ class CursorArgumentResolverMvcTest {
 
 		mockMvc = MockMvcBuilders.standaloneSetup(new CursorTestController())
 			.setCustomArgumentResolvers(argumentResolver, reviewArgumentResolver, campaignArgumentResolver)
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
 			.setControllerAdvice(new ApiControllerAdvice())
 			.build();
 	}

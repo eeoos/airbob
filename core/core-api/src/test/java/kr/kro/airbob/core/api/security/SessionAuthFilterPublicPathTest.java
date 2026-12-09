@@ -15,13 +15,13 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.support.error.ErrorType;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("세션 인증 필터 공개 경로 테스트")
 class SessionAuthFilterPublicPathTest {
@@ -56,7 +56,7 @@ class SessionAuthFilterPublicPathTest {
 
 		filter.doFilter(request, response, new MockFilterChain());
 
-		ObjectMapper objectMapper = new ObjectMapper();
+		ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 		assertThat(response.getStatus()).isEqualTo(401);
 		assertThat(objectMapper.readTree(response.getContentAsString()))
 			.isEqualTo(objectMapper.readTree("""
@@ -119,7 +119,7 @@ class SessionAuthFilterPublicPathTest {
 		SessionAuthFilter filter = new SessionAuthFilter(
 			new SessionAuthenticationService(
 				new SessionReader(new SessionRedisRepository(redisTemplate, Clock.systemUTC()))),
-			new ObjectMapper());
+			JsonMapper.builderWithJackson2Defaults().build());
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/auth/me");
 		request.setCookies(new Cookie("SESSION_ID", "valid-session"));
 		MockHttpServletResponse response = new MockHttpServletResponse();
@@ -144,7 +144,7 @@ class SessionAuthFilterPublicPathTest {
 		SessionAuthFilter filter = new SessionAuthFilter(
 			new SessionAuthenticationService(
 				new SessionReader(new SessionRedisRepository(redisTemplate, Clock.systemUTC()))),
-			new ObjectMapper());
+			JsonMapper.builderWithJackson2Defaults().build());
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/auth/me");
 		request.setCookies(new Cookie("SESSION_ID", "valid-session"));
 		MockHttpServletResponse response = new MockHttpServletResponse();
@@ -164,7 +164,7 @@ class SessionAuthFilterPublicPathTest {
 		return new SessionAuthFilter(
 			new SessionAuthenticationService(
 				new SessionReader(new SessionRedisRepository(redisTemplate, Clock.systemUTC()))),
-			new ObjectMapper());
+			JsonMapper.builderWithJackson2Defaults().build());
 	}
 
 	private record RequestTarget(String method, String path) {

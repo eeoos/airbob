@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.data.elasticsearch.autoconfigure.DataElasticsearchAutoConfiguration;
-import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
@@ -51,7 +51,7 @@ class AccommodationDocumentWriterIntegrationTest {
 	private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
 		.withInitializer(new ConfigDataApplicationContextInitializer())
 		.withConfiguration(
-			AutoConfigurations.of(Jackson2AutoConfiguration.class, DataElasticsearchAutoConfiguration.class))
+			AutoConfigurations.of(JacksonAutoConfiguration.class, DataElasticsearchAutoConfiguration.class))
 		.withUserConfiguration(ElasticsearchConfiguration.class, SearchRepositoryConfiguration.class)
 		.withBean(AccommodationDocumentWriter.class)
 		.withPropertyValues("spring.elasticsearch.uris=http://" + ES.getHost() + ":" + ES.getMappedPort(9200));

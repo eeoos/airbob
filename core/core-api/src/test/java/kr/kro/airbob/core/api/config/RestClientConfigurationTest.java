@@ -18,13 +18,11 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kr.kro.airbob.client.google.GoogleGeocodeResponse;
 import kr.kro.airbob.client.google.GoogleGeocodingClient;
@@ -33,6 +31,7 @@ import kr.kro.airbob.client.toss.TossPaymentResponse;
 import kr.kro.airbob.client.toss.TossPaymentsClient;
 import kr.kro.airbob.core.domain.payment.config.PaymentOperationConfiguration;
 import kr.kro.airbob.core.domain.payment.config.TossPaymentClientProperties;
+import tools.jackson.databind.json.JsonMapper;
 
 class RestClientConfigurationTest {
 
@@ -69,8 +68,8 @@ class RestClientConfigurationTest {
 	}
 
 	@Test
-	@DisplayName("외부 API 클라이언트는 Jackson 3이 함께 있어도 JSON을 Jackson 2 변환기로 읽고 쓴다")
-	void usesJackson2JsonConverterForExternalRestClients() {
+	@DisplayName("외부 API 클라이언트는 JSON을 Jackson 3 변환기로 읽고 쓴다")
+	void usesJackson3JsonConverterForExternalRestClients() {
 		List<RestClient> restClients = List.of(
 			new RestClientConfiguration().generalRestClient(),
 			(RestClient)ReflectionTestUtils.getField(
@@ -81,9 +80,10 @@ class RestClientConfigurationTest {
 		for (RestClient restClient : restClients) {
 			@SuppressWarnings("unchecked") List<HttpMessageConverter<?>> converters = (List<HttpMessageConverter<?>>)ReflectionTestUtils
 				.getField(restClient, "messageConverters");
-			assertThat(converters).hasAtLeastOneElementOfType(MappingJackson2HttpMessageConverter.class);
-			assertThat(converters).noneMatch(converter -> converter.getClass().getName().startsWith("tools.jackson")
-				|| converter.getClass().getSimpleName().equals("JacksonJsonHttpMessageConverter"));
+			assertThat(converters).hasAtLeastOneElementOfType(JacksonJsonHttpMessageConverter.class);
+			assertThat(converters)
+				.noneMatch(
+					converter -> converter.getClass().getSimpleName().equals("MappingJackson2HttpMessageConverter"));
 		}
 	}
 
@@ -115,7 +115,8 @@ class RestClientConfigurationTest {
 				{"paymentKey":"pk_test","status":"WAITING_FOR_DEPOSIT","virtualAccount":{"expired":null}}
 				""", MediaType.APPLICATION_JSON));
 
-		TossPaymentResponse response = new TossPaymentsClient(builder.build(), new ObjectMapper())
+		TossPaymentResponse response = new TossPaymentsClient(builder.build(),
+			JsonMapper.builderWithJackson2Defaults().build())
 			.getPayment("pk_test");
 
 		assertThat(response.getVirtualAccount().isExpired()).isFalse();

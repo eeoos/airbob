@@ -16,13 +16,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import org.springframework.core.io.ClassPathResource;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
 import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest
@@ -66,13 +65,13 @@ class AccommodationResponseDtoJsonTest {
 
 		JsonNode json = objectMapper.valueToTree(response);
 
-		assertThat(json.path("booking_window_start_inclusive").asText())
+		assertThat(json.path("booking_window_start_inclusive").asString())
 			.isEqualTo("2026-08-01");
-		assertThat(json.path("booking_window_end_exclusive").asText())
+		assertThat(json.path("booking_window_end_exclusive").asString())
 			.isEqualTo("2026-11-01");
-		assertThat(json.path("unavailable_ranges").path(0).path("start_date").asText())
+		assertThat(json.path("unavailable_ranges").path(0).path("start_date").asString())
 			.isEqualTo("2026-08-01");
-		assertThat(json.path("unavailable_ranges").path(0).path("end_date_exclusive").asText())
+		assertThat(json.path("unavailable_ranges").path(0).path("end_date_exclusive").asString())
 			.isEqualTo("2026-08-04");
 		assertThat(json.has("unavailable_dates")).isFalse();
 	}
@@ -101,7 +100,7 @@ class AccommodationResponseDtoJsonTest {
 
 		JsonNode json = objectMapper.valueToTree(response);
 
-		assertThat(json.path("time_zone_id").asText()).isEqualTo("America/New_York");
+		assertThat(json.path("time_zone_id").asString()).isEqualTo("America/New_York");
 		assertThat(json.has("timeZoneId")).isFalse();
 	}
 
@@ -117,7 +116,7 @@ class AccommodationResponseDtoJsonTest {
 
 		JsonNode json = objectMapper.valueToTree(response);
 
-		assertThat(json.path("time_zone_id").asText()).isEqualTo("Europe/Paris");
+		assertThat(json.path("time_zone_id").asString()).isEqualTo("Europe/Paris");
 		assertThat(json.has("timeZoneId")).isFalse();
 	}
 
@@ -131,6 +130,6 @@ class AccommodationResponseDtoJsonTest {
 
 		JsonNode json = objectMapper.valueToTree(response);
 
-		assertThat(json.path("viewed_at").asText()).isEqualTo("2026-08-12T05:30:00Z");
+		assertThat(json.path("viewed_at").asString()).isEqualTo("2026-08-12T05:30:00Z");
 	}
 }

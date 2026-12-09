@@ -20,8 +20,6 @@ import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.kafka.retrytopic.DltStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertGateway;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertKind;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertRequestedV1;
@@ -32,6 +30,7 @@ import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefre
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("operator alert Kafka listener")
@@ -50,7 +49,7 @@ class OperatorAlertKafkaListenerTest {
 
 	@BeforeEach
 	void setUp() {
-		codec = new IntegrationEventCodec(new ObjectMapper().findAndRegisterModules());
+		codec = new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults().build());
 		listener = new OperatorAlertKafkaListener(codec, gateway, metrics);
 		event = OperatorAlertRequestedV1.create(
 			OperatorAlertKind.ACCOMMODATION_INDEX_QUARANTINED,

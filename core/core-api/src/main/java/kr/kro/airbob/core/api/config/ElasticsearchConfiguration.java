@@ -11,13 +11,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.elasticsearch.repository.config.EnableElasticsearchRepositories;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import co.elastic.clients.json.jackson.JacksonJsonpMapper;
+import co.elastic.clients.json.jackson.Jackson3JsonpMapper;
 import co.elastic.clients.transport.ElasticsearchTransport;
 import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
 import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 @EnableElasticsearchRepositories
@@ -28,7 +27,7 @@ public class ElasticsearchConfiguration {
 	static final Timeout RESPONSE_TIMEOUT = Timeout.ofSeconds(30);
 
 	@Bean
-	public ElasticsearchClient elasticsearchClient(ObjectMapper objectMapper,
+	public ElasticsearchClient elasticsearchClient(JsonMapper jsonMapper,
 		@Value("${spring.elasticsearch.uris}")
 		String elasticsearchUrl,
 		@Value("${spring.elasticsearch.username:}")
@@ -37,7 +36,7 @@ public class ElasticsearchConfiguration {
 		String password) {
 		ElasticsearchTransport transport = new Rest5ClientTransport(
 			createRestClient(elasticsearchUrl, username, password, RESPONSE_TIMEOUT),
-			new JacksonJsonpMapper(objectMapper));
+			new Jackson3JsonpMapper(jsonMapper));
 
 		return new ElasticsearchClient(transport);
 	}

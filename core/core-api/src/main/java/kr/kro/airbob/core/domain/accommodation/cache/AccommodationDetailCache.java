@@ -24,8 +24,6 @@ import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheJitter;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
@@ -33,6 +31,7 @@ import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRe
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 숙소 상세 cache-aside 흐름을 조정하는 공개 진입점

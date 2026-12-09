@@ -17,9 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import org.springframework.core.io.ClassPathResource;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.Address;
@@ -32,6 +29,8 @@ import kr.kro.airbob.core.domain.reservation.HostReservationListProjection;
 import kr.kro.airbob.core.domain.reservation.Reservation;
 import kr.kro.airbob.core.domain.reservation.ReservationReady;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest
@@ -136,18 +135,18 @@ class ReservationResponseDtoTest {
 		assertThat(response.currency()).isEqualTo("KRW");
 
 		JsonNode json = objectMapper.readTree(objectMapper.writeValueAsString(response));
-		assertThat(json.path("status").asText()).isEqualTo("PAYMENT_PENDING");
+		assertThat(json.path("status").asString()).isEqualTo("PAYMENT_PENDING");
 		assertThat(json.path("payment_required").asBoolean()).isTrue();
 		assertThat(json.path("payment_allowed").asBoolean()).isTrue();
-		assertThat(json.path("hold_expires_at").asText()).isEqualTo("2026-08-25T03:15:00Z");
-		assertThat(json.path("server_time").asText()).isEqualTo("2026-08-25T03:00:00Z");
-		assertThat(json.path("check_in").asText()).isEqualTo("2026-09-01");
-		assertThat(json.path("check_out").asText()).isEqualTo("2026-09-03");
+		assertThat(json.path("hold_expires_at").asString()).isEqualTo("2026-08-25T03:15:00Z");
+		assertThat(json.path("server_time").asString()).isEqualTo("2026-08-25T03:00:00Z");
+		assertThat(json.path("check_in").asString()).isEqualTo("2026-09-01");
+		assertThat(json.path("check_out").asString()).isEqualTo("2026-09-03");
 		assertThat(json.path("guest_count").asInt()).isEqualTo(2);
 		assertThat(json.path("subtotal").asLong()).isEqualTo(200_000L);
 		assertThat(json.path("discount_amount").asLong()).isEqualTo(30_000L);
 		assertThat(json.path("amount").asLong()).isEqualTo(170_000L);
-		assertThat(json.path("currency").asText()).isEqualTo("KRW");
+		assertThat(json.path("currency").asString()).isEqualTo("KRW");
 	}
 
 	@Test
@@ -282,11 +281,11 @@ class ReservationResponseDtoTest {
 			.build();
 		JsonNode json = objectMapper.readTree(objectMapper.writeValueAsString(response));
 
-		assertThat(json.path("created_at").asText())
+		assertThat(json.path("created_at").asString())
 			.isEqualTo("2026-08-12T05:30:00.123456Z");
-		assertThat(json.path("check_in_date_time").asText())
+		assertThat(json.path("check_in_date_time").asString())
 			.isEqualTo("2026-08-20T15:00:00");
-		assertThat(json.path("time_zone_id").asText()).isEqualTo("America/New_York");
-		assertThat(json.path("status").asText()).isEqualTo("CANCELLATION_PENDING");
+		assertThat(json.path("time_zone_id").asString()).isEqualTo("America/New_York");
+		assertThat(json.path("status").asString()).isEqualTo("CANCELLATION_PENDING");
 	}
 }

@@ -12,10 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import org.springframework.core.io.ClassPathResource;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest

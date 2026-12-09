@@ -11,13 +11,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.review.response.ReviewResponseDto;
 import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistAccommodationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest
@@ -50,7 +49,7 @@ class UtcResponseJsonTest {
 
 	private void assertUtc(Object value, String fieldName, String camelCaseFieldName) {
 		JsonNode json = objectMapper.valueToTree(value);
-		assertThat(json.path(fieldName).asText()).isEqualTo("2026-08-12T05:30:00Z");
+		assertThat(json.path(fieldName).asString()).isEqualTo("2026-08-12T05:30:00Z");
 		assertThat(json.has(camelCaseFieldName)).isFalse();
 	}
 }

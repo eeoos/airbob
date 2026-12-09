@@ -41,8 +41,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.JsonFieldType;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationItem;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodationPage;
@@ -53,6 +51,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
+import tools.jackson.databind.ObjectMapper;
 
 @DisplayName("위시리스트 숙소 API")
 class WishlistAccommodationControllerTest extends ControllerDocsTest {

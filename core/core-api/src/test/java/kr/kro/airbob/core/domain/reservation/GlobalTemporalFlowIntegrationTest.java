@@ -39,7 +39,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -54,9 +54,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
-
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
@@ -90,6 +87,8 @@ import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 실제 MySQL·서비스·MVC 직렬화
@@ -159,7 +158,7 @@ class GlobalTemporalFlowIntegrationTest extends ContextTest {
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 	@Autowired
-	private ObjectMapper objectMapper;
+	private JsonMapper objectMapper;
 	@Autowired
 	private TimeZoneResolver timeZoneResolver;
 
@@ -182,7 +181,7 @@ class GlobalTemporalFlowIntegrationTest extends ContextTest {
 		mvc = MockMvcBuilders.standaloneSetup(commandController, guestController, hostController)
 			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
-			.setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper)).build();
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper)).build();
 	}
 
 	@AfterEach
@@ -360,7 +359,7 @@ class GlobalTemporalFlowIntegrationTest extends ContextTest {
 			.andExpect(jsonPath("$.data.nights").value(expected.nights()))
 			.andExpect(jsonPath("$.data.subtotal").value(nightlyPrice * expected.nights()))
 			.andReturn().getResponse().getContentAsString();
-		return objectMapper.readTree(response).path("data").path("quote_uid").asText();
+		return objectMapper.readTree(response).path("data").path("quote_uid").asString();
 	}
 
 	private String checkout(String quoteUid, GlobalTemporalCases.Stay expected, String key, String expectedStatus)
@@ -372,7 +371,7 @@ class GlobalTemporalFlowIntegrationTest extends ContextTest {
 			.andExpect(jsonPath("$.data.check_in").value(expected.checkIn().toString()))
 			.andExpect(jsonPath("$.data.check_out").value(expected.checkOut().toString()))
 			.andReturn().getResponse().getContentAsString();
-		return objectMapper.readTree(response).path("data").path("reservation_uid").asText();
+		return objectMapper.readTree(response).path("data").path("reservation_uid").asString();
 	}
 
 	private void assertOwnedLocalNights(Accommodation accommodation, long owner, GlobalTemporalCases.Stay expected,
@@ -395,9 +394,9 @@ class GlobalTemporalFlowIntegrationTest extends ContextTest {
 				.andExpect(jsonPath("$.data.time_zone_id").value(expected.zone()))
 				.andReturn().getResponse().getContentAsString();
 			JsonNode data = objectMapper.readTree(response).path("data");
-			assertThat(LocalDateTime.parse(data.path("check_in_date_time").asText()))
+			assertThat(LocalDateTime.parse(data.path("check_in_date_time").asString()))
 				.isEqualTo(expected.checkIn().atTime(expected.checkInTime()));
-			assertThat(LocalDateTime.parse(data.path("check_out_date_time").asText()))
+			assertThat(LocalDateTime.parse(data.path("check_out_date_time").asString()))
 				.isEqualTo(expected.checkOut().atTime(expected.checkOutTime()));
 		}
 		UserContext.set(new UserInfo(guest.getId()));

@@ -27,7 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
-import org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -42,8 +42,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
@@ -52,13 +50,14 @@ import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationRes
 import kr.kro.airbob.core.domain.payment.repository.PaymentOperationRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Testcontainers
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ImportAutoConfiguration(Jackson2AutoConfiguration.class)
+@ImportAutoConfiguration(JacksonAutoConfiguration.class)
 @Import({JpaAuditingConfiguration.class, QueryDslConfiguration.class, PaymentOperationQueryService.class,
 	PaymentOperationReader.class,
 	PaymentOperationReadQueryIntegrationTest.ReadTestConfiguration.class})
@@ -228,7 +227,7 @@ class PaymentOperationReadQueryIntegrationTest {
 	void matchesTheConfirmationContractConsumedByTheFrontend() throws Exception {
 		try (var input = new ClassPathResource("contracts/payment-operation-read.json").getInputStream()) {
 			for (var scenario : objectMapper.readTree(input)) {
-				setState(PaymentOperationStatus.valueOf(scenario.get("operation_status").asText()),
+				setState(PaymentOperationStatus.valueOf(scenario.get("operation_status").asString()),
 					PaymentOperationType.CONFIRM);
 				Statistics statistics = prepareMeasurement();
 				var detail = PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, OWNER_ID));

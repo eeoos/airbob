@@ -17,13 +17,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-
 import kr.kro.airbob.core.support.messaging.event.EventDescriptor;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEvent;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class JpaOutboxWriterTest {
@@ -42,8 +40,7 @@ class JpaOutboxWriterTest {
 	void appendsCanonicalOutboxMessage() {
 		JpaOutboxWriter writer = new JpaOutboxWriter(
 			repository,
-			new IntegrationEventCodec(JsonMapper.builder()
-				.addModule(new JavaTimeModule())
+			new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults()
 				.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 				.build()),
 			Clock.fixed(NOW, ZoneOffset.UTC));
@@ -84,8 +81,7 @@ class JpaOutboxWriterTest {
 		Instant nanosecondClock = Instant.parse("2026-08-17T08:00:00.123456789Z");
 		JpaOutboxWriter writer = new JpaOutboxWriter(
 			repository,
-			new IntegrationEventCodec(JsonMapper.builder()
-				.addModule(new JavaTimeModule())
+			new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults()
 				.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 				.build()),
 			Clock.fixed(nanosecondClock, ZoneOffset.UTC));

@@ -8,20 +8,21 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 class GrafanaDashboardConfigurationTest {
 
 	private static final Path DASHBOARD_DIRECTORY = Path.of("monitoring", "grafana", "dashboards");
-	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+	private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
 	@Test
 	void couponIssuanceDashboardContainsTheProductionMetrics() throws IOException {
 		JsonNode dashboard = readDashboard("airbob-coupon-issuance.json");
 
-		assertThat(dashboard.path("title").asText()).isEqualTo("Airbob - Coupon Issuance");
-		assertThat(dashboard.path("uid").asText()).isEqualTo("airbob-coupon-issuance");
+		assertThat(dashboard.path("title").asString()).isEqualTo("Airbob - Coupon Issuance");
+		assertThat(dashboard.path("uid").asString()).isEqualTo("airbob-coupon-issuance");
 		assertPrometheusDatasourcesUseProvisionedUid(dashboard);
 
 		String expressions = dashboard.findValues("expr").toString();
@@ -34,11 +35,11 @@ class GrafanaDashboardConfigurationTest {
 			.contains("result=\\\"success\\\"");
 
 		assertThat(expressions).doesNotContain("coupon_lock_", "coupon_lua_", "coupon_compensation_");
-		assertThat(dashboard.path("templating").path("list").findValuesAsText("name"))
+		assertThat(stringValues(dashboard.path("templating").path("list"), "name"))
 			.doesNotContain("strategy");
 		assertThat(expressions).doesNotContain("skip_composite", "skip_surrogate_rc");
 
-		List<String> links = dashboard.path("links").findValuesAsText("url");
+		List<String> links = stringValues(dashboard.path("links"), "url");
 		assertThat(links)
 			.contains("/d/spring_boot_21", "/d/airbob-query-count");
 	}
@@ -46,18 +47,18 @@ class GrafanaDashboardConfigurationTest {
 	@Test
 	void couponDashboardSeparatesFinalIssuancesFromAttemptsAndSharedPoolPressure() throws IOException {
 		JsonNode dashboard = readDashboard("airbob-coupon-issuance.json");
-		assertThat(panel(dashboard, "Successful issuance RPS").path("targets").get(0).path("expr").asText())
+		assertThat(panel(dashboard, "Successful issuance RPS").path("targets").get(0).path("expr").asString())
 			.contains("coupon_issue_duration_seconds_count", "result=\"success\"");
 		assertThat(panel(dashboard, "All-outcome issuance service RPS").path("targets").get(0)
-			.path("expr").asText()).contains("coupon_issue_duration_seconds_count").doesNotContain("result=");
+			.path("expr").asString()).contains("coupon_issue_duration_seconds_count").doesNotContain("result=");
 		assertThat(panel(dashboard, "DB attempt outcomes per second").path("targets").get(0)
-			.path("expr").asText()).contains("coupon_database_issue_duration_seconds_count", "strategy, result");
+			.path("expr").asString()).contains("coupon_database_issue_duration_seconds_count", "strategy, result");
 		assertThat(panel(dashboard, "Retryable conditions per second").path("targets").get(0)
-			.path("expr").asText()).contains("coupon_issue_retryable_total", "strategy, reason");
+			.path("expr").asString()).contains("coupon_issue_retryable_total", "strategy, reason");
 
 		for (JsonNode panel : dashboard.path("panels")) {
 			for (JsonNode target : panel.path("targets")) {
-				String expression = target.path("expr").asText();
+				String expression = target.path("expr").asString();
 				assertThat(expression).contains("environment=~\"$environment\"", "instance=~\"$instance\"");
 				if (expression.contains("hikaricp_")) {
 					assertThat(expression).contains("pool=~\"$pool\"").doesNotContain("strategy=");
@@ -87,7 +88,7 @@ class GrafanaDashboardConfigurationTest {
 
 	private JsonNode panel(JsonNode dashboard, String title) {
 		for (JsonNode panel : dashboard.path("panels")) {
-			if (title.equals(panel.path("title").asText()))
+			if (title.equals(panel.path("title").asString()))
 				return panel;
 		}
 		throw new AssertionError("Missing dashboard panel: " + title);
@@ -97,14 +98,14 @@ class GrafanaDashboardConfigurationTest {
 	void springBootStatisticsDashboardIsVendoredForFileProvisioning() throws IOException {
 		JsonNode dashboard = readDashboard("airbob-spring-boot-statistics.json");
 
-		assertThat(dashboard.path("title").asText()).isEqualTo("Spring Boot 3.x Statistics");
-		assertThat(dashboard.path("uid").asText()).isEqualTo("spring_boot_21");
-		assertThat(dashboard.path("description").asText())
+		assertThat(dashboard.path("title").asString()).isEqualTo("Spring Boot 3.x Statistics");
+		assertThat(dashboard.path("uid").asString()).isEqualTo("spring_boot_21");
+		assertThat(dashboard.path("description").asString())
 			.contains("grafana.com/grafana/dashboards/19004");
 		assertThat(dashboard.has("__inputs")).isFalse();
 		assertPrometheusDatasourcesUseProvisionedUid(dashboard);
 
-		List<String> titles = dashboard.findValuesAsText("title");
+		List<String> titles = stringValues(dashboard, "title");
 		assertThat(titles)
 			.contains("Basic Statistics", "JVM Statistics - Memory", "JVM Statistics - GC",
 				"Database Connection Pool HikariCP  Statistics", "HTTP Statistics", "Logback Statistics");
@@ -115,10 +116,10 @@ class GrafanaDashboardConfigurationTest {
 	void redisExporterDashboardIsVendoredForFileProvisioning() throws IOException {
 		JsonNode dashboard = readDashboard("airbob-redis.json");
 
-		assertThat(dashboard.path("title").asText())
+		assertThat(dashboard.path("title").asString())
 			.isEqualTo("Redis Dashboard for Prometheus Redis Exporter 1.x");
 		assertThat(dashboard.path("gnetId").asInt()).isEqualTo(763);
-		assertThat(dashboard.path("description").asText())
+		assertThat(dashboard.path("description").asString())
 			.contains("grafana.com/grafana/dashboards/763");
 		assertThat(dashboard.has("__inputs")).isFalse();
 		assertPrometheusDatasourcesUseProvisionedUid(dashboard);
@@ -131,7 +132,7 @@ class GrafanaDashboardConfigurationTest {
 			.contains("redis_keyspace_hits_total")
 			.contains("redis_evicted_keys_total");
 
-		List<String> variableQueries = dashboard.path("templating").findValuesAsText("query");
+		List<String> variableQueries = stringValues(dashboard.path("templating"), "query");
 		assertThat(variableQueries)
 			.contains("label_values(redis_up, namespace)")
 			.contains("label_values(redis_up{namespace=~\"$namespace\"}, instance)");
@@ -141,9 +142,9 @@ class GrafanaDashboardConfigurationTest {
 	void accommodationDetailCacheDashboardContainsApplicationCacheMetrics() throws IOException {
 		JsonNode dashboard = readDashboard("airbob-accommodation-detail-cache.json");
 
-		assertThat(dashboard.path("title").asText())
+		assertThat(dashboard.path("title").asString())
 			.isEqualTo("Airbob - Accommodation Detail Cache");
-		assertThat(dashboard.path("uid").asText())
+		assertThat(dashboard.path("uid").asString())
 			.isEqualTo("airbob-accommodation-detail-cache");
 		assertPrometheusDatasourcesUseProvisionedUid(dashboard);
 
@@ -157,7 +158,7 @@ class GrafanaDashboardConfigurationTest {
 			.contains("source=\\\"after_commit\\\"")
 			.contains("source=\\\"outbox\\\"");
 
-		assertThat(dashboard.findValuesAsText("title"))
+		assertThat(stringValues(dashboard, "title"))
 			.contains(
 				"DB offload ratio",
 				"Redis hit ratio",
@@ -168,13 +169,13 @@ class GrafanaDashboardConfigurationTest {
 				"DB load outcome RPS",
 				"Redis operation failure ratio");
 
-		assertThat(dashboard.path("links").findValuesAsText("url"))
+		assertThat(stringValues(dashboard.path("links"), "url"))
 			.contains(
 				"/d/airbob-redis?var-namespace=cache&var-instance=redis-cache",
 				"/d/spring_boot_21",
 				"/d/airbob-query-count");
 
-		assertThat(dashboard.path("templating").findValuesAsText("query"))
+		assertThat(stringValues(dashboard.path("templating"), "query"))
 			.contains("after_commit,outbox", "accommodation,image,review");
 	}
 
@@ -187,11 +188,16 @@ class GrafanaDashboardConfigurationTest {
 	private void assertPrometheusDatasourcesUseProvisionedUid(JsonNode dashboard) {
 		List<JsonNode> prometheusDatasources = dashboard.findValues("datasource").stream()
 			.filter(JsonNode::isObject)
-			.filter(datasource -> "prometheus".equals(datasource.path("type").asText()))
+			.filter(datasource -> "prometheus".equals(datasource.path("type").asString()))
 			.toList();
 
 		assertThat(prometheusDatasources).isNotEmpty();
 		assertThat(prometheusDatasources)
-			.allSatisfy(datasource -> assertThat(datasource.path("uid").asText()).isEqualTo("prometheus"));
+			.allSatisfy(datasource -> assertThat(datasource.path("uid").asString()).isEqualTo("prometheus"));
+	}
+
+	// Jackson 3의 findValuesAsString은 객체 값에서 실패, Jackson 2 때처럼 문자열 값만 모음
+	private static List<String> stringValues(JsonNode node, String fieldName) {
+		return node.findValues(fieldName).stream().filter(JsonNode::isString).map(JsonNode::asString).toList();
 	}
 }

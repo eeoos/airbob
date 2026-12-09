@@ -30,12 +30,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheJitter;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRedisClient;
+import tools.jackson.databind.json.JsonMapper;
 
 @Testcontainers
 @DisplayName("숙소 상세 캐시 동시성 통합 테스트")
@@ -68,7 +67,7 @@ class AccommodationDetailCacheConcurrencyIntegrationTest {
 		cache = new AccommodationDetailCache(
 			redisClient,
 			redissonClient,
-			new ObjectMapper().findAndRegisterModules(),
+			JsonMapper.builderWithJackson2Defaults().build(),
 			mock(AccommodationDetailCacheMetricRecorder.class),
 			new AccommodationDetailCacheJitter(),
 			new AccommodationDetailCacheProperties(

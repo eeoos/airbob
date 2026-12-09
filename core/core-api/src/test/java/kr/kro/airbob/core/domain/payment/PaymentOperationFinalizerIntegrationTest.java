@@ -53,8 +53,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
@@ -75,6 +73,7 @@ import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryReposi
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
 @DataJpaTest
@@ -882,8 +881,8 @@ class PaymentOperationFinalizerIntegrationTest {
 		}
 
 		@Bean
-		ObjectMapper finalizerTestObjectMapper() {
-			return new ObjectMapper().findAndRegisterModules();
+		JsonMapper finalizerTestObjectMapper() {
+			return JsonMapper.builderWithJackson2Defaults().build();
 		}
 
 		@Bean

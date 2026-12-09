@@ -37,13 +37,12 @@ import org.springframework.resilience.annotation.Retryable;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import kr.kro.airbob.client.toss.TossPaymentsClient;
 import kr.kro.airbob.core.domain.payment.gateway.ConfirmedPayment;
 import kr.kro.airbob.core.domain.payment.gateway.PaymentConfirmationFailureClassifier;
 import kr.kro.airbob.core.domain.payment.gateway.PaymentGatewayResult;
 import kr.kro.airbob.core.domain.payment.gateway.PaymentProviderCommand;
+import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("TossPaymentsAdapter tests")
 @ExtendWith(OutputCaptureExtension.class)
@@ -88,7 +87,8 @@ class TossPaymentsAdapterTest {
 			context.getEnvironment().getPropertySources().addFirst(
 				new MapPropertySource("payment-guard-test", Map.of("payment.toss.enabled", false)));
 			context.registerBean(
-				TossPaymentsClient.class, () -> new TossPaymentsClient(builder.build(), new ObjectMapper()));
+				TossPaymentsClient.class,
+				() -> new TossPaymentsClient(builder.build(), JsonMapper.builderWithJackson2Defaults().build()));
 			context.registerBean(
 				PaymentConfirmationFailureClassifier.class,
 				() -> new PaymentConfirmationFailureClassifier());
@@ -471,7 +471,7 @@ class TossPaymentsAdapterTest {
 
 	private TossPaymentsAdapter adapter(RestClient restClient, boolean enabled) {
 		return new TossPaymentsAdapter(
-			new TossPaymentsClient(restClient, new ObjectMapper()),
+			new TossPaymentsClient(restClient, JsonMapper.builderWithJackson2Defaults().build()),
 			new PaymentConfirmationFailureClassifier(),
 			enabled);
 	}

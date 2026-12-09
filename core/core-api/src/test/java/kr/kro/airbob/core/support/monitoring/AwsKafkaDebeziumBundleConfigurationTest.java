@@ -16,8 +16,9 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 class AwsKafkaDebeziumBundleConfigurationTest {
 
@@ -36,7 +37,7 @@ class AwsKafkaDebeziumBundleConfigurationTest {
 	private static final String KAFKA_BOOTSTRAP = "kafka.lab.airbob.internal:9092";
 	private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
 
-	private final ObjectMapper objectMapper = new ObjectMapper();
+	private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
 	@Test
 	void kafkaBundleExposesSeparateInternalAndVpcListenersWithJmxMonitoring() throws IOException {
