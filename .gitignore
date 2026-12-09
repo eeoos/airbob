@@ -83,6 +83,10 @@ jacoco.exec
 # 예전 작업 사본에 남은 비추적 파일이 커밋되지 않게 유지
 /load-test/fixtures/coupon-sessions.json
 /load-test/results/
+# 은퇴한 캐시 실험의 Prometheus 타깃(강제 종료 때 남음, monitoring/ 아래라 커밋되면 OCI 배포 대상)
+/monitoring/prometheus/targets/cache-experiment-*.json
+# 은퇴한 B 데이터셋 작업의 별도 ETL 저장소 체크아웃(커밋되면 gitlink)
+/.etl-global-b/
 
 # Gradle 빌드 정보
 .gradle/
