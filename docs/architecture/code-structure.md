@@ -12,7 +12,7 @@ airbob은 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 |---|---|
 | `core/core-api` | 유일한 실행 모듈이다. 애플리케이션 코드, 설정, Flyway 마이그레이션, Elasticsearch 인덱스 정의가 모두 여기에 있다 |
 | `support/monitoring` | actuator starter, Prometheus 레지스트리, `monitoring.yml`(프로필별 actuator 노출·probe·메트릭 태그·히스토그램) |
-| `support/logging` | `logging.yml`(프로필별 로그 레벨) |
+| `support/logging` | `logging.yml`(프로필별 로그 레벨, 활성 프로필 이름으로 고르는 logback 파일), `logback/logback-{dev,oci,aws,test}.xml`(traceId·spanId 열을 넣은 콘솔 패턴), OpenTelemetry 스타터(로그 상관관계만, 트레이스·메트릭은 내보내지 않음) |
 | `clients/client-slack` | Slack incoming webhook 전송(`SlackWebhookClient`). 2xx만 성공으로 보고, 실패는 URL·cause를 숨긴 `SlackWebhookException`으로 알린다 |
 | `clients/client-toss-payments` | Toss Payments 승인·취소·조회 전송(`TossPaymentsClient`), 응답 DTO, Basic 인증, 타임아웃. 4xx/5xx는 상태와 provider 코드만 담은 `TossPaymentsApiException`, 전송 실패는 cause 체인을 유지한 `RestClientException`으로 알린다 |
 | `clients/client-google-geocoding` | Google Geocoding 주소 조회 전송(`GoogleGeocodingClient`)과 응답 DTO(`GoogleGeocodeResponse`). 응답 `status`는 해석하지 않고 그대로 돌려주며, 전송 실패와 4xx/5xx는 Spring `RestClientException`으로 알린다 |
@@ -193,7 +193,7 @@ PR 17j 기준으로 core-api의 애플리케이션 코드는 모두 템플릿 �
 airbob/
 ├─ core/core-api        유일한 실행 모듈 (Presentation, Business, Implement, JPA 엔티티)
 ├─ support/monitoring   actuator, prometheus 의존성과 monitoring.yml
-├─ support/logging      logging.yml
+├─ support/logging      logging.yml, 프로필별 logback 설정, OpenTelemetry 스타터
 ├─ tests/api-docs       REST Docs 문서 테스트 도우미 (core-api 테스트만 의존)
 └─ clients/client-slack, clients/client-toss-payments, clients/client-google-geocoding, clients/client-aws-s3   외부 연동 전송 계층만 담당
 ```
