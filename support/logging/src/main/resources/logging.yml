@@ -1,4 +1,11 @@
-# Log levels per deployment profile.
+# 템플릿처럼 활성 프로필 이름으로 logback 파일을 고름(logback-dev·oci·aws·test)
+# 프로필을 여러 개 함께 켜면(보관 도구의 aws,performance-lab,test 등) 파일을 찾지 못해 기동 실패
+logging.config: classpath:logback/logback-${spring.profiles.active}.xml
+
+# OpenTelemetry 스타터의 OTLP 메트릭 내보내기 끔(기본 대상 localhost:4318, 메트릭은 Prometheus로 수집)
+management.otlp.metrics.export.enabled: false
+
+# 배포 프로필별 로그 수준
 
 ---
 spring.config.activate.on-profile: dev

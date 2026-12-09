@@ -80,5 +80,9 @@ class ApplicationServerStartupTest extends ContextTest {
 		assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains(ALLOWED_ORIGIN);
 		// 핸들러의 @CurrentMemberId 처리도 같은 401을 내므로 세션 필터가 거절했는지는 필터 로그로 확인
 		assertThat(output).contains("[SessionAuthFilter] 필수 인증 실패 (401): GET /api/v1/members/wishlists");
+		// 요청 처리 중 로그는 트레이싱이 MDC에 넣은 traceId·spanId를 logback 패턴의 열로 남김
+		assertThat(output.getOut()).containsPattern(
+			"(?m)^\\d{4}-\\d{2}-\\d{2}T[^|]+Z\\|[^|]+\\|[0-9a-f]{32},[0-9a-f]{16}\\|.*"
+				+ "\\[SessionAuthFilter\\] 필수 인증 실패 \\(401\\): GET /api/v1/members/wishlists$");
 	}
 }
