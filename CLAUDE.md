@@ -24,8 +24,11 @@ state. The README, `docs/` and `scripts/README.md` are written in Korean.
 The build is a multi-module Gradle project following team-dodn/spring-boot-java-template.
 `core/core-api` is the only executable module and still holds all application code and resources,
 including Flyway migrations. `support/monitoring` (`monitoring.yml`: actuator exposure, probes, metric
-tags) and `support/logging` (`logging.yml`: log levels) are imported by core-api's
-`spring.config.import`; readiness-group membership stays in core-api's `application*.yaml`.
+tags) and `support/logging` (`logging.yml`: log levels, and the `logback/logback-<profile>.xml` it selects
+by the single active profile; the OpenTelemetry starter for log trace correlation only, nothing exported)
+are imported by core-api's `spring.config.import`; readiness-group membership stays in core-api's
+`application*.yaml`. A new profile needs its own logback file, and the `test` profile sets `logging.config`
+in its test `application-test.yaml` because `@ActiveProfiles` does not change `spring.profiles.active`.
 `clients/*` modules hold only HTTP transport (no Spring beans of their own); core-api owns their
 properties, bean wiring, and the mapping of provider responses to domain outcomes.
 Versions live in `gradle/libs.versions.toml`. Build outputs stay at the
