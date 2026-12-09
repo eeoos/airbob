@@ -36,7 +36,7 @@ out/
 ### VS Code ###
 .vscode/
 
-# Spring Boot config files (all profiles)
+# Spring Boot 설정 파일(모든 프로필)
 **/src/main/resources/properties/env.properties
 
 .DS_Store
@@ -44,12 +44,12 @@ out/
 **/.DS_Store
 **/._.DS_Store
 
-# Logs
+# 로그
 *.log
 logs/
 **/logs/
 
-# Temporary files
+# 임시 파일
 *.tmp
 *.swp
 *.bak
@@ -61,41 +61,36 @@ Desktop.ini
 
 # Linux
 *~
-# Compiled class files
+# 컴파일된 클래스 파일
 *.class
 
-# Annotation processor cache
+# 어노테이션 처리기 캐시
 /.annotation-processor/
 
 # Maven
 target/
-# JaCoCo coverage reports
+# JaCoCo 커버리지 보고서
 jacoco.exec
 **/jacoco-report/
-# IDE-specific sensitive config
+# IDE별 민감 설정
 *.env
 *.local
 *.key
 *.pem
 **/http-client.private.env.json
 
-# Coupon load-test secrets and generated artifacts
-/load-test/fixtures/coupon-sessions.json
-/load-test/results/
-/monitoring/prometheus/targets/cache-experiment-*.json
-
-# Gradle build info (추가)
+# Gradle 빌드 정보
 .gradle/
 __pycache__/
 
-# Local implementation planning artifacts
+# 로컬 구현 계획 산출물
 /docs/plans/
 /docs/superpowers/
 
-# Static build output
+# 정적 빌드 산출물
 **/src/main/resources/static/
 
-# Flyway migration lock
+# Flyway 마이그레이션 잠금
 flyway_schema_history.lock
 
 ## 환경변수
@@ -104,16 +99,16 @@ flyway_schema_history.lock
 !.env.example
 !.env.*.example
 
-# Docker volumes (로컬 개발용)
+# Docker 볼륨(로컬 개발용)
 docker-volume/
 
-# Mock data
+# 목 데이터
 **/src/main/resources/mock-data/
 
-# Elasticsearch snapshot
+# Elasticsearch 스냅샷
 es-snapshot/
 
-# Terraform local/generated files (provider lock files stay committed)
+# Terraform 로컬·생성 파일(공급자 잠금 파일은 커밋 유지)
 **/.terraform/
 *.tfstate
 *.tfstate.*
@@ -131,22 +126,18 @@ override.tf.json
 **/*.auto.tfvars.json
 **/zz_backend.generated.tf
 **/backend.generated.hcl
-!/infra/aws/toolchain.env
 
-# Independent ETL checkout for the global dataset work (versioned in its own repository).
-/.etl-global-b/
-
-# Verified local Java runtimes
+# 검증한 로컬 Java 런타임
 .toolchains/
 
-# Local archives, private settings, and machine-specific development setup
+# 로컬 보관본, 비공개 설정, 기기별 개발 환경
 /.local/
 /docker-compose.override.yml
 /gradle.properties
 
-# Local README previews
+# 로컬 README 미리보기
 /README.preview.md
 /output/readme-design-preview/
 
-# Local Korean reference translation of CLAUDE.md
+# CLAUDE.md의 로컬 한국어 참고 번역
 /CLAUDE.ko.md
