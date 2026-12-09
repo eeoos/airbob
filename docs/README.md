@@ -26,7 +26,7 @@ API 문서는 컨트롤러 테스트(Spring REST Docs)가 실제 요청으로 �
 | 목적 | 문서 |
 |---|---|
 | 모듈·패키지 구조와 계층 규칙 | [코드 구조](architecture/code-structure.md) |
-| 템플릿 구조 이전 기록과 남은 선택 단계 | [이전 기록](architecture/migration-history.md) |
+| 템플릿 구조 이전 기록과 템플릿 차이별 결정 | [이전 기록](architecture/migration-history.md) |
 | 포매팅·import 규칙과 강제 장치 | [코딩 컨벤션](development/coding-convention.md) |
 | AI가 만든 변경의 검증 장치와 사례 | [AI 변경 검증](development/ai-change-verification.md), [AI 코드 리뷰 기준](development/code-review.md), [AI 리뷰 기록](development/ai-review-log.md) |
 | 로컬 SQL 확인·쿼리 수 관측 | [SQL 추적과 모니터링](operations/query-count-monitoring.md) |

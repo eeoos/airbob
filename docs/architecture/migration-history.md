@@ -1,7 +1,7 @@
 # 템플릿 구조 이전 기록
 
 airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spring-boot-java-template)의 구조로 옮긴 과정의 기록이다.
-이전은 PR 1~18로 끝났다(2026-11-24). 각 PR은 동작을 바꾸지 않는 구조 변경으로 끝내고 따로 검증할 수 있게 나눴다. 지금 구조와 규칙은 [코드 구조](code-structure.md)가 기준이고, 이 문서는 경과와 남은 선택 단계만 담는다.
+이전은 PR 1~18로 끝났다(2026-11-24). 각 PR은 동작을 바꾸지 않는 구조 변경으로 끝내고 따로 검증할 수 있게 나눴다. 지금 구조와 규칙은 [코드 구조](code-structure.md)가 기준이고, 이 문서는 경과와 템플릿과의 차이에 대한 결정만 담는다.
 
 ## ArchUnit 동결 위반의 변화
 
@@ -115,7 +115,7 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 | 17j | 마무리: ArchUnit의 레거시 패키지 참조와 엄격 규칙의 `allowEmptyShould` 정리, 현재 상태·목표 구조·CLAUDE.md 갱신 | 동결 저장소 | 완료 |
 | 18 | S3 전송을 `clients/client-aws-s3`로 분리(17i와 같은 방식). 업로드·삭제는 모듈의 `S3StorageClient`로, 쓰기 허용·키 이름·CloudFront URL 변환은 `S3ImageUploader`에 | 이미지 업로드·삭제 동작 불변 | 완료 |
 | 이후 | Spring REST Docs 전환과 `tests/api-docs` 모듈. springdoc 스냅샷 태스크, `ApiDocumentationTest`, `api-docs.md`, CI scope를 대체한다 | 문서는 JAR의 `static/docs`로 옮겨 `/docs/index.html`로 제공한다. 스냅샷이 잡던 요청 입력 목록은 `ApiDocumentationCoverageTest`가 핸들러 매개변수와 스니펫을 비교해 잡는다 | 완료 |
-| 선택 | `core-enum`과 `storage/db-core`로 엔티티 분리. 분리 전에 목표를 먼저 정한다(아래 "엔티티 분리 방식") | 마이그레이션의 JAR 경로 계약 | |
+| 선택 | `core-enum`과 `storage/db-core`로 엔티티 분리. 분리 전에 목표를 먼저 정한다 | 마이그레이션의 JAR 경로 계약 | 하지 않음(2026-12-09 사용자 결정). 엔티티는 상태 전이 로직을 가진 도메인 모델로 core-api에 남는다. 검토한 방식과 이유는 아래 "엔티티 분리 결정" |
 | 이후 | 예외를 템플릿의 `CoreException`·`ErrorType`으로 통합. `ErrorType`과 코드 이름 enum `ErrorCode`(E1), `ErrorType`의 `LogLevel`(로그 정책)과 `CoreException`·`ApiControllerAdvice`(E2), `BaseException`을 상속한 도메인 예외 클래스 85개를 합치고 `BaseException`과 쓰이지 않던 Toss 예외·처리기를 삭제(E2에서 support 예외 6개, E3~E7에서 도메인별로) | 응답 JSON·오류 코드·HTTP 상태·메시지 불변(REST Docs 결과물을 main과 비교). 로그는 E2부터 상태별 `LogLevel` | 완료(#259~#265. E3에서 member·auth·commoncode·wishlist·review·settlement·search 24개, E4에서 accommodation·image 15개, E5에서 coupon 13개, E6에서 reservation 22개, E7에서 payment 5개를 옮김) |
 | 이후 | 응답 형식을 템플릿의 `ApiResponse`(`result`, `ErrorMessage{code, message, data}`)로(E8). null인 `data`·`error`도 키로 남기고, 필드 오류는 입력 검증·숙소 게시 검증 모두 `error.data`의 `[{field, reason}]` 목록. `error.status`와 거절 값 되돌려 주기는 삭제 | 프론트엔드 계약 변경이라 프론트엔드가 두 형식을 먼저 받게 배포한 뒤 바꾸고, 옛 형식 처리는 그 뒤에 지운다. REST Docs 결과물은 응답 봉투 필드와 응답 예시만 바뀐다 | 완료(#266) |
 | 차이 | Spring Boot·Java·Gradle 버전. 템플릿은 Boot 4.1.0, Java 25, Gradle 9.5.1이고 airbob은 Boot 4.1.3, Java 25, Gradle 9.9.3이다 | Jackson 3(`tools.jackson`) 전환, Spring Cloud AWS·QueryDSL·Redisson·Spotless·ArchUnit 같은 의존성의 호환 | 완료(2026-12-06 결정, Boot 4 트랙 B1~B7). 템플릿대로 따로 트랙으로 했다. Boot는 4.1.3으로 올렸다(#277, 4.1 줄의 최신 패치). Gradle은 9.9.3(B4), Java는 Temurin 25.0.5.1(B5)로 올렸다. 테스트 JVM에는 Mockito를 `-javaagent`로 붙이고, TimeShape의 `zstd-jni`가 부르는 네이티브 라이브러리 적재(JEP 472)는 실행 jar 매니페스트의 `Enable-Native-Access: ALL-UNNAMED`로 허용한다. Jackson은 3(`tools.jackson` 3.1.8)으로 옮기고 `spring-boot-jackson2`를 뺐다(B6). 응답 JSON 계약을 지키려고 자동 설정 매퍼는 `spring.jackson.use-jackson2-defaults`, 직접 만드는 매퍼는 `JsonMapper.builderWithJackson2Defaults()`에서 시작한다. 런타임에는 ES 클라이언트(`elasticsearch-java`)가 쓰는 Jackson 2 `databind`와, ES 클라이언트·TimeShape가 쓰는 Jackson 2 `core`가 전이 의존성으로 남는다. Boot 3.5의 OSS 지원이 2026-06-30에 끝났다. 대상이 0개인 태그 태스크(`developTest`, client·api-docs 모듈의 `contextTest`)는 Gradle 9.9.3에서도 실패하지 않아(JUnit 태그 조건을 필터로 봐서 `failOnNoDiscoveredTests`에 걸리지 않음) 설정을 더하지 않았다(#273 Claude 리뷰의 확인 항목, 2026-12-08 실측). Gradle 9가 기본으로 만드는 재현 가능 아카이브도 그대로 따른다. jar 항목 시각은 1980-02-01로 고정되지만, Spring은 jar 안 정적 파일(`/docs/index.html`)의 `Last-Modified`에 바깥 jar 파일의 시각을 써서 응답은 바뀌지 않는다(2026-12-08 실측, #254 재리뷰의 확인과 같음). Gradle 10에서 지워질 `StartParameter.isConfigurationCacheRequested` 경고는 Asciidoctor 플러그인 4.0.5(Plugin Portal 최신)의 `grolifant80`이 내며, Gradle 10으로 올리기 전에 다시 본다 |
@@ -136,19 +136,30 @@ airbob을 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 | 차이 | 비동기 설정. 템플릿은 `AsyncConfig`(`@EnableAsync`, 스레드 풀)와 `AsyncExceptionHandler`(`LogLevel`로 로그)를 둔다 | - | 하지 않음. `@Async`를 쓰는 곳이 없다. 생기면 함께 둔다 |
 | 차이 | 실행 프로필과 앱 설정. 템플릿은 local(H2, 네트워크 없이 개발)·local-dev·dev·staging·live 프로필, `spring.web.resources.add-mappings: false`, Tomcat 스레드 값을 둔다. airbob은 dev(로컬 Compose)·oci(운영) 프로필이다 | - | 하지 않음. 배포 환경이 다르고, `FOR UPDATE NOWAIT` 같은 MySQL 전용 쿼리를 써서 H2 프로필이 맞지 않으며, API 문서(`/docs/index.html`)를 정적 리소스로 제공해 리소스 매핑이 필요하다 |
 
-"차이" 행은 2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조한 결과다. 같은 날 항목마다 템플릿대로 할지 정했다. "예정"은 템플릿대로 하기로 정한 차이, "완료"는 템플릿대로 바꿔 더는 차이가 아닌 항목(바꾼 PR 번호를 함께 적음), "하지 않음"은 이유가 있어 남기는 차이, "미정"은 아직 정하지 않은 차이(Sentry)다. 엔티티 분리(위 "선택" 행)도 템플릿의 `storage/db-core`가 `BaseEntity`와 데이터소스·JPA 설정(`storage.datasource.core`, `db-core.yml`)까지 갖는다는 점을 함께 본다.
+"차이" 행은 2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조한 결과다. 같은 날 항목마다 템플릿대로 할지 정했다. "예정"은 템플릿대로 하기로 정한 차이, "완료"는 템플릿대로 바꿔 더는 차이가 아닌 항목(바꾼 PR 번호를 함께 적음), "하지 않음"은 이유가 있어 남기는 차이, "미정"은 아직 정하지 않은 차이(Sentry)다.
 
-권장 순서는 S3 모듈 분리(PR 18) → REST Docs 전환(이후) → 필요가 생기면 엔티티 분리다. S3 분리는 작고 독립적이고, REST Docs 전환은 다른 항목과 서로 의존하지 않는다.
-엔티티 분리는 가장 크고 경로 계약을 바꾸므로 목표가 생길 때 한다.
+권장 순서는 S3 모듈 분리(PR 18) → REST Docs 전환(이후) → 필요가 생기면 엔티티 분리였다. 앞의 둘은 끝났고, 엔티티 분리는 검토한 끝에 하지 않기로 했다(아래).
 
-### 엔티티 분리 방식
+### 엔티티 분리 결정
 
-- **엔티티를 한 모듈로 옮기기만 하는 경우**: 모든 엔티티가 `storage/db-core`에 함께 있으므로 `Payment.reservation`, `Reservation.accommodation` 같은 연관관계를 그대로 둘 수 있다.
-  다만 엔티티의 상태 전이 로직도 함께 옮겨져 저장 모듈이 도메인 로직을 갖게 되므로, 템플릿의 의도(storage는 영속성만)와 맞지 않고 얻는 것이 적다.
-- **다른 애그리거트를 ID로 참조하도록 바꿔야 하는 경우**: 아래 두 방식에서만 필요하다.
-  - 템플릿처럼 엔티티(저장 모델)와 도메인 모델을 나눌 때. 순수 도메인 객체는 지연 로딩으로 다른 애그리거트를 따라갈 수 없으므로 ID를 들고, 필요하면 그 도메인의 Reader로 읽는다.
-  - 도메인별로 모듈을 나눌 때(예: payment 모듈). 다른 모듈의 엔티티와 연관관계를 맺으면 그 모듈에 컴파일 의존이 생기므로 ID로 끊는다.
-- 동결로 남긴 reservation ↔ payment 순환([코드 구조](code-structure.md)의 "reservation의 경계")도 이 두 방식 중 하나를 택할 때 함께 정리한다.
+2026-12-09에 템플릿의 엔티티 분리를 하지 않기로 정했다(사용자 결정).
+
+- 엔티티는 상태 전이 로직을 가진 도메인 모델로 core-api의 `core.domain.<도메인>`에 남는다.
+- `core/core-enum`·`storage/db-core` 모듈은 만들지 않는다.
+- 템플릿의 `storage/db-core`가 갖는 `BaseEntity`와 데이터소스·JPA 설정(`storage.datasource.core`, `db-core.yml`)도 core-api에 남는다.
+
+검토 당시(main `81900cca`) 엔티티는 29개(도메인 28개, outbox 1개)였고, 도메인 엔티티 사이 연관관계 19개 중 10개가 도메인 경계를 넘었다.
+템플릿 예제에는 엔티티(getter만)와 도메인 레코드만 있고 둘을 잇는 코드가 없다. 그래서 템플릿을 따르기만 해서는 엔티티와 도메인 모델을 어떻게 변환할지 정해지지 않는다.
+
+| 방식 | 하는 일 | 판단 |
+|---|---|---|
+| 옮기기만 | 엔티티·Repository·`BaseEntity`·JPA 설정을 `storage/db-core`로, enum을 `core-enum`으로 옮긴다. 모든 엔티티가 한 모듈에 있으므로 연관관계는 그대로 둔다 | 상태 전이 로직까지 저장 모듈로 옮겨져 템플릿의 의도(storage는 영속성만)와 맞지 않는다. 운영 Flyway가 마운트하는 마이그레이션 경로 계약이 바뀌는데, 얻는 것은 ArchUnit이 이미 막는 엔티티의 DTO·service 의존을 컴파일로 막는 정도다 |
+| 저장 모델과 도메인 모델 분리 | 엔티티는 저장 모델로만 두고, 상태 전이는 core-api의 도메인 모델로 옮겨 서로 변환한다. 순수 도메인 객체는 지연 로딩으로 다른 애그리거트를 따라갈 수 없으므로 ID를 들고, 필요하면 그 도메인의 Reader로 읽는다 | 풀려던 문제가 거의 남지 않았는데(아래) 위험은 잠금 경로에 몰린다. 변경 감지와 1차 캐시가 없어져, 잠가 읽은 뒤 변환·변경·되돌려 저장하는 과정을 한 곳이라도 빠뜨리면 변경이 사라진다. `FOR UPDATE NOWAIT`·`FOR SHARE` 같은 MySQL 전용 쿼리를 쓰고 MySQL이 재고의 기준이라, JPA에서 독립해 얻는 것도 없다 |
+| 도메인별 모듈 | payment 모듈처럼 도메인마다 모듈을 둔다. 다른 모듈의 엔티티와 연관관계를 맺으면 그 모듈에 컴파일 의존이 생기므로 ID로 끊는다 | 개발자 한 명, 배포 단위 하나다. 결제와 예약이 한 트랜잭션의 잠금 순서로 묶여 있어 모듈로 나눠도 포트로 다시 이어야 한다 |
+
+- **풀려던 문제**: 이 분리가 풀려던 경계 문제는 도메인 이전(PR 7a~18)으로 거의 풀렸다. 동결 위반 중 다른 도메인의 Repository 사용과 엔티티의 DTO·service 의존은 0이고, 남은 것은 reservation ↔ payment 순환 간선 2개뿐이다(위 "ArchUnit 동결 위반의 변화").
+- **남은 순환**: 이 순환은 엔티티 연관관계가 아니라, 예약 상세가 결제 테이블을 left join하는 조회에서 생긴다([코드 구조](code-structure.md)의 "reservation의 경계"). 그래서 어느 방식을 택해도 따로 고쳐야 하고, 지금처럼 동결로 둔다(2026-12-09 사용자 결정).
+- **다시 볼 조건**: 결제를 별도 서비스로 떼어 내거나 여러 사람이 도메인을 나눠 맡게 되면, 도메인별 모듈을 payment부터 다시 검토한다.
 
 ### 도메인 이전 레시피 (wishlist 파일럿에서 확정, PR 7a~7c)
 

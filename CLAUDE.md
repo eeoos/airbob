@@ -37,7 +37,9 @@ repository root (`build/libs/airbob.jar`) because deployment and CI read them th
 All application code is in the template layout: `core.api` (`controller.v1.<domain>`, `config`,
 `security`), `core.domain.<domain>`, and `core.support`. The layering rules and Business inputs and outputs
 (domain records) are in `docs/architecture/code-structure.md`; follow it when adding or moving code. The finished
-migration and its remaining optional steps are in `docs/architecture/migration-history.md`.
+migration and the decision on each template difference are in `docs/architecture/migration-history.md`. JPA
+entities stay in core-api as domain models with their state-transition logic; they are not split into
+`core-enum`/`storage/db-core` (decided 2026-12-09).
 
 ArchUnit tests in `core/core-api/src/test/java/kr/kro/airbob/architecture` enforce the layer rules
 strictly for `kr.kro.airbob.core..` and freeze legacy violations (cross-domain repository use,

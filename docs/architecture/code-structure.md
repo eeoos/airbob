@@ -4,7 +4,7 @@ airbob은 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 모듈 구조와 계층 구조를 따른다. 이 문서는 지금의 모듈, 도메인 경계, 패키지, 계층과 의존 규칙을 설명한다.
 
 - 이름·설계·테스트 규칙은 [코딩 컨벤션](../development/coding-convention.md)에 있다.
-- 템플릿 구조로 옮겨 온 과정(PR 1~18), REST Docs 전환과 남은 선택 단계(엔티티 분리)는 [이전 기록](migration-history.md)에 있다.
+- 템플릿 구조로 옮겨 온 과정(PR 1~18), REST Docs 전환과 엔티티 분리 결정(하지 않음)은 [이전 기록](migration-history.md)에 있다.
 
 ## 모듈과 도메인 경계
 
@@ -43,10 +43,10 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
 | `common.dto`(`ApiResponse`, `ErrorResponse`) | `core.support.response` (응답 형식 전환에서 `ErrorResponse`는 템플릿의 `ErrorMessage`로 바뀌어 `core.support.error`로 옮겨졌다) |
 | `cursor.*` | `core.support.cursor.*` |
 | `common.context`(`UserContext`, `UserInfo`) | `core.support.context` (PR 17d. 이력 엔티티가 읽으므로 `core.api.security`가 아니라 support에 둔다) |
-| `common.domain.BaseEntity`, `common.history.*` | `core.support.persistence`, `core.support.persistence.history` (PR 17d. 템플릿은 `storage.db.core`에 두며, 엔티티를 storage/db-core로 옮기는 선택 단계에서 함께 옮긴다) |
+| `common.domain.BaseEntity`, `common.history.*` | `core.support.persistence`, `core.support.persistence.history` (PR 17d. 템플릿은 `storage.db.core`에 두지만, 엔티티를 storage/db-core로 나누지 않기로 해 core-api에 남는다) |
 | `common.monitoring`(쿼리 수 측정, 로컬 SQL 추적) | `core.support.monitoring` (PR 17d) |
 | `common.validation` | `core.support.validation` (PR 17d) |
-| `config`(앱 설정), `config.apidocs` | `core.api.config`, `core.api.config.apidocs`(R11b에서 삭제) (PR 17e. 템플릿의 `core.api.config` 자리. JPA 설정은 템플릿에서 storage/db-core에 있으나 엔티티와 함께 선택 단계에서 옮긴다) |
+| `config`(앱 설정), `config.apidocs` | `core.api.config`, `core.api.config.apidocs`(R11b에서 삭제) (PR 17e. 템플릿의 `core.api.config` 자리. JPA 설정은 템플릿에서 storage/db-core에 있으나, 엔티티를 나누지 않기로 해 함께 core-api에 남는다) |
 | `config.AccommodationDetailRedisConfig`·`AccommodationDetailRedisProperties` | `core.domain.accommodation.cache.config` (PR 17e. 숙소 상세 캐시 전용 Redis라 도메인이 자기 설정을 갖는다. 설정 클래스는 이름 규칙 PR에서 `AccommodationDetailRedisConfiguration`이 됐다) |
 | `messaging.event`, `messaging.outbox`, `messaging.infrastructure.kafka` | `core.support.messaging.event`, `.outbox`, `.kafka` (PR 17f. 모든 도메인이 쓰는 기술 인프라이고 도메인에 의존하지 않는다. 배포·스크립트 계약 테스트는 `core.support.messaging.infrastructure`) |
 | `messaging.alert` | `core.domain.operatoralert` (PR 17g. 수동 확인·DLT 사고를 Slack까지 전달하는 업무 기능이라 도메인으로 둔다. `application`은 도메인 루트로, `event`·`infrastructure.{kafka,outbox,slack}`·`monitoring`은 하위 패키지로) |
@@ -196,10 +196,10 @@ airbob/
 └─ clients/client-slack, clients/client-toss-payments, clients/client-google-geocoding, clients/client-aws-s3   외부 연동 전송 계층만 담당
 ```
 
-앞으로 생길 수 있는 모듈(엔티티 분리의 `core/core-enum`·`storage/db-core`)은 [이전 기록의 PR 로드맵](migration-history.md#pr-로드맵)에 있다.
+템플릿의 `core/core-enum`·`storage/db-core` 모듈은 두지 않는다. 엔티티를 나누지 않기로 했기 때문이다([이전 기록의 엔티티 분리 결정](migration-history.md#엔티티-분리-결정)).
 
 - 외부 시스템의 응답을 어떻게 해석하는지는 core-api가 맡는다. 예를 들어 결제 결과 분류와 운영 알림 재시도 의미가 여기에 해당한다. client 모듈은 HTTP 요청과 응답 매핑만 맡는다.
-- JPA 엔티티는 상태 전이 로직을 가진 도메인 모델이다. 그래서 당분간 core-api에 둔다.
+- JPA 엔티티는 상태 전이 로직을 가진 도메인 모델이다. 그래서 core-api에 둔다.
 
 ### core-api 패키지
 
@@ -305,7 +305,7 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 
 2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조하고, 항목마다 템플릿대로 할지 정했다. 이 절은 지금 코드가 템플릿과 다른 점과 그 이유를 적는다. 항목별 상태(예정·완료·하지 않음·미정)는 [이전 기록](migration-history.md#pr-로드맵)의 "차이" 행에 있다.
 
-- **엔티티를 core-api의 도메인 모델로 유지한다.** 템플릿은 엔티티를 storage 모듈에 두고 별도 도메인 모델로 변환한다. airbob은 엔티티의 상태 전이 로직, 도메인 간 연관관계, `FOR UPDATE NOWAIT` 쿼리가 많아서 이 분리를 선택 단계로 미룬다. 그래서 `core-enum`과 `storage/db-core` 모듈도 없고, `BaseEntity`와 데이터소스·JPA 설정은 core-api에 있다.
+- **엔티티를 core-api의 도메인 모델로 유지한다.** 템플릿은 엔티티를 storage 모듈(`storage/db-core`)에 두고, core-api의 도메인 계층은 도메인 레코드를 쓴다. airbob은 엔티티가 상태 전이 로직을 갖고, 결제·예약·재고가 한 트랜잭션의 잠금 순서로 묶여 있어 나누지 않기로 했다(2026-12-09. 검토한 방식과 이유는 [이전 기록의 엔티티 분리 결정](migration-history.md#엔티티-분리-결정)). 그래서 `core-enum`과 `storage/db-core` 모듈이 없고, `BaseEntity`와 데이터소스·JPA 설정은 core-api에 있다.
 - **버전은 `gradle/libs.versions.toml`로 관리한다.** `gradle.properties`는 git에 올리지 않는 로컬 JDK 설정 파일이기 때문이다.
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지하고, client 모듈은 HTTP 전송만 맡는다.** 템플릿의 client 모듈은 스스로 Spring 빈과 설정 yml을 갖고 응답을 클라이언트 모델로 바꾼다. airbob은 설정·빈 연결과, 결과를 도메인 결과로 바꾸는 판단(결제 실패 분류 등)을 core-api 어댑터에 둔다.
 - **코드 모양은 [코딩 컨벤션](../development/coding-convention.md)을 따른다.** 템플릿의 spring-javaformat 대신 네이버 Java 컨벤션을 Spotless로 강제한다. 템플릿과 달리 Lombok(`@RequiredArgsConstructor`, `@Slf4j`, `@Getter`)을 쓴다.
