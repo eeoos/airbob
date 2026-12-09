@@ -3,13 +3,12 @@ paths:
   - ".github/**/*"
   - "scripts/**/*"
   - "infra/**/*"
-  - "load-test/**/*"
+  - "docker/**/*"
   - "docker-compose*.yml"
-  - "Makefile"
   - "monitoring/**/*"
 ---
 
-# Deployment, CI/CD, and the archived AWS performance lab
+# Deployment, CI/CD, and the retired AWS performance lab
 
 ## CI/CD
 
@@ -18,14 +17,19 @@ paths:
   main run and deploy the resulting image digest.
 - `scripts/ci/scope.py` selects checks from the exact Git diff; `scripts/ci/test_scope.py` covers
   the classification.
-- `scripts/README.md` identifies deployment, dataset, and archived tools. OCI CD and asset sync
-  include only the five named deployment/operations scripts; local dataset and archived tools
-  must not trigger an OCI deployment or be copied to its deployment directory.
+- `scripts/README.md` identifies the deployment and CI tools. OCI CD and asset sync include only the
+  five named deployment/operations scripts; any other script must not trigger an OCI deployment or
+  be copied to its deployment directory.
 - `bootJar` packages the REST Docs HTML as `/docs/index.html` and fails without it. Its AsciiDoc source
   (`core/core-api/src/docs/`) deploys like main code; a change to only REST Docs tests, snippet templates,
   or `tests/*` modules (build files included) does not deploy, and its documentation ships with the next deployment.
-- `scripts/ci/contracts.py` runs in the `scope` job and fails CI when an archived `load-test/` file no
-  longer matches `load-test/archive-source.json` or an applied Flyway migration is edited or deleted.
+- `scripts/ci/contracts.py` runs in the `scope` job and fails CI when an applied Flyway migration is
+  edited or deleted. `scripts/ci/test_workflows.py`, also in the `scope` job, keeps every GitHub Action
+  pinned by a full commit SHA, `CI result` requiring every selected check, and CD deploying the tested
+  JAR and the published image digest while the OCI job reads GHCR only with the workflow token.
+- The `infrastructure` job runs `docker/mysql/tests/init-script-test.sh` against the MySQL init script.
+  Keep that test outside `docker/mysql/init`: MySQL runs every script in that directory when it
+  initializes a data directory.
 - `scripts/ci/commit_messages.py` runs in the `scope` job on pull requests only and fails CI when a
   non-merge commit in `base..head` breaks the subject format of the commit message rule in
   `docs/development/coding-convention.md`.
@@ -64,26 +68,23 @@ paths:
 
 ## OCI deployment
 
-- OCI deployment is independent from the AWS experiment. AWS app publication is an explicit manual
-  workflow; do not add it back to the OCI deployment path.
+- The application base image is the `APP_BASE_IMAGE` default in `docker/app/Dockerfile`; CD passes no
+  build argument. Every deployed Dockerfile pins its base images by digest through `ARG` defaults
+  declared before the first `FROM` (`OciDeploymentContractTest`).
 - `scripts/deploy-oci.sh` stops nginx and the app, starts infrastructure, runs the
   reservation-inventory preflight, creates topics (`kafka-topic-init` → `init-topics.sh`), stops
   Debezium, applies Flyway, restarts Debezium and registers the connector
   (`debezium-connector-init` → `register-connector.sh`), then starts the connector monitor, app, and
   nginx. Keep these gates and their order. Runbook: `docs/operations/oci-deployment-runbook.md`.
 
-## Archived AWS performance lab
+## Retired AWS performance lab
 
-- App performance measurement ended on 2026-10-17. The application has no experiment profiles or
-  comparison APIs; do not restore them or add archived runners back to CI.
-- Preserve historical load-test scripts, fixtures, and guides under `load-test/` as evidence of
-  measurement methodology; their original versions and hashes are recorded in
-  `load-test/archive-source.json`. Reproduction needs the app/image/dataset recorded in each result.
-- Preserved AWS resource-management tools target their compatible digest-pinned historical images
-  and immutable datasets. The V27 launcher pins Flyway explicitly; do not substitute the current
-  application image or silently migrate a recorded dataset.
-- AWS infrastructure and immutable image assets live under `infra/aws/`. Keep image references
-  digest-pinned, secrets out of the repository and rendered bundles, and ECR publication
-  authenticated through GitHub OIDC.
-- See `docs/operations/aws-performance-lab.md` and `infra/aws/bundles/README.md` before changing
-  experiment topology or image publication.
+- App performance measurement ended on 2026-10-17. The AWS lab, the B dataset tools, and the
+  `load-test/` scripts were retired on 2026-12-09 and live only in the tag `archive/aws-lab-20261209`
+  (`fc1ed6a7`). Reproduce a result from that tag with the app, image, and dataset recorded in it. Do
+  not restore experiment profiles, comparison APIs, archived runners, or their CI jobs.
+- `infra/aws/foundation` and `infra/aws/dns` stay frozen. The foundation state owns the public hosted
+  zone of `airbob.cloud`, the production DNS, along with lab-era persistent resources. They have no CI
+  checks, and their helper scripts are in the tag. Do not apply them or delete the hosted zone; replace
+  them with a DNS-only root when the AWS account is cleaned up.
+- Performance results stay in `docs/performance/`; links to the retired tools point at the tag commit.

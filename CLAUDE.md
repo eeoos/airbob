@@ -77,7 +77,7 @@ directly, even if you have not opened a matching file yet.
 | `messaging.md` | Outbox, Debezium, Kafka topics and listeners, DLT, operator alerts |
 | `search.md` | Search snapshot rebuild, indexing, alias |
 | `cache.md` | Accommodation detail cache and its dedicated Redis |
-| `deploy-ci.md` | CI/CD, OCI deployment gates, archived AWS performance lab |
+| `deploy-ci.md` | CI/CD, OCI deployment gates, the retired AWS performance lab and the frozen DNS Terraform |
 | `database.md` | Flyway migrations, roll-forward rules, migration notes |
 | `api-docs.md` | REST Docs tests and AsciiDoc, API guides, the published `/docs/index.html` |
 | `java-conventions.md` | Java naming, design and test rules that only review checks (any Java source) |

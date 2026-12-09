@@ -43,16 +43,12 @@ guard and do not infer inventory ownership without a separately reviewed backfil
 - OCI runs the reviewed `reservation-inventory-cutover-preflight` container after stopping the
   old app and before the Flyway container. Its zero-data gate runs only while the inventory table
   is absent; timezone validation remains active on every deployment.
-- AWS performance labs accept only an immutable V27 dataset and schema fingerprint. The dataset
-  producer applies V1–V27 to an empty schema before it inserts ETL fixtures; bootstrap verifies
-  the inventory table, exact zero-row contract, and published-timezone shape before app startup.
-  Because this is a read-only search/cache lab, `performance-lab` disables inventory startup,
-  rolling seed, and retention. Its traffic allowlist excludes reservation mutations and any
-  accidental inventory-dependent call fails closed with HTTP 503 / `R026`.
-- Normal AWS and OCI application profiles reject disabled startup or rolling seed during context
-  initialization. Setting the property to false cannot open readiness outside `test` and
-  `performance-lab`. Their application readiness opens only after the full timezone and
-  booking-horizon check succeeds.
+- The OCI application profile rejects disabled startup or rolling seed during context
+  initialization. Setting the property to false cannot open readiness outside `test`. Readiness
+  opens only after the full timezone and booking-horizon check succeeds.
+- The retired AWS performance lab (tag `archive/aws-lab-20261209`) accepted only an immutable V27
+  dataset and ran a read-only `performance-lab` profile without inventory startup; that path no
+  longer exists in this repository.
 
 These controls assume writer credentials and alternate deployment paths are operationally
-restricted. Neither environment claims that the V25 SQL guard alone provides writer fencing.
+restricted. The V25 SQL guard alone does not provide writer fencing.
