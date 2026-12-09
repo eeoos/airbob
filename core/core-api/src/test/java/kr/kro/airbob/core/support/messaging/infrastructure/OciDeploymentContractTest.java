@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
@@ -88,12 +89,12 @@ class OciDeploymentContractTest {
 			Files.createDirectories(assetDirectory);
 			Files.writeString(assetDirectory.resolve("reviewed"), directory);
 		}
-		Files.createDirectories(source.resolve("scripts/archive"));
+		Files.createDirectories(source.resolve("scripts/tools"));
 		for (String script : DEPLOYMENT_SCRIPTS) {
 			Files.writeString(source.resolve("scripts/" + script), script);
 		}
-		Files.writeString(source.resolve("scripts/restore-growth-b-local.py"), "local tool\n");
-		Files.writeString(source.resolve("scripts/archive/bootstrap.py"), "archived tool\n");
+		Files.writeString(source.resolve("scripts/local-tool.py"), "local tool\n");
+		Files.writeString(source.resolve("scripts/tools/helper.py"), "local helper\n");
 		Files.writeString(source.resolve("scripts/README.md"), "guide\n");
 
 		Files.writeString(target.resolve(".env.oci"), "SERVER_SECRET=preserve\n");
@@ -103,7 +104,7 @@ class OciDeploymentContractTest {
 		Files.writeString(target.resolve("generated-certs/cert.pem"), "preserve\n");
 		Files.createDirectories(target.resolve("scripts"));
 		Files.writeString(target.resolve("scripts/stale"), "delete\n");
-		Files.writeString(target.resolve("scripts/restore-growth-b-local.py"), "old local tool\n");
+		Files.writeString(target.resolve("scripts/local-tool.py"), "old local tool\n");
 
 		Process process = new ProcessBuilder(
 			"/bin/sh",
@@ -169,6 +170,48 @@ class OciDeploymentContractTest {
 		assertThat(instructions).containsPattern(
 			"(?m)^RUN .*apt-get install -y --no-install-recommends [^&]*\\b" + Pattern.quote(healthCheck.group(1))
 				+ "\\b");
+	}
+
+	// 보관 AWS 이미지 발행 검사(image-publication-test.sh)가 지키던 운영 Dockerfile 계약을 은퇴 때 옮김
+	@Test
+	@DisplayName("운영 Dockerfile은 베이스 이미지를 첫 FROM 앞의 다이제스트 기본값 ARG로 고정한다")
+	void pinsEveryDeployedBaseImageByDigest() throws IOException {
+		for (String dockerfile : List.of("docker/app/Dockerfile", "docker/debezium/Dockerfile",
+			"docker/elasticsearch/Dockerfile", "docker/kafka/Dockerfile")) {
+			List<String> lines = read(dockerfile).lines().toList();
+			int firstFrom = IntStream.range(0, lines.size())
+				.filter(index -> lines.get(index).startsWith("FROM "))
+				.findFirst()
+				.orElseThrow();
+			List<String> fromArguments = lines.stream()
+				.filter(line -> line.startsWith("FROM "))
+				.map(line -> line.split("\\s+")[1])
+				.toList();
+
+			assertThat(fromArguments).as("%s FROM uses only ARG references", dockerfile)
+				.allSatisfy(image -> assertThat(image).matches("\\$\\{[A-Z_]+_IMAGE}"));
+			for (String image : fromArguments) {
+				String argument = image.substring(2, image.length() - 1);
+				assertThat(lines.subList(0, firstFrom)).as("%s declares %s before the first FROM", dockerfile, argument)
+					.anySatisfy(line -> assertThat(line).matches(
+						"ARG " + argument + "=[^\\s@]+@sha256:[0-9a-f]{64}"));
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("앱 이미지는 테스트한 airbob.jar만 빌드 문맥에 넣어 복사한다")
+	void copiesOnlyTheTestedJarIntoTheAppImage() throws IOException {
+		assertThat(read("docker/app/Dockerfile"))
+			.contains("COPY build/libs/airbob.jar app.jar")
+			.doesNotContainPattern("COPY\\s+build/libs/\\*\\.jar");
+		assertThat(read("docker/app/Dockerfile.dockerignore"))
+			.contains("!build/libs/airbob.jar")
+			.doesNotContainPattern("connector|\\.env|\\.git");
+		assertThat(read("docker/debezium/Dockerfile.dockerignore"))
+			.contains("!connect-distributed.properties")
+			.doesNotContainPattern("connector-(local|oci)\\.json");
+		assertThat(read("docker/debezium/Dockerfile")).contains("sha256sum -c -");
 	}
 
 	@Test
@@ -526,10 +569,6 @@ class OciDeploymentContractTest {
 		assertThat(read("scripts/preflight-reservation-inventory-cutover.sh"))
 			.contains(plausibleZoneIdPattern)
 			.doesNotContain("|UTC|GMT");
-		assertThat(read("infra/aws/scripts/bootstrap-data.sh"))
-			.contains(plausibleZoneIdPattern);
-		assertThat(read("infra/aws/scripts/capture-dataset-attestation.sh"))
-			.contains(plausibleZoneIdPattern);
 	}
 
 	@Test
