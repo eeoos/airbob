@@ -6,6 +6,9 @@ logging.config: classpath:logback/logback-${spring.profiles.active}.xml
 management.otlp.metrics.export.enabled: false
 # traceId·spanId는 로그 상관관계에만 씀, Prometheus 메트릭의 예시값(exemplar)으로 내보내지 않음
 management.tracing.exemplars.include: none
+# 수집기가 없어 부모 없는 요청은 span을 기록하지 않음(샘플링 0이어도 로그의 traceId·spanId는 채워짐), 수집기를 붙일 때 올림
+# 받은 traceparent 헤더가 샘플링됐다고 표시하면 그 결정을 따라 기록
+management.tracing.sampling.probability: 0.0
 
 # 배포 프로필별 로그 수준
 
