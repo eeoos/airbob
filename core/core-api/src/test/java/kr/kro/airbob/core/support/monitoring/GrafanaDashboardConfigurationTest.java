@@ -30,6 +30,8 @@ class GrafanaDashboardConfigurationTest {
 		Map<String, Object> provisioning = new Yaml().load(
 			Files.readString(Path.of("monitoring", "grafana", "provisioning", "datasources", "prometheus.yml")));
 
+		// apiVersion이 없으면 Grafana가 uid 없는 옛 형식으로 읽어 대시보드가 참조하는 UID가 생기지 않음
+		assertThat(provisioning).containsEntry("apiVersion", 1);
 		assertThat((List<Map<String, Object>>)provisioning.get("datasources")).singleElement()
 			.satisfies(datasource -> assertThat(datasource)
 				.containsEntry("name", "Prometheus")
