@@ -118,7 +118,7 @@ final class AccommodationDetailRedisStore {
 	// 손상된 엔트리는 삭제한 뒤 정상적인 cache miss와 동일하게 복구
 	private CacheLookup<AccommodationDetailSnapshot> discardCorruptEntry(Long accommodationId, RuntimeException cause) {
 		metricRecorder.recordRedis(GET, ERROR);
-		log.warn("숙소 상세 캐시 역직렬화 실패. accommodationId={}", accommodationId, cause);
+		log.warn("Discarding corrupt accommodation detail cache entry. accommodationId={}", accommodationId, cause);
 		deleteCorruptEntry(accommodationId);
 		return CacheLookup.miss();
 	}
