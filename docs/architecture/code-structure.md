@@ -303,16 +303,17 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 
 ### 템플릿과 다르게 가는 부분
 
-2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조하고, 항목마다 템플릿대로 할지 정했다. 이 절은 지금 코드가 템플릿과 다른 점과 그 이유를 적는다. 항목별 상태(예정·완료·하지 않음·미정)는 [이전 기록](migration-history.md#pr-로드맵)의 "차이" 행에 있다.
+2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조하고, 항목마다 템플릿대로 할지 정했다. 2026-12-10에 다시 대조해 찾은 차이 4개도 정했다. 이 절은 지금 코드가 템플릿과 다른 점과 그 이유를 적는다. 항목별 상태(예정·완료·하지 않음·미정)는 [이전 기록](migration-history.md#pr-로드맵)의 "차이" 행에 있다.
 
 - **엔티티를 core-api의 도메인 모델로 유지한다.** 템플릿은 엔티티를 storage 모듈(`storage/db-core`)에 두고, core-api의 도메인 계층은 도메인 레코드를 쓴다. airbob은 엔티티가 상태 전이 로직을 갖고, 결제·예약·재고가 한 트랜잭션의 잠금 순서로 묶여 있어 나누지 않기로 했다(2026-12-09. 검토한 방식과 이유는 [이전 기록의 엔티티 분리 결정](migration-history.md#엔티티-분리-결정)). 그래서 `core-enum`과 `storage/db-core` 모듈이 없고, `BaseEntity`와 데이터소스·JPA 설정은 core-api에 있다.
 - **버전은 `gradle/libs.versions.toml`로 관리한다.** `gradle.properties`는 git에 올리지 않는 로컬 JDK 설정 파일이기 때문이다.
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지하고, client 모듈은 HTTP 전송만 맡는다.** 템플릿의 client 모듈은 스스로 Spring 빈과 설정 yml을 갖고 응답을 클라이언트 모델로 바꾼다. airbob은 설정·빈 연결과, 결과를 도메인 결과로 바꾸는 판단(결제 실패 분류 등)을 core-api 어댑터에 둔다.
 - **코드 모양은 [코딩 컨벤션](../development/coding-convention.md)을 따른다.** 템플릿의 spring-javaformat 대신 네이버 Java 컨벤션을 Spotless로 강제한다. 템플릿과 달리 Lombok(`@RequiredArgsConstructor`, `@Slf4j`, `@Getter`)을 쓴다.
 - **REST Docs 테스트는 웹 계층 컨텍스트에서 쓴다.** 템플릿의 `RestDocsTest`는 `standaloneSetup`으로 컨트롤러 하나만 띄운다. airbob의 `ControllerDocsTest`는 세션 필터·관리자 인터셉터·인자 리졸버·예외 처리를 함께 띄운 컨텍스트(`ControllerTestApplication`)에서 실제 MVC 요청으로 문서를 써서, 모든 API의 공통 오류 표를 확인한다.
-- **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
+- **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. actuator 노출도 템플릿(`prometheus`만)보다 넓지만(oci는 `health, info, prometheus, metrics`), 외부의 `/actuator` 요청은 nginx가 404로 막는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
 - **실행 프로필은 배포 환경을 따른다.** 템플릿의 local(H2)·local-dev·dev·staging·live 대신 dev(로컬 Compose)·oci(운영)다(실험실용 aws 프로필은 2026-12-09 보관 도구 은퇴 때 제거). MySQL 전용 쿼리 때문에 H2 프로필이 맞지 않고, API 문서를 정적 리소스로 제공해 템플릿의 `spring.web.resources.add-mappings: false`도 쓰지 않는다.
-- **템플릿대로 하기로 정한 차이는 모두 맞췄다**(2026-12-06 결정, [이전 기록](migration-history.md#pr-로드맵)의 "완료" 행). 버전은 템플릿과 같은 Spring Boot 4.1 줄(4.1.3)·Java 25·Jackson 3이고, Gradle은 템플릿의 9.5.1보다 새 9.9.3이다. 로깅은 템플릿처럼 `support/logging`의 프로필별 logback 파일과 OpenTelemetry 스타터를 쓰되, 패턴에 날짜·UTC와 스레드 열을 더했고 트레이스는 내보내지 않는다. Sentry는 아직 정하지 않았다.
+- **데이터소스는 Boot 자동 설정(`spring.datasource`)을 쓰고, 템플릿의 풀·드라이버 튜닝 값을 따르지 않는다.** 템플릿의 `socketTimeout` 3초, `connection-timeout` 1.1초 같은 값은 다른 부하를 가정한 것이고, `socketTimeout` 3초는 airbob의 트랜잭션 한도(만료·견적 정리 10초)보다 먼저 쿼리를 끊는다.
+- **2026-12-06에 템플릿대로 하기로 정한 차이는 모두 맞췄다**([이전 기록](migration-history.md#pr-로드맵)의 "완료" 행). 2026-12-10에 정한 배치 페치 크기(`hibernate.default_batch_fetch_size`를 `test`를 포함한 모든 프로필에)는 예정이다. 버전은 템플릿과 같은 Spring Boot 4.1 줄(4.1.3)·Java 25·Jackson 3이고, Gradle은 템플릿의 9.5.1보다 새 9.9.3이다. 로깅은 템플릿처럼 `support/logging`의 프로필별 logback 파일과 OpenTelemetry 스타터를 쓰되, 패턴에 날짜·UTC와 스레드 열을 더했고 트레이스는 내보내지 않는다. 로거 수준은 `logging.yml`의 프로필별 `logging.level`로 정하고, 템플릿과 달리 `org.springframework`를 WARN으로 올리지 않는다(Tomcat 기동, Kafka 파티션 할당 같은 INFO 줄을 남김). Sentry는 아직 정하지 않았다.
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
   - `ErrorMessage`는 응답 DTO 관례대로 record로 둔다. JSON은 같다.
