@@ -35,8 +35,8 @@ N=1,000의 `1,000 → 1회`는 DELETE 횟수이며 전체 요청의 SQL 수나 �
   주 지표로 삼고, fixture 준비·검증·정리를 제외했다. HTTP 시간과 최대 처리량으로 확대하지 않는다.
 - 예약 이력 INSERT 비교는 만료 정리 트랜잭션을 대상으로 했다. 이력 쓰기만의 시간과 구분한다.
 
-[삭제 실행 가이드](../../load-test/k6/bulk-write/BENCHMARK.md)와
-[INSERT 실행 가이드](../../load-test/MEASUREMENT.md)에 입력·계측·검증 절차를 보존했다.
+[삭제 실행 가이드](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/bulk-write/BENCHMARK.md)와
+[INSERT 실행 가이드](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/MEASUREMENT.md)에 입력·계측·검증 절차를 보존했다.
 현재 앱의 비교 API·fixture 생성 코드·전용 프로필은 제거했으며, 운영 구현과 일반 회귀 테스트를 유지한다.
 
 ## 과거 소스와 측정 근거

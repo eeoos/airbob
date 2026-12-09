@@ -2,14 +2,14 @@
 
 > 측정 완료 기록이다. 현재 코드에서는 아래의 `review-summary-before` API와 원본 집계 경로를 제거했다.
 > 당시 앱 비교 코드는 커밋 `10893dfda93f38620751c30f10befef0709ddcb9`에서 확인할 수 있고,
-> [측정 스크립트와 가이드](../../../load-test/k6/review-summary/MEASUREMENT.md)는 현재 저장소에도 보존한다.
+> [측정 스크립트와 가이드](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/review-summary/MEASUREMENT.md)는 보관 태그 `archive/aws-lab-20261209`에 보존한다.
 > 아래 설명은 당시 비교 조건이며, 현재 앱의 실행 가이드가 아니다.
 
 리뷰 요약 단독 API 대신 화면에서 사용하는 전체 응답으로 비교한다.
 Before는 `review`의 `PUBLISHED` 리뷰를 숙소별 `COUNT`, `ROUND(AVG(rating), 2)`로 집계하고,
 After는 `accommodation_review_summary`를 조회한다. 요약 테이블은 삭제하지 않는다.
 
-측정 도구의 보존 위치는 [보관 안내](../../../load-test/k6/review-summary/MEASUREMENT.md)에 있다.
+측정 도구의 보존 위치는 [보관 안내](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/review-summary/MEASUREMENT.md)에 있다.
 당시 실행기는 세 API 중 하나를 선택해 전후 순서를 바꿔 반복하고,
 로그인·응답 검증·워밍업을 제외한 측정 결과와 회차별 개선율을 저장했다.
 
