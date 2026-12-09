@@ -79,6 +79,11 @@ jacoco.exec
 *.pem
 **/http-client.private.env.json
 
+# 은퇴한 쿠폰 부하 테스트가 만들던 세션 ID 파일과 결과(보관 태그 archive/aws-lab-20261209)
+# 예전 작업 사본에 남은 비추적 파일이 커밋되지 않게 유지
+/load-test/fixtures/coupon-sessions.json
+/load-test/results/
+
 # Gradle 빌드 정보
 .gradle/
 __pycache__/
