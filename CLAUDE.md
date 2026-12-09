@@ -8,7 +8,7 @@ state. Write the README, `docs/`, and `scripts/README.md` in Korean.
 
 - Do not change the formatter XML or the `eclipse-formatter` version; upgrading the formatter follows
   `docs/development/coding-convention.md` (a formatting-only commit).
-- `./gradlew test` stays the full run that CI uses.
+- Do not narrow `./gradlew test`; CI runs it as the full test run.
 
 ## Module and package structure
 
@@ -74,7 +74,7 @@ directly, even if you have not opened a matching file yet.
 ## Pull requests
 
 Write PR titles and bodies with the `pr-description` skill; the format is `.github/pull_request_template.md`.
-Write commit subjects as `<type>: <Korean summary>` by the "커밋 메시지" rule in
+Write commit subjects by the "커밋 메시지" rule in
 `docs/development/coding-convention.md`.
 
 ## AI code review
