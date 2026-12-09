@@ -25,8 +25,8 @@ OCI_PREFIXES = ('gradle/', 'docker/app/', 'docker/debezium/',
                 'docker/elasticsearch/', 'docker/kafka/', 'docker/mysql/init/',
                 'docker/logstash/', 'docker/nginx/', 'monitoring/')
 OCI_FILES = BUILD_FILES | DEPLOYMENT_SCRIPTS | {'docker-compose.oci.yml'}
-# 동결한 운영 DNS Terraform(infra/aws/foundation, infra/aws/dns)은 검사 없음(2026-12-09 보관 도구 은퇴 결정)
-FROZEN_INFRA = 'infra/aws/'
+# 동결한 운영 DNS Terraform은 검사 없음(2026-12-09 보관 도구 은퇴 결정)
+FROZEN_INFRA = ('infra/aws/foundation/', 'infra/aws/dns/')
 FORMATTER_CONFIG = 'config/formatter/'
 
 
@@ -41,7 +41,7 @@ def classify(paths):
         oci = (path in OCI_FILES or (is_build_file(path) and not path.startswith(TEST_MODULES))
                or path.startswith(OCI_PREFIXES) or bool(SHIPPED_MAIN.match(path)) or path.startswith(SHIPPED_DOCS))
         selected['oci'] |= oci
-        if path.startswith(('docs/', '.claude/rules/', FROZEN_INFRA)) or path in {
+        if path.startswith(('docs/', '.claude/rules/', *FROZEN_INFRA)) or path in {
             'README.md', 'AGENTS.md', 'CLAUDE.md', 'scripts/README.md', '.gitattributes', '.gitignore', 'LICENSE',
             '.editorconfig', '.git-blame-ignore-revs',
         }:

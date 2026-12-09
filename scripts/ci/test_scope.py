@@ -65,6 +65,11 @@ class ScopeTests(unittest.TestCase):
                 selected = scope.classify([path])
                 self.assertTrue(all(selected[group] for group in ('app', 'infrastructure')))
 
+    def test_only_the_frozen_dns_roots_skip_checks_under_infra_aws(self):
+        # 동결한 두 루트 밖의 새 Terraform은 미분류 경로처럼 모든 검사 실행
+        self.assertEqual(scope.classify(['infra/aws/production-dns/main.tf']),
+            dict(app=True, infrastructure=True, oci=False))
+
     def test_mysql_init_script_test_runs_infrastructure_check_without_deploying(self):
         self.assertEqual(scope.classify(['docker/mysql/tests/init-script-test.sh']),
             dict(app=True, infrastructure=True, oci=False))
