@@ -152,6 +152,20 @@ class OciDeploymentContractTest {
 	}
 
 	@Test
+	@DisplayName("앱 이미지는 compose 헬스 검사가 부르는 명령을 직접 설치한다")
+	void appImageInstallsTheHealthCheckCommand() throws IOException {
+		String compose = Files.readString(Path.of("docker-compose.oci.yml"));
+		Matcher appHealthCheck = Pattern.compile(
+			"(?ms)^  app:\\n.*?^    healthcheck:\\n      test: \\[\"CMD\", \"([^\"]+)\"").matcher(compose);
+		assertThat(appHealthCheck.find()).isTrue();
+		String dockerfile = Files.readString(Path.of("docker/app/Dockerfile"));
+
+		// 베이스 이미지를 올리면 wget 같은 도구가 빠질 수 있어(Temurin 25) 이미지에 직접 설치
+		assertThat(dockerfile).containsPattern(
+			"(?m)apt-get install -y --no-install-recommends .*\\b" + Pattern.quote(appHealthCheck.group(1)) + "\\b");
+	}
+
+	@Test
 	@DisplayName("OCI 배포는 config와 메시징 bootstrap을 앱보다 먼저 검증한다")
 	void gatesAppOnExplicitMessagingBootstrap() throws IOException {
 		String script = read("scripts/deploy-oci.sh");
