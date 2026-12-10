@@ -179,6 +179,7 @@ class SharedContainersTest {
 				assertThatThrownBy(() -> extension.beforeAll(classContext(CleanTest.class)))
 					.isInstanceOf(IllegalStateException.class)
 					.hasMessageContaining("(" + SharedContainersTest.class.getName() + ")")
+					.hasMessageContaining("or a class that ran after it without the extension")
 					.hasMessageContaining("[common_code_group]");
 			} finally {
 				execute("ALTER TABLE common_code_group DROP COLUMN shared_containers_probe");
