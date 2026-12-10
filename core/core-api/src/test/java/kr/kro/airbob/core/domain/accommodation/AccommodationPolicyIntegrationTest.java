@@ -9,7 +9,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,7 +45,6 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 	AccommodationReader.class, AccommodationWriter.class, AccommodationValidator.class,
 	AccommodationLocationResolver.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("숙소 정책 저장 후 호스트 조회 MySQL 계약")
 class AccommodationPolicyIntegrationTest {
 

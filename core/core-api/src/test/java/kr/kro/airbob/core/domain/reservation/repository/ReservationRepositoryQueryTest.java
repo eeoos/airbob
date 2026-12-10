@@ -24,7 +24,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import jakarta.persistence.EntityManager;
@@ -59,7 +58,6 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 	QueryDslConfiguration.class,
 	ReservationRepositoryQueryTest.SqlCaptureConfiguration.class
 })
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("예약 QueryDSL 저장소 테스트")
 class ReservationRepositoryQueryTest {
 

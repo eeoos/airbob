@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import kr.kro.airbob.core.api.config.ClockConfiguration;
@@ -35,7 +34,6 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 	QueryDslConfiguration.class,
 	JpaPaymentOperationManualReviewQueryRepository.class
 })
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentOperationManualReviewRepositoryIntegrationTest {
 
 	private static final UUID RESERVATION_UID = UUID.fromString("38e09e8d-75f7-4853-b3e9-12c938627c4e");

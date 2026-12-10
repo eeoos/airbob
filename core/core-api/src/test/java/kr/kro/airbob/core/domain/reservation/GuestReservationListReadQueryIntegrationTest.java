@@ -30,7 +30,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import jakarta.persistence.EntityManager;
@@ -57,7 +56,6 @@ import tools.jackson.databind.ObjectMapper;
 @Import({JpaAuditingConfiguration.class, QueryDslConfiguration.class,
 	CursorPageInfoCreator.class, CursorEncoder.class, CursorDecoder.class,
 	GuestReservationListReadQueryIntegrationTest.ReadTestConfiguration.class})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class GuestReservationListReadQueryIntegrationTest {
 
 	private static final Instant NOW = Instant.parse("2026-09-09T00:00:00Z");

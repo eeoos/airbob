@@ -16,7 +16,6 @@ import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCusto
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import kr.kro.airbob.core.api.config.ClockConfiguration;
@@ -37,7 +36,6 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 	QueryDslConfiguration.class,
 	AccommodationImageRepositoryQueryTest.SqlCaptureConfiguration.class
 })
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("숙소 이미지 저장소 쿼리 테스트")
 class AccommodationImageRepositoryQueryTest {
 

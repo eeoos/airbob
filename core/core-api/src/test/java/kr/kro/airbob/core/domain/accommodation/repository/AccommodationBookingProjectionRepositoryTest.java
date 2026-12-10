@@ -8,7 +8,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import kr.kro.airbob.core.api.config.ClockConfiguration;
@@ -23,7 +22,6 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 @ContainerDataJpaTest
 @ActiveProfiles("test")
 @Import({ClockConfiguration.class, JpaAuditingConfiguration.class, QueryDslConfiguration.class})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("숙소 예약용 경량 조회 테스트")
 class AccommodationBookingProjectionRepositoryTest {
 

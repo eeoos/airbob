@@ -48,7 +48,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -132,7 +131,6 @@ import tools.jackson.databind.json.JsonMapper;
 	PaymentOperationFlowIntegrationTest.FlowTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentOperationFlowIntegrationTest {
 
 	private static final UUID RESERVATION_UID = UUID.fromString("3aa4adf4-a748-46a8-90ec-a24c75591bcb");

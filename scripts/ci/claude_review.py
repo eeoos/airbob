@@ -99,8 +99,9 @@ def criteria_text(repo, criteria, path):
 CONVENTION = 'docs/development/coding-convention.md'
 CONVENTION_PATHS = tuple(pr_report.glob_regex(glob) for glob in (
     CONVENTION, '.claude/rules/java-conventions.md', 'build.gradle', 'config/formatter/**', '.claude/hooks/**',
-    'core/core-api/src/test/java/kr/kro/airbob/architecture/**', 'scripts/ci/commit_messages.py',
-    'scripts/ci/test_commit_messages.py'))
+    'core/core-api/src/test/java/kr/kro/airbob/architecture/**',
+    'core/core-api/src/test/java/kr/kro/airbob/testsupport/SharedContainersCleanupExtensionTest.java',
+    'scripts/ci/commit_messages.py', 'scripts/ci/test_commit_messages.py'))
 
 
 def touches_convention(paths):

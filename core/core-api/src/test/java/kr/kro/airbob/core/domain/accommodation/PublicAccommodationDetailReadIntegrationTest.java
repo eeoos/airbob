@@ -23,7 +23,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import jakarta.persistence.EntityManager;
@@ -47,7 +46,6 @@ import tools.jackson.databind.ObjectMapper;
 	AccommodationDetailReader.class,
 	WishlistReader.class,
 	PublicAccommodationDetailReadIntegrationTest.ReadTestConfiguration.class})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PublicAccommodationDetailReadIntegrationTest {
 
 	@Autowired

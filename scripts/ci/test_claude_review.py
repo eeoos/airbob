@@ -104,6 +104,9 @@ class RequestTests(unittest.TestCase):
         for path, sent in (('build.gradle', True), ('config/formatter/naver-eclipse-formatter.xml', True),
                            ('.claude/hooks/test-before-stop.sh', True), ('.claude/rules/java-conventions.md', True),
                            ('core/core-api/src/test/java/kr/kro/airbob/architecture/CodingRulesTest.java', True),
+                           ('core/core-api/src/test/java/kr/kro/airbob/testsupport/'
+                            'SharedContainersCleanupExtensionTest.java', True),
+                           ('core/core-api/src/test/java/kr/kro/airbob/testsupport/SharedContainers.java', False),
                            ('scripts/ci/test_commit_messages.py', True), ('core/core-api/build.gradle', False),
                            ('gradle/libs.versions.toml', False), ('.claude/settings.json', False)):
             with self.subTest(path):

@@ -25,7 +25,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Propagation;
@@ -51,7 +50,6 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 	ExpiredReservationCleanupIntegrationTest.FixedClockConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("만료 예약 정리와 JDBC 이력 저장의 MySQL 트랜잭션 테스트")
 class ExpiredReservationCleanupIntegrationTest {
 

@@ -18,7 +18,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -38,7 +37,6 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 	"accommodation.detail-cache.enabled=false"
 })
 @ActiveProfiles("test")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("위시리스트 벌크 삭제 MySQL 통합 테스트")
 @MockElasticsearchAndS3
 class WishlistDeleteIntegrationTest extends ContainerContextTest {

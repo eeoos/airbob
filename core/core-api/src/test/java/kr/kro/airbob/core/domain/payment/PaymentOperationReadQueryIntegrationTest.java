@@ -31,7 +31,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import jakarta.persistence.EntityManager;
@@ -51,7 +50,6 @@ import tools.jackson.databind.ObjectMapper;
 @Import({JpaAuditingConfiguration.class, QueryDslConfiguration.class, PaymentOperationQueryService.class,
 	PaymentOperationReader.class,
 	PaymentOperationReadQueryIntegrationTest.ReadTestConfiguration.class})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentOperationReadQueryIntegrationTest {
 
 	private static final UUID OPERATION_UID = UUID.fromString("30000000-0000-4000-8000-000000000003");
