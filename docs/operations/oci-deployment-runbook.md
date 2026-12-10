@@ -221,7 +221,7 @@ Nginx와 기존 app을 중지한 뒤 별도 Flyway container가 migration을 적
 2. DB schema version과 app health 실패 유형을 확인한다. secret, provider body,
    connector raw trace는 일반 로그나 티켓에 붙이지 않는다.
 3. connector monitor와 Kafka topic은 유지한다.
-4. 적용된 Flyway 버전(`flyway_schema_history`)을 확인하고 그 schema에 맞는 수정 image를 build/push한다. V25 cutover와 V26 inventory를 이해해야 하고, V34 이후면 삭제된 정산·통계 엔티티가 없어야 한다(있으면 `ddl-auto: validate`로 시작 실패).
+4. `flyway_schema_history`로 실패 지점을 확인하고, 재배포에서 적용될 마지막 마이그레이션까지 반영한 schema에 맞는 수정 image를 build/push한다. V25 cutover와 V26 inventory를 이해해야 하고, V34가 이미 적용됐거나 재배포에서 적용되면 삭제된 정산·통계 엔티티가 없어야 한다(있으면 `ddl-auto: validate`로 시작 실패).
 5. CD 또는 deploy-oci.sh로 roll-forward하고 app health가 통과한 뒤에만 Nginx를 연다.
 6. QUEUED, EXECUTING, WAITING_RETRY, MANUAL_REVIEW 상태를 결제 런북으로 점검한다.
 

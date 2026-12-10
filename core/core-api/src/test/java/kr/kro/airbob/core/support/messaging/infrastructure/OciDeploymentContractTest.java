@@ -274,7 +274,6 @@ class OciDeploymentContractTest {
 			.contains("Reservation inventory cutover preflight failed before Flyway; no migration was attempted")
 			.contains("No automatic V24 restart was attempted")
 			.contains("current binary that understands the V25 cutover, V26 inventory, and V27 index")
-			.contains("After V34 the binary must not contain the removed settlement and statistics entities")
 			.contains("No pre-V25 binary rollback was attempted")
 			.doesNotContain("Rolling back to image");
 	}
@@ -384,7 +383,9 @@ class OciDeploymentContractTest {
 			.isGreaterThan(commands.indexOf("up -d --no-deps --force-recreate debezium"));
 		assertThat(commands).doesNotContain("--force-recreate --pull never app");
 		assertThat(output)
-			.contains("current binary that understands the V25 cutover, V26 inventory, and V27 index");
+			.contains("current binary that understands the V25 cutover, V26 inventory, and V27 index")
+			.contains("schema after every bundled migration")
+			.contains("from V34 on it must not contain the removed settlement and statistics entities");
 	}
 
 	@Test
