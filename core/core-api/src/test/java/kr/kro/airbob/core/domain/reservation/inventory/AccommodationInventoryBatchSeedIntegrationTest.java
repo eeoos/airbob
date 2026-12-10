@@ -32,9 +32,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import com.zaxxer.hikari.HikariDataSource;
 
@@ -44,8 +41,8 @@ import kr.kro.airbob.core.domain.accommodation.InventorySeedTarget;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.reservation.inventory.AccommodationInventoryDayRepository.SeedDay;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
+import kr.kro.airbob.testsupport.SharedContainers;
 
-@Testcontainers
 @DisplayName("MySQL 8.4 inventory batch seed and retention")
 @Tag("context")
 class AccommodationInventoryBatchSeedIntegrationTest {
@@ -58,23 +55,20 @@ class AccommodationInventoryBatchSeedIntegrationTest {
 		CLOCK.instant());
 	private static final List<Long> IDS = LongStream.rangeClosed(1, HOSTS).boxed().toList();
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_inventory_batch")
-		.withUsername("airbob")
-		.withPassword("airbob");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("airbobdb_inventory_batch");
 
 	private static HikariDataSource dataSource;
 	private static JdbcTemplate jdbc;
 
 	@BeforeAll
 	static void setUpDatabase() {
-		Flyway.configure().dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+		Flyway.configure().dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration").load().migrate();
 		dataSource = new HikariDataSource();
-		dataSource.setJdbcUrl(MYSQL.getJdbcUrl());
-		dataSource.setUsername(MYSQL.getUsername());
-		dataSource.setPassword(MYSQL.getPassword());
+		dataSource.setJdbcUrl(DATABASE.jdbcUrl());
+		dataSource.setUsername(DATABASE.username());
+		dataSource.setPassword(DATABASE.password());
 		dataSource.setMaximumPoolSize(4);
 		jdbc = new JdbcTemplate(dataSource);
 		jdbc.update("""

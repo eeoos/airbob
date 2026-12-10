@@ -7,21 +7,19 @@ import java.sql.DriverManager;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @Tag("context")
 class CouponUtcMigrationIntegrationTest {
 
-	@Container
-	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("coupon_utc_migration_integration_test");
 
 	@Test
 	void convertsBusinessDatesOnceWhilePreservingAuditInventoryAndOwnership() throws Exception {
 		flyway("29").migrate();
-		try (var connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+		try (var connection = DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 			var sql = connection.createStatement()) {
 			sql.execute("SET time_zone = '+09:00'");
 			sql.executeUpdate(
@@ -107,7 +105,7 @@ class CouponUtcMigrationIntegrationTest {
 	}
 
 	private Flyway flyway(String target) {
-		return Flyway.configure().dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+		return Flyway.configure().dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration").target(target).load();
 	}
 }

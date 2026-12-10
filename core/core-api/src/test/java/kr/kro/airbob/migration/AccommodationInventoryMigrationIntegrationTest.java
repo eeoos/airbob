@@ -17,22 +17,17 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @DisplayName("V25-V27 accommodation inventory day migrations")
 @Tag("context")
 class AccommodationInventoryMigrationIntegrationTest {
 
 	private static final String TABLE = "accommodation_inventory_day";
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_inventory_migration")
-		.withUsername("airbob")
-		.withPassword("airbob");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("airbobdb_inventory_migration");
 
 	@Test
 	@DisplayName("cutover rejects existing reservations, then creates the exact empty-data inventory contract")
@@ -118,7 +113,7 @@ class AccommodationInventoryMigrationIntegrationTest {
 
 	private org.flywaydb.core.api.configuration.FluentConfiguration flywayBuilder() {
 		return Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration");
 	}
 
@@ -256,7 +251,7 @@ class AccommodationInventoryMigrationIntegrationTest {
 
 	private Connection connection() throws SQLException {
 		return DriverManager.getConnection(
-			MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+			DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 	}
 
 	private record ColumnDefinition(String typeName, int size, boolean nullable) {

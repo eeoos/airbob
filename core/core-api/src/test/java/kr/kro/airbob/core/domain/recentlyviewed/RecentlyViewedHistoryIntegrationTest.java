@@ -25,12 +25,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
@@ -38,8 +37,9 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
+import kr.kro.airbob.testsupport.SharedContainers;
 
-@Testcontainers
+@ExtendWith(SharedContainers.CleanupExtension.class)
 @Tag("context")
 class RecentlyViewedHistoryIntegrationTest {
 
@@ -47,9 +47,7 @@ class RecentlyViewedHistoryIntegrationTest {
 	private static final String OTHER_KEY = "recently_viewed:8";
 	private static final long TTL_SECONDS = Duration.ofDays(7).toSeconds();
 
-	@Container
-	private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.2-alpine")
-		.withExposedPorts(6379);
+	private static final GenericContainer<?> REDIS = SharedContainers.REDIS;
 	private static LettuceConnectionFactory connections;
 	private static StringRedisTemplate redis;
 	private AccommodationRepository accommodations;

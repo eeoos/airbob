@@ -30,13 +30,11 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.domain.reservation.ReservationHistory;
 import kr.kro.airbob.core.domain.reservation.ReservationStatus;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
+import kr.kro.airbob.testsupport.SharedContainers;
 
 @Tag("context")
 @JdbcTest(properties = {
@@ -45,28 +43,26 @@ import kr.kro.airbob.core.support.persistence.history.ChangeType;
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(ReservationHistoryBatchWriter.class)
-@Testcontainers
 @ResourceLock("jvm-default-time-zone")
 @DisplayName("ReservationHistory JDBC batch writer MySQL integration test")
 class ReservationHistoryBatchWriterIntegrationTest {
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbob_reservation_history_writer");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("airbob_reservation_history_writer");
 
 	@DynamicPropertySource
 	static void setProperties(DynamicPropertyRegistry registry) {
 		Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.baselineOnMigrate(true)
 			.baselineVersion("1")
 			.load()
 			.migrate();
 
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
+		registry.add("spring.datasource.url", DATABASE::jdbcUrl);
+		registry.add("spring.datasource.username", DATABASE::username);
+		registry.add("spring.datasource.password", DATABASE::password);
 	}
 
 	@Autowired

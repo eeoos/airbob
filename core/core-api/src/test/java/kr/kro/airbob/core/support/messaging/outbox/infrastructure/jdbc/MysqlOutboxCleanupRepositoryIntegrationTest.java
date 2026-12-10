@@ -13,24 +13,17 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @Tag("context")
 class MysqlOutboxCleanupRepositoryIntegrationTest {
 
 	private static final Instant CUTOFF = Instant.parse("2026-08-01T00:00:00Z");
 	private static final Instant MARKER_UPDATED_AT = Instant.parse("2025-01-01T00:00:00Z");
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbob_outbox_cleanup")
-		.withUsername("test")
-		.withPassword("test")
-		.withUrlParam("connectionTimeZone", "UTC")
-		.withUrlParam("forceConnectionTimeZoneToSession", "true");
+	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase("airbob_outbox_cleanup",
+		"connectionTimeZone=UTC", "forceConnectionTimeZoneToSession=true");
 
 	private JdbcTemplate jdbcTemplate;
 	private MysqlOutboxCleanupRepository repository;
@@ -38,7 +31,7 @@ class MysqlOutboxCleanupRepositoryIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		DriverManagerDataSource dataSource = new DriverManagerDataSource(
-			MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+			DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 		jdbcTemplate = new JdbcTemplate(dataSource);
 		jdbcTemplate.execute("""
 			CREATE TABLE IF NOT EXISTS outbox (

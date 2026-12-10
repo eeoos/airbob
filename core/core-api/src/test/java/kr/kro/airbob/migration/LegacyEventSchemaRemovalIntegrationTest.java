@@ -11,31 +11,25 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @Tag("context")
 class LegacyEventSchemaRemovalIntegrationTest {
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_event_removal")
-		.withUsername("airbob")
-		.withPassword("airbob");
+	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase("airbobdb_event_removal");
 
 	@Test
 	@DisplayName("Flyway 적용 후 레거시 프로모션 이벤트 테이블이 존재하지 않는다")
 	void removesLegacyPromotionEventTables() throws SQLException {
 		Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.load()
 			.migrate();
 
 		try (Connection connection = DriverManager.getConnection(
-			MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())) {
+			DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())) {
 			assertThat(tableExists(connection, "event_participant")).isFalse();
 			assertThat(tableExists(connection, "event")).isFalse();
 		}

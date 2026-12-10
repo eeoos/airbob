@@ -15,20 +15,15 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @DisplayName("숙소와 예약 시간 모델 마이그레이션 통합 테스트")
 @Tag("context")
 class AccommodationTimeZoneMigrationIntegrationTest {
 
-	@Container
-	private final MySQLContainer mysql = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_accommodation_time_zone")
-		.withUsername("airbob")
-		.withPassword("airbob");
+	private final SharedContainers.Database database = SharedContainers
+		.createDatabase("airbobdb_accommodation_time_zone");
 
 	@Test
 	@DisplayName("시간대 컬럼을 추가하고 기존 행과 새 DRAFT 모두 null 시간대를 허용한다")
@@ -82,7 +77,7 @@ class AccommodationTimeZoneMigrationIntegrationTest {
 
 	private void migrateTo(String version) {
 		Flyway flyway = Flyway.configure()
-			.dataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword())
+			.dataSource(database.jdbcUrl(), database.username(), database.password())
 			.locations("classpath:db/migration")
 			.target(MigrationVersion.fromVersion(version))
 			.load();
@@ -92,7 +87,7 @@ class AccommodationTimeZoneMigrationIntegrationTest {
 
 	private void migrateAll() {
 		Flyway.configure()
-			.dataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword())
+			.dataSource(database.jdbcUrl(), database.username(), database.password())
 			.locations("classpath:db/migration")
 			.load()
 			.migrate();
@@ -180,6 +175,6 @@ class AccommodationTimeZoneMigrationIntegrationTest {
 	}
 
 	private Connection connection() throws SQLException {
-		return DriverManager.getConnection(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
+		return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
 	}
 }
