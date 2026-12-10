@@ -26,19 +26,12 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import jakarta.persistence.EntityManager;
-import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequestDto;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequestDto;
@@ -57,7 +50,6 @@ import kr.kro.airbob.core.support.monitoring.SqlQueryType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
-@Testcontainers
 @SpringBootTest(properties = {
 	"spring.cloud.aws.s3.enabled=false",
 	"accommodation.detail-cache.enabled=false"
@@ -66,25 +58,8 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("편의시설 벌크 삭제 및 숙소 수정 MySQL 통합 테스트")
 @MockElasticsearchAndS3
-class AccommodationAmenityDeleteIntegrationTest extends ContextTest {
+class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {
 	private static final String INACTIVE_AMENITY_CODE = "INACTIVE_TEST_AMENITY";
-
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbob_amenity_delete_test");
-
-	@Container
-	private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
-		registry.add("spring.data.redis.host", REDIS::getHost);
-		registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379).toString());
-	}
 
 	@Autowired
 	private AccommodationCommandService accommodationCommandService;

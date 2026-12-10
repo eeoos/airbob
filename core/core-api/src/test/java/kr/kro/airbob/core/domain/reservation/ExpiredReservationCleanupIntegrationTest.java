@@ -17,11 +17,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -30,14 +27,9 @@ import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
@@ -47,12 +39,10 @@ import kr.kro.airbob.core.domain.reservation.inventory.AccommodationInventoryDay
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchWriter;
 import kr.kro.airbob.core.support.context.UserContext;
+import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 
-@Tag("context")
-@DataJpaTest(properties = "reservation.expiration.history-batch-size=2")
-@Testcontainers
+@ContainerDataJpaTest(properties = "reservation.expiration.history-batch-size=2")
 @ActiveProfiles("test")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
 	JpaAuditingConfiguration.class, QueryDslConfiguration.class, CouponTimeProvider.class, CouponUsageManager.class,
 	AccommodationInventoryDayRepository.class, ReservationInventoryManager.class,
@@ -70,20 +60,6 @@ class ExpiredReservationCleanupIntegrationTest {
 	private static final LocalDateTime USED_AT = LocalDateTime.ofInstant(NOW.minusSeconds(3600), ZoneOffset.UTC);
 	private static final long FUTURE_PENDING_ID = 101;
 	private static final long CONFIRMED_ID = 102;
-
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_cleanup_history");
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
-		registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
-		registry.add("spring.flyway.user", MYSQL::getUsername);
-		registry.add("spring.flyway.password", MYSQL::getPassword);
-	}
 
 	@Autowired
 	private ExpiredReservationCleanupService cleanupService;

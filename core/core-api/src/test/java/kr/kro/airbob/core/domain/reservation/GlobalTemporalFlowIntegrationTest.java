@@ -43,23 +43,16 @@ import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
-import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationCommandController;
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationGuestController;
@@ -94,7 +87,6 @@ import tools.jackson.databind.json.JsonMapper;
  * 실제 MySQL·서비스·MVC 직렬화
  * 인증은 미리 설정하고 Elasticsearch 전송만 목
  */
-@Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @Import(GlobalTemporalFlowIntegrationTest.TemporalClockConfiguration.class)
@@ -102,30 +94,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Execution(ExecutionMode.SAME_THREAD)
 @DisplayName("MySQL 8.4 시간 경계: 견적·checkout·날짜 재고·상세·검색 원본")
 @MockElasticsearchAndS3
-class GlobalTemporalFlowIntegrationTest extends ContextTest {
+class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 
 	private static final Instant INITIAL_NOW = Instant.parse("2026-11-15T07:30:00Z");
-
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_global_temporal")
-		.withCommand("--log-bin-trust-function-creators=1", "--skip-log-bin");
-
-	@Container
-	private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
-
-	@DynamicPropertySource
-	static void properties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
-		registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
-		registry.add("spring.flyway.user", MYSQL::getUsername);
-		registry.add("spring.flyway.password", MYSQL::getPassword);
-		registry.add("spring.data.redis.host", REDIS::getHost);
-		registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
-	}
 
 	@Autowired
 	private AdjustableClock clock;

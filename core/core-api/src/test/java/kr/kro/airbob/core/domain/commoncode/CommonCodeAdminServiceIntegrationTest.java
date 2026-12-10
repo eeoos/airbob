@@ -19,15 +19,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -38,13 +31,12 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
  * 공통 코드 관리 서비스 통합 테스트.
  * 관리자 쓰기는 DB에 즉시 반영하고, 이미 적재된 조회 캐시는 즉시 무효화하지 않는지 검증한다.
  */
-@Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("공통 코드 관리 서비스 통합 테스트")
 @MockElasticsearchAndS3
-class CommonCodeAdminServiceIntegrationTest extends ContextTest {
+class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 
 	@Autowired
 	private CommonCodeAdminService adminService;
@@ -56,27 +48,6 @@ class CommonCodeAdminServiceIntegrationTest extends ContextTest {
 	private CommonCodeGroupRepository groupRepository;
 	@Autowired
 	private CommonCodeRepository commonCodeRepository;
-
-	@Container
-	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_test");
-
-	@Container
-	private static final GenericContainer<?> redisContainer = new GenericContainer<>(
-		DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.datasource.username", mysqlContainer::getUsername);
-		registry.add("spring.datasource.password", mysqlContainer::getPassword);
-		registry.add("spring.flyway.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.flyway.user", mysqlContainer::getUsername);
-		registry.add("spring.flyway.password", mysqlContainer::getPassword);
-		registry.add("spring.data.redis.host", redisContainer::getHost);
-		registry.add("spring.data.redis.port", () -> redisContainer.getMappedPort(6379).toString());
-	}
 
 	@Test
 	@DisplayName("새 코드를 생성해도 이미 적재된 조회 캐시는 즉시 무효화되지 않는다")

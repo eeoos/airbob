@@ -34,16 +34,9 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
@@ -82,13 +75,12 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
-@Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @Import(ReservationConcurrencyTest.FixedClockConfiguration.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @MockElasticsearchAndS3
-class ReservationConcurrencyTest extends ContextTest {
+class ReservationConcurrencyTest extends ContainerContextTest {
 
 	private static final int THREAD_COUNT = 50;
 	private static final int SAME_DATE_REQUEST_COUNT = 300;
@@ -141,28 +133,6 @@ class ReservationConcurrencyTest extends ContextTest {
 
 	@MockitoBean
 	private CouponTimeProvider couponTimeProvider;
-
-	@Container
-	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_test")
-		.withCommand("--log-bin-trust-function-creators=1");
-
-	@Container
-	private static final GenericContainer<?> redisContainer = new GenericContainer<>(
-		DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.datasource.username", mysqlContainer::getUsername);
-		registry.add("spring.datasource.password", mysqlContainer::getPassword);
-		registry.add("spring.flyway.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.flyway.user", mysqlContainer::getUsername);
-		registry.add("spring.flyway.password", mysqlContainer::getPassword);
-		registry.add("spring.data.redis.host", redisContainer::getHost);
-		registry.add("spring.data.redis.port", () -> redisContainer.getMappedPort(6379).toString());
-	}
 
 	private Accommodation accommodation;
 	private List<Member> guests;

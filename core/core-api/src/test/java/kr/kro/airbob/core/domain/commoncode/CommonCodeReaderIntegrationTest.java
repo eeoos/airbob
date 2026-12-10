@@ -10,15 +10,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
@@ -26,37 +19,15 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
  * V6 시드 → Flyway 적재 → 캐시 로딩 → 조회/검증이 정상 동작하는지 확인한다.
  * (enum 제거 후, 정합성의 단일 소스는 DB 시드이며 검증은 CommonCodeReader 캐시가 담당)
  */
-@Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("공통 코드 Reader 통합 테스트")
 @MockElasticsearchAndS3
-class CommonCodeReaderIntegrationTest extends ContextTest {
+class CommonCodeReaderIntegrationTest extends ContainerContextTest {
 
 	@Autowired
 	private CommonCodeReader commonCodeReader;
-
-	@Container
-	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_test");
-
-	@Container
-	private static final GenericContainer<?> redisContainer = new GenericContainer<>(
-		DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.datasource.username", mysqlContainer::getUsername);
-		registry.add("spring.datasource.password", mysqlContainer::getPassword);
-		registry.add("spring.flyway.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.flyway.user", mysqlContainer::getUsername);
-		registry.add("spring.flyway.password", mysqlContainer::getPassword);
-		registry.add("spring.data.redis.host", redisContainer::getHost);
-		registry.add("spring.data.redis.port", () -> redisContainer.getMappedPort(6379).toString());
-	}
 
 	@Test
 	@DisplayName("AMENITY_TYPE: 시드된 활성 코드를 sort_order 순으로 조회한다")

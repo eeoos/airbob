@@ -8,20 +8,12 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
@@ -33,12 +25,10 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationResolutionAction;
 import kr.kro.airbob.core.domain.payment.PaymentOperationResolutionActorType;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.repository.query.JpaPaymentOperationManualReviewQueryRepository;
+import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 
-@Tag("context")
-@DataJpaTest
-@Testcontainers
+@ContainerDataJpaTest
 @ActiveProfiles("test")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
 	ClockConfiguration.class,
 	JpaAuditingConfiguration.class,
@@ -51,20 +41,6 @@ class PaymentOperationManualReviewRepositoryIntegrationTest {
 	private static final UUID RESERVATION_UID = UUID.fromString("38e09e8d-75f7-4853-b3e9-12c938627c4e");
 	private static final UUID ACCOMMODATION_UID = UUID.fromString("87e04b99-b4ae-4c7c-98a4-c1c9d9680320");
 	private static final Instant REVIEWED_AT = Instant.parse("2026-08-17T00:00:00Z");
-
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_manual_payment_resolution_repository");
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
-		registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
-		registry.add("spring.flyway.user", MYSQL::getUsername);
-		registry.add("spring.flyway.password", MYSQL::getPassword);
-	}
 
 	@Autowired
 	private JdbcTemplate jdbc;
