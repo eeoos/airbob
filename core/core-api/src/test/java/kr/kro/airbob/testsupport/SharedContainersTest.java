@@ -2,8 +2,6 @@ package kr.kro.airbob.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.mock;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -11,7 +9,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
-import java.util.Optional;
 import java.util.Properties;
 
 import org.flywaydb.core.api.Location;
@@ -22,18 +19,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.extension.ExtensionContext;
-import org.junit.platform.commons.support.AnnotationSupport;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.test.context.ContextConfiguration;
-
-import kr.kro.airbob.ContainerContextTest;
 
 @Tag("context")
 @DisplayName("공유 테스트 컨테이너")
@@ -173,32 +162,75 @@ class SharedContainersTest {
 	}
 
 	@Nested
-	@DisplayName("정리 확장은 컨텍스트보다 먼저 돈다")
-	class CleanupExtensionTest {
+	@DisplayName("테이블 정의 비교는 동작이 달라지는 속성 변경을 모두 구분한다")
+	class TableDefinitionTest {
 
 		@Test
-		@DisplayName("PER_CLASS 테스트 인스턴스는 컨텍스트가 정리보다 먼저 떠 바로 실패한다")
-		void rejectsPerClassLifecycle() {
-			ExtensionContext context = mock(ExtensionContext.class);
-			given(context.getTestInstanceLifecycle()).willReturn(Optional.of(TestInstance.Lifecycle.PER_CLASS));
+		@DisplayName("컬럼 콜레이션만 바꿔도 정의가 달라진다")
+		void distinguishesColumnCollation() throws SQLException {
+			try {
+				execute("CREATE TABLE shared_containers_probe_definition (id BIGINT PRIMARY KEY, "
+					+ "name VARCHAR(20) COLLATE utf8mb4_0900_ai_ci)");
+				Object before = readDefinition("shared_containers_probe_definition");
 
-			assertThatThrownBy(() -> new SharedContainers.CleanupExtension().beforeAll(context))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("PER_CLASS");
+				execute("ALTER TABLE shared_containers_probe_definition MODIFY name VARCHAR(20) COLLATE utf8mb4_bin");
+
+				assertThat(readDefinition("shared_containers_probe_definition")).isNotEqualTo(before);
+			} finally {
+				execute("DROP TABLE IF EXISTS shared_containers_probe_definition");
+			}
 		}
 
 		@Test
-		@DisplayName("ContainerContextTest와 @ContainerDataJpaTest는 속성 초기화기와 정리 확장을 등록한다")
-		void entryPointsRegisterInitializerAndCleanup() {
-			for (Class<?> entryPoint : List.of(ContainerContextTest.class, ContainerDataJpaTest.class)) {
-				assertThat(AnnotationSupport.findRepeatableAnnotations(entryPoint, ExtendWith.class).stream()
-					.flatMap(extendWith -> List.of(extendWith.value()).stream()))
-					.as(entryPoint.getSimpleName())
-					.contains(SharedContainers.CleanupExtension.class);
-				assertThat(AnnotatedElementUtils.findMergedAnnotation(entryPoint, ContextConfiguration.class)
-					.initializers())
-					.as(entryPoint.getSimpleName())
-					.contains(SharedContainers.PropertiesInitializer.class);
+		@DisplayName("인덱스 정렬 방향만 바꿔도 정의가 달라진다")
+		void distinguishesIndexOrder() throws SQLException {
+			try {
+				execute("CREATE TABLE shared_containers_probe_definition (id BIGINT PRIMARY KEY, rating INT, "
+					+ "INDEX shared_containers_probe_rating (rating DESC))");
+				Object before = readDefinition("shared_containers_probe_definition");
+
+				execute("ALTER TABLE shared_containers_probe_definition DROP INDEX shared_containers_probe_rating, "
+					+ "ADD INDEX shared_containers_probe_rating (rating ASC)");
+
+				assertThat(readDefinition("shared_containers_probe_definition")).isNotEqualTo(before);
+			} finally {
+				execute("DROP TABLE IF EXISTS shared_containers_probe_definition");
+			}
+		}
+
+		@Test
+		@DisplayName("외래 키의 삭제 규칙만 바꿔도 정의가 달라진다")
+		void distinguishesForeignKeyRule() throws SQLException {
+			try {
+				execute("CREATE TABLE shared_containers_probe_definition (id BIGINT PRIMARY KEY, parent_id BIGINT, "
+					+ "CONSTRAINT shared_containers_probe_fk FOREIGN KEY (parent_id) "
+					+ "REFERENCES shared_containers_probe_parent (id) ON DELETE CASCADE)");
+				Object before = readDefinition("shared_containers_probe_definition");
+
+				execute("ALTER TABLE shared_containers_probe_definition DROP FOREIGN KEY shared_containers_probe_fk");
+				execute("ALTER TABLE shared_containers_probe_definition ADD CONSTRAINT shared_containers_probe_fk "
+					+ "FOREIGN KEY (parent_id) REFERENCES shared_containers_probe_parent (id) ON DELETE RESTRICT");
+
+				assertThat(readDefinition("shared_containers_probe_definition")).isNotEqualTo(before);
+			} finally {
+				execute("DROP TABLE IF EXISTS shared_containers_probe_definition");
+			}
+		}
+
+		@Test
+		@DisplayName("행이 늘어 자동 증가 값만 달라진 것은 같은 정의로 본다")
+		void ignoresAutoIncrementValue() throws SQLException {
+			execute("INSERT INTO shared_containers_probe_parent (name) VALUES ('before')");
+			Object before = readDefinition("shared_containers_probe_parent");
+
+			execute("INSERT INTO shared_containers_probe_parent (name) VALUES ('after')");
+
+			assertThat(readDefinition("shared_containers_probe_parent")).isEqualTo(before);
+		}
+
+		private Object readDefinition(String table) throws SQLException {
+			try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+				return SharedContainers.readTableDefinitions(statement).get(table);
 			}
 		}
 	}

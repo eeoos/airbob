@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.flywaydb.core.Flyway;
@@ -44,6 +45,7 @@ public final class SharedContainers {
 
 	private static final String FLYWAY_HISTORY = "flyway_schema_history";
 	private static final int REDIS_PORT = 6379;
+	private static final Pattern AUTO_INCREMENT_OPTION = Pattern.compile(" AUTO_INCREMENT=\\d+");
 
 	// 바이너리 로그는 운영(Debezium이 읽음)처럼 켜 둠, 프로시저를 만드는 마이그레이션(V29·V31·V32)용 설정만 추가
 	public static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
@@ -59,8 +61,8 @@ public final class SharedContainers {
 	private static final Map<String, List<Map<String, Object>>> SEED_ROWS;
 	// 마이그레이션 직후의 트리거 이름, 테스트가 실패 주입용으로 만들고 남긴 트리거를 정리 때 지우는 기준
 	private static final Set<String> MIGRATED_TRIGGERS;
-	// 마이그레이션 직후 테이블마다의 컬럼·인덱스·외래 키 정의, 테스트가 바꾼 스키마를 정리 때 찾는 기준
-	private static final Map<String, List<String>> MIGRATED_DEFINITIONS;
+	// 마이그레이션 직후 테이블마다의 정의, 테스트가 바꾼 스키마를 정리 때 찾는 기준
+	private static final Map<String, String> MIGRATED_DEFINITIONS;
 
 	static {
 		Startables.deepStart(MYSQL, REDIS).join();
@@ -127,7 +129,7 @@ public final class SharedContainers {
 	}
 
 	private static void failIfMigratedTablesChanged(Statement statement) throws SQLException {
-		Map<String, List<String>> current = readTableDefinitions(statement);
+		Map<String, String> current = readTableDefinitions(statement);
 		List<String> changed = MIGRATED_DEFINITIONS.keySet().stream()
 			.filter(table -> !Objects.equals(MIGRATED_DEFINITIONS.get(table), current.get(table)))
 			.toList();
@@ -150,27 +152,17 @@ public final class SharedContainers {
 	}
 
 	/**
-	 * 테이블마다 컬럼·인덱스·외래 키 정의를 정렬한 줄 목록
+	 * 테이블마다 SHOW CREATE TABLE 결과(컬럼 콜레이션, 인덱스 정렬 방향, 외래 키 규칙까지 포함)
+	 * 행 수에 따라 바뀌는 AUTO_INCREMENT 표 옵션은 제외
 	 */
-	private static Map<String, List<String>> readTableDefinitions(Statement statement) throws SQLException {
-		Map<String, List<String>> definitions = new TreeMap<>();
-		for (String query : List.of(
-			"SELECT table_name, CONCAT_WS('|', 'column', column_name, ordinal_position, column_type, is_nullable, "
-				+ "IFNULL(column_default, '<null>'), extra) FROM information_schema.columns "
-				+ "WHERE table_schema = DATABASE()",
-			"SELECT table_name, CONCAT_WS('|', 'index', index_name, seq_in_index, column_name, non_unique) "
-				+ "FROM information_schema.statistics WHERE table_schema = DATABASE()",
-			"SELECT table_name, CONCAT_WS('|', 'foreign key', constraint_name, column_name, referenced_table_name, "
-				+ "referenced_column_name) FROM information_schema.key_column_usage "
-				+ "WHERE table_schema = DATABASE() AND referenced_table_name IS NOT NULL")) {
-			try (ResultSet resultSet = statement.executeQuery(query)) {
-				while (resultSet.next()) {
-					definitions.computeIfAbsent(resultSet.getString(1), table -> new ArrayList<>())
-						.add(resultSet.getString(2));
-				}
+	static Map<String, String> readTableDefinitions(Statement statement) throws SQLException {
+		Map<String, String> definitions = new TreeMap<>();
+		for (String table : listTables(statement)) {
+			try (ResultSet resultSet = statement.executeQuery("SHOW CREATE TABLE `" + table + "`")) {
+				resultSet.next();
+				definitions.put(table, AUTO_INCREMENT_OPTION.matcher(resultSet.getString(2)).replaceAll(""));
 			}
 		}
-		definitions.values().forEach(lines -> lines.sort(null));
 		return definitions;
 	}
 
