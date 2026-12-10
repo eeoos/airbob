@@ -10,7 +10,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 | 코드 규칙 | 아래 [코드 규칙](#코드-규칙) | ArchUnit `CodingRulesTest`, 테스트의 단언 API 제한은 Spotless |
 | 이름 | 아래 [이름](#이름) | ArchUnit `NamingRulesTest`·`TestNamingRulesTest`, 테스트 메서드 이름은 Spotless, 나머지는 리뷰 |
 | 설계 | 아래 [설계](#설계) | 엔티티의 public setter 금지는 ArchUnit `CodingRulesTest`, 나머지는 리뷰 |
-| 테스트 | 아래 [테스트](#테스트) | 목 API 제한과 옛 Testcontainers MySQL 컨테이너 금지는 Spotless, 테스트 분류(`context` 태그)는 ArchUnit `TestClassificationRulesTest`, 나머지는 리뷰 |
+| 테스트 | 아래 [테스트](#테스트) | 목 API 제한과 옛 Testcontainers MySQL 컨테이너 금지는 Spotless, 테스트 분류(`context` 태그)는 ArchUnit `TestClassificationRulesTest`, 공유 컨테이너 진입점의 `@DirtiesContext`는 `SharedContainersCleanupExtensionTest`, 나머지는 리뷰 |
 | 커밋 메시지 | 아래 [커밋 메시지](#커밋-메시지) | CI `scope` 잡의 `scripts/ci/commit_messages.py`(형식). 개조식은 검사하지 않음 |
 
 ## 규칙을 바꿀 때
@@ -26,7 +26,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 | 고칠 곳 | 언제 |
 |---|---|
 | 이 문서 | 언제나. 규칙, 이유, 도입할 때 관행, 강제 방식, 맨 위 표 |
-| 강제 장치 | 기계가 막는 규칙일 때. Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 Stop 훅(`.claude/hooks/test-before-stop.sh`)의 경로 조건과 CI의 검사 선택(`scripts/ci/scope.py`)도 본다. 검사 파일을 새로 만들면 `scripts/ci/claude_review.py`의 `CONVENTION_PATHS`에도 더한다 |
+| 강제 장치 | 기계가 막는 규칙일 때. Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 Stop 훅(`.claude/hooks/test-before-stop.sh`)의 경로 조건과 CI의 검사 선택(`scripts/ci/scope.py`)도 본다. 검사 파일을 새로 만들거나 기존 테스트를 강제 장치로 쓰면 `scripts/ci/claude_review.py`의 `CONVENTION_PATHS`에도 더한다 |
 | `.claude/rules/java-conventions.md` | 리뷰만 보는 Java 규칙일 때. 기계 검사로 옮긴 규칙은 여기서 뺀다 |
 | 그 도구를 가리키는 문서: `docs/development/code-review.md`, `docs/development/ai-change-verification.md`, 커밋 검사기면 `.claude/rules/deploy-ci.md`·`scripts/README.md` | 검사 도구를 새로 들이거나 빼거나 바꿀 때만. 이 문서들은 도구 이름과 실행 방법만 적는다 |
 | `CLAUDE.md` | 포매터를 올리는 절차나 ArchUnit 동결 저장소를 다루는 규칙이 바뀔 때만. 검사 도구의 목록과 실행 방법은 적지 않는다 |
@@ -241,7 +241,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
   - 그래서 테스트가 공유 DB의 스키마를 바꾸면 다음 클래스에 샌다. #293에서 `ddl-auto=create`를 쓰던 테스트가 `member_history`를 엔티티 정의로 다시 만들었는데 전체 테스트는 통과했다. 정리가 마이그레이션 테이블 정의의 변경을 찾아 실패시키는 이유다.
   - `@TestInstance(PER_CLASS)`와 JUnit 병렬 실행은 정리 확장이 거부한다. 앞의 것은 컨텍스트가 정리보다 먼저 뜨고, 뒤의 것은 정리가 동시에 도는 클래스의 데이터를 지운다.
   - 특정 버전까지만 마이그레이션하는 검증처럼 빈 스키마가 필요한 테스트는 `createDatabase()`로 공유 MySQL 안에 자기 데이터베이스를 만든다. 같은 이름이 있으면 지우고 다시 만들어, 이 데이터베이스는 정리와 감시 대상이 아니다.
-  - 컨테이너는 공유하지만 두 진입점(`@ContainerDataJpaTest`, `ContainerContextTest`)의 스프링 컨텍스트는 클래스가 끝나면 닫는다(`@DirtiesContext`). 2026-12-10 `contextTest` 실측에서 재사용으로 얻는 것이 거의 없고 걷으면 깨졌다. 테스트마다 붙이면 빠뜨리기 쉬워(그때 53개 중 2개) 진입점에 둔다(#296 Claude 리뷰 뒤 사용자 결정).
+  - 컨테이너는 공유하지만 두 진입점(`@ContainerDataJpaTest`, `ContainerContextTest`)의 스프링 컨텍스트는 클래스가 끝나면 닫는다(`@DirtiesContext`). 2026-12-10 `contextTest` 실측에서 재사용으로 얻는 것이 거의 없고 걷으면 깨졌다. 테스트마다 붙이면 빠뜨리기 쉬워(그때 두 진입점을 쓰는 53개 파일 중 2개에 빠져 있었다) 진입점에 둔다(#296 Claude 리뷰 뒤 사용자 결정).
     - 컨텍스트 키(속성, 목 빈, 가져오는 설정)가 46가지라 같은 키는 `@SpringBootTest` 8개와 JPA 2개뿐이었다. 공유 컨테이너 뒤로 `@SpringBootTest` 하나는 약 1초에 뜬다. 같은 키 8개만 걷어도 283초가 275초로, 측정 잡음 수준이었다.
     - 클래스 단위 선언 53개(두 진입점 51개, 공유 컨테이너를 쓰지 않는 업로드 HTTP 테스트 2개)를 모두 걷으면 캐시된 컨텍스트(최대 31개)가 연결 풀(10개씩)을 쥔 채 남아 MySQL `Too many connections`로 80개가 실패하고 테스트 힙(1g)이 찼다.
     - 캐시를 8개로 줄이면 연결은 버텼지만 힙이 찼고, 앱의 메모리 상태가 클래스 사이로 샜다. 공통 코드 관리 테스트가 비활성화한 코드가 조회 캐시(`CommonCodeReader`의 Caffeine, TTL 1분)에 남아 다음 클래스가 실패했다.
