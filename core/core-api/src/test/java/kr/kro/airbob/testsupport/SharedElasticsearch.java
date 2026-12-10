@@ -49,35 +49,42 @@ public final class SharedElasticsearch {
 	}
 
 	/**
-	 * accommodations로 시작하는 인덱스를 조회해 이름을 밝혀 삭제, 별칭은 인덱스와 함께 삭제
-	 * 문서만 지우면 refresh 전 문서가 남고, 별칭만 지우면 bootstrap이 남은 인덱스를 거부
-	 * 와일드카드 삭제는 ES 기본 설정(destructive_requires_name)이 거부
-	 */
-	static void deleteAccommodationIndices() throws IOException, InterruptedException {
-		HttpClient http = HttpClient.newHttpClient();
-		HttpResponse<String> found = http.send(HttpRequest.newBuilder(URI.create(uri() + "/accommodations*"))
-			.GET().build(), HttpResponse.BodyHandlers.ofString());
-		List<String> indices = List.copyOf(JsonMapper.builder().build().readTree(found.body()).propertyNames());
-		if (indices.isEmpty()) {
-			return;
-		}
-		HttpResponse<String> deleted = http
-			.send(HttpRequest.newBuilder(URI.create(uri() + "/" + String.join(",", indices)))
-				.DELETE().build(), HttpResponse.BodyHandlers.ofString());
-		if (deleted.statusCode() != 200) {
-			throw new IllegalStateException("Failed to delete the Elasticsearch indices " + indices + ": "
-				+ deleted.body());
-		}
-	}
-
-	/**
 	 * 각 테스트 클래스 시작 전 accommodations 인덱스 삭제
 	 */
 	public static class CleanupExtension implements BeforeAllCallback {
 
 		@Override
 		public void beforeAll(ExtensionContext context) throws IOException, InterruptedException {
-			deleteAccommodationIndices();
+			SharedContainers.CleanupExtension.rejectParallelExecution(context);
+			deleteAccommodationIndices(HttpClient.newHttpClient(), uri());
+		}
+
+		/**
+		 * accommodations로 시작하는 인덱스를 조회해 이름을 밝혀 삭제, 별칭은 인덱스와 함께 삭제
+		 * 문서만 지우면 refresh 전 문서가 남고, 별칭만 지우면 bootstrap이 남은 인덱스를 거부
+		 * 와일드카드 삭제는 ES 기본 설정(destructive_requires_name)이 거부
+		 * 컨테이너 없이 시험하도록 주소를 받고 바깥 클래스를 건드리지 않음
+		 */
+		static void deleteAccommodationIndices(HttpClient http, String baseUri)
+			throws IOException, InterruptedException {
+			HttpResponse<String> found = http.send(HttpRequest.newBuilder(URI.create(baseUri + "/accommodations*"))
+				.GET().build(), HttpResponse.BodyHandlers.ofString());
+			// 오류 응답의 필드 이름(error, status)을 인덱스로 읽어 지우지 않도록 조회 실패는 바로 중단
+			if (found.statusCode() != 200) {
+				throw new IllegalStateException("Failed to list the Elasticsearch indices (HTTP " + found.statusCode()
+					+ "): " + found.body());
+			}
+			List<String> indices = List.copyOf(JsonMapper.builder().build().readTree(found.body()).propertyNames());
+			if (indices.isEmpty()) {
+				return;
+			}
+			HttpResponse<String> deleted = http.send(HttpRequest.newBuilder(
+				URI.create(baseUri + "/" + String.join(",", indices))).DELETE().build(),
+				HttpResponse.BodyHandlers.ofString());
+			if (deleted.statusCode() != 200) {
+				throw new IllegalStateException("Failed to delete the Elasticsearch indices " + indices + ": "
+					+ deleted.body());
+			}
 		}
 	}
 }

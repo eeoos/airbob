@@ -339,14 +339,21 @@ public final class SharedContainers {
 					"Shared containers support only the PER_METHOD test instance lifecycle: "
 						+ "with PER_CLASS the Spring context starts before the class-level cleanup");
 			}
-			// 병렬 실행에서는 한 클래스의 정리가 동시에 도는 다른 클래스의 데이터를 지움
+			rejectParallelExecution(context);
+			clean(lastCleanedTestClass);
+			lastCleanedTestClass = context.getRequiredTestClass().getName();
+		}
+
+		/**
+		 * 병렬 실행에서는 한 클래스의 정리가 동시에 도는 다른 클래스의 데이터를 지움
+		 * 공유 Elasticsearch 정리도 씀, 이 중첩 클래스만 참조해 바깥 클래스의 컨테이너는 뜨지 않음
+		 */
+		static void rejectParallelExecution(ExtensionContext context) {
 			if (context.getConfigurationParameter(PARALLEL_ENABLED).map(Boolean::parseBoolean).orElse(false)) {
 				throw new IllegalStateException("Shared containers do not support JUnit parallel execution ("
 					+ PARALLEL_ENABLED + "=true): the class-level cleanup would wipe the data of a class running "
 					+ "at the same time");
 			}
-			clean(lastCleanedTestClass);
-			lastCleanedTestClass = context.getRequiredTestClass().getName();
 		}
 	}
 }
