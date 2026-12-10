@@ -80,9 +80,9 @@ Apply these to code you write or change; existing code is not rewritten for them
 
 - A test that starts a Spring context or a Testcontainers container in a way `TestClassificationRulesTest` does not
   detect (its annotation list, context classes, `org.testcontainers` dependencies, dependencies on the outer
-  `SharedContainers` class, and `SharedContainers.CleanupExtension` registered with `@ExtendWith`) also carries the
-  `context` tag (a `@SpringBootTest` test extends `ContextTest`). Tests with the `restdocs` tag (REST Docs tests) are
-  left out of this classification.
+  `SharedContainers` or `SharedElasticsearch` class, and their `CleanupExtension` registered with `@ExtendWith`)
+  also carries the `context` tag (a `@SpringBootTest` test extends `ContextTest`). Tests with the `restdocs` tag
+  (REST Docs tests) are left out of this classification.
 - The `context` tag check applies enclosing tags to a class with a direct `@Nested` or with no test methods it
   recognizes (directly annotated `@Test` and the like, inherited ones included). Review that the tag reaches the
   test itself for a runnable static nested class that holds only `@Nested` tests, a static nested class whose
@@ -97,7 +97,8 @@ Apply these to code you write or change; existing code is not rewritten for them
   `@DataJpaTest` on the shared MySQL and Redis containers) for queries, and a `@SpringBootTest` that extends
   `ContainerContextTest` across layers and for MySQL contracts (see `CLAUDE.md`). A test that needs an empty
   schema, such as a migration check up to a given version, creates its own database in the shared MySQL with
-  `SharedContainers.createDatabase()`. Do not start containers per class with `@Container` and
+  `SharedContainers.createDatabase()`. An Elasticsearch test uses `SharedElasticsearch`, whose cleanup deletes the
+  `accommodations*` indices before each class. Do not start containers per class with `@Container` and
   `@DynamicPropertySource` in new tests. A test that creates DDL or a trigger in the shared database
   (`airbobdb_test`) undoes it in `@AfterEach`, `@AfterAll`, or `finally`; a changed migrated table fails the next
   class. Databases from `createDatabase()` are outside that cleanup and check. Both entry points close their
