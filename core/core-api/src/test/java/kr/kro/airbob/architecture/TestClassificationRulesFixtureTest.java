@@ -33,6 +33,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 
 import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.testsupport.SharedContainers;
 
 /**
  * 테스트 분류 규칙이 잡아야 할 클래스를 잡고 허용할 클래스는 통과시키는지 확인
@@ -79,6 +80,9 @@ class TestClassificationRulesFixtureTest {
 		assertThat(hasViolation(rule, UntaggedContextChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedExtensionChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedContainerChecks.class)).isTrue();
+		assertThat(hasViolation(rule, UntaggedSharedDatabaseChecks.class)).isTrue();
+		// 규칙이 고르지 않는 클래스만으로는 평가가 비므로 태그를 단 사례와 함께 확인
+		assertThat(hasViolation(rule, SharedExtensionOnlyChecks.class, TaggedRunnerChecks.class)).isFalse();
 	}
 
 	@Test
@@ -196,6 +200,16 @@ class TestClassificationRulesFixtureTest {
 
 	static class UntaggedContainerChecks {
 		private GenericContainer<?> redis;
+	}
+
+	/** 공유 MySQL 안의 새 데이터베이스만 쓰고 org.testcontainers는 직접 쓰지 않는 테스트(마이그레이션 검증 등) */
+	static class UntaggedSharedDatabaseChecks {
+		private final SharedContainers.Database database = SharedContainers.createDatabase("fixture");
+	}
+
+	/** 공유 컨테이너의 중첩 확장만 참조하고 바깥 클래스는 쓰지 않아 컨테이너를 띄우지 않는 단위 시험 */
+	static class SharedExtensionOnlyChecks {
+		private final Class<?> extension = SharedContainers.CleanupExtension.class;
 	}
 
 	@Tag("context")

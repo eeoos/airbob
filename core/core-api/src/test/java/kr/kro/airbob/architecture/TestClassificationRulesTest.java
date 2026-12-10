@@ -55,6 +55,9 @@ class TestClassificationRulesTest {
 		// @ExtendWith(SpringExtension.class)의 인자도 ArchUnit이 의존으로 기록
 		"org.springframework.test.context.junit.jupiter.SpringExtension");
 	private static final String TESTCONTAINERS_PACKAGE = "org.testcontainers.";
+	// 공유 MySQL·Redis를 정적 초기화로 띄우는 바깥 클래스, createDatabase만 쓰는 테스트는 org.testcontainers를 직접 쓰지 않음
+	// 중첩 클래스(정리 확장, 초기화기, Database)만 참조하는 것은 컨테이너를 띄우지 않아 제외(SharedContainersCleanupExtensionTest)
+	private static final String SHARED_CONTAINERS = "kr.kro.airbob.testsupport.SharedContainers";
 	private static final String NESTED = "org.junit.jupiter.api.Nested";
 	/** 테스트 메서드 어노테이션(TestNamingRulesTest와 같은 목록) */
 	private static final Set<String> TEST_ANNOTATIONS = Set.of(
@@ -88,13 +91,14 @@ class TestClassificationRulesTest {
 			.as("classes that start a Spring context or a Testcontainers container should be tagged " + CONTEXT_TAG);
 	}
 
-	/** 스프링 테스트 어노테이션, 컨텍스트를 직접 만드는 클래스, Testcontainers 중 하나를 쓰는 클래스 */
+	/** 스프링 테스트 어노테이션, 컨텍스트를 직접 만드는 클래스, Testcontainers나 공유 컨테이너 중 하나를 쓰는 클래스 */
 	private static DescribedPredicate<JavaClass> startSpringContextsOrContainers() {
 		return DescribedPredicate.describe("start a Spring context or a Testcontainers container",
 			javaClass -> SPRING_CONTEXT_TESTS.stream().anyMatch(name -> isAnnotatedOrMetaAnnotatedWith(javaClass, name))
 				|| javaClass.getDirectDependenciesFromSelf().stream()
 					.map(dependency -> dependency.getTargetClass().getName())
-					.anyMatch(name -> CONTEXT_FACTORIES.contains(name) || name.startsWith(TESTCONTAINERS_PACKAGE)));
+					.anyMatch(name -> CONTEXT_FACTORIES.contains(name) || name.startsWith(TESTCONTAINERS_PACKAGE)
+						|| name.equals(SHARED_CONTAINERS)));
 	}
 
 	/** 합성 어노테이션은 테스트 소스에 있어 ArchUnit이 그 어노테이션까지 읽음 */
