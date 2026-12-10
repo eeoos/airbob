@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
@@ -25,6 +26,8 @@ import kr.kro.airbob.core.domain.search.infrastructure.elasticsearch.Elasticsear
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("context")
+// 실제 JUnit 컨텍스트로도 정리 확장을 거쳐 병렬 실행을 거부, 메서드에서는 정리 전후를 보려고 직접 호출
+@ExtendWith(SharedElasticsearch.CleanupExtension.class)
 @DisplayName("공유 Elasticsearch는 클래스 시작 전 숙소 인덱스를 지운다")
 class SharedElasticsearchTest {
 

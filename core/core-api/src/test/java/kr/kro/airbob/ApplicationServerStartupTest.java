@@ -33,8 +33,10 @@ import kr.kro.airbob.testsupport.SharedContainers;
  * 공유 MySQL 안의 빈 데이터베이스를 써, 앱 시작 때 Flyway가 처음부터 마이그레이션하는 경로도 함께 확인
  */
 // ANSI 색을 끄고 운영 docker 로그와 같은 조건에서 로그 열을 확인
-@SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false",
-	"spring.output.ansi.enabled=never"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// 공유 Redis 고정이 환경 변수 같은 낮은 우선순위의 다른 Redis 설정을 이기는지 보려고 엉뚱한 값을 함께 넣음
+@SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false", "spring.output.ansi.enabled=never",
+	"spring.data.redis.url=redis://unreachable.invalid:1", "accommodation.detail-cache.redis.username=outside",
+	"accommodation.detail-cache.redis.password=outside"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @MockElasticsearchAndS3
 @ExtendWith(OutputCaptureExtension.class)
@@ -93,5 +95,14 @@ class ApplicationServerStartupTest extends ContextTest {
 		assertThat(output.getOut()).containsPattern(
 			"(?m)^\\d{4}-\\d{2}-\\d{2}T[^|]+Z\\|[^|]+\\|[0-9a-f]{32},[0-9a-f]{16}\\|[^|]{15}\\|.*"
 				+ "\\[SessionAuthFilter\\] 필수 인증 실패 \\(401\\): GET /api/v1/members/wishlists$");
+	}
+
+	@Test
+	@DisplayName("다른 Redis URL·상세 캐시 인증 정보가 있어도 공유 Redis 주소와 인증 없음으로 시작한다")
+	void pinsRedisToTheSharedContainer() {
+		assertThat(environment.getProperty("spring.data.redis.url")).isEqualTo(
+			"redis://" + SharedContainers.REDIS.getHost() + ":" + SharedContainers.REDIS.getMappedPort(6379));
+		assertThat(environment.getProperty("accommodation.detail-cache.redis.username")).isEmpty();
+		assertThat(environment.getProperty("accommodation.detail-cache.redis.password")).isEmpty();
 	}
 }
