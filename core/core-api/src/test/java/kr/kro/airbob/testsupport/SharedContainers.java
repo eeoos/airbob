@@ -46,6 +46,7 @@ public final class SharedContainers {
 	private static final String FLYWAY_HISTORY = "flyway_schema_history";
 	private static final int REDIS_PORT = 6379;
 	private static final Pattern AUTO_INCREMENT_OPTION = Pattern.compile(" AUTO_INCREMENT=\\d+");
+	private static final Pattern DATABASE_NAME = Pattern.compile("[a-z][a-z0-9_]{0,63}");
 
 	// 바이너리 로그는 운영(Debezium이 읽음)처럼 켜 둠, 프로시저를 만드는 마이그레이션(V29·V31·V32)용 설정만 추가
 	public static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
@@ -89,6 +90,37 @@ public final class SharedContainers {
 			.baselineOnMigrate(true)
 			.baselineVersion("1")
 			.load();
+	}
+
+	/**
+	 * 공유 MySQL 안의 빈 새 데이터베이스(같은 이름이 있으면 지우고 다시 만듦)
+	 * 특정 버전까지만 마이그레이션하는 검증처럼 빈 DB가 필요한 테스트용, 공유 DB(airbobdb_test)의 정리·스키마 감시와 무관
+	 * 접속 사용자는 공유 DB와 같은 airbob, urlParameters는 key=value
+	 */
+	public static Database createDatabase(String name, String... urlParameters) {
+		if (!DATABASE_NAME.matcher(name).matches() || name.equals(MYSQL.getDatabaseName())) {
+			throw new IllegalArgumentException("Use a lowercase name other than the shared database: " + name);
+		}
+		// 데이터베이스를 만들고 권한을 줄 수 있는 root(비밀번호는 컨테이너 사용자와 같음, Testcontainers MySQL 모듈)
+		try (Connection connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
+			Statement statement = connection.createStatement()) {
+			statement.execute("DROP DATABASE IF EXISTS `" + name + "`");
+			statement.execute("CREATE DATABASE `" + name + "`");
+			statement.execute("GRANT ALL PRIVILEGES ON `" + name + "`.* TO '" + MYSQL.getUsername() + "'@'%'");
+		} catch (SQLException exception) {
+			throw new IllegalStateException("Failed to create the database " + name, exception);
+		}
+		String jdbcUrl = MYSQL.getJdbcUrl().replace("/" + MYSQL.getDatabaseName(), "/" + name);
+		if (urlParameters.length > 0) {
+			jdbcUrl += (jdbcUrl.contains("?") ? "&" : "?") + String.join("&", urlParameters);
+		}
+		return new Database(jdbcUrl, MYSQL.getUsername(), MYSQL.getPassword());
+	}
+
+	/**
+	 * 새 데이터베이스의 접속 정보
+	 */
+	public record Database(String jdbcUrl, String username, String password) {
 	}
 
 	/**

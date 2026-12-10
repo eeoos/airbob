@@ -253,6 +253,70 @@ class SharedContainersTest {
 	}
 
 	@Nested
+	@DisplayName("새 데이터베이스는 공유 DB와 분리된 빈 데이터베이스다")
+	class CreateDatabaseTest {
+
+		@Test
+		@DisplayName("이름대로 만든 빈 데이터베이스에 접속한다")
+		void connectsToEmptyDatabaseWithGivenName() throws SQLException {
+			SharedContainers.Database database = SharedContainers.createDatabase("shared_containers_probe_db");
+
+			try (Connection connection = DriverManager.getConnection(database.jdbcUrl(), database.username(),
+				database.password()); Statement statement = connection.createStatement()) {
+				assertThat(readString(statement, "SELECT DATABASE()")).isEqualTo("shared_containers_probe_db");
+				assertThat(readString(statement,
+					"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")).isEqualTo("0");
+			}
+		}
+
+		@Test
+		@DisplayName("같은 이름으로 다시 만들면 앞의 테이블이 없는 빈 데이터베이스다")
+		void recreatesDatabaseWithSameName() throws SQLException {
+			SharedContainers.Database first = SharedContainers.createDatabase("shared_containers_probe_db");
+			try (Connection connection = DriverManager.getConnection(first.jdbcUrl(), first.username(),
+				first.password()); Statement statement = connection.createStatement()) {
+				statement.execute("CREATE TABLE IF NOT EXISTS left_behind (id INT PRIMARY KEY)");
+			}
+
+			SharedContainers.Database second = SharedContainers.createDatabase("shared_containers_probe_db");
+
+			try (Connection connection = DriverManager.getConnection(second.jdbcUrl(), second.username(),
+				second.password()); Statement statement = connection.createStatement()) {
+				assertThat(readString(statement,
+					"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")).isEqualTo("0");
+			}
+		}
+
+		@Test
+		@DisplayName("URL 파라미터를 접속 주소에 붙인다")
+		void appendsUrlParameters() throws SQLException {
+			SharedContainers.Database database = SharedContainers.createDatabase("shared_containers_probe_db",
+				"connectionTimeZone=UTC", "forceConnectionTimeZoneToSession=true");
+
+			assertThat(database.jdbcUrl()).contains("connectionTimeZone=UTC")
+				.contains("forceConnectionTimeZoneToSession=true");
+			try (Connection connection = DriverManager.getConnection(database.jdbcUrl(), database.username(),
+				database.password()); Statement statement = connection.createStatement()) {
+				assertThat(readString(statement, "SELECT @@session.time_zone")).isIn("+00:00", "UTC");
+			}
+		}
+
+		@Test
+		@DisplayName("공유 DB 이름으로는 만들 수 없다")
+		void rejectsSharedDatabaseName() {
+			assertThatThrownBy(() -> SharedContainers.createDatabase(SharedContainers.MYSQL.getDatabaseName()))
+				.isInstanceOf(IllegalArgumentException.class);
+		}
+
+		private String readString(Statement statement, String sql) throws SQLException {
+			try (ResultSet resultSet = statement.executeQuery(sql)) {
+				resultSet.next();
+				return resultSet.getString(1);
+			}
+		}
+	}
+
+	@Nested
 	@DisplayName("마이그레이션은 앱과 같은 설정으로 적용한다")
 	class FlywayTest {
 
