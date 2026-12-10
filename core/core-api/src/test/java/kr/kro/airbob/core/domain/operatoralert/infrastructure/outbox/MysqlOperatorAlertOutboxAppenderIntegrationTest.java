@@ -29,9 +29,6 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertEnqueueService;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
@@ -43,9 +40,9 @@ import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSummaryCode;
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
+import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.json.JsonMapper;
 
-@Testcontainers
 @Tag("context")
 @SpringJUnitConfig(MysqlOperatorAlertOutboxAppenderIntegrationTest.TestConfiguration.class)
 @DisplayName("operator alert atomic outbox append")
@@ -54,13 +51,8 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 	private static final UUID SUBJECT_UID = UUID.fromString("4929fed6-2ff1-4867-b099-59311ef194a1");
 	private static final UUID OCCURRENCE_UID = UUID.fromString("55eacfc3-cce9-470b-88f1-4df081320322");
 
-	@Container
-	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbob_operator_alert")
-		.withUsername("airbob")
-		.withPassword("airbob")
-		.withUrlParam("connectionTimeZone", "UTC")
-		.withUrlParam("forceConnectionTimeZoneToSession", "true");
+	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase("airbob_operator_alert",
+		"connectionTimeZone=UTC", "forceConnectionTimeZoneToSession=true");
 
 	private final JdbcTemplate jdbcTemplate;
 	private final OperatorAlertEnqueueService enqueueService;
@@ -219,7 +211,7 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 		@Bean
 		DataSource dataSource() {
 			return new DriverManagerDataSource(
-				MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+				DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 		}
 
 		@Bean

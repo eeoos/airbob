@@ -16,28 +16,22 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @Tag("context")
 class CouponPeriodMigrationIntegrationTest {
 
 	private static final LocalDateTime LEGACY_START = LocalDateTime.of(2026, 7, 18, 10, 0);
 	private static final LocalDateTime LEGACY_END = LocalDateTime.of(2026, 8, 18, 0, 0);
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_coupon_period")
-		.withUsername("airbob")
-		.withPassword("airbob");
+	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase("airbobdb_coupon_period");
 
 	@Test
 	@DisplayName("기존 서울 쿠폰 기간의 순간을 발급·사용 기간의 UTC 값으로 보존한다")
 	void copiesLegacyPeriodIntoIssueAndUsagePeriods() throws SQLException {
 		Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.target(MigrationVersion.fromVersion("12"))
 			.load()
@@ -46,7 +40,7 @@ class CouponPeriodMigrationIntegrationTest {
 		long couponId = insertLegacyCoupon();
 
 		Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.load()
 			.migrate();
@@ -105,7 +99,7 @@ class CouponPeriodMigrationIntegrationTest {
 	}
 
 	private Connection connection() throws SQLException {
-		return DriverManager.getConnection(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+		return DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 	}
 
 	private boolean columnExists(Connection connection, String table, String column) throws SQLException {

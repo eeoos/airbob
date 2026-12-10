@@ -2,6 +2,8 @@ package kr.kro.airbob.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.mock;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -9,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 
 import org.flywaydb.core.api.Location;
@@ -19,6 +22,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtensionContext;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -164,6 +169,47 @@ class SharedContainersTest {
 		}
 
 		@Test
+		@DisplayName("정리 확장으로 직전에 돈 클래스가 스키마를 바꿨으면 그 클래스 이름을 함께 알린다")
+		void namesTestClassThatRanBefore() throws SQLException {
+			SharedContainers.CleanupExtension extension = new SharedContainers.CleanupExtension();
+			extension.beforeAll(classContext(SharedContainersTest.class));
+			try {
+				execute("ALTER TABLE common_code_group ADD COLUMN shared_containers_probe INT NULL");
+
+				assertThatThrownBy(() -> extension.beforeAll(classContext(CleanTest.class)))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("(" + SharedContainersTest.class.getName() + ")")
+					.hasMessageContaining("or a class that ran after it without the extension")
+					.hasMessageContaining("[common_code_group]");
+			} finally {
+				execute("ALTER TABLE common_code_group DROP COLUMN shared_containers_probe");
+			}
+		}
+
+		@Test
+		@DisplayName("정리 확장을 거치지 않고 정리를 직접 부르면 확장이 기록한 클래스를 원인으로 지목하지 않는다")
+		void doesNotBlameRecordedClassOnDirectClean() throws SQLException {
+			new SharedContainers.CleanupExtension().beforeAll(classContext(SharedContainersTest.class));
+			try {
+				execute("ALTER TABLE common_code_group ADD COLUMN shared_containers_probe INT NULL");
+
+				assertThatThrownBy(SharedContainers::clean)
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessageStartingWith("A previous test class")
+					.hasMessageNotContaining(SharedContainersTest.class.getName());
+			} finally {
+				execute("ALTER TABLE common_code_group DROP COLUMN shared_containers_probe");
+			}
+		}
+
+		private ExtensionContext classContext(Class<?> testClass) {
+			ExtensionContext context = mock(ExtensionContext.class);
+			given(context.getTestInstanceLifecycle()).willReturn(Optional.of(TestInstance.Lifecycle.PER_METHOD));
+			given(context.getRequiredTestClass()).willAnswer(invocation -> testClass);
+			return context;
+		}
+
+		@Test
 		@DisplayName("Redis 키를 모두 지운다")
 		void flushesRedis() throws Exception {
 			SharedContainers.REDIS.execInContainer("redis-cli", "SET", "shared-containers-probe", "left");
@@ -248,6 +294,70 @@ class SharedContainersTest {
 				// 테이블이 비교 대상에서 빠지면 null끼리 같다고 통과하므로 조회부터 확인
 				assertThat(definition).as(table).isNotNull();
 				return definition;
+			}
+		}
+	}
+
+	@Nested
+	@DisplayName("새 데이터베이스는 공유 DB와 분리된 빈 데이터베이스다")
+	class CreateDatabaseTest {
+
+		@Test
+		@DisplayName("이름대로 만든 빈 데이터베이스에 접속한다")
+		void connectsToEmptyDatabaseWithGivenName() throws SQLException {
+			SharedContainers.Database database = SharedContainers.createDatabase("shared_containers_probe_db");
+
+			try (Connection connection = DriverManager.getConnection(database.jdbcUrl(), database.username(),
+				database.password()); Statement statement = connection.createStatement()) {
+				assertThat(readString(statement, "SELECT DATABASE()")).isEqualTo("shared_containers_probe_db");
+				assertThat(readString(statement,
+					"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")).isEqualTo("0");
+			}
+		}
+
+		@Test
+		@DisplayName("같은 이름으로 다시 만들면 앞의 테이블이 없는 빈 데이터베이스다")
+		void recreatesDatabaseWithSameName() throws SQLException {
+			SharedContainers.Database first = SharedContainers.createDatabase("shared_containers_probe_db");
+			try (Connection connection = DriverManager.getConnection(first.jdbcUrl(), first.username(),
+				first.password()); Statement statement = connection.createStatement()) {
+				statement.execute("CREATE TABLE IF NOT EXISTS left_behind (id INT PRIMARY KEY)");
+			}
+
+			SharedContainers.Database second = SharedContainers.createDatabase("shared_containers_probe_db");
+
+			try (Connection connection = DriverManager.getConnection(second.jdbcUrl(), second.username(),
+				second.password()); Statement statement = connection.createStatement()) {
+				assertThat(readString(statement,
+					"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")).isEqualTo("0");
+			}
+		}
+
+		@Test
+		@DisplayName("URL 파라미터를 접속 주소에 붙인다")
+		void appendsUrlParameters() throws SQLException {
+			SharedContainers.Database database = SharedContainers.createDatabase("shared_containers_probe_db",
+				"connectionTimeZone=UTC", "forceConnectionTimeZoneToSession=true");
+
+			assertThat(database.jdbcUrl()).contains("connectionTimeZone=UTC")
+				.contains("forceConnectionTimeZoneToSession=true");
+			try (Connection connection = DriverManager.getConnection(database.jdbcUrl(), database.username(),
+				database.password()); Statement statement = connection.createStatement()) {
+				assertThat(readString(statement, "SELECT @@session.time_zone")).isIn("+00:00", "UTC");
+			}
+		}
+
+		@Test
+		@DisplayName("공유 DB 이름으로는 만들 수 없다")
+		void rejectsSharedDatabaseName() {
+			assertThatThrownBy(() -> SharedContainers.createDatabase(SharedContainers.MYSQL.getDatabaseName()))
+				.isInstanceOf(IllegalArgumentException.class);
+		}
+
+		private String readString(Statement statement, String sql) throws SQLException {
+			try (ResultSet resultSet = statement.executeQuery(sql)) {
+				resultSet.next();
+				return resultSet.getString(1);
 			}
 		}
 	}

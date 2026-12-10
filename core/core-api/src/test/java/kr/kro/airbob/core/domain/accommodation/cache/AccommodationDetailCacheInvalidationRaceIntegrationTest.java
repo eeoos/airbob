@@ -16,33 +16,29 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheJitter;
 import kr.kro.airbob.core.domain.accommodation.cache.config.AccommodationDetailCacheProperties;
 import kr.kro.airbob.core.domain.accommodation.cache.redis.AccommodationDetailRedisClient;
+import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.json.JsonMapper;
 
-@Testcontainers
+@ExtendWith(SharedContainers.CleanupExtension.class)
 @DisplayName("숙소 상세 캐시 조회·무효화 경합 통합 테스트")
 @Tag("context")
 class AccommodationDetailCacheInvalidationRaceIntegrationTest {
 
 	private static final String CACHE_KEY = "airbob:cache:accommodation-detail:v1:{1}";
 
-	@Container
-	private static final GenericContainer<?> REDIS = new GenericContainer<>(
-		DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
+	private static final GenericContainer<?> REDIS = SharedContainers.REDIS;
 
 	private static LettuceConnectionFactory connectionFactory;
 	private static StringRedisTemplate redisTemplate;

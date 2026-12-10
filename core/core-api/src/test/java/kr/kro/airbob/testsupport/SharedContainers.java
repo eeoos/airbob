@@ -46,6 +46,7 @@ public final class SharedContainers {
 	private static final String FLYWAY_HISTORY = "flyway_schema_history";
 	private static final int REDIS_PORT = 6379;
 	private static final Pattern AUTO_INCREMENT_OPTION = Pattern.compile(" AUTO_INCREMENT=\\d+");
+	private static final Pattern DATABASE_NAME = Pattern.compile("[a-z][a-z0-9_]{0,63}");
 
 	// 바이너리 로그는 운영(Debezium이 읽음)처럼 켜 둠, 프로시저를 만드는 마이그레이션(V29·V31·V32)용 설정만 추가
 	public static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
@@ -63,6 +64,9 @@ public final class SharedContainers {
 	private static final Set<String> MIGRATED_TRIGGERS;
 	// 마이그레이션 직후 테이블마다의 정의, 테스트가 바꾼 스키마를 정리 때 찾는 기준
 	private static final Map<String, String> MIGRATED_DEFINITIONS;
+
+	// 정리 확장으로 마지막에 정리를 마친 테스트 클래스, 다음 정리에서 스키마 변경을 찾으면 원인으로 알림
+	private static volatile String lastCleanedTestClass;
 
 	static {
 		Startables.deepStart(MYSQL, REDIS).join();
@@ -92,20 +96,59 @@ public final class SharedContainers {
 	}
 
 	/**
+	 * 공유 MySQL 안의 빈 새 데이터베이스(같은 이름이 있으면 지우고 다시 만듦)
+	 * 특정 버전까지만 마이그레이션하는 검증처럼 빈 DB가 필요한 테스트용, 공유 DB(airbobdb_test)의 정리·스키마 감시와 무관
+	 * 접속 사용자는 공유 DB와 같은 airbob, urlParameters는 key=value
+	 */
+	public static Database createDatabase(String name, String... urlParameters) {
+		if (!DATABASE_NAME.matcher(name).matches() || name.equals(MYSQL.getDatabaseName())) {
+			throw new IllegalArgumentException("Use a lowercase name other than the shared database: " + name);
+		}
+		// 데이터베이스를 만들고 권한을 줄 수 있는 root(비밀번호는 컨테이너 사용자와 같음, Testcontainers MySQL 모듈)
+		try (Connection connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
+			Statement statement = connection.createStatement()) {
+			statement.execute("DROP DATABASE IF EXISTS `" + name + "`");
+			statement.execute("CREATE DATABASE `" + name + "`");
+			statement.execute("GRANT ALL PRIVILEGES ON `" + name + "`.* TO '" + MYSQL.getUsername() + "'@'%'");
+		} catch (SQLException exception) {
+			throw new IllegalStateException("Failed to create the database " + name, exception);
+		}
+		String jdbcUrl = MYSQL.getJdbcUrl().replace("/" + MYSQL.getDatabaseName(), "/" + name);
+		if (urlParameters.length > 0) {
+			jdbcUrl += (jdbcUrl.contains("?") ? "&" : "?") + String.join("&", urlParameters);
+		}
+		return new Database(jdbcUrl, MYSQL.getUsername(), MYSQL.getPassword());
+	}
+
+	/**
+	 * 새 데이터베이스의 접속 정보
+	 */
+	public record Database(String jdbcUrl, String username, String password) {
+	}
+
+	/**
 	 * 새 컨테이너처럼 되돌리기
 	 * MySQL은 flyway_schema_history만 남기고 모든 테이블을 비운 뒤 마이그레이션 직후의 기준 데이터를 다시 넣음, Redis는 모든 키 삭제
 	 * DELETE가 아닌 TRUNCATE로 자동 증가 값까지 처음으로 되돌림
 	 * 마이그레이션 뒤 생긴 트리거는 삭제, 마이그레이션 테이블의 정의가 바뀌었으면 되돌릴 수 없어 실패
+	 * 직접 부르면 실패 메시지에 원인 클래스를 적지 않음(정리 확장의 기록은 확장을 거친 정리에서만 사용)
 	 */
 	public static void clean() {
-		resetDatabase();
+		clean(null);
+	}
+
+	/**
+	 * previousTestClass: 정리 확장으로 직전에 정리한 클래스, 스키마 변경을 찾으면 원인 후보로 알림
+	 */
+	private static void clean(String previousTestClass) {
+		resetDatabase(previousTestClass);
 		flushRedis();
 	}
 
-	private static void resetDatabase() {
+	private static void resetDatabase(String previousTestClass) {
 		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
 			dropTriggersCreatedAfterMigration(statement);
-			failIfMigratedTablesChanged(statement);
+			failIfMigratedTablesChanged(statement, previousTestClass);
 			// 외래 키 검사는 이 연결(세션)에서만 끔
 			statement.execute("SET FOREIGN_KEY_CHECKS = 0");
 			for (String table : listTables(statement)) {
@@ -128,13 +171,18 @@ public final class SharedContainers {
 		}
 	}
 
-	private static void failIfMigratedTablesChanged(Statement statement) throws SQLException {
+	private static void failIfMigratedTablesChanged(Statement statement, String previousTestClass)
+		throws SQLException {
 		Map<String, String> current = readTableDefinitions(statement);
 		List<String> changed = MIGRATED_DEFINITIONS.keySet().stream()
 			.filter(table -> !Objects.equals(MIGRATED_DEFINITIONS.get(table), current.get(table)))
 			.toList();
 		if (!changed.isEmpty()) {
-			throw new IllegalStateException("A previous test class changed the definition of the migrated tables "
+			// 정리 확장 없이 도는 클래스(createDatabase를 쓰는 테스트 등)도 사이에 돌 수 있어 단정하지 않음
+			String culprit = previousTestClass == null ? "A previous test class"
+				: "The test class cleaned before this one through the cleanup extension (" + previousTestClass
+					+ "), or a class that ran after it without the extension,";
+			throw new IllegalStateException(culprit + " changed the definition of the migrated tables "
 				+ changed + " in the shared MySQL, so the next class cannot start from the migrated schema. "
 				+ "Remove that DDL or undo it in @AfterEach or @AfterAll");
 		}
@@ -269,8 +317,12 @@ public final class SharedContainers {
 	/**
 	 * 각 테스트 클래스 시작 전 정리
 	 * 클래스마다 새 컨테이너로 빈 DB에서 시작하던 보장 유지
+	 * 두 진입점 모두 SpringExtension의 beforeAll 뒤에 돌지만, PER_METHOD에서는 컨텍스트가 테스트 인스턴스를 만들 때 떠 이 정리가 먼저
+	 * 클래스 단계 @Sql(BEFORE_TEST_CLASS)로 넣은 데이터는 이 정리에 지워짐(지금 사용 0건)
 	 */
 	public static class CleanupExtension implements BeforeAllCallback {
+
+		private static final String PARALLEL_ENABLED = "junit.jupiter.execution.parallel.enabled";
 
 		@Override
 		public void beforeAll(ExtensionContext context) {
@@ -280,7 +332,14 @@ public final class SharedContainers {
 					"Shared containers support only the PER_METHOD test instance lifecycle: "
 						+ "with PER_CLASS the Spring context starts before the class-level cleanup");
 			}
-			clean();
+			// 병렬 실행에서는 한 클래스의 정리가 동시에 도는 다른 클래스의 데이터를 지움
+			if (context.getConfigurationParameter(PARALLEL_ENABLED).map(Boolean::parseBoolean).orElse(false)) {
+				throw new IllegalStateException("Shared containers do not support JUnit parallel execution ("
+					+ PARALLEL_ENABLED + "=true): the class-level cleanup would wipe the data of a class running "
+					+ "at the same time");
+			}
+			clean(lastCleanedTestClass);
+			lastCleanedTestClass = context.getRequiredTestClass().getName();
 		}
 	}
 }

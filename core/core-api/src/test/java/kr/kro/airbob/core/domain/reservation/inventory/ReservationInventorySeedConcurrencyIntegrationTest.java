@@ -22,11 +22,9 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @DisplayName("실제 MySQL inventory concurrent seed")
 @Tag("context")
 class ReservationInventorySeedConcurrencyIntegrationTest {
@@ -36,11 +34,8 @@ class ReservationInventorySeedConcurrencyIntegrationTest {
 	private static final LocalDate START = LocalDate.of(2026, 9, 10);
 	private static final LocalDate END_EXCLUSIVE = START.plusDays(3);
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_inventory_seed_concurrency")
-		.withUsername("airbob")
-		.withPassword("airbob");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("airbobdb_inventory_seed_concurrency");
 
 	private static DriverManagerDataSource dataSource;
 	private static JdbcTemplate jdbcTemplate;
@@ -48,12 +43,12 @@ class ReservationInventorySeedConcurrencyIntegrationTest {
 	@BeforeAll
 	static void setUpDatabase() {
 		Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.load()
 			.migrate();
 		dataSource = new DriverManagerDataSource(
-			MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+			DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 		jdbcTemplate = new JdbcTemplate(dataSource);
 		insertAccommodationFixture();
 	}

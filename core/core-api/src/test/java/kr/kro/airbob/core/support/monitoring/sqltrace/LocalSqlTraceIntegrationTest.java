@@ -25,9 +25,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.HandlerMapping;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import com.p6spy.engine.spy.P6SpyDriver;
 import com.zaxxer.hikari.HikariDataSource;
@@ -36,14 +33,12 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import kr.kro.airbob.testsupport.SharedContainers;
 
-@Testcontainers
 @Tag("context")
 class LocalSqlTraceIntegrationTest {
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbob_sql_trace_test");
+	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase("airbob_sql_trace_test");
 
 	private final Logger logger = (Logger)LoggerFactory.getLogger(LocalReadSqlTraceListener.LOGGER_NAME);
 	private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -121,7 +116,7 @@ class LocalSqlTraceIntegrationTest {
 	}
 
 	private ApplicationContextRunner context(String profiles) {
-		String jdbcUrl = MYSQL.getJdbcUrl();
+		String jdbcUrl = DATABASE.jdbcUrl();
 		return new ApplicationContextRunner()
 			.withInitializer(new ConfigDataApplicationContextInitializer())
 			.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class))
@@ -129,8 +124,8 @@ class LocalSqlTraceIntegrationTest {
 			.withPropertyValues("spring.profiles.active=" + profiles,
 				"spring.datasource.url=" + jdbcUrl + (jdbcUrl.contains("?") ? "&" : "?")
 					+ "connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
-				"spring.datasource.username=" + MYSQL.getUsername(),
-				"spring.datasource.password=" + MYSQL.getPassword(),
+				"spring.datasource.username=" + DATABASE.username(),
+				"spring.datasource.password=" + DATABASE.password(),
 				"spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver");
 	}
 

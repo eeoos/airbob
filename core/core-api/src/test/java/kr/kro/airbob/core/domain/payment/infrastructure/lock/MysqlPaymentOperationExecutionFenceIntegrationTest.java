@@ -23,22 +23,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
+import kr.kro.airbob.testsupport.SharedContainers;
 
-@Testcontainers
 @Tag("context")
 class MysqlPaymentOperationExecutionFenceIntegrationTest {
 
 	private static final UUID OPERATION_UID = UUID.fromString("93ccb18f-b0ea-4078-9a56-8df428328461");
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_payment_execution_fence");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("airbobdb_payment_execution_fence");
 
 	private MysqlPaymentOperationExecutionFence fence;
 
@@ -165,7 +161,7 @@ class MysqlPaymentOperationExecutionFenceIntegrationTest {
 
 	private static DataSource dataSource() {
 		return new DriverManagerDataSource(
-			MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+			DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 	}
 
 	private static final class CountingDataSource extends DelegatingDataSource {

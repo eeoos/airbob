@@ -14,11 +14,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @DisplayName("실제 MySQL inventory rolling seed")
 @Tag("context")
 class AccommodationInventorySeedRepositoryIntegrationTest {
@@ -30,11 +28,8 @@ class AccommodationInventorySeedRepositoryIntegrationTest {
 	private static final LocalDate PAST_START = LocalDate.of(2025, 1, 1);
 	private static final Instant HOLD_EXPIRES_AT = Instant.parse("2026-08-25T03:15:00.123456Z");
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_inventory_seed")
-		.withUsername("airbob")
-		.withPassword("airbob");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("airbobdb_inventory_seed");
 
 	private static JdbcTemplate jdbc;
 	private static AccommodationInventoryDayRepository repository;
@@ -42,12 +37,12 @@ class AccommodationInventorySeedRepositoryIntegrationTest {
 	@BeforeAll
 	static void setUpDatabase() {
 		Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.load()
 			.migrate();
 		DriverManagerDataSource dataSource = new DriverManagerDataSource(
-			MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+			DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 		jdbc = new JdbcTemplate(dataSource);
 		repository = new AccommodationInventoryDayRepository(jdbc);
 		insertOwnerFixture();

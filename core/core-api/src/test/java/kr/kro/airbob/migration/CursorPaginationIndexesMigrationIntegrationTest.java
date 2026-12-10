@@ -16,11 +16,9 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @DisplayName("V33 커서 페이지네이션 인덱스 마이그레이션")
 @Tag("context")
 class CursorPaginationIndexesMigrationIntegrationTest {
@@ -48,15 +46,15 @@ class CursorPaginationIndexesMigrationIntegrationTest {
 		"wishlist_accommodation.idx_wishlist_accommodation_wishlist_created_id", List.of(
 			"wishlist_id:A:BTREE:YES:1", "created_at:D:BTREE:YES:1", "id:D:BTREE:YES:1"));
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("cursor_pagination_indexes_migration_integration_test");
 
 	@Test
 	@DisplayName("기존 데이터·날짜 소유권·제약조건과 V32 인덱스를 보존하고 커서 인덱스 여덟 개만 추가")
 	void preservesExistingDataAndAddsEightCursorIndexes() throws SQLException {
 		flyway("32").migrate();
 		try (Connection connection = DriverManager.getConnection(
-			MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+			DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 			Statement statement = connection.createStatement()) {
 			insertExistingRows(statement);
 			Map<String, List<Map<String, String>>> dataBefore = businessRows(statement);
@@ -200,7 +198,7 @@ class CursorPaginationIndexesMigrationIntegrationTest {
 
 	private Flyway flyway(String target) {
 		return Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.target(target)
 			.load();

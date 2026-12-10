@@ -9,16 +9,14 @@ import java.sql.SQLException;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @Tag("context")
 class CouponIssueUnitMigrationIntegrationTest {
 
-	@Container
-	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("coupon_issue_unit_migration_integration_test");
 
 	@Test
 	void refusesRedisReadinessAndPreservesHistoricalIssuanceAfterExplicitReconciliation() throws Exception {
@@ -71,11 +69,11 @@ class CouponIssueUnitMigrationIntegrationTest {
 	}
 
 	private Flyway flyway(String target) {
-		return Flyway.configure().dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+		return Flyway.configure().dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration").target(target).load();
 	}
 
 	private Connection connection() throws SQLException {
-		return DriverManager.getConnection(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+		return DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 	}
 }

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -26,8 +27,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.config.RedisConfiguration;
@@ -49,21 +48,20 @@ import kr.kro.airbob.core.domain.member.MemberWriter;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.context.UserContext;
+import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
 
 // 실제 MVC, 인증, 세션 저장소, Redis 직렬화를 거침
 // MySQL Repository만 목
-@Testcontainers
+@ExtendWith(SharedContainers.CleanupExtension.class)
 @Tag("context")
 class AuthSessionLifecycleIntegrationTest {
 	private static final String EMAIL = "docs@example.invalid";
 	private static final String PASSWORD = "example-password";
 	private static final String PASSWORD_HASH = BCrypt.hashpw(PASSWORD, BCrypt.gensalt(4));
 
-	@Container
-	static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.2-alpine")
-		.withExposedPorts(6379);
+	static final GenericContainer<?> REDIS = SharedContainers.REDIS;
 
 	private static LettuceConnectionFactory connections;
 	private static RedisTemplate<String, Object> redis;

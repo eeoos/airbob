@@ -79,8 +79,9 @@ Apply these to code you write or change; existing code is not rewritten for them
 ## Tests
 
 - A test that starts a Spring context or a Testcontainers container in a way `TestClassificationRulesTest` does not
-  detect (its annotation list, context classes, and `org.testcontainers` dependencies) also carries the `context`
-  tag (a `@SpringBootTest` test extends `ContextTest`). Tests with the `restdocs` tag (REST Docs tests) are
+  detect (its annotation list, context classes, `org.testcontainers` dependencies, dependencies on the outer
+  `SharedContainers` class, and `SharedContainers.CleanupExtension` registered with `@ExtendWith`) also carries the
+  `context` tag (a `@SpringBootTest` test extends `ContextTest`). Tests with the `restdocs` tag (REST Docs tests) are
   left out of this classification.
 - The `context` tag check applies enclosing tags to a class with a direct `@Nested` or with no test methods it
   recognizes (directly annotated `@Test` and the like, inherited ones included). Review that the tag reaches the
@@ -92,8 +93,14 @@ Apply these to code you write or change; existing code is not rewritten for them
   `then(mock).shouldHaveNoInteractions()`, and `then(mock).should(inOrder)` instead of `inOrder.verify(...)`.
   Keep `lenient().when(...)`, which has no BDDMockito form.
 - Give every new test a Korean `@DisplayName` that states the behavior.
-- Pick the narrowest test: `@ExtendWith(MockitoExtension.class)` for units, `@DataJpaTest` for queries,
-  `@SpringBootTest` with Testcontainers across layers and for MySQL contracts (see `CLAUDE.md`).
+- Pick the narrowest test: `@ExtendWith(MockitoExtension.class)` for units, `@ContainerDataJpaTest` (a
+  `@DataJpaTest` on the shared MySQL and Redis containers) for queries, and a `@SpringBootTest` that extends
+  `ContainerContextTest` across layers and for MySQL contracts (see `CLAUDE.md`). A test that needs an empty
+  schema, such as a migration check up to a given version, creates its own database in the shared MySQL with
+  `SharedContainers.createDatabase()`. Do not start containers per class with `@Container` and
+  `@DynamicPropertySource` in new tests. A test that creates DDL or a trigger in the shared database
+  (`airbobdb_test`) undoes it in `@AfterEach`, `@AfterAll`, or `finally`; a changed migrated table fails the next
+  class. Databases from `createDatabase()` are outside that cleanup and check.
 - Wait for asynchronous results with Awaitility, not a fixed `Thread.sleep`.
 - Assert a client-facing failure by its `ErrorType`, not its class:
   `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))`.

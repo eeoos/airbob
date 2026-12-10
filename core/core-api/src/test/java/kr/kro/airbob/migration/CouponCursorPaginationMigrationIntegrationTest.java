@@ -18,17 +18,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @DisplayName("V32 쿠폰 커서 페이지네이션 마이그레이션")
 @Tag("context")
 class CouponCursorPaginationMigrationIntegrationTest {
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("coupon_cursor_pagination_migration_integration_test");
 
 	@BeforeEach
 	void restoreOwnedV31Database() {
@@ -163,7 +161,7 @@ class CouponCursorPaginationMigrationIntegrationTest {
 
 	private Flyway flyway(String target) {
 		return Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.target(target)
 			.cleanDisabled(false)
@@ -171,6 +169,6 @@ class CouponCursorPaginationMigrationIntegrationTest {
 	}
 
 	private Connection connection() throws SQLException {
-		return DriverManager.getConnection(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+		return DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 	}
 }

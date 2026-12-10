@@ -17,20 +17,15 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
-@Testcontainers
+import kr.kro.airbob.testsupport.SharedContainers;
+
 @DisplayName("V28 예약 견적 유효기간 제거 마이그레이션")
 @Tag("context")
 class ReservationQuoteExpiryRemovalMigrationIntegrationTest {
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_quote_expiry_removal")
-		.withUsername("airbob")
-		.withPassword("airbob");
+	private static final SharedContainers.Database DATABASE = SharedContainers
+		.createDatabase("airbobdb_quote_expiry_removal");
 
 	@Test
 	@DisplayName("기존 견적·checkout 연결·예약 hold는 보존하고 견적 만료 컬럼과 제약만 제거한다")
@@ -152,7 +147,7 @@ class ReservationQuoteExpiryRemovalMigrationIntegrationTest {
 
 	private void migrateTo(String version) {
 		Flyway.configure()
-			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
 			.target(version)
 			.load()
@@ -160,6 +155,6 @@ class ReservationQuoteExpiryRemovalMigrationIntegrationTest {
 	}
 
 	private Connection connection() throws SQLException {
-		return DriverManager.getConnection(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+		return DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
 	}
 }

@@ -38,6 +38,19 @@ class SharedContainersCleanupExtensionTest {
 	}
 
 	@Test
+	@DisplayName("JUnit 병렬 실행이 켜져 있으면 다른 클래스의 데이터를 지울 수 있어 바로 실패한다")
+	void rejectsParallelExecution() {
+		ExtensionContext context = mock(ExtensionContext.class);
+		given(context.getTestInstanceLifecycle()).willReturn(Optional.of(TestInstance.Lifecycle.PER_METHOD));
+		given(context.getConfigurationParameter("junit.jupiter.execution.parallel.enabled"))
+			.willReturn(Optional.of("true"));
+
+		assertThatThrownBy(() -> new SharedContainers.CleanupExtension().beforeAll(context))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("parallel");
+	}
+
+	@Test
 	@DisplayName("ContainerContextTest와 @ContainerDataJpaTest는 속성 초기화기와 정리 확장을 등록한다")
 	void registersInitializerAndCleanupOnBothEntryPoints() {
 		for (Class<?> entryPoint : List.of(ContainerContextTest.class, ContainerDataJpaTest.class)) {
