@@ -79,12 +79,12 @@ jobs:
           path: build/test-summary.json
           if-no-files-found: warn
           retention-days: 30
-      # 빌드가 실패했을 때만 모든 모듈의 JUnit XML 보관(실패 메시지 전체, 스택, 그 테스트 클래스의 표준 출력)
+      # 빌드가 실패했을 때만 실행된 테스트 태스크의 JUnit XML 보관(실패 메시지 전체, 스택, 그 테스트 클래스의 표준 출력)
+      # --continue 없는 빌드라 실패 시점까지 돈 태스크의 XML만 있음, 실패한 테스트의 XML은 항상 포함
       # PR 보고서 요약은 실패 메시지 첫 줄만 남겨 간헐 실패의 원인을 다시 볼 수 없었기 때문
       # 재실행 시도마다 따로 남도록 이름에 시도 번호 포함
       - name: Keep the JUnit reports of a failed build
         if: ${{ failure() && steps.build.outcome == 'failure' }}
-        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: test-results-${{ github.sha }}-${{ github.run_attempt }}

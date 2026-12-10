@@ -1,6 +1,7 @@
-"""GitHub 워크플로의 공급망·배포 계약
+"""GitHub 워크플로의 공급망·배포·진단 계약
 
 보관 AWS 이미지 발행 검사(image-publication-test.sh)가 지키던 운영 계약을 은퇴 때 옮김
+진단 계약은 빌드 실패 시 JUnit XML 업로드 단계의 실행 조건과 수집 경로
 """
 from pathlib import Path
 import re
