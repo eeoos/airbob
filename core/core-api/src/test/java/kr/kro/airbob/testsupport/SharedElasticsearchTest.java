@@ -56,15 +56,15 @@ class SharedElasticsearchTest {
 		send("PUT", "/accommodations-v2");
 		send("PUT", "/" + OTHER_INDEX);
 		try {
-			assertThat(accommodationIndices()).containsExactlyInAnyOrder("accommodations-vbootstrap",
+			assertThat(readAccommodationIndices()).containsExactlyInAnyOrder("accommodations-vbootstrap",
 				"accommodations-v2");
 
 			new SharedElasticsearch.CleanupExtension().beforeAll(mock(ExtensionContext.class));
 
-			assertThat(accommodationIndices()).isEmpty();
+			assertThat(readAccommodationIndices()).isEmpty();
 			assertThat(send("HEAD", "/" + OTHER_INDEX)).isEqualTo(200);
 			bootstrap.ensureReady();
-			assertThat(accommodationIndices()).containsExactly("accommodations-vbootstrap");
+			assertThat(readAccommodationIndices()).containsExactly("accommodations-vbootstrap");
 		} finally {
 			send("DELETE", "/" + OTHER_INDEX);
 		}
@@ -78,7 +78,7 @@ class SharedElasticsearchTest {
 
 		new SharedElasticsearch.CleanupExtension().beforeAll(context);
 
-		assertThat(accommodationIndices()).isEmpty();
+		assertThat(readAccommodationIndices()).isEmpty();
 	}
 
 	private static int send(String method, String path) throws IOException, InterruptedException {
@@ -87,7 +87,7 @@ class SharedElasticsearchTest {
 			.statusCode();
 	}
 
-	private static List<String> accommodationIndices() throws IOException, InterruptedException {
+	private static List<String> readAccommodationIndices() throws IOException, InterruptedException {
 		HttpResponse<String> response = HttpClient.newHttpClient().send(
 			HttpRequest.newBuilder(URI.create(SharedElasticsearch.uri() + "/accommodations*")).GET().build(),
 			HttpResponse.BodyHandlers.ofString());

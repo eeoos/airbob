@@ -6,8 +6,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,11 +50,14 @@ class ApplicationServerStartupTest extends ContextTest {
 
 	private static final String ALLOWED_ORIGIN = "http://localhost:3000";
 
-	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase(
-		"airbobdb_server_startup");
+	private static final String DATABASE_NAME = "airbobdb_server_startup";
+	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase(DATABASE_NAME);
 
 	@Autowired
 	private Environment environment;
+
+	@Autowired
+	private Flyway flyway;
 
 	@LocalServerPort
 	private int port;
@@ -95,6 +101,17 @@ class ApplicationServerStartupTest extends ContextTest {
 		assertThat(output.getOut()).containsPattern(
 			"(?m)^\\d{4}-\\d{2}-\\d{2}T[^|]+Z\\|[^|]+\\|[0-9a-f]{32},[0-9a-f]{16}\\|[^|]{15}\\|.*"
 				+ "\\[SessionAuthFilter\\] 필수 인증 실패 \\(401\\): GET /api/v1/members/wishlists$");
+	}
+
+	@Test
+	@DisplayName("앱 시작 때 Flyway가 이 테스트의 빈 데이터베이스에 마이그레이션을 모두 적용한다")
+	void migratesItsEmptyDatabaseOnStartup() throws SQLException {
+		// createDatabase가 비워 만들고 다른 누구도 마이그레이션하지 않는 데이터베이스라, 남은 것이 없으면 앱 시작 때 적용한 것
+		try (Connection connection = flyway.getConfiguration().getDataSource().getConnection()) {
+			assertThat(connection.getCatalog()).isEqualTo(DATABASE_NAME);
+		}
+		assertThat(flyway.info().applied()).isNotEmpty();
+		assertThat(flyway.info().pending()).isEmpty();
 	}
 
 	@Test

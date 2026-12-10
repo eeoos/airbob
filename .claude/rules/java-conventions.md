@@ -105,7 +105,10 @@ Apply these to code you write or change; existing code is not rewritten for them
   class. Databases from `createDatabase()` are outside that cleanup and check. Both entry points close their
   context after each class (`@DirtiesContext`), so a test does not declare it again: context keys rarely match, so
   reuse saves little, and a cached context keeps database connections and in-memory state such as the common code
-  cache.
+  cache. Both entry points pin the MySQL and Redis connection properties (general and detail-cache Redis host, port,
+  URL, and credentials) to the shared containers, so a test on them cannot override these; build a test that needs
+  another address, such as a detail-cache Redis failure, outside the entry points (for example with
+  `ApplicationContextRunner`).
 - Wait for asynchronous results with Awaitility, not a fixed `Thread.sleep`.
 - Assert a client-facing failure by its `ErrorType`, not its class:
   `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))`.
