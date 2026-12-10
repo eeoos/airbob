@@ -13,20 +13,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.api.controller.v1.wishlist.response.WishlistResponseDto;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
-@Testcontainers
 @SpringBootTest(properties = {
 	"spring.cloud.aws.s3.enabled=false"
 })
@@ -34,33 +26,12 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("위시리스트 반정규화(개수/대표 썸네일) 통합 테스트")
 @MockElasticsearchAndS3
-class WishlistDenormalizationIntegrationTest extends ContextTest {
+class WishlistDenormalizationIntegrationTest extends ContainerContextTest {
 
 	@Autowired
 	private WishlistService wishlistService;
 	@Autowired
 	private JdbcTemplate jdbc;
-
-	@Container
-	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_test");
-
-	@Container
-	private static final GenericContainer<?> redisContainer = new GenericContainer<>(
-		DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.datasource.username", mysqlContainer::getUsername);
-		registry.add("spring.datasource.password", mysqlContainer::getPassword);
-		registry.add("spring.flyway.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.flyway.user", mysqlContainer::getUsername);
-		registry.add("spring.flyway.password", mysqlContainer::getPassword);
-		registry.add("spring.data.redis.host", redisContainer::getHost);
-		registry.add("spring.data.redis.port", () -> redisContainer.getMappedPort(6379).toString());
-	}
 
 	private long host;
 	private long acc1;

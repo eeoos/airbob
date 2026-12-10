@@ -18,17 +18,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
@@ -41,12 +34,11 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
  * 같은 회원이 같은 쿠폰을 동시에 여러 예약에 사용하려 해도 단 1회만 사용 처리되어야 한다.
  * markUsed 의 조건부 UPDATE(used=false 일 때만) 가 중복 사용을 막는다.
  */
-@Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @MockElasticsearchAndS3
-class CouponUsageConcurrencyTest extends ContextTest {
+class CouponUsageConcurrencyTest extends ContainerContextTest {
 
 	private static final int THREAD_COUNT = 20;
 
@@ -60,27 +52,6 @@ class CouponUsageConcurrencyTest extends ContextTest {
 	private MemberRepository memberRepository;
 	@Autowired
 	private PlatformTransactionManager transactionManager;
-
-	@Container
-	private static final MySQLContainer mysqlContainer = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_test");
-
-	@Container
-	private static final GenericContainer<?> redisContainer = new GenericContainer<>(
-		DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.datasource.username", mysqlContainer::getUsername);
-		registry.add("spring.datasource.password", mysqlContainer::getPassword);
-		registry.add("spring.flyway.url", mysqlContainer::getJdbcUrl);
-		registry.add("spring.flyway.user", mysqlContainer::getUsername);
-		registry.add("spring.flyway.password", mysqlContainer::getPassword);
-		registry.add("spring.data.redis.host", redisContainer::getHost);
-		registry.add("spring.data.redis.port", () -> redisContainer.getMappedPort(6379).toString());
-	}
 
 	private Member member;
 	private Coupon coupon;

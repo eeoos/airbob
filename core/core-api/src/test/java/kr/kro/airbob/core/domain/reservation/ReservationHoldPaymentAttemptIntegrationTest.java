@@ -38,18 +38,11 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
-import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
@@ -90,14 +83,13 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
-@Testcontainers
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @Import(ReservationHoldPaymentAttemptIntegrationTest.HoldClockConfiguration.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("실제 MySQL 예약 hold 해제와 V1 결제 시도 경계")
 @MockElasticsearchAndS3
-class ReservationHoldPaymentAttemptIntegrationTest extends ContextTest {
+class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest {
 
 	private static final Instant NOW = Instant.parse("2026-08-25T03:00:00Z");
 	private static final String TIME_ZONE_ID = "Asia/Seoul";
@@ -106,27 +98,6 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContextTest {
 	private static final long NIGHTLY_PRICE = 120_000L;
 	private static final long BLOCK_ASSERTION_MILLIS = 500L;
 	private static final String FAILURE_TRIGGER = "reservation_attempt_reject_payment_operation";
-
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_reservation_hold_payment_attempt")
-		.withCommand("--log-bin-trust-function-creators=1");
-
-	@Container
-	private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
-		registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
-		registry.add("spring.flyway.user", MYSQL::getUsername);
-		registry.add("spring.flyway.password", MYSQL::getPassword);
-		registry.add("spring.data.redis.host", REDIS::getHost);
-		registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
-	}
 
 	@Autowired
 	private AdjustableClock clock;
