@@ -15,7 +15,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.platform.commons.support.AnnotationSupport;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.TestContextAnnotationUtils;
 
 import kr.kro.airbob.ContainerContextTest;
 
@@ -64,4 +66,23 @@ class SharedContainersCleanupExtensionTest {
 				.contains(SharedContainers.PropertiesInitializer.class);
 		}
 	}
+
+	@Test
+	@DisplayName("ContainerContextTest와 @ContainerDataJpaTest를 쓰는 테스트는 클래스가 끝나면 컨텍스트를 닫는다")
+	void closesContextAfterEachClassOnBothEntryPoints() {
+		for (Class<?> testClass : List.of(ContextEntryPointUser.class, DataJpaEntryPointUser.class)) {
+			DirtiesContext dirtiesContext = TestContextAnnotationUtils.findMergedAnnotation(testClass,
+				DirtiesContext.class);
+
+			assertThat(dirtiesContext).as(testClass.getSimpleName()).isNotNull();
+			assertThat(dirtiesContext.classMode()).as(testClass.getSimpleName())
+				.isEqualTo(DirtiesContext.ClassMode.AFTER_CLASS);
+		}
+	}
+
+	/** 진입점을 쓰는 테스트처럼 스프링이 어노테이션을 찾는 대상, 테스트 메서드가 없어 실행되지 않음 */
+	static class ContextEntryPointUser extends ContainerContextTest {}
+
+	@ContainerDataJpaTest
+	static class DataJpaEntryPointUser {}
 }
