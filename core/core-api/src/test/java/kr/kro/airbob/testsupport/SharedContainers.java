@@ -269,8 +269,12 @@ public final class SharedContainers {
 	/**
 	 * 각 테스트 클래스 시작 전 정리
 	 * 클래스마다 새 컨테이너로 빈 DB에서 시작하던 보장 유지
+	 * 두 진입점 모두 SpringExtension의 beforeAll 뒤에 돌지만, PER_METHOD에서는 컨텍스트가 테스트 인스턴스를 만들 때 떠 이 정리가 먼저
+	 * 클래스 단계 @Sql(BEFORE_TEST_CLASS)로 넣은 데이터는 이 정리에 지워짐(지금 사용 0건)
 	 */
 	public static class CleanupExtension implements BeforeAllCallback {
+
+		private static final String PARALLEL_ENABLED = "junit.jupiter.execution.parallel.enabled";
 
 		@Override
 		public void beforeAll(ExtensionContext context) {
@@ -279,6 +283,12 @@ public final class SharedContainers {
 				throw new IllegalStateException(
 					"Shared containers support only the PER_METHOD test instance lifecycle: "
 						+ "with PER_CLASS the Spring context starts before the class-level cleanup");
+			}
+			// 병렬 실행에서는 한 클래스의 정리가 동시에 도는 다른 클래스의 데이터를 지움
+			if (context.getConfigurationParameter(PARALLEL_ENABLED).map(Boolean::parseBoolean).orElse(false)) {
+				throw new IllegalStateException("Shared containers do not support JUnit parallel execution ("
+					+ PARALLEL_ENABLED + "=true): the class-level cleanup would wipe the data of a class running "
+					+ "at the same time");
 			}
 			clean();
 		}
