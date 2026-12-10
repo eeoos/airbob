@@ -2,6 +2,8 @@ package kr.kro.airbob.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.mock;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -9,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 
 import org.flywaydb.core.api.Location;
@@ -19,6 +22,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtensionContext;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -161,6 +166,30 @@ class SharedContainersTest {
 			} finally {
 				execute("ALTER TABLE flyway_schema_history DROP COLUMN shared_containers_probe");
 			}
+		}
+
+		@Test
+		@DisplayName("정리 확장으로 직전에 돈 클래스가 스키마를 바꿨으면 그 클래스 이름을 함께 알린다")
+		void namesTestClassThatRanBefore() throws SQLException {
+			SharedContainers.CleanupExtension extension = new SharedContainers.CleanupExtension();
+			extension.beforeAll(classContext(SharedContainersTest.class));
+			try {
+				execute("ALTER TABLE common_code_group ADD COLUMN shared_containers_probe INT NULL");
+
+				assertThatThrownBy(() -> extension.beforeAll(classContext(CleanTest.class)))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining(SharedContainersTest.class.getName())
+					.hasMessageContaining("[common_code_group]");
+			} finally {
+				execute("ALTER TABLE common_code_group DROP COLUMN shared_containers_probe");
+			}
+		}
+
+		private ExtensionContext classContext(Class<?> testClass) {
+			ExtensionContext context = mock(ExtensionContext.class);
+			given(context.getTestInstanceLifecycle()).willReturn(Optional.of(TestInstance.Lifecycle.PER_METHOD));
+			given(context.getRequiredTestClass()).willAnswer(invocation -> testClass);
+			return context;
 		}
 
 		@Test

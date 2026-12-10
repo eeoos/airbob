@@ -65,6 +65,9 @@ public final class SharedContainers {
 	// 마이그레이션 직후 테이블마다의 정의, 테스트가 바꾼 스키마를 정리 때 찾는 기준
 	private static final Map<String, String> MIGRATED_DEFINITIONS;
 
+	// 정리 확장으로 마지막에 정리를 마친 테스트 클래스, 다음 정리에서 스키마 변경을 찾으면 원인으로 알림
+	private static volatile String lastCleanedTestClass;
+
 	static {
 		Startables.deepStart(MYSQL, REDIS).join();
 		configureFlyway().migrate();
@@ -166,7 +169,9 @@ public final class SharedContainers {
 			.filter(table -> !Objects.equals(MIGRATED_DEFINITIONS.get(table), current.get(table)))
 			.toList();
 		if (!changed.isEmpty()) {
-			throw new IllegalStateException("A previous test class changed the definition of the migrated tables "
+			String culprit = lastCleanedTestClass == null ? "A previous test class"
+				: "The test class that ran before (" + lastCleanedTestClass + ")";
+			throw new IllegalStateException(culprit + " changed the definition of the migrated tables "
 				+ changed + " in the shared MySQL, so the next class cannot start from the migrated schema. "
 				+ "Remove that DDL or undo it in @AfterEach or @AfterAll");
 		}
@@ -323,6 +328,7 @@ public final class SharedContainers {
 					+ "at the same time");
 			}
 			clean();
+			lastCleanedTestClass = context.getRequiredTestClass().getName();
 		}
 	}
 }
