@@ -25,7 +25,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import jakarta.persistence.EntityManager;
@@ -58,7 +57,6 @@ import tools.jackson.databind.ObjectMapper;
 	CursorPageInfoCreator.class, CursorEncoder.class, CursorDecoder.class,
 	WishlistDetailQueryIntegrationTest.ReadTestConfiguration.class
 })
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("위시리스트 상세 조회 계약 MySQL 통합 테스트")
 class WishlistDetailQueryIntegrationTest {
 

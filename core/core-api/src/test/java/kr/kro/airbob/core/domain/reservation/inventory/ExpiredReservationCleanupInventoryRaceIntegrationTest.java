@@ -32,7 +32,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -71,7 +70,6 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @Import(ExpiredReservationCleanupInventoryRaceIntegrationTest.FixedClockConfiguration.class)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("만료 cleanup과 날짜 재고 checkout의 실제 MySQL 경합")
 @MockElasticsearchAndS3
 class ExpiredReservationCleanupInventoryRaceIntegrationTest extends ContainerContextTest {

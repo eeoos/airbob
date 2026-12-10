@@ -24,7 +24,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -55,7 +54,6 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 	"accommodation.detail-cache.enabled=false"
 })
 @ActiveProfiles("test")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("편의시설 벌크 삭제 및 숙소 수정 MySQL 통합 테스트")
 @MockElasticsearchAndS3
 class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {

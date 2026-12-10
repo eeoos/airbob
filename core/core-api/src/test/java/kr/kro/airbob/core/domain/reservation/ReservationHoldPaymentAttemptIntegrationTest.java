@@ -36,7 +36,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -86,7 +85,6 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @Import(ReservationHoldPaymentAttemptIntegrationTest.HoldClockConfiguration.class)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("실제 MySQL 예약 hold 해제와 V1 결제 시도 경계")
 @MockElasticsearchAndS3
 class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest {

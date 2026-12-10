@@ -23,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -41,7 +40,6 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 // 여기서는 시계가 아니라 시도 횟수가 포기 시점을 정해야 하므로 예산을 서비스가 받는 최댓값으로 둠
 @SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false", "coupon.issue.retry-budget-ms=5000"})
 @ActiveProfiles("test")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @MockElasticsearchAndS3
 class CouponConcurrencyTest extends ContainerContextTest {
 

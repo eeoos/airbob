@@ -25,7 +25,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,7 +77,6 @@ import tools.jackson.databind.json.JsonMapper;
 	PaymentOperationManualReviewCommandServiceIntegrationTest.CommandTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentOperationManualReviewCommandServiceIntegrationTest {
 
 	private static final UUID OPERATION_UID = UUID.fromString("0b333ce0-7672-447e-ac9e-c0963768dbce");

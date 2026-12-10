@@ -32,7 +32,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -67,7 +66,6 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
 @Import(PaymentConfirmationInventoryBoundaryIntegrationTest.BoundaryClockConfiguration.class)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("결제 승인 재고 경계 동시성")
 @MockElasticsearchAndS3
 class PaymentConfirmationInventoryBoundaryIntegrationTest extends ContainerContextTest {

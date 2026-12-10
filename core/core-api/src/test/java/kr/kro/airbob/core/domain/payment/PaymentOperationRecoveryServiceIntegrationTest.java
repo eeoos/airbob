@@ -32,7 +32,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,7 +62,6 @@ import tools.jackson.databind.json.JsonMapper;
 	PaymentOperationRecoveryServiceIntegrationTest.RecoveryTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PaymentOperationRecoveryServiceIntegrationTest {
 
 	private static final Instant NOW = Instant.parse("2026-08-14T00:00:00Z");

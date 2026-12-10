@@ -25,7 +25,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +41,6 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 	ExpiredReservationCleanupRepositoryIntegrationTest.CleanupQueryTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("만료 예약 cleanup 저장소 통합 계약 테스트")
 class ExpiredReservationCleanupRepositoryIntegrationTest {
 

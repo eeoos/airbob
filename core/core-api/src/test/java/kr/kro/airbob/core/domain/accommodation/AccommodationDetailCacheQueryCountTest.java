@@ -15,7 +15,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -71,7 +70,6 @@ import tools.jackson.databind.json.JsonMapper;
 	ReservationAvailabilityReader.class, AccommodationReader.class
 })
 @EnableConfigurationProperties({AccommodationDetailCacheProperties.class, AccommodationDetailRedisProperties.class})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("숙소 상세 캐시 쿼리 수 통합 테스트")
 class AccommodationDetailCacheQueryCountTest {
 

@@ -28,7 +28,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -57,7 +56,6 @@ import tools.jackson.databind.node.ObjectNode;
 	CouponQueryService.class, CouponReader.class,
 	CouponTimeProvider.class, CursorPageInfoCreator.class, CursorEncoder.class, CursorDecoder.class,
 	CouponCampaignReadIntegrationTest.ReadTestConfiguration.class})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("발급 쿠폰 목록 MySQL 조회 계약")
 class CouponCampaignReadIntegrationTest {
 

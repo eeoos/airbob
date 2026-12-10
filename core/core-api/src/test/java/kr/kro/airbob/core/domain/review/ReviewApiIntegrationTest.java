@@ -29,7 +29,6 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
@@ -66,7 +65,6 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 	ReviewReader.class, ReviewWriter.class, ReviewImageReader.class, ReviewImageWriter.class,
 	CursorPageInfoCreator.class, CursorEncoder.class, CursorDecoder.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ReviewApiIntegrationTest {
 
 	private static final Instant NOW = Instant.parse("2027-01-10T02:00:00Z");

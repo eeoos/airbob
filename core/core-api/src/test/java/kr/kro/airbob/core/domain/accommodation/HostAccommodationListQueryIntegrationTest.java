@@ -25,7 +25,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -60,7 +59,6 @@ import tools.jackson.databind.ObjectMapper;
 	CursorPageInfoCreator.class, CursorEncoder.class, CursorDecoder.class,
 	HostAccommodationListQueryIntegrationTest.SqlCaptureConfiguration.class
 })
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("호스트 숙소 목록 projection MySQL 통합 테스트")
 class HostAccommodationListQueryIntegrationTest {
 
