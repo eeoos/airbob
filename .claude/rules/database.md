@@ -26,3 +26,6 @@ paths:
 - V30: normalizes coupon business timestamps to UTC (audit timestamps were already UTC).
 - V31: finalizes surrogate-key REPEATABLE_READ issuance; drops the composite unit table and the
   `issued_quantity`/`issue_strategy` columns.
+- V34: drops the settlement and statistics tables (`settlement`, `settlement_history`,
+  `daily_revenue_stats`) with the features; their data was not backed up and will be reloaded when the
+  features are rebuilt. A binary that still has those entities fails `ddl-auto: validate`, so roll forward.
