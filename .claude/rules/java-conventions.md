@@ -92,8 +92,11 @@ Apply these to code you write or change; existing code is not rewritten for them
   `then(mock).shouldHaveNoInteractions()`, and `then(mock).should(inOrder)` instead of `inOrder.verify(...)`.
   Keep `lenient().when(...)`, which has no BDDMockito form.
 - Give every new test a Korean `@DisplayName` that states the behavior.
-- Pick the narrowest test: `@ExtendWith(MockitoExtension.class)` for units, `@DataJpaTest` for queries,
-  `@SpringBootTest` with Testcontainers across layers and for MySQL contracts (see `CLAUDE.md`).
+- Pick the narrowest test: `@ExtendWith(MockitoExtension.class)` for units, `@ContainerDataJpaTest` (a
+  `@DataJpaTest` on the shared MySQL and Redis containers) for queries, and a `@SpringBootTest` that extends
+  `ContainerContextTest` across layers and for MySQL contracts (see `CLAUDE.md`). Do not start containers per
+  class with `@Container` and `@DynamicPropertySource` in new tests. A test that creates DDL or a trigger in the
+  shared MySQL undoes it in `@AfterEach`, `@AfterAll`, or `finally`; a changed migrated table fails the next class.
 - Wait for asynchronous results with Awaitility, not a fixed `Thread.sleep`.
 - Assert a client-facing failure by its `ErrorType`, not its class:
   `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))`.
