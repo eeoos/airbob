@@ -178,8 +178,24 @@ class SharedContainersTest {
 
 				assertThatThrownBy(() -> extension.beforeAll(classContext(CleanTest.class)))
 					.isInstanceOf(IllegalStateException.class)
-					.hasMessageContaining(SharedContainersTest.class.getName())
+					.hasMessageContaining("(" + SharedContainersTest.class.getName() + ")")
 					.hasMessageContaining("[common_code_group]");
+			} finally {
+				execute("ALTER TABLE common_code_group DROP COLUMN shared_containers_probe");
+			}
+		}
+
+		@Test
+		@DisplayName("정리 확장을 거치지 않고 정리를 직접 부르면 확장이 기록한 클래스를 원인으로 지목하지 않는다")
+		void doesNotBlameRecordedClassOnDirectClean() throws SQLException {
+			new SharedContainers.CleanupExtension().beforeAll(classContext(SharedContainersTest.class));
+			try {
+				execute("ALTER TABLE common_code_group ADD COLUMN shared_containers_probe INT NULL");
+
+				assertThatThrownBy(SharedContainers::clean)
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessageStartingWith("A previous test class")
+					.hasMessageNotContaining(SharedContainersTest.class.getName());
 			} finally {
 				execute("ALTER TABLE common_code_group DROP COLUMN shared_containers_probe");
 			}

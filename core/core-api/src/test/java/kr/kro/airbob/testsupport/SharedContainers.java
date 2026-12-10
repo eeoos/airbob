@@ -131,16 +131,24 @@ public final class SharedContainers {
 	 * MySQL은 flyway_schema_history만 남기고 모든 테이블을 비운 뒤 마이그레이션 직후의 기준 데이터를 다시 넣음, Redis는 모든 키 삭제
 	 * DELETE가 아닌 TRUNCATE로 자동 증가 값까지 처음으로 되돌림
 	 * 마이그레이션 뒤 생긴 트리거는 삭제, 마이그레이션 테이블의 정의가 바뀌었으면 되돌릴 수 없어 실패
+	 * 직접 부르면 실패 메시지에 원인 클래스를 적지 않음(정리 확장의 기록은 확장을 거친 정리에서만 사용)
 	 */
 	public static void clean() {
-		resetDatabase();
+		clean(null);
+	}
+
+	/**
+	 * previousTestClass: 정리 확장으로 직전에 정리한 클래스, 스키마 변경을 찾으면 원인 후보로 알림
+	 */
+	private static void clean(String previousTestClass) {
+		resetDatabase(previousTestClass);
 		flushRedis();
 	}
 
-	private static void resetDatabase() {
+	private static void resetDatabase(String previousTestClass) {
 		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
 			dropTriggersCreatedAfterMigration(statement);
-			failIfMigratedTablesChanged(statement);
+			failIfMigratedTablesChanged(statement, previousTestClass);
 			// 외래 키 검사는 이 연결(세션)에서만 끔
 			statement.execute("SET FOREIGN_KEY_CHECKS = 0");
 			for (String table : listTables(statement)) {
@@ -163,14 +171,17 @@ public final class SharedContainers {
 		}
 	}
 
-	private static void failIfMigratedTablesChanged(Statement statement) throws SQLException {
+	private static void failIfMigratedTablesChanged(Statement statement, String previousTestClass)
+		throws SQLException {
 		Map<String, String> current = readTableDefinitions(statement);
 		List<String> changed = MIGRATED_DEFINITIONS.keySet().stream()
 			.filter(table -> !Objects.equals(MIGRATED_DEFINITIONS.get(table), current.get(table)))
 			.toList();
 		if (!changed.isEmpty()) {
-			String culprit = lastCleanedTestClass == null ? "A previous test class"
-				: "The test class that ran before (" + lastCleanedTestClass + ")";
+			// 정리 확장 없이 도는 클래스(createDatabase를 쓰는 테스트 등)도 사이에 돌 수 있어 단정하지 않음
+			String culprit = previousTestClass == null ? "A previous test class"
+				: "The test class cleaned before this one through the cleanup extension (" + previousTestClass
+					+ "), or a class that ran after it without the extension,";
 			throw new IllegalStateException(culprit + " changed the definition of the migrated tables "
 				+ changed + " in the shared MySQL, so the next class cannot start from the migrated schema. "
 				+ "Remove that DDL or undo it in @AfterEach or @AfterAll");
@@ -327,7 +338,7 @@ public final class SharedContainers {
 					+ PARALLEL_ENABLED + "=true): the class-level cleanup would wipe the data of a class running "
 					+ "at the same time");
 			}
-			clean();
+			clean(lastCleanedTestClass);
 			lastCleanedTestClass = context.getRequiredTestClass().getName();
 		}
 	}
