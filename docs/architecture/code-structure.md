@@ -4,7 +4,7 @@ airbob은 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 모듈 구조와 계층 구조를 따른다. 이 문서는 지금의 모듈, 도메인 경계, 패키지, 계층과 의존 규칙을 설명한다.
 
 - 이름·설계·테스트 규칙은 [코딩 컨벤션](../development/coding-convention.md)에 있다.
-- 템플릿 구조로 옮겨 온 과정(PR 1~18), REST Docs 전환과 남은 선택 단계(엔티티 분리)는 [이전 기록](migration-history.md)에 있다.
+- 템플릿 구조로 옮겨 온 과정(PR 1~18), REST Docs 전환과 엔티티 분리 결정(하지 않음)은 [이전 기록](migration-history.md)에 있다.
 
 ## 모듈과 도메인 경계
 
@@ -43,10 +43,10 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
 | `common.dto`(`ApiResponse`, `ErrorResponse`) | `core.support.response` (응답 형식 전환에서 `ErrorResponse`는 템플릿의 `ErrorMessage`로 바뀌어 `core.support.error`로 옮겨졌다) |
 | `cursor.*` | `core.support.cursor.*` |
 | `common.context`(`UserContext`, `UserInfo`) | `core.support.context` (PR 17d. 이력 엔티티가 읽으므로 `core.api.security`가 아니라 support에 둔다) |
-| `common.domain.BaseEntity`, `common.history.*` | `core.support.persistence`, `core.support.persistence.history` (PR 17d. 템플릿은 `storage.db.core`에 두며, 엔티티를 storage/db-core로 옮기는 선택 단계에서 함께 옮긴다) |
+| `common.domain.BaseEntity`, `common.history.*` | `core.support.persistence`, `core.support.persistence.history` (PR 17d. 템플릿은 `storage.db.core`에 두지만, 엔티티를 storage/db-core로 나누지 않기로 해 core-api에 남는다) |
 | `common.monitoring`(쿼리 수 측정, 로컬 SQL 추적) | `core.support.monitoring` (PR 17d) |
 | `common.validation` | `core.support.validation` (PR 17d) |
-| `config`(앱 설정), `config.apidocs` | `core.api.config`, `core.api.config.apidocs`(R11b에서 삭제) (PR 17e. 템플릿의 `core.api.config` 자리. JPA 설정은 템플릿에서 storage/db-core에 있으나 엔티티와 함께 선택 단계에서 옮긴다) |
+| `config`(앱 설정), `config.apidocs` | `core.api.config`, `core.api.config.apidocs`(R11b에서 삭제) (PR 17e. 템플릿의 `core.api.config` 자리. JPA 설정은 템플릿에서 storage/db-core에 있으나, 엔티티를 나누지 않기로 해 함께 core-api에 남는다) |
 | `config.AccommodationDetailRedisConfig`·`AccommodationDetailRedisProperties` | `core.domain.accommodation.cache.config` (PR 17e. 숙소 상세 캐시 전용 Redis라 도메인이 자기 설정을 갖는다. 설정 클래스는 이름 규칙 PR에서 `AccommodationDetailRedisConfiguration`이 됐다) |
 | `messaging.event`, `messaging.outbox`, `messaging.infrastructure.kafka` | `core.support.messaging.event`, `.outbox`, `.kafka` (PR 17f. 모든 도메인이 쓰는 기술 인프라이고 도메인에 의존하지 않는다. 배포·스크립트 계약 테스트는 `core.support.messaging.infrastructure`) |
 | `messaging.alert` | `core.domain.operatoralert` (PR 17g. 수동 확인·DLT 사고를 Slack까지 전달하는 업무 기능이라 도메인으로 둔다. `application`은 도메인 루트로, `event`·`infrastructure.{kafka,outbox,slack}`·`monitoring`은 하위 패키지로) |
@@ -178,7 +178,7 @@ PR 17j 기준으로 core-api의 애플리케이션 코드는 모두 템플릿 �
 - **API 문서**: `bootJar`가 asciidoctor HTML을 JAR의 `BOOT-INF/classes/static/docs`에 넣고, 운영은 `/docs/index.html`로 제공한다.
 - **마이그레이션**: `core/core-api/src/main/resources/db/migration`. JAR 안에서는 `BOOT-INF/classes/db/migration`에 들어간다.
   - OCI Flyway container는 이 디렉터리를 마운트한다.
-  - 마이그레이션을 다른 모듈 JAR로 옮기면 이 마운트 경로가 함께 바뀐다. 따라서 storage 분리 단계에서 따로 다룬다.
+  - 마이그레이션을 다른 모듈 JAR로 옮기면 이 마운트 경로가 함께 바뀐다. 그래서 마이그레이션은 이 모듈 리소스에 둔다.
 - **테스트 작업 디렉터리**: 저장소 루트(`workingDir = rootDir`). 테스트가 `docker/`, `scripts/`, `monitoring/`을 상대경로로 읽기 때문이다.
   - 예외: REST Docs 문서 테스트(`restDocsTest`, `@Tag("restdocs")`)와 누락 검사(`restDocsCoverageTest`, `@Tag("restdocs-coverage")`)는 core-api 모듈 디렉터리에서 실행한다. 스니펫과 오류 표가 모듈의 `build/generated-snippets`에 함께 생기고, 누락 검사가 그 스니펫과 `src/docs/asciidoc`을 읽기 때문이다.
   - IDE에서 문서 테스트를 직접 실행할 때도 작업 디렉터리를 `core/core-api`로 둔다.
@@ -196,10 +196,10 @@ airbob/
 └─ clients/client-slack, clients/client-toss-payments, clients/client-google-geocoding, clients/client-aws-s3   외부 연동 전송 계층만 담당
 ```
 
-앞으로 생길 수 있는 모듈(엔티티 분리의 `core/core-enum`·`storage/db-core`)은 [이전 기록의 PR 로드맵](migration-history.md#pr-로드맵)에 있다.
+템플릿의 `core/core-enum`·`storage/db-core` 모듈은 두지 않는다. 엔티티를 나누지 않기로 했기 때문이다([이전 기록의 엔티티 분리 결정](migration-history.md#엔티티-분리-결정)).
 
 - 외부 시스템의 응답을 어떻게 해석하는지는 core-api가 맡는다. 예를 들어 결제 결과 분류와 운영 알림 재시도 의미가 여기에 해당한다. client 모듈은 HTTP 요청과 응답 매핑만 맡는다.
-- JPA 엔티티는 상태 전이 로직을 가진 도메인 모델이다. 그래서 당분간 core-api에 둔다.
+- JPA 엔티티는 상태 전이 로직을 가진 도메인 모델이다. 그래서 core-api에 둔다.
 
 ### core-api 패키지
 
@@ -303,16 +303,18 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 
 ### 템플릿과 다르게 가는 부분
 
-2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조하고, 항목마다 템플릿대로 할지 정했다. 이 절은 지금 코드가 템플릿과 다른 점과 그 이유를 적는다. 항목별 상태(예정·완료·하지 않음·미정)는 [이전 기록](migration-history.md#pr-로드맵)의 "차이" 행에 있다.
+2026-12-06에 템플릿 저장소의 파일을 모두 읽어 airbob과 대조하고, 항목마다 템플릿대로 할지 정했다. 2026-12-10에 다시 대조해 찾은 차이 4개도 정했다. 이 절은 지금 코드가 템플릿과 다른 점과 그 이유를 적는다. 항목별 상태(예정·완료·하지 않음·미정)는 [이전 기록](migration-history.md#pr-로드맵)의 "차이" 행에 있다.
 
-- **엔티티를 core-api의 도메인 모델로 유지한다.** 템플릿은 엔티티를 storage 모듈에 두고 별도 도메인 모델로 변환한다. airbob은 엔티티의 상태 전이 로직, 도메인 간 연관관계, `FOR UPDATE NOWAIT` 쿼리가 많아서 이 분리를 선택 단계로 미룬다. 그래서 `core-enum`과 `storage/db-core` 모듈도 없고, `BaseEntity`와 데이터소스·JPA 설정은 core-api에 있다.
+- **엔티티를 core-api의 도메인 모델로 유지한다.** 템플릿은 엔티티를 storage 모듈(`storage/db-core`)에 두고, core-api의 도메인 계층은 도메인 레코드를 쓴다. airbob은 엔티티가 상태 전이 로직을 갖고, 결제·예약·재고가 한 트랜잭션의 잠금 순서로 묶여 있어 나누지 않기로 했다(2026-12-09. 검토한 방식과 이유는 [이전 기록의 엔티티 분리 결정](migration-history.md#엔티티-분리-결정)). 그래서 `core-enum`과 `storage/db-core` 모듈이 없고, `BaseEntity`와 데이터소스·JPA 설정은 core-api에 있다.
 - **버전은 `gradle/libs.versions.toml`로 관리한다.** `gradle.properties`는 git에 올리지 않는 로컬 JDK 설정 파일이기 때문이다.
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지하고, client 모듈은 HTTP 전송만 맡는다.** 템플릿의 client 모듈은 스스로 Spring 빈과 설정 yml을 갖고 응답을 클라이언트 모델로 바꾼다. airbob은 설정·빈 연결과, 결과를 도메인 결과로 바꾸는 판단(결제 실패 분류 등)을 core-api 어댑터에 둔다.
 - **코드 모양은 [코딩 컨벤션](../development/coding-convention.md)을 따른다.** 템플릿의 spring-javaformat 대신 네이버 Java 컨벤션을 Spotless로 강제한다. 템플릿과 달리 Lombok(`@RequiredArgsConstructor`, `@Slf4j`, `@Getter`)을 쓴다.
 - **REST Docs 테스트는 웹 계층 컨텍스트에서 쓴다.** 템플릿의 `RestDocsTest`는 `standaloneSetup`으로 컨트롤러 하나만 띄운다. airbob의 `ControllerDocsTest`는 세션 필터·관리자 인터셉터·인자 리졸버·예외 처리를 함께 띄운 컨텍스트(`ControllerTestApplication`)에서 실제 MVC 요청으로 문서를 써서, 모든 API의 공통 오류 표를 확인한다.
-- **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
+- **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. actuator 노출도 템플릿(`prometheus`만)보다 넓지만(oci는 `health, info, prometheus, metrics`), 외부의 `/actuator` 요청은 nginx가 404로 막는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
 - **실행 프로필은 배포 환경을 따른다.** 템플릿의 local(H2)·local-dev·dev·staging·live 대신 dev(로컬 Compose)·oci(운영)다(실험실용 aws 프로필은 2026-12-09 보관 도구 은퇴 때 제거). MySQL 전용 쿼리 때문에 H2 프로필이 맞지 않고, API 문서를 정적 리소스로 제공해 템플릿의 `spring.web.resources.add-mappings: false`도 쓰지 않는다.
-- **템플릿대로 하기로 정한 차이는 모두 맞췄다**(2026-12-06 결정, [이전 기록](migration-history.md#pr-로드맵)의 "완료" 행). 버전은 템플릿과 같은 Spring Boot 4.1 줄(4.1.3)·Java 25·Jackson 3이고, Gradle은 템플릿의 9.5.1보다 새 9.9.3이다. 로깅은 템플릿처럼 `support/logging`의 프로필별 logback 파일과 OpenTelemetry 스타터를 쓰되, 패턴에 날짜·UTC와 스레드 열을 더했고 트레이스는 내보내지 않는다. Sentry는 아직 정하지 않았다.
+- **데이터소스는 Boot 자동 설정(`spring.datasource`)을 쓰고, 템플릿의 풀·드라이버 튜닝 값을 따르지 않는다.** 템플릿의 `socketTimeout` 3초, `connection-timeout` 1.1초 같은 값은 다른 부하를 가정한 것이다. `socketTimeout` 3초면 실행이 3초를 넘어 DB 응답이 없는 갱신·집계 쿼리가 airbob의 트랜잭션 한도(만료·견적 정리 10초)에 닿기 전에 실패한다.
+- **로거 수준은 템플릿과 달리 `org.springframework`를 WARN으로 올리지 않는다.** 수준은 `logging.yml`의 프로필별 `logging.level`로 정하고, Tomcat 기동이나 Kafka 파티션 할당 같은 Spring의 INFO 줄을 운영 로그에 남긴다.
+- **템플릿대로 하기로 정한 차이는 모두 맞췄다**(2026-12-06·12-10 결정, [이전 기록](migration-history.md#pr-로드맵)의 "완료" 행). 배치 페치 크기(`hibernate.default_batch_fetch_size: 100`)도 템플릿처럼 기본 설정에 두어 `test`를 포함한 모든 프로필에 적용한다. 버전은 템플릿과 같은 Spring Boot 4.1 줄(4.1.3)·Java 25·Jackson 3이고, Gradle은 템플릿의 9.5.1보다 새 9.9.3이다. 로깅은 템플릿처럼 `support/logging`의 프로필별 logback 파일과 OpenTelemetry 스타터를 쓰되, 패턴에 날짜·UTC와 스레드 열을 더했고 트레이스는 내보내지 않는다. Sentry는 아직 정하지 않았다.
 - **응답 형식은 템플릿을 따른다.** `ApiResponse{result, data, error}`와 `ErrorMessage{code, message, data}`이고, 템플릿처럼 null인 키도 남긴다([이전 기록](migration-history.md)).
   템플릿과 다른 점은 세 가지다.
   - `ErrorMessage`는 응답 DTO 관례대로 record로 둔다. JSON은 같다.
