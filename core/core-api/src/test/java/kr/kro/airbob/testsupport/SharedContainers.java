@@ -293,7 +293,7 @@ public final class SharedContainers {
 	}
 
 	/**
-	 * 컨텍스트 생성 전 공유 컨테이너 주소를 spring.datasource·spring.data.redis 속성으로 등록
+	 * 컨텍스트 생성 전 공유 컨테이너 주소를 spring.datasource·spring.flyway·spring.data.redis·상세 캐시 Redis 속성으로 등록
 	 * 테스트 프로필의 상세 캐시 Redis 주소가 spring.data.redis 속성을 기본값으로 참조해 @ServiceConnection(연결 정보 빈) 대신 속성 사용
 	 */
 	public static class PropertiesInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
@@ -309,7 +309,10 @@ public final class SharedContainers {
 				"spring.flyway.user=" + MYSQL.getUsername(),
 				"spring.flyway.password=" + MYSQL.getPassword(),
 				"spring.data.redis.host=" + REDIS.getHost(),
-				"spring.data.redis.port=" + REDIS.getMappedPort(REDIS_PORT))
+				"spring.data.redis.port=" + REDIS.getMappedPort(REDIS_PORT),
+				// 상세 캐시 Redis는 환경 변수가 있으면 그 주소를 써 클래스 시작 전 정리를 벗어나므로 공유 컨테이너로 고정
+				"accommodation.detail-cache.redis.host=" + REDIS.getHost(),
+				"accommodation.detail-cache.redis.port=" + REDIS.getMappedPort(REDIS_PORT))
 				.applyTo(applicationContext);
 		}
 	}
