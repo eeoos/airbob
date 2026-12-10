@@ -39,6 +39,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('needs: [scope, app, infrastructure]', result)
         self.assertIn('name: app-jar-${{ github.sha }}', job(ci, 'app'))
 
+    def test_failed_build_keeps_the_junit_reports_of_every_module(self):
+        app = job(read('ci.yml'), 'app')
+        # 이 단계부터 다음 단계 앞까지
+        step = re.search(r'- name: Keep the JUnit reports of a failed build\n(.*?)(?=^      - name:|\Z)', app, re.M | re.S)
+        self.assertIsNotNone(step, 'the JUnit report upload step is missing')
+        for expected in ("if: ${{ failure() && steps.build.outcome == 'failure' }}",
+                         "path: '**/build/test-results/**/*.xml'"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, step.group(0))
+
     def test_cd_deploys_the_tested_jar_and_the_published_image_digest(self):
         cd = read('cd.yml')
         self.assertIn('uses: ./.github/workflows/ci.yml', cd)

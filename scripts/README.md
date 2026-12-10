@@ -31,7 +31,7 @@ B 데이터셋 복원·개발 환경 인수 도구(`*-growth-b-*.py`)와 AWS 성
   - PR에서만 돈다. 로컬에서는 `BASE_SHA=<커밋> [HEAD_SHA=<커밋>]`으로 검사할 수 있다.
 - [ci/pr_report.py](ci/pr_report.py): PR 점검 보고서의 사실을 결정적으로 모은다. AI는 쓰지 않는다.
   - `tests`: `app` 잡에서 모든 모듈의 JUnit XML을 `test-summary.json`으로 요약한다.
-    - 요약은 실패 메시지의 첫 줄(200자)만 남긴다. 빌드가 실패하면 `app` 잡이 모든 모듈의 JUnit XML(실패 메시지 전체, 스택, 그 테스트의 표준 출력)을 `test-results-<sha>-<시도 번호>` 아티팩트로 14일 보관한다.
+    - 요약은 실패 메시지의 첫 줄(200자)만 남긴다. 빌드가 실패하면 `app` 잡이 모든 모듈의 JUnit XML(실패 메시지 전체, 스택, 그 테스트 클래스의 표준 출력)을 `test-results-<sha>-<시도 번호>` 아티팩트로 14일 보관한다.
   - `facts`: `report` 잡에서 CI 잡 결과, 테스트, 바뀐 영역, 계약 신호를 `facts.json`과 `report.md`로 만든다. 계약 신호는 마이그레이션, 오류 코드, ArchUnit 동결, 설정, 빌드다.
   - 로컬에서는 `facts --base <커밋> --head <커밋> --out-dir <폴더>`로 과거 변경을 재현할 수 있다.
 - [ci/pr_baseline.py](ci/pr_baseline.py): PR과 비교할 main 테스트 요약을 찾는다.
