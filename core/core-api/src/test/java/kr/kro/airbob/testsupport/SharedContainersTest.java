@@ -7,32 +7,28 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Properties;
 
-import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.Location;
+import org.flywaydb.core.api.configuration.Configuration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.io.ClassPathResource;
 
 @Tag("context")
 @DisplayName("공유 테스트 컨테이너")
 class SharedContainersTest {
 
 	@BeforeAll
-	static void migrateAndCreateProbeTables() throws SQLException {
-		// 앱의 Flyway 설정(application.yaml)과 같은 이력, 이미 적용됐으면 그대로
-		Flyway.configure()
-			.dataSource(SharedContainers.MYSQL.getJdbcUrl(), SharedContainers.MYSQL.getUsername(),
-				SharedContainers.MYSQL.getPassword())
-			.locations("classpath:db/migration")
-			.baselineOnMigrate(true)
-			.baselineVersion("1")
-			.load()
-			.migrate();
+	static void createProbeTables() throws SQLException {
+		// 마이그레이션 직후 스냅샷에 없는 테이블이라 정리 때 비워지기만 함
 		execute("CREATE TABLE IF NOT EXISTS shared_containers_probe_parent ("
 			+ "id BIGINT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(20) NOT NULL)");
 		execute("CREATE TABLE IF NOT EXISTS shared_containers_probe_child ("
@@ -87,6 +83,26 @@ class SharedContainersTest {
 		}
 
 		@Test
+		@DisplayName("마이그레이션이 넣은 기준 데이터는 새 DB처럼 되돌린다")
+		void restoresMigrationSeedData() throws SQLException {
+			SharedContainers.clean();
+			long groups = count("common_code_group");
+			long codes = count("common_code");
+			assertThat(groups).isPositive();
+			assertThat(codes).isPositive();
+			String firstCode = stringValue("SELECT code FROM common_code ORDER BY group_code, code LIMIT 1");
+			execute("DELETE FROM common_code WHERE code = '" + firstCode + "'");
+			execute("INSERT INTO common_code_group (group_code, group_name, is_active, updated_at) "
+				+ "VALUES ('SHARED_PROBE', 'probe', TRUE, NOW())");
+
+			SharedContainers.clean();
+
+			assertThat(count("common_code_group")).isEqualTo(groups);
+			assertThat(count("common_code")).isEqualTo(codes);
+			assertThat(longValue("SELECT COUNT(*) FROM common_code WHERE code = '" + firstCode + "'")).isEqualTo(1L);
+		}
+
+		@Test
 		@DisplayName("Redis 키를 모두 지운다")
 		void flushesRedis() throws Exception {
 			SharedContainers.REDIS.execInContainer("redis-cli", "SET", "shared-containers-probe", "left");
@@ -95,6 +111,27 @@ class SharedContainersTest {
 
 			assertThat(SharedContainers.REDIS.execInContainer("redis-cli", "EXISTS", "shared-containers-probe")
 				.getStdout().trim()).isEqualTo("0");
+		}
+	}
+
+	@Nested
+	@DisplayName("마이그레이션은 앱과 같은 설정으로 적용한다")
+	class FlywayTest {
+
+		@Test
+		@DisplayName("Flyway 설정이 application.yaml의 spring.flyway와 같다")
+		void matchesApplicationFlywaySettings() {
+			YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+			yaml.setResources(new ClassPathResource("application.yaml"));
+			Properties application = yaml.getObject();
+			Configuration configuration = SharedContainers.flyway().getConfiguration();
+
+			assertThat(configuration.getLocations()).extracting(Location::getDescriptor)
+				.containsExactly(application.getProperty("spring.flyway.locations"));
+			assertThat(configuration.isBaselineOnMigrate())
+				.isEqualTo(Boolean.parseBoolean(application.getProperty("spring.flyway.baseline-on-migrate")));
+			assertThat(configuration.getBaselineVersion().getVersion())
+				.isEqualTo(application.getProperty("spring.flyway.baseline-version"));
 		}
 	}
 
@@ -139,6 +176,15 @@ class SharedContainersTest {
 			ResultSet resultSet = statement.executeQuery(sql)) {
 			resultSet.next();
 			return resultSet.getLong(1);
+		}
+	}
+
+	private static String stringValue(String sql) throws SQLException {
+		try (Connection connection = connection();
+			Statement statement = connection.createStatement();
+			ResultSet resultSet = statement.executeQuery(sql)) {
+			resultSet.next();
+			return resultSet.getString(1);
 		}
 	}
 

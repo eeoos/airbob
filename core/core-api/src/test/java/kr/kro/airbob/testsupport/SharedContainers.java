@@ -3,12 +3,19 @@ package kr.kro.airbob.testsupport;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -23,7 +30,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /**
  * 한 번의 테스트 실행(JVM)에서 공유하는 MySQL·Redis 컨테이너
- * 정적 초기화에서 시작, 멈춤은 JVM 종료 때 Testcontainers Ryuk 몫
+ * 정적 초기화에서 시작하고 마이그레이션까지 적용, 멈춤은 JVM 종료 때 Testcontainers Ryuk 몫
  * JUnit @Container는 클래스가 끝나면 컨테이너를 멈춰 캐시된 컨텍스트와 부딪히므로 미사용
  * 테스트는 없지만 Testcontainers를 쓰는 클래스라 테스트 분류 규칙상 context 태그
  */
@@ -43,42 +50,112 @@ public final class SharedContainers {
 	public static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2-alpine"))
 		.withExposedPorts(REDIS_PORT);
 
+	// 마이그레이션 직후 행이 있던 테이블의 행(공통 코드 등 마이그레이션이 넣은 기준 데이터), 정리 뒤 다시 넣음
+	private static final Map<String, List<Map<String, Object>>> SEED_ROWS;
+
 	static {
 		Startables.deepStart(MYSQL, REDIS).join();
+		flyway().migrate();
+		SEED_ROWS = readSeedRows();
 	}
 
 	private SharedContainers() {}
 
 	/**
-	 * 새 컨테이너처럼 비우기
-	 * MySQL은 flyway_schema_history만 남기고 모든 테이블, Redis는 모든 키
+	 * 앱과 같은 마이그레이션 설정(application.yaml의 spring.flyway: locations, baseline-on-migrate, baseline-version)
+	 * 앱 컨텍스트의 Flyway는 이미 적용된 이력을 확인만 함
+	 */
+	static Flyway flyway() {
+		return Flyway.configure()
+			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+			.locations("classpath:db/migration")
+			.baselineOnMigrate(true)
+			.baselineVersion("1")
+			.load();
+	}
+
+	/**
+	 * 새 컨테이너처럼 되돌리기
+	 * MySQL은 flyway_schema_history만 남기고 모든 테이블을 비운 뒤 마이그레이션 직후의 기준 데이터를 다시 넣음, Redis는 모든 키 삭제
 	 * DELETE가 아닌 TRUNCATE로 자동 증가 값까지 처음으로 되돌림
 	 */
 	public static void clean() {
-		truncateTables();
+		resetTables();
 		flushRedis();
 	}
 
-	private static void truncateTables() {
-		try (Connection connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), MYSQL.getUsername(),
-			MYSQL.getPassword()); Statement statement = connection.createStatement()) {
-			List<String> tables = new ArrayList<>();
-			try (ResultSet resultSet = statement.executeQuery("SELECT table_name FROM information_schema.tables "
-				+ "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name <> '" + FLYWAY_HISTORY
-				+ "'")) {
-				while (resultSet.next()) {
-					tables.add(resultSet.getString(1));
-				}
-			}
+	private static void resetTables() {
+		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
 			// 외래 키 검사는 이 연결(세션)에서만 끔
 			statement.execute("SET FOREIGN_KEY_CHECKS = 0");
-			for (String table : tables) {
+			for (String table : tables(statement)) {
 				statement.execute("TRUNCATE TABLE `" + table + "`");
+			}
+			for (Map.Entry<String, List<Map<String, Object>>> seed : SEED_ROWS.entrySet()) {
+				insert(connection, seed.getKey(), seed.getValue());
 			}
 			statement.execute("SET FOREIGN_KEY_CHECKS = 1");
 		} catch (SQLException exception) {
-			throw new IllegalStateException("Failed to truncate the shared MySQL tables", exception);
+			throw new IllegalStateException("Failed to reset the shared MySQL tables", exception);
 		}
+	}
+
+	private static Map<String, List<Map<String, Object>>> readSeedRows() {
+		Map<String, List<Map<String, Object>>> seed = new LinkedHashMap<>();
+		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+			for (String table : tables(statement)) {
+				List<Map<String, Object>> rows = new ArrayList<>();
+				try (ResultSet resultSet = statement.executeQuery("SELECT * FROM `" + table + "`")) {
+					ResultSetMetaData metaData = resultSet.getMetaData();
+					while (resultSet.next()) {
+						Map<String, Object> row = new LinkedHashMap<>();
+						for (int column = 1; column <= metaData.getColumnCount(); column++) {
+							row.put(metaData.getColumnLabel(column), resultSet.getObject(column));
+						}
+						rows.add(row);
+					}
+				}
+				if (!rows.isEmpty()) {
+					seed.put(table, rows);
+				}
+			}
+		} catch (SQLException exception) {
+			throw new IllegalStateException("Failed to read the migration seed rows", exception);
+		}
+		return Collections.unmodifiableMap(seed);
+	}
+
+	private static void insert(Connection connection, String table, List<Map<String, Object>> rows)
+		throws SQLException {
+		List<String> columns = List.copyOf(rows.get(0).keySet());
+		String sql = "INSERT INTO `" + table + "` ("
+			+ columns.stream().map(column -> "`" + column + "`").collect(Collectors.joining(", "))
+			+ ") VALUES (" + columns.stream().map(column -> "?").collect(Collectors.joining(", ")) + ")";
+		try (PreparedStatement insert = connection.prepareStatement(sql)) {
+			for (Map<String, Object> row : rows) {
+				for (int index = 0; index < columns.size(); index++) {
+					insert.setObject(index + 1, row.get(columns.get(index)));
+				}
+				insert.addBatch();
+			}
+			insert.executeBatch();
+		}
+	}
+
+	private static List<String> tables(Statement statement) throws SQLException {
+		List<String> tables = new ArrayList<>();
+		try (ResultSet resultSet = statement.executeQuery("SELECT table_name FROM information_schema.tables "
+			+ "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name <> '" + FLYWAY_HISTORY
+			+ "' ORDER BY table_name")) {
+			while (resultSet.next()) {
+				tables.add(resultSet.getString(1));
+			}
+		}
+		return tables;
+	}
+
+	private static Connection connect() throws SQLException {
+		return DriverManager.getConnection(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
 	}
 
 	private static void flushRedis() {
