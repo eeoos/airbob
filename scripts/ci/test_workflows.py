@@ -41,13 +41,18 @@ class WorkflowTests(unittest.TestCase):
 
     def test_failed_build_keeps_the_junit_reports_of_every_module(self):
         app = job(read('ci.yml'), 'app')
+        lines = app.splitlines()
+        # 업로드 조건이 기대는 id가 Gradle 빌드 단계의 것
+        self.assertIn('        id: build', lines)
+        self.assertEqual('        run: ./gradlew build', lines[lines.index('        id: build') + 1])
         # 이 단계부터 다음 단계 앞까지
         step = re.search(r'- name: Keep the JUnit reports of a failed build\n(.*?)(?=^      - name:|\Z)', app, re.M | re.S)
         self.assertIsNotNone(step, 'the JUnit report upload step is missing')
-        for expected in ("if: ${{ failure() && steps.build.outcome == 'failure' }}",
-                         "path: '**/build/test-results/**/*.xml'"):
-            with self.subTest(expected=expected):
-                self.assertIn(expected, step.group(0))
+        # 주석이 아닌 실제 설정 줄 전체로 비교
+        for expected in ("        if: ${{ failure() && steps.build.outcome == 'failure' }}",
+                         "          path: '**/build/test-results/**/*.xml'"):
+            with self.subTest(expected=expected.strip()):
+                self.assertIn(expected, step.group(0).splitlines())
 
     def test_cd_deploys_the_tested_jar_and_the_published_image_digest(self):
         cd = read('cd.yml')
