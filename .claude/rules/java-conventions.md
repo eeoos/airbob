@@ -94,9 +94,12 @@ Apply these to code you write or change; existing code is not rewritten for them
 - Give every new test a Korean `@DisplayName` that states the behavior.
 - Pick the narrowest test: `@ExtendWith(MockitoExtension.class)` for units, `@ContainerDataJpaTest` (a
   `@DataJpaTest` on the shared MySQL and Redis containers) for queries, and a `@SpringBootTest` that extends
-  `ContainerContextTest` across layers and for MySQL contracts (see `CLAUDE.md`). Do not start containers per
-  class with `@Container` and `@DynamicPropertySource` in new tests. A test that creates DDL or a trigger in the
-  shared MySQL undoes it in `@AfterEach`, `@AfterAll`, or `finally`; a changed migrated table fails the next class.
+  `ContainerContextTest` across layers and for MySQL contracts (see `CLAUDE.md`). A test that needs an empty
+  schema, such as a migration check up to a given version, creates its own database in the shared MySQL with
+  `SharedContainers.createDatabase()`. Do not start containers per class with `@Container` and
+  `@DynamicPropertySource` in new tests. A test that creates DDL or a trigger in the shared database
+  (`airbobdb_test`) undoes it in `@AfterEach`, `@AfterAll`, or `finally`; a changed migrated table fails the next
+  class. Databases from `createDatabase()` are outside that cleanup and check.
 - Wait for asynchronous results with Awaitility, not a fixed `Thread.sleep`.
 - Assert a client-facing failure by its `ErrorType`, not its class:
   `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))`.

@@ -12,18 +12,28 @@ import java.sql.Statement;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import kr.kro.airbob.testsupport.SharedContainers;
 
 @DisplayName("숙소와 예약 시간 모델 마이그레이션 통합 테스트")
 @Tag("context")
+// 테스트마다 같은 이름의 데이터베이스를 지우고 다시 만들므로 메서드를 동시에 돌리지 않음
+@Execution(ExecutionMode.SAME_THREAD)
 class AccommodationTimeZoneMigrationIntegrationTest {
 
-	private final SharedContainers.Database database = SharedContainers
-		.createDatabase("airbobdb_accommodation_time_zone");
+	private SharedContainers.Database database;
+
+	// 테스트마다 빈 데이터베이스에서 특정 버전까지 마이그레이션(테스트 인스턴스 생명주기와 무관)
+	@BeforeEach
+	void createDatabase() {
+		database = SharedContainers.createDatabase("airbobdb_accommodation_time_zone");
+	}
 
 	@Test
 	@DisplayName("시간대 컬럼을 추가하고 기존 행과 새 DRAFT 모두 null 시간대를 허용한다")
