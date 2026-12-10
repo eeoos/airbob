@@ -1,11 +1,11 @@
-// Airbob ERD — Flyway V1~V30 기준. history, failed_indexing_events, coupon_issue_unit_composite 제외.
+// Airbob ERD — Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제 반영). history, failed_indexing_events, coupon_issue_unit_composite 제외.
 // 27 tables / 342 columns / 33 physical FKs / 5 logical references
 // 실선: DB 외래키. 점선(inactive): 코드에서 사용하는 논리 참조이며 DB 제약은 없다.
 // 시각화용 논리 참조가 포함되어 있으므로 운영 DB 생성 SQL로 사용하지 않는다.
 
 Project Airbob {
   database_type: 'MySQL'
-  Note: 'Airbob ERD. Flyway V1~V30 기준. history, failed_indexing_events, coupon_issue_unit_composite 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
+  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제 반영). history, failed_indexing_events, coupon_issue_unit_composite 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
 }
 
 // 회원
@@ -551,53 +551,6 @@ Table payment_transaction {
   Note: '결제 거래 원장. payment_operation_id만 DB 외래키이며 reservation_id·payment_id는 논리 참조다.'
 }
 
-// 정산·매출
-
-Table settlement {
-  id bigint [pk, increment, not null]
-  host_id bigint [not null]
-  settlement_month date [not null]
-  gross_amount bigint [not null, default: 0]
-  refund_amount bigint [not null, default: 0]
-  net_amount bigint [not null, default: 0]
-  commission_rate decimal(5,4) [not null, default: 0.0000]
-  commission_amount bigint [not null, default: 0]
-  payout_amount bigint [not null, default: 0]
-  status varchar(20) [not null]
-  settled_at datetime(6)
-  created_at datetime(6) [default: `CURRENT_TIMESTAMP(6)`]
-  updated_at datetime(6) [not null]
-  created_by bigint
-  updated_by bigint
-
-  indexes {
-    host_id [name: 'fk_settlement_host']
-    (host_id, settlement_month) [unique, name: 'uk_settlement_host_month']
-  }
-
-  Note: '호스트 월별 정산과 수수료·지급액'
-}
-
-Table daily_revenue_stats {
-  stat_date date [not null]
-  accommodation_id bigint [not null, note: 'accommodation.id 논리 참조. DB 외래키 없음.']
-  gross_amount bigint [not null, default: 0]
-  refund_amount bigint [not null, default: 0]
-  net_amount bigint [not null, default: 0]
-  payment_count int [not null, default: 0]
-  refund_count int [not null, default: 0]
-  created_at datetime(6) [default: `CURRENT_TIMESTAMP(6)`]
-  updated_at datetime(6) [not null]
-  created_by bigint
-  updated_by bigint
-
-  indexes {
-    (stat_date, accommodation_id) [pk]
-  }
-
-  Note: '날짜·숙소별 매출 집계. accommodation_id에 DB 외래키는 없다.'
-}
-
 // 공통 코드
 
 Table common_code_group {
@@ -692,7 +645,6 @@ Ref fk_reservation_quote_reservation: reservation.id ?- reservation_quote.reserv
 Ref FK_review_accommodation_id: review.accommodation_id >? accommodation.id [delete: no action, update: no action]
 Ref FK_review_member_id: review.member_id >? member.id [delete: no action, update: no action]
 Ref FK_review_image_review_id: review_image.review_id >? review.id [delete: no action, update: no action]
-Ref fk_settlement_host: settlement.host_id > member.id [delete: no action, update: no action]
 Ref FK_wishlist_member_id: wishlist.member_id >? member.id [delete: no action, update: no action]
 Ref FK_wishlist_accommodation_accommodation_id: wishlist_accommodation.accommodation_id >? accommodation.id [delete: no action, update: no action]
 Ref FK_wishlist_accommodation_wishlist_id: wishlist_accommodation.wishlist_id >? wishlist.id [delete: no action, update: no action]
@@ -702,5 +654,4 @@ Ref FK_wishlist_accommodation_wishlist_id: wishlist_accommodation.wishlist_id >?
 Ref logical_payment_transaction_reservation_id: payment_transaction.reservation_id > reservation.id [inactive]
 Ref logical_payment_transaction_payment_id: payment_transaction.payment_id >? payment.id [inactive]
 Ref logical_member_coupon_reservation_id: reservation.id ?- member_coupon.reservation_id [inactive]
-Ref logical_daily_revenue_stats_accommodation_id: daily_revenue_stats.accommodation_id > accommodation.id [inactive]
 Ref logical_wishlist_representative_accommodation_id: wishlist.representative_accommodation_id >? accommodation.id [inactive]

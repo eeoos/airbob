@@ -13,8 +13,6 @@ Airbob V1 API의 요청·응답 구조는 [API 문서](https://api.airbob.cloud/
 | 최근 본 숙소 기록·보관 기간·조회·삭제 | [최근 본 숙소](recently-viewed.md) |
 | 숙소 검색 조건·미지원 필터·페이지 제한 | [검색](search.md) |
 | 공통 코드 공개 조회·그룹/코드 관리·캐시 반영 | [공통 코드](common-codes.md) |
-| 호스트 정산 조회·월 집계·지급 완료 기록 | [정산](settlements.md) |
-| 관리자 일별 매출·환불 집계·재집계 | [매출 통계](revenue-statistics.md) |
 
 ## 문서 열기
 
@@ -68,8 +66,6 @@ JDK 25에서 실행한다. 문서 테스트는 실제 Controller, DTO, Jackson �
 | 최근 본 숙소 | Redis의 재기록·동시 추가·100개 제한·만료·삭제, MySQL과 연계한 공개 상태·현재 정보·조회 순서 |
 | 검색 | 배포와 같은 매핑·Nori를 사용하는 Elasticsearch의 조건·날짜·지도·인원·페이지 경계와 MVC 입력·응답 |
 | 공통 코드 | MySQL의 동시 생성·기본값·부분 수정·길이 경계, 캐시 만료 후 조회와 공개/ADMIN 권한 |
-| 정산 | MySQL·Redis의 월 집계·지급·동시 지급·재집계 경합·환불 정산·조회 범위와 MVC 계약 |
-| 매출 통계 | MySQL의 UTC 날짜 경계·환불 날짜 대체·원장 행별 건수·빈 날짜·재집계·구간 전체 롤백 |
 | 공통 HTTP 처리 | 405 메서드 오류·Allow 헤더, Content-Type 오류, 허용된 프런트엔드의 Location·Retry-After 접근 |
 
 CI에서는 앱 빌드의 `check`가 REST Docs 테스트와 문서 생성을 함께 검사한다. 이 디렉터리의 가이드만 바꾸면 문서 변경으로 처리해 검사와 배포를 하지 않는다.
