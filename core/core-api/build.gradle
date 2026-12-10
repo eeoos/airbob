@@ -1,6 +1,8 @@
 plugins {
 	id 'org.springframework.boot'
 	id 'org.asciidoctor.jvm.convert'
+	id 'jacoco'
+	id 'info.solidsoft.pitest'
 }
 
 configurations {
@@ -256,4 +258,78 @@ tasks.named('bootJar') {
 
 tasks.named('check') {
 	dependsOn restDocsTest, restDocsCoverageTest, tasks.named('asciidoctor')
+}
+
+// 커버리지(JaCoCo)와 변이 테스트(PIT)는 손으로 부르는 태스크, check·CI·Stop 훅에 연결하지 않음
+// 로직 검증에서 도메인마다 테스트를 보강하기 전후로 비교, 사용법은 docs/development/coding-convention.md의 "테스트"
+
+// ./gradlew :core:core-api:jacocoTestReport
+// test와 restDocsTest를 에이전트와 함께 실행해 build/reports/jacoco/test에 HTML·CSV 작성
+jacoco {
+	toolVersion = libs.versions.jacoco.get()
+}
+
+// jacoco 플러그인이 모든 Test 태스크에 붙이는 에이전트는 기본으로 끄고, jacocoTestReport를 부른 실행에서만 켬
+// 에이전트 설정이 테스트 태스크 입력이라 켜고 끌 때 이전 결과를 재사용하지 않고 다시 실행
+tasks.withType(Test).configureEach { task ->
+	task.extensions.getByType(JacocoTaskExtension).enabled = false
+}
+
+gradle.taskGraph.whenReady { graph ->
+	if (graph.hasTask("${project.path}:jacocoTestReport")) {
+		[tasks.named('test'), restDocsTest].each {
+			it.get().extensions.getByType(JacocoTaskExtension).enabled = true
+		}
+	}
+}
+
+tasks.named('jacocoTestReport', JacocoReport) {
+	dependsOn tasks.named('test'), restDocsTest
+	// 기본 실행 데이터(test)에 문서 테스트 추가, 문서 테스트는 서비스를 목으로 바꿔 컨트롤러 수치만 올림
+	executionData restDocsTest.get()
+	reports {
+		csv.required = true
+	}
+}
+
+// ./gradlew :core:core-api:pitest -Pdomain=wishlist
+// 변이 대상은 kr.kro.airbob.core.domain.<domain>, 보고서는 build/reports/pitest/<domain>
+// 변이를 죽일 테스트는 컨텍스트 테스트를 포함한 전체(develop·restdocs 태그 제외)
+// 도메인 테스트 패키지나 단위 테스트로 좁히면 다른 패키지 테스트(api.security 필터 등)와 MySQL 통합 테스트가 죽이는 변이를 놓침(2026-12-11 실측)
+def pitDomain = providers.gradleProperty('domain')
+
+pitest {
+	pitestVersion = libs.versions.pitest.core.get()
+	junit5PluginVersion = libs.versions.pitest.junit5.get()
+	// junit-platform-launcher는 위 의존성에서 BOM 관리 버전으로 선언
+	// 플러그인의 자동 추가는 dependency-management 프로젝트에서 다른 버전을 고를 수 있어 끔
+	addJUnitPlatformLauncher = false
+	targetClasses.set(pitDomain.map { ["kr.kro.airbob.core.domain.${it}.*".toString()] })
+	targetTests = ['kr.kro.airbob.*']
+	excludedGroups = ['develop', 'restdocs']
+	// 자식 JVM마다 공유 MySQL·Redis 컨테이너를 따로 띄움
+	threads = 4
+	outputFormats = ['HTML', 'XML']
+	timestampedReports = false
+	reportDir.set(layout.buildDirectory.dir(pitDomain.map { "reports/pitest/${it}" }))
+	// 자식 JVM은 Test 태스크 설정(루트 build.gradle)을 받지 않아 같은 시간대와 Mockito 에이전트를 직접 전달
+	jvmArgs = ['-Duser.timezone=UTC']
+	jvmArgs.add(provider { "-javaagent:${configurations.mockitoAgent.singleFile.absolutePath}".toString() })
+}
+
+tasks.named('pitest') {
+	// 다른 테스트 태스크처럼 저장소 루트 기준으로 파일(scripts/, docker/)을 읽는 테스트
+	workingDir = rootProject.projectDir
+}
+
+// 도메인 없이 부르면 core-api 전체가 대상이 되어 몇 시간 걸리므로 테스트 실행 전에 거부
+gradle.taskGraph.whenReady { graph ->
+	if (!graph.hasTask("${project.path}:pitest")) {
+		return
+	}
+	def domains = file('src/main/java/kr/kro/airbob/core/domain').list().sort()
+	if (!(pitDomain.getOrNull() in domains)) {
+		throw new GradleException("Run pitest for one domain: ./gradlew ${project.path}:pitest -Pdomain=<name>, "
+			+ "where <name> is one of ${domains} (got: ${pitDomain.getOrNull()})")
+	}
 }

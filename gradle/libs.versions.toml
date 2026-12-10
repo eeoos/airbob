@@ -18,6 +18,13 @@ asciidoctorj = "3.0.0"
 spotless = "8.11.0"
 # 의도한 고정, 올리는 방법은 docs/development/coding-convention.md의 "기준"
 eclipse-formatter = "4.41"
+# 커버리지·변이 테스트(core-api의 수동 태스크 jacocoTestReport·pitest)
+# Gradle 9.9.3 기본 JaCoCo는 0.8.15, Java 27까지 공식 지원하는 0.8.16 고정
+jacoco = "0.8.16"
+gradle-pitest = "1.19.0"
+# PIT 본체(org.pitest:pitest), 플러그인 기본값(1.22.1) 대신 Java 25 변이 수정·ASM 9.11을 포함한 버전
+pitest-core = "1.30.2"
+pitest-junit5 = "1.2.3"
 
 [libraries]
 querydsl-jpa = { module = "io.github.openfeign.querydsl:querydsl-jpa", version.ref = "querydsl" }
@@ -34,3 +41,4 @@ spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 asciidoctor-convert = { id = "org.asciidoctor.jvm.convert", version.ref = "asciidoctor-convert" }
+pitest = { id = "info.solidsoft.pitest", version.ref = "gradle-pitest" }
