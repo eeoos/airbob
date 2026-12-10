@@ -43,8 +43,6 @@ import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
 
 @SpringBootTest(classes = QueryCountMvcJpaPrometheusIntegrationTest.TestApplication.class, properties = {
-	"spring.flyway.enabled=false",
-	"spring.jpa.hibernate.ddl-auto=create",
 	"spring.cloud.aws.s3.enabled=false"
 })
 @AutoConfigureMockMvc

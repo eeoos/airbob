@@ -23,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
@@ -90,6 +91,12 @@ class PaymentOperationRecoveryServiceIntegrationTest {
 		dropOutboxFailureTrigger();
 		clearFixtureRows();
 		insertReservationFixture();
+	}
+
+	// 단언이 실패해도 실패 주입 트리거가 다음 테스트 클래스(공유 MySQL)에 남지 않도록 항상 삭제
+	@AfterEach
+	void dropFailureTrigger() {
+		dropOutboxFailureTrigger();
 	}
 
 	@Test
@@ -194,7 +201,6 @@ class PaymentOperationRecoveryServiceIntegrationTest {
 		assertThat(reloaded.getLeaseOwner()).isEqualTo("expired-owner");
 		assertThat(reloaded.getLeaseExpiresAt()).isEqualTo(NOW);
 		assertThat(outboxRepository.count()).isZero();
-		dropOutboxFailureTrigger();
 	}
 
 	private PaymentOperation reload(UUID operationUid) {

@@ -1,12 +1,17 @@
 package kr.kro.airbob.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.mock;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 
 import org.flywaydb.core.api.Location;
@@ -17,10 +22,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.platform.commons.support.AnnotationSupport;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.test.context.ContextConfiguration;
+
+import kr.kro.airbob.ContainerContextTest;
 
 @Tag("context")
 @DisplayName("공유 테스트 컨테이너")
@@ -68,7 +81,7 @@ class SharedContainersTest {
 			SharedContainers.clean();
 			execute("INSERT INTO shared_containers_probe_parent (name) VALUES ('after')");
 
-			assertThat(longValue("SELECT id FROM shared_containers_probe_parent WHERE name = 'after'")).isEqualTo(1L);
+			assertThat(readLong("SELECT id FROM shared_containers_probe_parent WHERE name = 'after'")).isEqualTo(1L);
 		}
 
 		@Test
@@ -90,7 +103,7 @@ class SharedContainersTest {
 			long codes = count("common_code");
 			assertThat(groups).isPositive();
 			assertThat(codes).isPositive();
-			String firstCode = stringValue("SELECT code FROM common_code ORDER BY group_code, code LIMIT 1");
+			String firstCode = readString("SELECT code FROM common_code ORDER BY group_code, code LIMIT 1");
 			execute("DELETE FROM common_code WHERE code = '" + firstCode + "'");
 			execute("INSERT INTO common_code_group (group_code, group_name, is_active, updated_at) "
 				+ "VALUES ('SHARED_PROBE', 'probe', TRUE, NOW())");
@@ -99,7 +112,52 @@ class SharedContainersTest {
 
 			assertThat(count("common_code_group")).isEqualTo(groups);
 			assertThat(count("common_code")).isEqualTo(codes);
-			assertThat(longValue("SELECT COUNT(*) FROM common_code WHERE code = '" + firstCode + "'")).isEqualTo(1L);
+			assertThat(readLong("SELECT COUNT(*) FROM common_code WHERE code = '" + firstCode + "'")).isEqualTo(1L);
+		}
+
+		@Test
+		@DisplayName("마이그레이션 직후에 없던 트리거는 지운다")
+		void dropsTriggersCreatedAfterMigration() throws SQLException {
+			try {
+				execute("CREATE TRIGGER shared_containers_probe_reject BEFORE INSERT ON shared_containers_probe_parent "
+					+ "FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'probe'");
+
+				SharedContainers.clean();
+
+				assertThat(readLong("SELECT COUNT(*) FROM information_schema.triggers "
+					+ "WHERE trigger_schema = DATABASE() AND trigger_name = 'shared_containers_probe_reject'"))
+					.isZero();
+			} finally {
+				execute("DROP TRIGGER IF EXISTS shared_containers_probe_reject");
+			}
+		}
+
+		@Test
+		@DisplayName("앞 클래스가 마이그레이션 테이블의 컬럼을 바꿨으면 그 테이블 이름과 함께 실패한다")
+		void failsWhenMigrationTableColumnsChanged() throws SQLException {
+			try {
+				execute("ALTER TABLE common_code_group ADD COLUMN shared_containers_probe INT NULL");
+
+				assertThatThrownBy(SharedContainers::clean)
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("[common_code_group]");
+			} finally {
+				execute("ALTER TABLE common_code_group DROP COLUMN shared_containers_probe");
+			}
+		}
+
+		@Test
+		@DisplayName("앞 클래스가 마이그레이션 테이블의 인덱스를 바꿨으면 그 테이블 이름과 함께 실패한다")
+		void failsWhenMigrationTableIndexesChanged() throws SQLException {
+			try {
+				execute("CREATE INDEX shared_containers_probe_idx ON common_code (name)");
+
+				assertThatThrownBy(SharedContainers::clean)
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("[common_code]");
+			} finally {
+				execute("DROP INDEX shared_containers_probe_idx ON common_code");
+			}
 		}
 
 		@Test
@@ -115,6 +173,37 @@ class SharedContainersTest {
 	}
 
 	@Nested
+	@DisplayName("정리 확장은 컨텍스트보다 먼저 돈다")
+	class CleanupExtensionTest {
+
+		@Test
+		@DisplayName("PER_CLASS 테스트 인스턴스는 컨텍스트가 정리보다 먼저 떠 바로 실패한다")
+		void rejectsPerClassLifecycle() {
+			ExtensionContext context = mock(ExtensionContext.class);
+			given(context.getTestInstanceLifecycle()).willReturn(Optional.of(TestInstance.Lifecycle.PER_CLASS));
+
+			assertThatThrownBy(() -> new SharedContainers.CleanupExtension().beforeAll(context))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("PER_CLASS");
+		}
+
+		@Test
+		@DisplayName("ContainerContextTest와 @ContainerDataJpaTest는 속성 초기화기와 정리 확장을 등록한다")
+		void entryPointsRegisterInitializerAndCleanup() {
+			for (Class<?> entryPoint : List.of(ContainerContextTest.class, ContainerDataJpaTest.class)) {
+				assertThat(AnnotationSupport.findRepeatableAnnotations(entryPoint, ExtendWith.class).stream()
+					.flatMap(extendWith -> List.of(extendWith.value()).stream()))
+					.as(entryPoint.getSimpleName())
+					.contains(SharedContainers.CleanupExtension.class);
+				assertThat(AnnotatedElementUtils.findMergedAnnotation(entryPoint, ContextConfiguration.class)
+					.initializers())
+					.as(entryPoint.getSimpleName())
+					.contains(SharedContainers.PropertiesInitializer.class);
+			}
+		}
+	}
+
+	@Nested
 	@DisplayName("마이그레이션은 앱과 같은 설정으로 적용한다")
 	class FlywayTest {
 
@@ -124,7 +213,7 @@ class SharedContainersTest {
 			YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
 			yaml.setResources(new ClassPathResource("application.yaml"));
 			Properties application = yaml.getObject();
-			Configuration configuration = SharedContainers.flyway().getConfiguration();
+			Configuration configuration = SharedContainers.configureFlyway().getConfiguration();
 
 			assertThat(configuration.getLocations()).extracting(Location::getDescriptor)
 				.containsExactly(application.getProperty("spring.flyway.locations"));
@@ -140,18 +229,20 @@ class SharedContainersTest {
 	class PropertiesInitializerTest {
 
 		@Test
-		@DisplayName("MySQL 접속 정보와 Redis 주소를 스프링 속성으로 등록한다")
+		@DisplayName("데이터소스와 Flyway의 MySQL 접속 정보, Redis 주소를 스프링 속성으로 등록한다")
 		void registersMysqlAndRedisProperties() {
 			try (GenericApplicationContext context = new GenericApplicationContext()) {
 				new SharedContainers.PropertiesInitializer().initialize(context);
 
 				ConfigurableEnvironment environment = context.getEnvironment();
-				assertThat(environment.getProperty("spring.datasource.url"))
-					.isEqualTo(SharedContainers.MYSQL.getJdbcUrl());
-				assertThat(environment.getProperty("spring.datasource.username"))
-					.isEqualTo(SharedContainers.MYSQL.getUsername());
-				assertThat(environment.getProperty("spring.datasource.password"))
-					.isEqualTo(SharedContainers.MYSQL.getPassword());
+				for (String prefix : List.of("spring.datasource", "spring.flyway")) {
+					assertThat(environment.getProperty(prefix + ".url")).isEqualTo(SharedContainers.MYSQL.getJdbcUrl());
+					assertThat(
+						environment.getProperty(prefix + (prefix.equals("spring.flyway") ? ".user" : ".username")))
+						.isEqualTo(SharedContainers.MYSQL.getUsername());
+					assertThat(environment.getProperty(prefix + ".password"))
+						.isEqualTo(SharedContainers.MYSQL.getPassword());
+				}
 				assertThat(environment.getProperty("spring.data.redis.host"))
 					.isEqualTo(SharedContainers.REDIS.getHost());
 				assertThat(environment.getProperty("spring.data.redis.port"))
@@ -161,17 +252,17 @@ class SharedContainersTest {
 	}
 
 	private static void execute(String sql) throws SQLException {
-		try (Connection connection = connection(); Statement statement = connection.createStatement()) {
+		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
 			statement.execute(sql);
 		}
 	}
 
 	private static long count(String table) throws SQLException {
-		return longValue("SELECT COUNT(*) FROM " + table);
+		return readLong("SELECT COUNT(*) FROM " + table);
 	}
 
-	private static long longValue(String sql) throws SQLException {
-		try (Connection connection = connection();
+	private static long readLong(String sql) throws SQLException {
+		try (Connection connection = connect();
 			Statement statement = connection.createStatement();
 			ResultSet resultSet = statement.executeQuery(sql)) {
 			resultSet.next();
@@ -179,8 +270,8 @@ class SharedContainersTest {
 		}
 	}
 
-	private static String stringValue(String sql) throws SQLException {
-		try (Connection connection = connection();
+	private static String readString(String sql) throws SQLException {
+		try (Connection connection = connect();
 			Statement statement = connection.createStatement();
 			ResultSet resultSet = statement.executeQuery(sql)) {
 			resultSet.next();
@@ -188,7 +279,7 @@ class SharedContainersTest {
 		}
 	}
 
-	private static Connection connection() throws SQLException {
+	private static Connection connect() throws SQLException {
 		return DriverManager.getConnection(SharedContainers.MYSQL.getJdbcUrl(), SharedContainers.MYSQL.getUsername(),
 			SharedContainers.MYSQL.getPassword());
 	}

@@ -13,10 +13,15 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.springframework.boot.test.util.TestPropertyValues;
@@ -52,11 +57,21 @@ public final class SharedContainers {
 
 	// 마이그레이션 직후 행이 있던 테이블의 행(공통 코드 등 마이그레이션이 넣은 기준 데이터), 정리 뒤 다시 넣음
 	private static final Map<String, List<Map<String, Object>>> SEED_ROWS;
+	// 마이그레이션 직후의 트리거 이름, 테스트가 실패 주입용으로 만들고 남긴 트리거를 정리 때 지우는 기준
+	private static final Set<String> MIGRATED_TRIGGERS;
+	// 마이그레이션 직후 테이블마다의 컬럼·인덱스·외래 키 정의, 테스트가 바꾼 스키마를 정리 때 찾는 기준
+	private static final Map<String, List<String>> MIGRATED_DEFINITIONS;
 
 	static {
 		Startables.deepStart(MYSQL, REDIS).join();
-		flyway().migrate();
+		configureFlyway().migrate();
 		SEED_ROWS = readSeedRows();
+		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+			MIGRATED_TRIGGERS = readTriggers(statement);
+			MIGRATED_DEFINITIONS = readTableDefinitions(statement);
+		} catch (SQLException exception) {
+			throw new IllegalStateException("Failed to read the migrated schema", exception);
+		}
 	}
 
 	private SharedContainers() {}
@@ -65,7 +80,7 @@ public final class SharedContainers {
 	 * 앱과 같은 마이그레이션 설정(application.yaml의 spring.flyway: locations, baseline-on-migrate, baseline-version)
 	 * 앱 컨텍스트의 Flyway는 이미 적용된 이력을 확인만 함
 	 */
-	static Flyway flyway() {
+	static Flyway configureFlyway() {
 		return Flyway.configure()
 			.dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
 			.locations("classpath:db/migration")
@@ -78,17 +93,20 @@ public final class SharedContainers {
 	 * 새 컨테이너처럼 되돌리기
 	 * MySQL은 flyway_schema_history만 남기고 모든 테이블을 비운 뒤 마이그레이션 직후의 기준 데이터를 다시 넣음, Redis는 모든 키 삭제
 	 * DELETE가 아닌 TRUNCATE로 자동 증가 값까지 처음으로 되돌림
+	 * 마이그레이션 뒤 생긴 트리거는 삭제, 마이그레이션 테이블의 정의가 바뀌었으면 되돌릴 수 없어 실패
 	 */
 	public static void clean() {
-		resetTables();
+		resetDatabase();
 		flushRedis();
 	}
 
-	private static void resetTables() {
+	private static void resetDatabase() {
 		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+			dropTriggersCreatedAfterMigration(statement);
+			failIfMigratedTablesChanged(statement);
 			// 외래 키 검사는 이 연결(세션)에서만 끔
 			statement.execute("SET FOREIGN_KEY_CHECKS = 0");
-			for (String table : tables(statement)) {
+			for (String table : listTables(statement)) {
 				statement.execute("TRUNCATE TABLE `" + table + "`");
 			}
 			for (Map.Entry<String, List<Map<String, Object>>> seed : SEED_ROWS.entrySet()) {
@@ -100,10 +118,66 @@ public final class SharedContainers {
 		}
 	}
 
+	private static void dropTriggersCreatedAfterMigration(Statement statement) throws SQLException {
+		for (String trigger : readTriggers(statement)) {
+			if (!MIGRATED_TRIGGERS.contains(trigger)) {
+				statement.execute("DROP TRIGGER IF EXISTS `" + trigger + "`");
+			}
+		}
+	}
+
+	private static void failIfMigratedTablesChanged(Statement statement) throws SQLException {
+		Map<String, List<String>> current = readTableDefinitions(statement);
+		List<String> changed = MIGRATED_DEFINITIONS.keySet().stream()
+			.filter(table -> !Objects.equals(MIGRATED_DEFINITIONS.get(table), current.get(table)))
+			.toList();
+		if (!changed.isEmpty()) {
+			throw new IllegalStateException("A previous test class changed the definition of the migrated tables "
+				+ changed + " in the shared MySQL, so the next class cannot start from the migrated schema. "
+				+ "Remove that DDL or undo it in @AfterEach or @AfterAll");
+		}
+	}
+
+	private static Set<String> readTriggers(Statement statement) throws SQLException {
+		Set<String> triggers = new TreeSet<>();
+		try (ResultSet resultSet = statement.executeQuery(
+			"SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema = DATABASE()")) {
+			while (resultSet.next()) {
+				triggers.add(resultSet.getString(1));
+			}
+		}
+		return triggers;
+	}
+
+	/**
+	 * 테이블마다 컬럼·인덱스·외래 키 정의를 정렬한 줄 목록
+	 */
+	private static Map<String, List<String>> readTableDefinitions(Statement statement) throws SQLException {
+		Map<String, List<String>> definitions = new TreeMap<>();
+		for (String query : List.of(
+			"SELECT table_name, CONCAT_WS('|', 'column', column_name, ordinal_position, column_type, is_nullable, "
+				+ "IFNULL(column_default, '<null>'), extra) FROM information_schema.columns "
+				+ "WHERE table_schema = DATABASE()",
+			"SELECT table_name, CONCAT_WS('|', 'index', index_name, seq_in_index, column_name, non_unique) "
+				+ "FROM information_schema.statistics WHERE table_schema = DATABASE()",
+			"SELECT table_name, CONCAT_WS('|', 'foreign key', constraint_name, column_name, referenced_table_name, "
+				+ "referenced_column_name) FROM information_schema.key_column_usage "
+				+ "WHERE table_schema = DATABASE() AND referenced_table_name IS NOT NULL")) {
+			try (ResultSet resultSet = statement.executeQuery(query)) {
+				while (resultSet.next()) {
+					definitions.computeIfAbsent(resultSet.getString(1), table -> new ArrayList<>())
+						.add(resultSet.getString(2));
+				}
+			}
+		}
+		definitions.values().forEach(lines -> lines.sort(null));
+		return definitions;
+	}
+
 	private static Map<String, List<Map<String, Object>>> readSeedRows() {
 		Map<String, List<Map<String, Object>>> seed = new LinkedHashMap<>();
 		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
-			for (String table : tables(statement)) {
+			for (String table : listTables(statement)) {
 				List<Map<String, Object>> rows = new ArrayList<>();
 				try (ResultSet resultSet = statement.executeQuery("SELECT * FROM `" + table + "`")) {
 					ResultSetMetaData metaData = resultSet.getMetaData();
@@ -142,7 +216,7 @@ public final class SharedContainers {
 		}
 	}
 
-	private static List<String> tables(Statement statement) throws SQLException {
+	private static List<String> listTables(Statement statement) throws SQLException {
 		List<String> tables = new ArrayList<>();
 		try (ResultSet resultSet = statement.executeQuery("SELECT table_name FROM information_schema.tables "
 			+ "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name <> '" + FLYWAY_HISTORY
@@ -184,6 +258,10 @@ public final class SharedContainers {
 				"spring.datasource.url=" + MYSQL.getJdbcUrl(),
 				"spring.datasource.username=" + MYSQL.getUsername(),
 				"spring.datasource.password=" + MYSQL.getPassword(),
+				// Spring Boot는 spring.flyway.url이 있으면 별도 데이터소스로 마이그레이션, 환경 변수가 있어도 같은 컨테이너를 쓰도록 고정
+				"spring.flyway.url=" + MYSQL.getJdbcUrl(),
+				"spring.flyway.user=" + MYSQL.getUsername(),
+				"spring.flyway.password=" + MYSQL.getPassword(),
 				"spring.data.redis.host=" + REDIS.getHost(),
 				"spring.data.redis.port=" + REDIS.getMappedPort(REDIS_PORT))
 				.applyTo(applicationContext);
@@ -198,6 +276,12 @@ public final class SharedContainers {
 
 		@Override
 		public void beforeAll(ExtensionContext context) {
+			// PER_CLASS는 테스트 인스턴스를 먼저 만들어 Spring 컨텍스트가 이 정리보다 먼저 뜸
+			if (context.getTestInstanceLifecycle().orElse(Lifecycle.PER_METHOD) == Lifecycle.PER_CLASS) {
+				throw new IllegalStateException(
+					"Shared containers support only the PER_METHOD test instance lifecycle: "
+						+ "with PER_CLASS the Spring context starts before the class-level cleanup");
+			}
 			clean();
 		}
 	}
