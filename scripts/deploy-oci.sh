@@ -130,6 +130,7 @@ stop_admission_and_require_roll_forward() {
   echo "Deployment crossed the Flyway/app-start boundary and did not become healthy." >&2
   echo "No pre-V25 binary rollback was attempted; public admission is stopped." >&2
   echo "Roll forward with the current binary that understands the V25 cutover, V26 inventory, and V27 index." >&2
+  echo "After V34 the binary must not contain the removed settlement and statistics entities; check the applied Flyway version first." >&2
   exit 1
 }
 

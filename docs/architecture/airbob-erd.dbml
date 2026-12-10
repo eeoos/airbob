@@ -1,5 +1,5 @@
 // Airbob ERD — Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제 반영). history, failed_indexing_events, coupon_issue_unit_composite 제외.
-// 27 tables / 342 columns / 33 physical FKs / 5 logical references
+// 25 tables / 316 columns / 32 physical FKs / 4 logical references
 // 실선: DB 외래키. 점선(inactive): 코드에서 사용하는 논리 참조이며 DB 제약은 없다.
 // 시각화용 논리 참조가 포함되어 있으므로 운영 DB 생성 SQL로 사용하지 않는다.
 

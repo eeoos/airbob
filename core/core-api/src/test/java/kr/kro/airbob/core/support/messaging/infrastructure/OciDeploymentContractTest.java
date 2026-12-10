@@ -274,6 +274,7 @@ class OciDeploymentContractTest {
 			.contains("Reservation inventory cutover preflight failed before Flyway; no migration was attempted")
 			.contains("No automatic V24 restart was attempted")
 			.contains("current binary that understands the V25 cutover, V26 inventory, and V27 index")
+			.contains("After V34 the binary must not contain the removed settlement and statistics entities")
 			.contains("No pre-V25 binary rollback was attempted")
 			.doesNotContain("Rolling back to image");
 	}
