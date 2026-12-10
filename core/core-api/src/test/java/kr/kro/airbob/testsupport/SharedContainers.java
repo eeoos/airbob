@@ -310,9 +310,13 @@ public final class SharedContainers {
 				"spring.flyway.password=" + MYSQL.getPassword(),
 				"spring.data.redis.host=" + REDIS.getHost(),
 				"spring.data.redis.port=" + REDIS.getMappedPort(REDIS_PORT),
-				// 상세 캐시 Redis는 환경 변수가 있으면 그 주소를 써 클래스 시작 전 정리를 벗어나므로 공유 컨테이너로 고정
+				// 환경 변수의 URL·인증 정보가 있으면 그 Redis를 써 클래스 시작 전 정리를 벗어나므로 공유 컨테이너로 고정
+				// URL은 host·port·username·password보다 우선, 상세 캐시는 빈 username·password를 인증 없음으로 처리
+				"spring.data.redis.url=redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(REDIS_PORT),
 				"accommodation.detail-cache.redis.host=" + REDIS.getHost(),
-				"accommodation.detail-cache.redis.port=" + REDIS.getMappedPort(REDIS_PORT))
+				"accommodation.detail-cache.redis.port=" + REDIS.getMappedPort(REDIS_PORT),
+				"accommodation.detail-cache.redis.username=",
+				"accommodation.detail-cache.redis.password=")
 				.applyTo(applicationContext);
 		}
 	}

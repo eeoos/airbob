@@ -388,7 +388,7 @@ class SharedContainersTest {
 	class PropertiesInitializerTest {
 
 		@Test
-		@DisplayName("데이터소스와 Flyway의 MySQL 접속 정보, 일반·상세 캐시 Redis 주소를 스프링 속성으로 등록한다")
+		@DisplayName("데이터소스와 Flyway의 MySQL 접속 정보, 일반·상세 캐시 Redis 주소와 인증 없음을 스프링 속성으로 등록한다")
 		void registersMysqlAndRedisProperties() {
 			try (GenericApplicationContext context = new GenericApplicationContext()) {
 				new SharedContainers.PropertiesInitializer().initialize(context);
@@ -407,6 +407,11 @@ class SharedContainersTest {
 					assertThat(environment.getProperty(prefix + ".port"))
 						.isEqualTo(String.valueOf(SharedContainers.REDIS.getMappedPort(6379)));
 				}
+				// 환경 변수의 URL·인증 정보가 공유 Redis 대신 다른 Redis를 가리키지 않게 고정
+				assertThat(environment.getProperty("spring.data.redis.url")).isEqualTo(
+					"redis://" + SharedContainers.REDIS.getHost() + ":" + SharedContainers.REDIS.getMappedPort(6379));
+				assertThat(environment.getProperty("accommodation.detail-cache.redis.username")).isEmpty();
+				assertThat(environment.getProperty("accommodation.detail-cache.redis.password")).isEmpty();
 			}
 		}
 	}

@@ -62,10 +62,15 @@ class ApplicationServerStartupTest extends ContextTest {
 		registry.add("spring.flyway.url", DATABASE::jdbcUrl);
 		registry.add("spring.flyway.user", DATABASE::username);
 		registry.add("spring.flyway.password", DATABASE::password);
+		// 환경 변수의 Redis URL·인증 정보 대신 공유 Redis를 쓰도록 고정(SharedContainers.PropertiesInitializer와 같음)
 		for (String prefix : List.of("spring.data.redis", "accommodation.detail-cache.redis")) {
 			registry.add(prefix + ".host", SharedContainers.REDIS::getHost);
 			registry.add(prefix + ".port", () -> SharedContainers.REDIS.getMappedPort(6379));
 		}
+		registry.add("spring.data.redis.url",
+			() -> "redis://" + SharedContainers.REDIS.getHost() + ":" + SharedContainers.REDIS.getMappedPort(6379));
+		registry.add("accommodation.detail-cache.redis.username", () -> "");
+		registry.add("accommodation.detail-cache.redis.password", () -> "");
 	}
 
 	@Test
