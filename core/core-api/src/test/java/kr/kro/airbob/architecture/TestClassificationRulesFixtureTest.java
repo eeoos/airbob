@@ -81,8 +81,10 @@ class TestClassificationRulesFixtureTest {
 		assertThat(hasViolation(rule, UntaggedExtensionChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedContainerChecks.class)).isTrue();
 		assertThat(hasViolation(rule, UntaggedSharedDatabaseChecks.class)).isTrue();
+		assertThat(hasViolation(rule, UntaggedSharedCleanupChecks.class)).isTrue();
 		// 규칙이 고르지 않는 클래스만으로는 평가가 비므로 태그를 단 사례와 함께 확인
-		assertThat(hasViolation(rule, SharedExtensionOnlyChecks.class, TaggedRunnerChecks.class)).isFalse();
+		assertThat(hasViolation(rule, SharedExtensionOnlyChecks.class, SharedDatabaseHolderChecks.class,
+			TaggedRunnerChecks.class)).isFalse();
 	}
 
 	@Test
@@ -207,9 +209,22 @@ class TestClassificationRulesFixtureTest {
 		private final SharedContainers.Database database = SharedContainers.createDatabase("fixture");
 	}
 
-	/** 공유 컨테이너의 중첩 확장만 참조하고 바깥 클래스는 쓰지 않아 컨테이너를 띄우지 않는 단위 시험 */
+	/** 정리 확장만 등록해도 클래스 시작 전 정리에서 공유 컨테이너를 띄움 */
+	@ExtendWith(SharedContainers.CleanupExtension.class)
+	static class UntaggedSharedCleanupChecks {}
+
+	/** 공유 컨테이너의 중첩 확장을 등록하지 않고 클래스로만 참조해 컨테이너를 띄우지 않는 단위 시험 */
 	static class SharedExtensionOnlyChecks {
 		private final Class<?> extension = SharedContainers.CleanupExtension.class;
+	}
+
+	/** 만들어진 Database를 받기만 하고 createDatabase를 부르지 않아 컨테이너를 띄우지 않는 도우미 */
+	static class SharedDatabaseHolderChecks {
+		private final SharedContainers.Database database;
+
+		SharedDatabaseHolderChecks(SharedContainers.Database database) {
+			this.database = database;
+		}
 	}
 
 	@Tag("context")

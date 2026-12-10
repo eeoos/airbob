@@ -79,9 +79,9 @@ Apply these to code you write or change; existing code is not rewritten for them
 ## Tests
 
 - A test that starts a Spring context or a Testcontainers container in a way `TestClassificationRulesTest` does not
-  detect (its annotation list, context classes, `org.testcontainers` dependencies, and dependencies on the outer
-  `SharedContainers` class) also carries the `context`
-  tag (a `@SpringBootTest` test extends `ContextTest`). Tests with the `restdocs` tag (REST Docs tests) are
+  detect (its annotation list, context classes, `org.testcontainers` dependencies, dependencies on the outer
+  `SharedContainers` class, and `SharedContainers.CleanupExtension` registered with `@ExtendWith`) also carries the
+  `context` tag (a `@SpringBootTest` test extends `ContextTest`). Tests with the `restdocs` tag (REST Docs tests) are
   left out of this classification.
 - The `context` tag check applies enclosing tags to a class with a direct `@Nested` or with no test methods it
   recognizes (directly annotated `@Test` and the like, inherited ones included). Review that the tag reaches the
