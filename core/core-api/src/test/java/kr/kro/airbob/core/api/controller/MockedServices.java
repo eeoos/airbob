@@ -33,8 +33,6 @@ import kr.kro.airbob.core.domain.reservation.ReservationQuoteService;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewService;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
-import kr.kro.airbob.core.domain.settlement.SettlementService;
-import kr.kro.airbob.core.domain.statistics.RevenueStatsService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 
@@ -70,10 +68,8 @@ import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 	ReservationQuoteService.class,
 	ReservationQueryService.class,
 	ReservationCheckoutService.class,
-	RevenueStatsService.class,
 	ReviewImageService.class,
 	ReviewService.class,
-	SettlementService.class,
 	WishlistService.class,
 	QueryCountMetricRecorder.class
 })

@@ -155,13 +155,7 @@ public enum ErrorType {
 	EMPTY_IMAGE_FILE(HttpStatus.BAD_REQUEST, ErrorCode.I007, "이미지 파일이 비어 있습니다.", LogLevel.INFO),
 	IMAGE_FILE_SIZE_EXCEEDED(HttpStatus.BAD_REQUEST, ErrorCode.I008, "이미지 파일 크기는 10MB를 초과할 수 없습니다.", LogLevel.INFO),
 	UPLOAD_SIZE_EXCEEDED(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.I009, "파일 또는 요청 전체의 업로드 허용 크기를 초과했습니다.",
-		LogLevel.INFO),
-
-	// 정산
-	SETTLEMENT_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.S001, "존재하지 않는 정산 내역입니다.", LogLevel.INFO),
-	SETTLEMENT_ALREADY_PAID(HttpStatus.CONFLICT, ErrorCode.S002, "이미 지급 완료된 정산입니다.", LogLevel.INFO),
-	SETTLEMENT_MONTH_NOT_CLOSED(HttpStatus.CONFLICT, ErrorCode.S003, "아직 마감되지 않은 달의 정산은 지급할 수 없습니다.", LogLevel.INFO),
-	SETTLEMENT_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.S004, "해당 정산 내역에 대한 접근 권한이 없습니다.", LogLevel.INFO);
+		LogLevel.INFO);
 
 	private final HttpStatus status;
 	private final ErrorCode code;

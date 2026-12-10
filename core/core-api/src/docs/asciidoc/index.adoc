@@ -80,7 +80,3 @@ include::coupon.adoc[]
 include::reservation.adoc[]
 
 include::payment.adoc[]
-
-include::settlement.adoc[]
-
-include::revenue-stats.adoc[]
