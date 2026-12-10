@@ -100,7 +100,10 @@ Apply these to code you write or change; existing code is not rewritten for them
   `SharedContainers.createDatabase()`. Do not start containers per class with `@Container` and
   `@DynamicPropertySource` in new tests. A test that creates DDL or a trigger in the shared database
   (`airbobdb_test`) undoes it in `@AfterEach`, `@AfterAll`, or `finally`; a changed migrated table fails the next
-  class. Databases from `createDatabase()` are outside that cleanup and check.
+  class. Databases from `createDatabase()` are outside that cleanup and check. A Spring test on the shared
+  containers keeps a class-level `@DirtiesContext(classMode = AFTER_CLASS)`: context keys rarely match, so reuse saves
+  little, and each cached context keeps a pool of database connections and its in-memory state, such as the common
+  code cache.
 - Wait for asynchronous results with Awaitility, not a fixed `Thread.sleep`.
 - Assert a client-facing failure by its `ErrorType`, not its class:
   `isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.X))`.
