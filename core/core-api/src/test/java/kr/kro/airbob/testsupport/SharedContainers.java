@@ -153,11 +153,11 @@ public final class SharedContainers {
 
 	/**
 	 * 테이블마다 SHOW CREATE TABLE 결과(컬럼 콜레이션, 인덱스 정렬 방향, 외래 키 규칙까지 포함)
-	 * 행 수에 따라 바뀌는 AUTO_INCREMENT 표 옵션은 제외
+	 * 행 수에 따라 바뀌는 AUTO_INCREMENT 표 옵션은 제외, 정리 대상이 아닌 Flyway 이력 테이블도 비교에는 포함
 	 */
 	static Map<String, String> readTableDefinitions(Statement statement) throws SQLException {
 		Map<String, String> definitions = new TreeMap<>();
-		for (String table : listTables(statement)) {
+		for (String table : listAllTables(statement)) {
 			try (ResultSet resultSet = statement.executeQuery("SHOW CREATE TABLE `" + table + "`")) {
 				resultSet.next();
 				definitions.put(table, AUTO_INCREMENT_OPTION.matcher(resultSet.getString(2)).replaceAll(""));
@@ -208,11 +208,17 @@ public final class SharedContainers {
 		}
 	}
 
+	/**
+	 * 비우고 다시 넣을 테이블(Flyway 이력 제외)
+	 */
 	private static List<String> listTables(Statement statement) throws SQLException {
+		return listAllTables(statement).stream().filter(table -> !table.equals(FLYWAY_HISTORY)).toList();
+	}
+
+	private static List<String> listAllTables(Statement statement) throws SQLException {
 		List<String> tables = new ArrayList<>();
 		try (ResultSet resultSet = statement.executeQuery("SELECT table_name FROM information_schema.tables "
-			+ "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name <> '" + FLYWAY_HISTORY
-			+ "' ORDER BY table_name")) {
+			+ "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY table_name")) {
 			while (resultSet.next()) {
 				tables.add(resultSet.getString(1));
 			}

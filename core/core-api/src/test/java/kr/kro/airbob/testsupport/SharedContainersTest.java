@@ -150,6 +150,20 @@ class SharedContainersTest {
 		}
 
 		@Test
+		@DisplayName("앞 클래스가 Flyway 이력 테이블의 정의를 바꿨으면 그 테이블 이름과 함께 실패한다")
+		void failsWhenFlywayHistoryDefinitionChanged() throws SQLException {
+			try {
+				execute("ALTER TABLE flyway_schema_history ADD COLUMN shared_containers_probe INT NULL");
+
+				assertThatThrownBy(SharedContainers::clean)
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("[flyway_schema_history]");
+			} finally {
+				execute("ALTER TABLE flyway_schema_history DROP COLUMN shared_containers_probe");
+			}
+		}
+
+		@Test
 		@DisplayName("Redis 키를 모두 지운다")
 		void flushesRedis() throws Exception {
 			SharedContainers.REDIS.execInContainer("redis-cli", "SET", "shared-containers-probe", "left");
@@ -230,7 +244,10 @@ class SharedContainersTest {
 
 		private Object readDefinition(String table) throws SQLException {
 			try (Connection connection = connect(); Statement statement = connection.createStatement()) {
-				return SharedContainers.readTableDefinitions(statement).get(table);
+				Object definition = SharedContainers.readTableDefinitions(statement).get(table);
+				// 테이블이 비교 대상에서 빠지면 null끼리 같다고 통과하므로 조회부터 확인
+				assertThat(definition).as(table).isNotNull();
+				return definition;
 			}
 		}
 	}
