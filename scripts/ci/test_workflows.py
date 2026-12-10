@@ -22,6 +22,23 @@ def job(workflow, name):
     return match.group(0)
 
 
+def step_containing(job_text, line):
+    """`      - `로 시작하는 단계마다 줄 목록으로 나눠, 주어진 설정 줄이 있는 단계 하나
+    설정 줄 전체로 비교해 주석 속 같은 문자열은 일치로 보지 않음
+    """
+    steps, current = [], None
+    for text in job_text.splitlines():
+        if text.startswith('      - '):
+            current = [text]
+            steps.append(current)
+        elif current is not None:
+            current.append(text)
+    matched = [step for step in steps if line in step]
+    if len(matched) != 1:
+        raise AssertionError(f'expected one step with {line.strip()!r}, found {len(matched)}')
+    return matched[0]
+
+
 class WorkflowTests(unittest.TestCase):
     def test_every_action_is_pinned_by_a_full_commit_sha(self):
         for workflow in sorted(WORKFLOWS.glob('*.yml')):
@@ -41,18 +58,13 @@ class WorkflowTests(unittest.TestCase):
 
     def test_failed_build_keeps_the_junit_reports_of_every_module(self):
         app = job(read('ci.yml'), 'app')
-        lines = app.splitlines()
         # 업로드 조건이 기대는 id가 Gradle 빌드 단계의 것
-        self.assertIn('        id: build', lines)
-        self.assertEqual('        run: ./gradlew build', lines[lines.index('        id: build') + 1])
-        # 이 단계부터 다음 단계 앞까지
-        step = re.search(r'- name: Keep the JUnit reports of a failed build\n(.*?)(?=^      - name:|\Z)', app, re.M | re.S)
-        self.assertIsNotNone(step, 'the JUnit report upload step is missing')
-        # 주석이 아닌 실제 설정 줄 전체로 비교
+        self.assertIn('        run: ./gradlew build', step_containing(app, '        id: build'))
+        upload = step_containing(app, '      - name: Keep the JUnit reports of a failed build')
         for expected in ("        if: ${{ failure() && steps.build.outcome == 'failure' }}",
                          "          path: '**/build/test-results/**/*.xml'"):
             with self.subTest(expected=expected.strip()):
-                self.assertIn(expected, step.group(0).splitlines())
+                self.assertIn(expected, upload)
 
     def test_cd_deploys_the_tested_jar_and_the_published_image_digest(self):
         cd = read('cd.yml')
