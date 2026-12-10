@@ -28,6 +28,9 @@ import tools.jackson.databind.json.JsonMapper;
 @DisplayName("공유 Elasticsearch는 클래스 시작 전 숙소 인덱스를 지운다")
 class SharedElasticsearchTest {
 
+	/** 정리 대상이 아닌 대조용 인덱스 */
+	private static final String OTHER_INDEX = "shared-elasticsearch-test-other";
+
 	private static Rest5ClientTransport transport;
 	private static ElasticsearchAccommodationIndexAliasBootstrap bootstrap;
 
@@ -44,16 +47,24 @@ class SharedElasticsearchTest {
 	}
 
 	@Test
-	@DisplayName("앞 클래스가 만든 인덱스와 별칭을 지워 다음 클래스의 bootstrap이 다시 만들 수 있다")
-	void deletesIndicesSoBootstrapCanCreateThemAgain() throws Exception {
+	@DisplayName("앞 클래스가 만든 숙소 인덱스와 별칭을 모두 지워 다음 클래스의 bootstrap이 다시 만들 수 있고 다른 인덱스는 남긴다")
+	void deletesAccommodationIndicesSoBootstrapCanCreateThemAgain() throws Exception {
 		bootstrap.ensureReady();
-		assertThat(accommodationIndices()).containsExactly("accommodations-vbootstrap");
+		send("PUT", "/accommodations-v2");
+		send("PUT", "/" + OTHER_INDEX);
+		try {
+			assertThat(accommodationIndices()).containsExactlyInAnyOrder("accommodations-vbootstrap",
+				"accommodations-v2");
 
-		new SharedElasticsearch.CleanupExtension().beforeAll(mock(ExtensionContext.class));
+			new SharedElasticsearch.CleanupExtension().beforeAll(mock(ExtensionContext.class));
 
-		assertThat(accommodationIndices()).isEmpty();
-		bootstrap.ensureReady();
-		assertThat(accommodationIndices()).containsExactly("accommodations-vbootstrap");
+			assertThat(accommodationIndices()).isEmpty();
+			assertThat(send("HEAD", "/" + OTHER_INDEX)).isEqualTo(200);
+			bootstrap.ensureReady();
+			assertThat(accommodationIndices()).containsExactly("accommodations-vbootstrap");
+		} finally {
+			send("DELETE", "/" + OTHER_INDEX);
+		}
 	}
 
 	@Test
@@ -65,6 +76,12 @@ class SharedElasticsearchTest {
 		new SharedElasticsearch.CleanupExtension().beforeAll(context);
 
 		assertThat(accommodationIndices()).isEmpty();
+	}
+
+	private static int send(String method, String path) throws IOException, InterruptedException {
+		return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(SharedElasticsearch.uri() + path))
+			.method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding())
+			.statusCode();
 	}
 
 	private static List<String> accommodationIndices() throws IOException, InterruptedException {
