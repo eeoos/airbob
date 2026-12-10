@@ -210,7 +210,7 @@ V28은 `reservation_quote.expires_at`과 해당 CHECK만 제거한다. 기존 �
 | 인프라 기동과 Kafka bootstrap 실패 | app과 Nginx를 중지하지만 Flyway는 실행하지 않는다 | 이미지 버전, 연결, health를 확인하고 수정 후 재실행한다 |
 | Elasticsearch 버전을 올린 배포가 새 ES 기동 뒤 실패 | app과 Nginx를 중지한 채 실패한다. Flyway 실행 여부는 실패 시점의 행을 따른다 | 새 버전이 한 번 연 `es-data`는 이전 버전 ES로 열 수 없다(`cannot downgrade a node`). 이전 SHA로 되돌리지 말고 같은 ES 버전으로 원인을 고쳐 재실행한다. 이전 ES가 꼭 필요하면 빈 볼륨에 이전 버전을 띄우고 [전체 재색인](logstash-reindex.md)으로 MySQL에서 다시 채운다 |
 | V25 preflight 실패 | app과 Nginx를 중지하지만 Flyway는 실행하지 않는다 | 남은 writer와 데이터·시간대를 확인한다. 자동 V24 재시작은 하지 않으며 명시적 운영 판단 뒤 재개한다 |
-| Flyway 시작 이후 | app과 Nginx를 중지한 채 실패한다 | migration/connector 상태를 확인하고 V25 cutover·V26 inventory·V27 index·V28 quote를 이해하는 current binary로 roll-forward한다 |
+| Flyway 시작 이후 | app과 Nginx를 중지한 채 실패한다 | migration/connector 상태를 확인하고 아래 복구 순서 4의 기준(재배포에서 적용될 마지막 마이그레이션까지 반영한 schema, V34부터 정산·통계 엔티티 없음)에 맞고 V25 cutover·V26 inventory·V27 index·V28 quote를 이해하는 current binary로 roll-forward한다 |
 
 Nginx와 기존 app을 중지한 뒤 별도 Flyway container가 migration을 적용한다. Flyway가
 성공하기 전에는 새 EventRouter connector를 등록하지 않는다. 이 경계를 넘은 뒤 CD는
