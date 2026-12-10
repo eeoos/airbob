@@ -25,7 +25,6 @@ import kr.kro.airbob.core.api.controller.v1.reservation.ReservationGuestControll
 import kr.kro.airbob.core.api.controller.v1.reservation.ReservationHostController;
 import kr.kro.airbob.core.api.controller.v1.review.ReviewController;
 import kr.kro.airbob.core.api.controller.v1.search.AccommodationSearchController;
-import kr.kro.airbob.core.api.controller.v1.settlement.SettlementController;
 import kr.kro.airbob.core.api.controller.v1.wishlist.WishlistAccommodationController;
 import kr.kro.airbob.core.api.controller.v1.wishlist.WishlistController;
 
@@ -88,9 +87,6 @@ class CurrentMemberIdControllerContractTest {
 			required(ReviewController.class, "deleteReview"),
 			required(ReviewController.class, "uploadReviewImages"),
 			required(ReviewController.class, "deleteReviewImage"),
-			required(SettlementController.class, "getHostSettlements"),
-			required(SettlementController.class, "getHostSummary"),
-			required(SettlementController.class, "getHostSettlementDetail"),
 			required(WishlistController.class, "createWishlist"),
 			required(WishlistController.class, "updateWishlist"),
 			required(WishlistController.class, "deleteWishlist"),

@@ -383,7 +383,9 @@ class OciDeploymentContractTest {
 			.isGreaterThan(commands.indexOf("up -d --no-deps --force-recreate debezium"));
 		assertThat(commands).doesNotContain("--force-recreate --pull never app");
 		assertThat(output)
-			.contains("current binary that understands the V25 cutover, V26 inventory, and V27 index");
+			.contains("current binary that understands the V25 cutover, V26 inventory, and V27 index")
+			.contains("schema after every bundled migration")
+			.contains("from V34 on it must not contain the removed settlement and statistics entities");
 	}
 
 	@Test

@@ -7,23 +7,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.redisson.config.Config;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.RedisSerializer;
 
 class RedisConfigurationTest {
-
-	@Test
-	@DisplayName("반복 실행하는 Lua의 스크립트 캐시 설정은 Redis 연결 없이 검증한다")
-	void createsScriptCacheEnabledConfigWithoutRedisConnection() {
-		Config config = new RedisConfiguration().redissonConfig("unreachable.invalid", 1);
-
-		assertThat(config.isUseScriptCache()).isTrue();
-	}
 
 	@ParameterizedTest(name = "{1}")
 	@MethodSource("storedSessionValues")

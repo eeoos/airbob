@@ -132,7 +132,7 @@ payment(결제할 예약의 잠금과 상태 전이), search(검색 문서의 �
   회원의 다음 행동과 재조회 간격은 조회 시각 기준으로 `PaymentOperationDetail.of`가 계산하고, 상태 URL·회원용 상태·안내 문구는 응답 DTO가 만든다.
 - 결제 실행기는 Kafka 리스너만 부르는 Business라서 이름 규칙에 맞춰 `PaymentOperationExecutor`를 `PaymentOperationExecutionService`로 바꿨다(PR 16d).
 
-템플릿 구조로 옮긴 도메인은 wishlist(PR 7c), commoncode(PR 8), statistics(PR 9), member(PR 10b-2), auth(PR 10c), image(PR 11), review(PR 12b), accommodation(PR 13g), coupon(PR 14c), reservation(PR 15d), payment(PR 16d), settlement(PR 17a), recentlyviewed(PR 17b), search(PR 17c)다. 다른 도메인을 옮길 때 wishlist를 기준으로 삼는다.
+템플릿 구조로 옮긴 도메인은 wishlist(PR 7c), commoncode(PR 8), member(PR 10b-2), auth(PR 10c), image(PR 11), review(PR 12b), accommodation(PR 13g), coupon(PR 14c), reservation(PR 15d), payment(PR 16d), recentlyviewed(PR 17b), search(PR 17c)다. 다른 도메인을 옮길 때 wishlist를 기준으로 삼는다.
 
 | 계층 | wishlist 위치 |
 |---|---|
@@ -142,8 +142,6 @@ payment(결제할 예약의 잠금과 상태 전이), search(검색 문서의 �
 
 commoncode도 같은 배치다. 공개 조회 `CommonCodeService`와 관리 `CommonCodeAdminService`가 `CommonCodeReader`(활성 코드 1분 캐시 포함)와 `CommonCodeWriter`를 쓴다.
 accommodation은 숙소 유형·편의시설 코드 검증에 `CommonCodeReader.isValidCode`를 쓴다.
-statistics는 `RevenueStatsService`가 `RevenueStatsReader`(사전 집계 조회)와 `RevenueStatsWriter`(일자별 재집계)를 쓰고,
-진입점 `StatisticsScheduler`가 매일 04:00 UTC에 `RevenueStatsService.recompute`를 호출한다.
 member는 `MemberService`(가입·탈퇴·프로필·관리자 확인)와 `MemberAdminService`(역할 변경)가 `MemberReader`와 `MemberWriter`(변경과 이력 SCD2 기록)를 쓴다.
 탈퇴 시 세션 무효화 포트는 `core.domain.member.port.SessionInvalidator`에 둔다.
 auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`(필터의 세션 확인)가 `SessionReader`(세션의 회원 확인),

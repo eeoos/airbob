@@ -294,7 +294,7 @@ public final class SharedContainers {
 
 	/**
 	 * 컨텍스트 생성 전 공유 컨테이너 주소를 spring.datasource·spring.data.redis 속성으로 등록
-	 * 앱의 Redisson 설정이 @Value로 spring.data.redis를 읽어 @ServiceConnection 대신 속성 사용
+	 * 테스트 프로필의 상세 캐시 Redis 주소가 spring.data.redis 속성을 기본값으로 참조해 @ServiceConnection(연결 정보 빈) 대신 속성 사용
 	 */
 	public static class PropertiesInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
