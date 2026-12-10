@@ -145,6 +145,13 @@ tasks.matching { it.name in ['unitTest', 'contextTest', 'developTest'] }.configu
 	maxHeapSize = '1g'
 }
 
+// test·contextTest는 테스트 JVM 2개로 나눠 실행, JVM마다 공유 MySQL·Redis·ES를 따로 띄워 서로의 정리가 닿지 않음
+// 공유 컨테이너 정리 확장이 거부하는 것은 한 JVM 안의 JUnit 병렬 실행뿐
+// 2026-12-10 로컬 contextTest 3회 평균 240초 → 189초(ES 공유와 함께면 158초), JVM별 GC 뒤 힙 최대 648M → 544M
+tasks.matching { it.name in ['test', 'contextTest'] }.configureEach {
+	maxParallelForks = 2
+}
+
 tasks.named('test') {
 	// 전체 로컬 빌드에서 ArchUnit이 kr.kro.airbob 클래스를 가져오는 동안 기본 512MiB 테스트 JVM 힙 부족
 	maxHeapSize = '1g'

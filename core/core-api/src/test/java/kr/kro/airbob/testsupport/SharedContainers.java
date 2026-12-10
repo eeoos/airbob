@@ -293,7 +293,7 @@ public final class SharedContainers {
 	}
 
 	/**
-	 * 컨텍스트 생성 전 공유 컨테이너 주소를 spring.datasource·spring.data.redis 속성으로 등록
+	 * 컨텍스트 생성 전 공유 컨테이너 주소를 spring.datasource·spring.flyway·spring.data.redis·상세 캐시 Redis 속성으로 등록
 	 * 테스트 프로필의 상세 캐시 Redis 주소가 spring.data.redis 속성을 기본값으로 참조해 @ServiceConnection(연결 정보 빈) 대신 속성 사용
 	 */
 	public static class PropertiesInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
@@ -309,7 +309,14 @@ public final class SharedContainers {
 				"spring.flyway.user=" + MYSQL.getUsername(),
 				"spring.flyway.password=" + MYSQL.getPassword(),
 				"spring.data.redis.host=" + REDIS.getHost(),
-				"spring.data.redis.port=" + REDIS.getMappedPort(REDIS_PORT))
+				"spring.data.redis.port=" + REDIS.getMappedPort(REDIS_PORT),
+				// 환경 변수의 URL·인증 정보가 있으면 그 Redis를 써 클래스 시작 전 정리를 벗어나므로 공유 컨테이너로 고정
+				// URL은 host·port·username·password보다 우선, 상세 캐시는 빈 username·password를 인증 없음으로 처리
+				"spring.data.redis.url=redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(REDIS_PORT),
+				"accommodation.detail-cache.redis.host=" + REDIS.getHost(),
+				"accommodation.detail-cache.redis.port=" + REDIS.getMappedPort(REDIS_PORT),
+				"accommodation.detail-cache.redis.username=",
+				"accommodation.detail-cache.redis.password=")
 				.applyTo(applicationContext);
 		}
 	}
@@ -332,14 +339,21 @@ public final class SharedContainers {
 					"Shared containers support only the PER_METHOD test instance lifecycle: "
 						+ "with PER_CLASS the Spring context starts before the class-level cleanup");
 			}
-			// 병렬 실행에서는 한 클래스의 정리가 동시에 도는 다른 클래스의 데이터를 지움
+			rejectParallelExecution(context);
+			clean(lastCleanedTestClass);
+			lastCleanedTestClass = context.getRequiredTestClass().getName();
+		}
+
+		/**
+		 * 병렬 실행에서는 한 클래스의 정리가 동시에 도는 다른 클래스의 데이터를 지움
+		 * 공유 Elasticsearch 정리도 씀, 이 중첩 클래스만 참조해 바깥 클래스의 컨테이너는 뜨지 않음
+		 */
+		static void rejectParallelExecution(ExtensionContext context) {
 			if (context.getConfigurationParameter(PARALLEL_ENABLED).map(Boolean::parseBoolean).orElse(false)) {
 				throw new IllegalStateException("Shared containers do not support JUnit parallel execution ("
 					+ PARALLEL_ENABLED + "=true): the class-level cleanup would wipe the data of a class running "
 					+ "at the same time");
 			}
-			clean(lastCleanedTestClass);
-			lastCleanedTestClass = context.getRequiredTestClass().getName();
 		}
 	}
 }

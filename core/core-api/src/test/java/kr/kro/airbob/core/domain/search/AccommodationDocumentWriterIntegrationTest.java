@@ -2,8 +2,6 @@ package kr.kro.airbob.core.domain.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -12,6 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.data.elasticsearch.autoconfigure.DataElasticsearchAutoConfiguration;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
@@ -19,42 +18,26 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.elasticsearch.repository.config.EnableElasticsearchRepositories;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import kr.kro.airbob.core.api.config.ElasticsearchConfiguration;
 import kr.kro.airbob.core.domain.search.infrastructure.elasticsearch.ElasticsearchAccommodationIndexAliasBootstrap;
 import kr.kro.airbob.core.domain.search.repository.AccommodationSearchRepository;
+import kr.kro.airbob.testsupport.SharedElasticsearch;
 
-@Testcontainers
 @Tag("context")
+@ExtendWith(SharedElasticsearch.CleanupExtension.class)
 class AccommodationDocumentWriterIntegrationTest {
 
-	// 배포와 같은 Dockerfile 이미지에 앱의 ES 연결 설정과 Spring Data 저장소로 쓰는 경로 검증
+	// 공유 ES(배포와 같은 Dockerfile 이미지)에 앱의 ES 연결 설정과 Spring Data 저장소로 쓰는 경로 검증
 	// 계약 테스트(AccommodationSearchContractIntegrationTest)는 ES Java 클라이언트로 직접 색인해 이 경로를 거치지 않음
-	@Container
-	private static final GenericContainer<?> ES = new GenericContainer<>(new ImageFromDockerfile()
-		.withFileFromPath("Dockerfile", Path.of("docker/elasticsearch/Dockerfile")))
-		.withEnv("discovery.type", "single-node")
-		.withEnv("xpack.security.enabled", "false")
-		.withEnv("xpack.ml.enabled", "false")
-		.withEnv("action.auto_create_index", "false")
-		.withEnv("ES_JAVA_OPTS", "-Xms256m -Xmx256m")
-		.withExposedPorts(9200)
-		.waitingFor(Wait.forHttp("/").forPort(9200).forStatusCode(200))
-		.withStartupTimeout(Duration.ofMinutes(2));
-
 	private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
 		.withInitializer(new ConfigDataApplicationContextInitializer())
 		.withConfiguration(
 			AutoConfigurations.of(JacksonAutoConfiguration.class, DataElasticsearchAutoConfiguration.class))
 		.withUserConfiguration(ElasticsearchConfiguration.class, SearchRepositoryConfiguration.class)
 		.withBean(AccommodationDocumentWriter.class)
-		.withPropertyValues("spring.elasticsearch.uris=http://" + ES.getHost() + ":" + ES.getMappedPort(9200));
+		.withPropertyValues("spring.elasticsearch.uris=" + SharedElasticsearch.uri());
 
 	@Test
 	@DisplayName("Spring Data 저장소로 저장한 숙소 문서를 운영 매핑의 별칭에서 그대로 읽는다")

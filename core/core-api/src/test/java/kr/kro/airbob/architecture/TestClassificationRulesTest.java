@@ -24,6 +24,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.testsupport.SharedContainers;
+import kr.kro.airbob.testsupport.SharedElasticsearch;
 
 /**
  * core-api 테스트 분류 규칙, 상세는 docs/development/coding-convention.md("테스트")
@@ -58,10 +59,16 @@ class TestClassificationRulesTest {
 		// @ExtendWith(SpringExtension.class)의 인자도 ArchUnit이 의존으로 기록
 		"org.springframework.test.context.junit.jupiter.SpringExtension");
 	private static final String TESTCONTAINERS_PACKAGE = "org.testcontainers.";
-	// 공유 MySQL·Redis를 정적 초기화로 띄우는 바깥 클래스, createDatabase만 쓰는 테스트는 org.testcontainers를 직접 쓰지 않음
+	// 공유 컨테이너를 정적 초기화로 띄우는 바깥 클래스(MySQL·Redis, Elasticsearch)
+	// createDatabase나 공유 ES 주소만 쓰는 테스트는 org.testcontainers를 직접 쓰지 않음
 	// 중첩 클래스(정리 확장, 초기화기, Database)만 참조하는 것은 컨테이너를 띄우지 않아 제외(SharedContainersCleanupExtensionTest)
 	// 정리 확장은 @ExtendWith로 등록했을 때만 클래스 시작 전 정리에서 바깥 클래스를 초기화하므로 따로 확인
-	private static final String SHARED_CONTAINERS = "kr.kro.airbob.testsupport.SharedContainers";
+	private static final Set<String> SHARED_CONTAINER_HOLDERS = Set.of(
+		"kr.kro.airbob.testsupport.SharedContainers",
+		"kr.kro.airbob.testsupport.SharedElasticsearch");
+	private static final Set<Class<?>> SHARED_CLEANUP_EXTENSIONS = Set.of(
+		SharedContainers.CleanupExtension.class,
+		SharedElasticsearch.CleanupExtension.class);
 	private static final String NESTED = "org.junit.jupiter.api.Nested";
 	/** 테스트 메서드 어노테이션(TestNamingRulesTest와 같은 목록) */
 	private static final Set<String> TEST_ANNOTATIONS = Set.of(
@@ -105,7 +112,7 @@ class TestClassificationRulesTest {
 				|| javaClass.getDirectDependenciesFromSelf().stream()
 					.map(dependency -> dependency.getTargetClass().getName())
 					.anyMatch(name -> CONTEXT_FACTORIES.contains(name) || name.startsWith(TESTCONTAINERS_PACKAGE)
-						|| name.equals(SHARED_CONTAINERS))
+						|| SHARED_CONTAINER_HOLDERS.contains(name))
 				|| registersSharedCleanup(javaClass));
 	}
 
@@ -116,7 +123,7 @@ class TestClassificationRulesTest {
 	private static boolean registersSharedCleanup(JavaClass javaClass) {
 		return AnnotationSupport.findRepeatableAnnotations(javaClass.reflect(), ExtendWith.class).stream()
 			.flatMap(extendWith -> Arrays.stream(extendWith.value()))
-			.anyMatch(SharedContainers.CleanupExtension.class::equals);
+			.anyMatch(SHARED_CLEANUP_EXTENSIONS::contains);
 	}
 
 	/** 합성 어노테이션은 테스트 소스에 있어 ArchUnit이 그 어노테이션까지 읽음 */

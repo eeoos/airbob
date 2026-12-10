@@ -8,9 +8,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
 import java.net.URI;
-import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -22,12 +20,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.domain.PageRequest;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.Refresh;
@@ -41,24 +35,15 @@ import kr.kro.airbob.core.api.controller.v1.search.response.AccommodationSearchR
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.search.infrastructure.elasticsearch.ElasticsearchAccommodationIndexAliasBootstrap;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
+import kr.kro.airbob.testsupport.SharedElasticsearch;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-@Testcontainers
 @Tag("context")
+@ExtendWith(SharedElasticsearch.CleanupExtension.class)
 class AccommodationSearchContractIntegrationTest {
 
-	// 배포와 같은 고정 버전·Nori 플러그인·매핑으로 실제 검색 연산을 검증한다.
-	@Container
-	private static final GenericContainer<?> ES = new GenericContainer<>(new ImageFromDockerfile()
-		.withFileFromPath("Dockerfile", Path.of("docker/elasticsearch/Dockerfile")))
-		.withEnv("discovery.type", "single-node")
-		.withEnv("xpack.security.enabled", "false")
-		.withEnv("xpack.ml.enabled", "false")
-		.withEnv("ES_JAVA_OPTS", "-Xms256m -Xmx256m")
-		.withExposedPorts(9200)
-		.waitingFor(Wait.forHttp("/").forPort(9200).forStatusCode(200))
-		.withStartupTimeout(Duration.ofMinutes(2));
+	// 공유 ES(배포와 같은 고정 버전·Nori 플러그인·매핑)로 실제 검색 연산 검증
 
 	private static Rest5ClientTransport transport;
 	private static ElasticsearchClient client;
@@ -67,7 +52,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@BeforeAll
 	static void connect() {
-		var rest = Rest5Client.builder(URI.create("http://" + ES.getHost() + ":" + ES.getMappedPort(9200))).build();
+		var rest = Rest5Client.builder(URI.create(SharedElasticsearch.uri())).build();
 		var mapper = JsonMapper.builderWithJackson2Defaults()
 			.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 		transport = new Rest5ClientTransport(rest, new Jackson3JsonpMapper(mapper));

@@ -6,7 +6,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,60 +20,65 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.env.Environment;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.SharedContainers;
 
 /**
  * 운영 MVC 설정과 실제 JPA 저장소를 함께 올린 전체 앱의 내장 Tomcat 기동 확인
  * 다른 컨텍스트 테스트는 모의 웹 환경이거나, 내장 Tomcat을 쓰더라도 필요한 빈만 넣은 전용 앱이라
  * 서버 시작 때 먼저 만드는 필터 등록 빈이 JPA까지 끌어오는 경로를 타지 않음
  * Spring Boot 4 전환 때 이 경로에서만 EntityManager 빈을 찾지 못해 운영 배포가 시작 실패
+ * 공유 MySQL 안의 빈 데이터베이스를 써, 앱 시작 때 Flyway가 처음부터 마이그레이션하는 경로도 함께 확인
  */
-@Testcontainers
 // ANSI 색을 끄고 운영 docker 로그와 같은 조건에서 로그 열을 확인
-@SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false",
-	"spring.output.ansi.enabled=never"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// 공유 Redis 고정이 환경 변수 같은 낮은 우선순위의 다른 Redis 설정을 이기는지 보려고 엉뚱한 값을 함께 넣음
+@SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false", "spring.output.ansi.enabled=never",
+	"spring.data.redis.url=redis://unreachable.invalid:1", "accommodation.detail-cache.redis.username=outside",
+	"accommodation.detail-cache.redis.password=outside"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @MockElasticsearchAndS3
 @ExtendWith(OutputCaptureExtension.class)
+// 내장 Tomcat과 스케줄러가 도는 전체 앱 컨텍스트를 클래스가 끝나면 닫음
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("앱 서버 시작 테스트")
 class ApplicationServerStartupTest extends ContextTest {
 
 	private static final String ALLOWED_ORIGIN = "http://localhost:3000";
 
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_server_startup")
-		.withCommand("--log-bin-trust-function-creators=1", "--skip-log-bin");
-
-	@Container
-	private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2-alpine"))
-		.withExposedPorts(6379);
+	private static final String DATABASE_NAME = "airbobdb_server_startup";
+	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase(DATABASE_NAME);
 
 	@Autowired
 	private Environment environment;
+
+	@Autowired
+	private Flyway flyway;
 
 	@LocalServerPort
 	private int port;
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
-		registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
-		registry.add("spring.flyway.user", MYSQL::getUsername);
-		registry.add("spring.flyway.password", MYSQL::getPassword);
-		registry.add("spring.data.redis.host", REDIS::getHost);
-		registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+		registry.add("spring.datasource.url", DATABASE::jdbcUrl);
+		registry.add("spring.datasource.username", DATABASE::username);
+		registry.add("spring.datasource.password", DATABASE::password);
+		registry.add("spring.flyway.url", DATABASE::jdbcUrl);
+		registry.add("spring.flyway.user", DATABASE::username);
+		registry.add("spring.flyway.password", DATABASE::password);
+		// 환경 변수의 Redis URL·인증 정보 대신 공유 Redis를 쓰도록 고정(SharedContainers.PropertiesInitializer와 같음)
+		for (String prefix : List.of("spring.data.redis", "accommodation.detail-cache.redis")) {
+			registry.add(prefix + ".host", SharedContainers.REDIS::getHost);
+			registry.add(prefix + ".port", () -> SharedContainers.REDIS.getMappedPort(6379));
+		}
+		registry.add("spring.data.redis.url",
+			() -> "redis://" + SharedContainers.REDIS.getHost() + ":" + SharedContainers.REDIS.getMappedPort(6379));
+		registry.add("accommodation.detail-cache.redis.username", () -> "");
+		registry.add("accommodation.detail-cache.redis.password", () -> "");
 	}
 
 	@Test
@@ -92,5 +101,25 @@ class ApplicationServerStartupTest extends ContextTest {
 		assertThat(output.getOut()).containsPattern(
 			"(?m)^\\d{4}-\\d{2}-\\d{2}T[^|]+Z\\|[^|]+\\|[0-9a-f]{32},[0-9a-f]{16}\\|[^|]{15}\\|.*"
 				+ "\\[SessionAuthFilter\\] 필수 인증 실패 \\(401\\): GET /api/v1/members/wishlists$");
+	}
+
+	@Test
+	@DisplayName("앱 시작 때 Flyway가 이 테스트의 빈 데이터베이스에 마이그레이션을 모두 적용한다")
+	void migratesItsEmptyDatabaseOnStartup() throws SQLException {
+		// createDatabase가 비워 만들고 다른 누구도 마이그레이션하지 않는 데이터베이스라, 남은 것이 없으면 앱 시작 때 적용한 것
+		try (Connection connection = flyway.getConfiguration().getDataSource().getConnection()) {
+			assertThat(connection.getCatalog()).isEqualTo(DATABASE_NAME);
+		}
+		assertThat(flyway.info().applied()).isNotEmpty();
+		assertThat(flyway.info().pending()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("다른 Redis URL·상세 캐시 인증 정보가 있어도 공유 Redis 주소와 인증 없음으로 시작한다")
+	void pinsRedisToTheSharedContainer() {
+		assertThat(environment.getProperty("spring.data.redis.url")).isEqualTo(
+			"redis://" + SharedContainers.REDIS.getHost() + ":" + SharedContainers.REDIS.getMappedPort(6379));
+		assertThat(environment.getProperty("accommodation.detail-cache.redis.username")).isEmpty();
+		assertThat(environment.getProperty("accommodation.detail-cache.redis.password")).isEmpty();
 	}
 }
