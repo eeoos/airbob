@@ -24,25 +24,17 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
@@ -55,13 +47,11 @@ import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessage;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
+import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 import tools.jackson.databind.json.JsonMapper;
 
-@Tag("context")
-@DataJpaTest
-@Testcontainers
+@ContainerDataJpaTest
 @ActiveProfiles("test")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
 	JpaAuditingConfiguration.class,
 	QueryDslConfiguration.class,
@@ -78,21 +68,6 @@ class PaymentOperationRecoveryServiceIntegrationTest {
 	private static final Instant NOW = Instant.parse("2026-08-14T00:00:00Z");
 	private static final UUID RESERVATION_UID = UUID.fromString("7cc76484-37bb-4310-b3b6-b86247553c3a");
 	private static final UUID ACCOMMODATION_UID = UUID.fromString("e2bf35c4-9ef4-4583-a3ae-b9f014177348");
-
-	@Container
-	private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_payment_recovery")
-		.withCommand("--log-bin-trust-function-creators=1");
-
-	@DynamicPropertySource
-	static void setProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
-		registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
-		registry.add("spring.flyway.user", MYSQL::getUsername);
-		registry.add("spring.flyway.password", MYSQL::getPassword);
-	}
 
 	@Autowired
 	private JdbcTemplate jdbc;

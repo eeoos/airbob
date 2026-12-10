@@ -11,28 +11,20 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
@@ -43,36 +35,20 @@ import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.domain.coupon.CouponWriter;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
+import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@Tag("context")
-@DataJpaTest
-@Testcontainers
+@ContainerDataJpaTest
 @ActiveProfiles("test")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ClockConfiguration.class, JpaAuditingConfiguration.class, QueryDslConfiguration.class, CouponService.class,
 	CouponStockPreparationService.class, CouponReader.class, CouponWriter.class,
 	CouponIssueUnitStore.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class CouponAdministrationIntegrationTest {
-
-	@Container
-	static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.11")
-		.withDatabaseName("airbobdb_coupon_administration");
-
-	@DynamicPropertySource
-	static void properties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-		registry.add("spring.datasource.username", MYSQL::getUsername);
-		registry.add("spring.datasource.password", MYSQL::getPassword);
-		registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
-		registry.add("spring.flyway.user", MYSQL::getUsername);
-		registry.add("spring.flyway.password", MYSQL::getPassword);
-	}
 
 	@Autowired
 	CouponService service;
