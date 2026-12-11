@@ -308,7 +308,7 @@ pitest {
 	targetClasses.set(pitDomain.map { ["kr.kro.airbob.core.domain.${it}.*".toString()] })
 	targetTests = ['kr.kro.airbob.*']
 	excludedGroups = ['develop', 'restdocs']
-	// 자식 JVM마다 공유 MySQL·Redis 컨테이너를 따로 띄움
+	// 자식 JVM마다 공유 MySQL·Redis·ES 컨테이너를 따로 띄움
 	threads = 4
 	outputFormats = ['HTML', 'XML']
 	timestampedReports = false
