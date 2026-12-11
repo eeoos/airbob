@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
@@ -20,6 +21,9 @@ import tools.jackson.databind.JsonNode;
 
 @DisplayName("위시리스트 목록 API 명세 시나리오(HTTP·MySQL)")
 class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
+
+	private static final String NAME_REQUIRED = "위시리스트 이름을 입력해 주세요.";
+	private static final String NAME_TOO_LONG = "위시리스트 이름은 255자 이하여야 합니다.";
 
 	@Nested
 	@DisplayName("공통 요청 처리")
@@ -176,10 +180,23 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist", Integer.class)).isZero();
 		}
 
+		@ParameterizedTest
+		@ValueSource(strings = {"{}", "{\"name\":null}", "{\"name\":\"\"}", "{\"name\":\"   \"}"})
+		@DisplayName("이름이 빠지거나 비었거나 공백뿐이면 이름을 입력하라는 이유 하나만 준다")
+		void reportsOneReasonForMissingName(String body) {
+			Response response = post(OWNER, WISHLISTS, body);
+
+			assertThat(response.code()).isEqualTo("C001");
+			assertThat(response.reasons()).containsExactly(NAME_REQUIRED);
+		}
+
 		@Test
-		@DisplayName("이름 길이는 UTF-16 단위로 세어 이모지 128개(256 단위)는 거절한다")
+		@DisplayName("이름 길이는 UTF-16 단위로 세어 이모지 128개(256 단위)는 255자 상한 이유 하나로 거절한다")
 		void countsNameInUtf16Units() {
-			assertThat(post(OWNER, WISHLISTS, Map.of("name", "😀".repeat(128))).code()).isEqualTo("C001");
+			Response response = post(OWNER, WISHLISTS, Map.of("name", "😀".repeat(128)));
+
+			assertThat(response.code()).isEqualTo("C001");
+			assertThat(response.reasons()).containsExactly(NAME_TOO_LONG);
 		}
 
 		@Test
@@ -211,16 +228,22 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 
 		@ParameterizedTest
 		@MethodSource("invalidNames")
-		@DisplayName("이름 변경도 생성과 같은 검증으로 전각 공백·이모지 128개를 거절하고 이름을 그대로 둔다")
-		void validatesRenameLikeCreate(String name) {
+		@DisplayName("이름 변경도 생성과 같은 검증·이유로 빈 이름·전각 공백·이모지 128개를 거절하고 이름을 그대로 둔다")
+		void validatesRenameLikeCreate(String body, String reason) {
 			long wishlistId = createWishlist(OWNER, "여행");
 
-			assertThat(patch(OWNER, WISHLISTS + "/" + wishlistId, Map.of("name", name)).code()).isEqualTo("C001");
+			Response response = patch(OWNER, WISHLISTS + "/" + wishlistId, body);
+
+			assertThat(response.code()).isEqualTo("C001");
+			assertThat(response.reasons()).containsExactly(reason);
 			assertThat(summary(OWNER, wishlistId, "").get("name").asString()).isEqualTo("여행");
 		}
 
-		static Stream<String> invalidNames() {
-			return Stream.of("\u3000", "😀".repeat(128));
+		static Stream<Arguments> invalidNames() {
+			return Stream.of(
+				Arguments.of("{\"name\":\"\"}", NAME_REQUIRED),
+				Arguments.of("{\"name\":\"\u3000\"}", NAME_REQUIRED),
+				Arguments.of("{\"name\":\"" + "😀".repeat(128) + "\"}", NAME_TOO_LONG));
 		}
 
 		@Test
