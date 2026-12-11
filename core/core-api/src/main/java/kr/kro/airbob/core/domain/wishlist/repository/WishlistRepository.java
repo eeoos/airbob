@@ -40,6 +40,4 @@ public interface WishlistRepository extends JpaRepository<Wishlist, Long>, Wishl
 		Long id,
 		@Param("status")
 		WishlistStatus status);
-
-	// 반정규화 카운터 원자적 유지(증가/감소/대표 재선정)는 WishlistRepositoryCustom(QueryDSL)에서 제공.
 }

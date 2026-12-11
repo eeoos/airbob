@@ -87,14 +87,13 @@ class WishlistListReadIntegrationTest {
 					(33, '사진 없는 숙소', 7, NULL, 'PUBLISHED', UUID_TO_BIN(UUID()), '15:00:00', '11:00:00', 'Asia/Seoul', NOW(6))
 				""");
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, accommodation_count, representative_accommodation_id,
-				created_at, updated_at)
-			VALUES (44, '빈 여행', 7, 'ACTIVE', 0, NULL, '2026-07-02 00:00:00', NOW(6)),
-				(43, '함께 여행', 7, 'ACTIVE', 1, 31, '2026-07-02 00:00:00', NOW(6)),
-				(42, '겨울 여행', 7, 'ACTIVE', 2, 32, '2026-07-02 00:00:00', NOW(6)),
-				(41, '지난 여행', 7, 'ACTIVE', 1, 33, '2026-07-01 00:00:00', NOW(6)),
-				(45, '삭제 여행', 7, 'DELETED', 1, 31, '2026-07-03 00:00:00', NOW(6)),
-				(46, '타인 여행', 8, 'ACTIVE', 1, 31, '2026-07-03 00:00:00', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (44, '빈 여행', 7, 'ACTIVE', '2026-07-02 00:00:00', NOW(6)),
+				(43, '함께 여행', 7, 'ACTIVE', '2026-07-02 00:00:00', NOW(6)),
+				(42, '겨울 여행', 7, 'ACTIVE', '2026-07-02 00:00:00', NOW(6)),
+				(41, '지난 여행', 7, 'ACTIVE', '2026-07-01 00:00:00', NOW(6)),
+				(45, '삭제 여행', 7, 'DELETED', '2026-07-03 00:00:00', NOW(6)),
+				(46, '타인 여행', 8, 'ACTIVE', '2026-07-03 00:00:00', NOW(6))
 			""");
 		jdbc.update("""
 			INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, created_at, updated_at)
@@ -107,7 +106,7 @@ class WishlistListReadIntegrationTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
-	@DisplayName("일반 목록과 선택 모달의 공유 JSON·사진·저장 개수·연결 ID를 보존한다")
+	@DisplayName("일반 목록과 선택 모달의 공유 JSON에 게시된 숙소 기준 개수·표지·연결 ID를 담는다")
 	void returnsSharedFrontendContract(boolean selection) throws Exception {
 		var result = read(OWNER_ID, selection ? 31L : null, firstPage(20));
 
@@ -146,23 +145,24 @@ class WishlistListReadIntegrationTest {
 
 	@ParameterizedTest
 	@EnumSource(AccommodationStatus.class)
-	@DisplayName("대표 사진과 선택한 숙소의 저장 관계에 공개 상태 필터를 추가하지 않는다")
-	void preservesStoredRepresentativeAndMembershipAcrossAccommodationStatuses(AccommodationStatus status) {
+	@DisplayName("게시된 숙소만 숙소 수·표지·선택한 숙소의 포함 여부에 넣는다")
+	void countsOnlyPublishedAccommodations(AccommodationStatus status) {
 		jdbc.update("UPDATE accommodation SET status = ? WHERE id = 31", status.name());
+		boolean visible = status == AccommodationStatus.PUBLISHED;
 
 		var result = read(OWNER_ID, 31L, firstPage(20));
 
 		assertThat(result.wishlists()).filteredOn(info -> info.id() == 43L).singleElement().satisfies(info -> {
-			assertThat(info.thumbnailImageUrl()).isEqualTo("/stay.jpg");
-			assertThat(info.isContained()).isTrue();
-			assertThat(info.wishlistAccommodationId()).isEqualTo(501L);
+			assertThat(info.wishlistItemCount()).isEqualTo(visible ? 1L : 0L);
+			assertThat(info.thumbnailImageUrl()).isEqualTo(visible ? "/stay.jpg" : null);
+			assertThat(info.isContained()).isEqualTo(visible);
+			assertThat(info.wishlistAccommodationId()).isEqualTo(visible ? 501L : null);
 		});
 	}
 
 	@Test
-	@DisplayName("대표 없음·삭제된 대표 ID·사진 null도 위시리스트를 누락시키지 않는다")
-	void keepsListsWithMissingRepresentativesAndNullImages() {
-		jdbc.update("UPDATE wishlist SET representative_accommodation_id = 999 WHERE id = 42");
+	@DisplayName("사진이 없거나 숨은 숙소만 있는 목록도 빠지지 않고 표지는 null이다")
+	void keepsListsWithoutVisiblePhotos() {
 		jdbc.update("UPDATE accommodation SET thumbnail_url = NULL WHERE id = 31");
 
 		var result = read(OWNER_ID, 31L, firstPage(20));
@@ -171,14 +171,12 @@ class WishlistListReadIntegrationTest {
 			41L);
 		assertThat(result.wishlists()).allMatch(info -> info.thumbnailImageUrl() == null);
 		assertThat(result.wishlists()).extracting(WishlistResponseDto.WishlistInfo::wishlistItemCount)
-			.containsExactly(0L, 1L, 2L, 1L);
+			.containsExactly(0L, 1L, 1L, 1L);
 	}
 
 	@Test
-	@DisplayName("여러 목록이 같은 대표 숙소를 참조해도 각 위시리스트를 한 번만 반환한다")
-	void sharedRepresentativeDoesNotMultiplyRows() {
-		jdbc.update("UPDATE wishlist SET representative_accommodation_id = 31 WHERE id = 42");
-
+	@DisplayName("여러 목록의 표지가 같은 숙소여도 각 위시리스트를 한 번만 반환한다")
+	void sharedThumbnailDoesNotMultiplyRows() {
 		var result = read(OWNER_ID, 31L, firstPage(20));
 
 		assertThat(result.wishlists()).extracting(WishlistResponseDto.WishlistInfo::id).containsExactly(44L, 43L, 42L,
@@ -189,14 +187,13 @@ class WishlistListReadIntegrationTest {
 
 	@ParameterizedTest
 	@ValueSource(longs = {32L, 999L})
-	@DisplayName("저장되지 않은 숙소는 false·null이고 비공개 숙소도 정확한 연결 ID를 반환한다")
-	void distinguishesSelectedAccommodation(long accommodationId) {
+	@DisplayName("저장되지 않았거나 게시되지 않은 숙소는 모든 목록에서 false·null이다")
+	void reportsHiddenOrUnsavedAccommodationAsNotContained(long accommodationId) {
 		var result = read(OWNER_ID, accommodationId, firstPage(20));
 
 		assertThat(result.wishlists()).allSatisfy(info -> {
-			boolean contained = accommodationId == 32L && info.id() == 42L;
-			assertThat(info.isContained()).isEqualTo(contained);
-			assertThat(info.wishlistAccommodationId()).isEqualTo(contained ? 503L : null);
+			assertThat(info.isContained()).isFalse();
+			assertThat(info.wishlistAccommodationId()).isNull();
 		});
 	}
 
@@ -239,26 +236,16 @@ class WishlistListReadIntegrationTest {
 		sqlCapture.statements.clear();
 		var result = WishlistResponseDto.WishlistInfos.from(
 			service.getWishlists(request, memberId, accommodationId), accommodationId != null);
+		// 목록 한 페이지는 요약 한 번, 목록이 있으면 표지 한 번
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+		assertThat(statistics.getPrepareStatementCount()).isEqualTo(result.wishlists().isEmpty() ? 1 : 2);
 		assertThat(statistics.getEntityLoadCount()).isZero();
-		assertThat(selectedColumnCounts()).containsExactly(6);
-		String sql = sqlCapture.statements.getFirst();
-		assertThat(sql).contains("left join accommodation ").doesNotContain(" join member ", " for update");
-		if (accommodationId == null) {
-			assertThat(sql).doesNotContain("wishlist_accommodation");
-		} else {
-			assertThat(sql).contains("left join wishlist_accommodation ");
+		assertThat(sqlCapture.statements.getFirst()).startsWith("select")
+			.doesNotContain(" join member ", " for update", "representative_accommodation_id", "accommodation_count");
+		if (!result.wishlists().isEmpty()) {
+			assertThat(sqlCapture.statements.getLast()).contains("limit 1");
 		}
-		String selected = sql.substring("select ".length(), sql.indexOf(" from "));
-		assertThat(selected).doesNotContain(".member_id", ".status", ".representative_accommodation_id",
-			".updated_at", ".created_by", ".updated_by", ".description", ".base_price");
 		return result;
-	}
-
-	private List<Integer> selectedColumnCounts() {
-		return sqlCapture.statements.stream()
-			.map(sql -> sql.substring("select ".length(), sql.indexOf(" from ")).split(",").length).toList();
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)

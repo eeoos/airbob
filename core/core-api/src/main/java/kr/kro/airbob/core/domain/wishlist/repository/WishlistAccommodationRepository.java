@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.wishlist.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,7 +11,11 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodation;
+import kr.kro.airbob.core.domain.wishlist.WishlistStatus;
+import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistAccommodationOwnerProjection;
+import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistThumbnailProjection;
 import kr.kro.airbob.core.domain.wishlist.repository.querydsl.WishlistAccommodationRepositoryCustom;
 
 @Repository
@@ -30,6 +35,7 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 			CAST(EXISTS (
 				SELECT 1 FROM wishlist_accommodation wa
 				JOIN wishlist w ON w.id = wa.wishlist_id
+				JOIN accommodation a ON a.id = wa.accommodation_id AND a.status = 'PUBLISHED'
 				WHERE w.member_id = :memberId AND w.status = 'ACTIVE'
 					AND wa.accommodation_id = :accommodationId
 			) AS SIGNED) AS anyMembership,
@@ -40,6 +46,7 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 			CAST(EXISTS (
 				SELECT 1 FROM wishlist_accommodation wa
 				JOIN wishlist w ON w.id = wa.wishlist_id
+				JOIN accommodation a ON a.id = wa.accommodation_id AND a.status = 'PUBLISHED'
 				WHERE w.id = :wishlistId AND w.member_id = :memberId AND w.status = 'ACTIVE'
 					AND wa.accommodation_id = :accommodationId
 			) AS SIGNED) AS targetMembership
@@ -52,12 +59,15 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 		@Param("wishlistId")
 		Long wishlistId);
 
-	@Query("select wa.wishlist.id from WishlistAccommodation wa where wa.id = :id and wa.wishlist.member.id = :memberId")
-	Optional<Long> findWishlistIdByIdAndMemberId(
+	@Query("""
+		select new kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistAccommodationOwnerProjection(
+			wa.wishlist.id, wa.wishlist.member.id)
+		from WishlistAccommodation wa
+		where wa.id = :id
+		""")
+	Optional<WishlistAccommodationOwnerProjection> findOwnerById(
 		@Param("id")
-		Long id,
-		@Param("memberId")
-		Long memberId);
+		Long id);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select wa from WishlistAccommodation wa where wa.id = :id")
@@ -65,24 +75,42 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 		@Param("id")
 		Long id);
 
-	// 대표 숙소 재선정용: 위시리스트에 가장 최근에 추가된 숙소 id(없으면 null)
-	// 부모 목록 잠금 이후 현재 남은 연결로 대표 선정(RR의 이전 스냅샷 재사용 방지)
-	// Hibernate 7은 FK 속성만 고르는 잠금 쿼리를 만들다 내부 assert에 걸려 Hibernate 6.6이 만들던 SQL을 네이티브로 둠
+	/**
+	 * 목록마다 게시되고 사진이 있는 숙소 중 가장 최근에 추가한(같은 시각이면 연결 ID가 큰) 숙소의 사진
+	 * 목록별로 (wishlist_id, created_at, id) 인덱스를 최신부터 읽다 첫 건에서 멈춤
+	 */
 	@Query(value = """
-		SELECT accommodation_id
-		FROM wishlist_accommodation
-		WHERE wishlist_id = :wishlistId
-		ORDER BY created_at DESC, id DESC
-		LIMIT 1
-		FOR UPDATE
+		SELECT w.id AS wishlistId,
+			(SELECT a.thumbnail_url
+			FROM wishlist_accommodation wa
+			JOIN accommodation a ON a.id = wa.accommodation_id
+			WHERE wa.wishlist_id = w.id AND a.status = 'PUBLISHED' AND a.thumbnail_url IS NOT NULL
+			ORDER BY wa.created_at DESC, wa.id DESC
+			LIMIT 1) AS thumbnailUrl
+		FROM wishlist w
+		WHERE w.id IN (:wishlistIds)
 		""", nativeQuery = true)
-	Long findLatestAccommodationId(
-		@Param("wishlistId")
-		Long wishlistId);
+	List<WishlistThumbnailProjection> findThumbnails(
+		@Param("wishlistIds")
+		Collection<Long> wishlistIds);
 
 	List<WishlistAccommodation> findAllByWishlistId(Long wishlistId);
 
 	boolean existsByWishlistIdAndAccommodationId(Long wishlistId, Long accommodationId);
 
-	boolean existsByWishlistMemberIdAndAccommodationId(Long memberId, Long accommodationId);
+	@Query("""
+		select count(wa) > 0
+		from WishlistAccommodation wa
+		where wa.wishlist.member.id = :memberId and wa.wishlist.status = :wishlistStatus
+			and wa.accommodation.id = :accommodationId and wa.accommodation.status = :accommodationStatus
+		""")
+	boolean existsByMemberAndAccommodation(
+		@Param("memberId")
+		Long memberId,
+		@Param("accommodationId")
+		Long accommodationId,
+		@Param("wishlistStatus")
+		WishlistStatus wishlistStatus,
+		@Param("accommodationStatus")
+		AccommodationStatus accommodationStatus);
 }

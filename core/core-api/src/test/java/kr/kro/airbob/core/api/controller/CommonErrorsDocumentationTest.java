@@ -18,10 +18,12 @@ import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -82,6 +84,12 @@ import kr.kro.airbob.test.api.RestDocsUtils;
  * 401·403으로 거절한 요청의 서비스 미호출 확인, 관리자 API는 권한 확인 한 번만 허용
  */
 class CommonErrorsDocumentationTest extends ControllerDocsTest {
+
+	/**
+	 * 프런트가 새 경로로 옮길 때까지 같은 핸들러에 남겨 둔 옛 경로
+	 * 위시리스트의 숙소 추가·조회(목록 아래 경로로 이동), 정리 PR에서 경로와 함께 삭제
+	 */
+	private static final Set<String> LEGACY_ALIASES = Set.of("/api/v1/members/wishlists/accommodations/{wishlistId}");
 
 	private static final Cookie EXPIRED_SESSION = new Cookie("SESSION_ID", "expired-session");
 
@@ -305,6 +313,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 
 	/**
 	 * 핸들러마다 메서드와 경로가 하나씩이라는 전제
+	 * 예외는 아래 임시 별칭뿐이고 그 핸들러는 새 경로로 시험
 	 */
 	private List<Api> findApis() {
 		List<Api> apis = new ArrayList<>();
@@ -313,10 +322,12 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			if (mapping.getPatternValues().stream().noneMatch(path -> path.startsWith("/api/v1/"))) {
 				continue;
 			}
-			assertThat(mapping.getPatternValues()).as(mapping.toString()).hasSize(1);
+			Set<String> patterns = new HashSet<>(mapping.getPatternValues());
+			patterns.removeAll(LEGACY_ALIASES);
+			assertThat(patterns).as(mapping.toString()).hasSize(1);
 			assertThat(mapping.getMethodsCondition().getMethods()).as(mapping.toString()).hasSize(1);
 			RequestMethod method = mapping.getMethodsCondition().getMethods().iterator().next();
-			String uri = fillPathVariables(mapping.getPatternValues().iterator().next(), entry.getValue());
+			String uri = fillPathVariables(patterns.iterator().next(), entry.getValue());
 			apis.add(new Api(RestDocsUtils.toSnippetId(entry.getValue()), method.asHttpMethod(), uri,
 				findRequiredHeaders(entry.getValue()), entry.getValue()));
 		}

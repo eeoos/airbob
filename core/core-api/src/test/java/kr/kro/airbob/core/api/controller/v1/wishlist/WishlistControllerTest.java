@@ -254,9 +254,9 @@ class WishlistControllerTest extends ControllerDocsTest {
 			String nextCursor = encodeCursor(43L, LocalDateTime.parse("2027-01-09T02:00:00"));
 			given(wishlistService.getWishlists(any(), eq(MEMBER_ID), eq(101L))).willReturn(new WishlistSummaryPage(
 				List.of(
-					new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00"), 2,
+					new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00"), 2L,
 						"https://cdn.example.com/stay.jpg", 501L),
-					new WishlistSummary(43L, "부산 여행", LocalDateTime.parse("2027-01-09T02:00:00"), 0, null, null)),
+					new WishlistSummary(43L, "부산 여행", LocalDateTime.parse("2027-01-09T02:00:00"), 0L, null, null)),
 				new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION).param("accommodationId", "101").param("size", "2"))
@@ -276,13 +276,14 @@ class WishlistControllerTest extends ControllerDocsTest {
 						fieldWithPath("wishlists[].created_at").optional().type(JsonFieldType.STRING)
 							.description("목록을 만든 UTC 시각. 과거 데이터는 null"),
 						fieldWithPath("wishlists[].wishlist_item_count")
-							.description("저장한 전체 숙소 수. 비공개 숙소도 포함해 위시리스트 숙소 조회의 항목 수와 다를 수 있음"),
+							.description("저장한 숙소 중 현재 게시된 숙소 수"),
 						fieldWithPath("wishlists[].thumbnail_image_url").optional().type(JsonFieldType.STRING)
-							.description("가장 최근에 추가한 대표 숙소의 현재 썸네일. 대표나 사진이 없으면 null, 숙소 공개 상태는 미확인"),
+							.description("게시되고 사진이 있는 숙소 중 가장 최근에 추가한 숙소의 현재 썸네일. 그런 숙소가 없으면 null"),
 						fieldWithPath("wishlists[].is_contained").optional().type(JsonFieldType.BOOLEAN)
-							.description("accommodationId 숙소가 이 목록에 있는지 여부. accommodationId 생략 시 null"),
+							.description("accommodationId 숙소가 게시 상태로 이 목록에 있는지 여부. accommodationId 생략 시 null"),
 						fieldWithPath("wishlists[].wishlist_accommodation_id").optional().type(JsonFieldType.NUMBER)
-							.description("accommodationId 숙소의 연결 ID(wishlistAccommodationId). 생략했거나 이 목록에 없으면 null"))
+							.description(
+								"accommodationId 숙소의 연결 ID(wishlistAccommodationId). 생략했거나 이 목록에 없거나 게시 상태가 아니면 null"))
 						.andWithPrefix("data.", pageInfoFields())));
 
 			then(wishlistService).should()
@@ -294,7 +295,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@DisplayName("accommodationId를 생략하면 저장 여부와 연결 ID를 null로 응답하고 첫 페이지 20개를 조회한다")
 		void leavesSelectionNullWithoutAccommodation() throws Exception {
 			given(wishlistService.getWishlists(any(), eq(MEMBER_ID), isNull())).willReturn(new WishlistSummaryPage(
-				List.of(new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00.123456"), 2, null,
+				List.of(new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00.123456"), 2L, null,
 					null)),
 				new CursorResponse.PageInfo(false, null, 1)));
 
@@ -315,8 +316,9 @@ class WishlistControllerTest extends ControllerDocsTest {
 		void writesCreatedAtInUtc() throws Exception {
 			given(wishlistService.getWishlists(any(), eq(MEMBER_ID), isNull())).willReturn(new WishlistSummaryPage(
 				List.of(
-					new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00.123456"), 2, null, null),
-					new WishlistSummary(43L, "옛 목록", null, 0, null, null)),
+					new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00.123456"), 2L, null,
+						null),
+					new WishlistSummary(43L, "옛 목록", null, 0L, null, null)),
 				new CursorResponse.PageInfo(false, null, 2)));
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION))

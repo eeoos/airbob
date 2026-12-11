@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.api.controller.v1.wishlist;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -8,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
@@ -41,9 +43,12 @@ public class WishlistAccommodationController {
 			wishlistService.getMembership(memberId, accommodationId, wishlistId)));
 	}
 
-	@PostMapping("/v1/members/wishlists/accommodations/{id}")
+	// 옛 경로는 프런트가 목록 아래 경로로 옮길 때까지 유지, 이후 정리 PR에서 삭제
+	@PostMapping({"/v1/members/wishlists/{wishlistId}/accommodations",
+		"/v1/members/wishlists/accommodations/{wishlistId}"})
+	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<WishlistAccommodationResponseDto.Create> createWishlistAccommodation(
-		@PathVariable("id")
+		@PathVariable
 		Long wishlistId,
 		@Valid
 		@RequestBody
@@ -80,11 +85,13 @@ public class WishlistAccommodationController {
 		return ApiResponse.success();
 	}
 
-	@GetMapping("/v1/members/wishlists/accommodations/{id}")
+	// 옛 경로는 프런트가 목록 아래 경로로 옮길 때까지 유지, 이후 정리 PR에서 삭제
+	@GetMapping({"/v1/members/wishlists/{wishlistId}/accommodations",
+		"/v1/members/wishlists/accommodations/{wishlistId}"})
 	public ApiResponse<WishlistAccommodationResponseDto.WishlistAccommodationInfos> getWishlistAccommodations(
 		@CursorParam
 		CursorRequest.CursorPageRequest request,
-		@PathVariable("id")
+		@PathVariable
 		Long wishlistId,
 		@CurrentMemberId
 		Long memberId) {

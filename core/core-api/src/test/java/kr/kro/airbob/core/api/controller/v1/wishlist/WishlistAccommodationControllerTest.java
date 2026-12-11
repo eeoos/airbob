@@ -57,6 +57,7 @@ import tools.jackson.databind.ObjectMapper;
 class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 	private static final String MEMBERSHIP = "/api/v1/members/wishlists/membership";
+	private static final String LIST_ITEMS = "/api/v1/members/wishlists/{wishlistId}/accommodations";
 	private static final String ITEMS = "/api/v1/members/wishlists/accommodations/{id}";
 	private static final String INVALID_MEMOS = "kr.kro.airbob.core.api.controller.v1.wishlist.WishlistAccommodationControllerTest#invalidMemos";
 
@@ -67,8 +68,15 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 	private ObjectMapper objectMapper;
 
 	static Stream<String> invalidMemos() {
-		return Stream.of("{}", "{\"memo\":null}", "{\"memo\":\"\"}", "{\"memo\":\"   \"}",
-			"{\"memo\":\"" + "나".repeat(1025) + "\"}");
+		return Stream.of("{}", "{\"memo\":null}", "{\"memo\":\"" + "나".repeat(1025) + "\"}");
+	}
+
+	static Stream<Arguments> itemErrors() {
+		return Stream.of(
+			Arguments.of(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND),
+				ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND, "숙소 연결이 없거나 지워짐(삭제한 목록의 연결 포함)"),
+			Arguments.of(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED),
+				ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED, "다른 회원의 숙소 연결"));
 	}
 
 	private static String toMemoJson(String memo) {
@@ -98,12 +106,13 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.target_wishlist_found").value(is(true)))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(
-						parameterWithName("accommodationId").description("저장 여부를 확인할 숙소 ID. 숙소의 존재와 공개 상태는 미확인"),
+						parameterWithName("accommodationId")
+							.description("저장 여부를 확인할 숙소 ID. 없거나 게시 상태가 아닌 숙소는 저장되지 않은 것으로 응답"),
 						parameterWithName("wishlistId").optional().description("포함 여부를 함께 확인할 내 목록 ID")),
 					successResponse(
-						fieldWithPath("is_in_any_wishlist").description("내 활성 목록 중 하나라도 이 숙소를 저장했는지 여부"),
+						fieldWithPath("is_in_any_wishlist").description("내 활성 목록 중 하나라도 이 숙소를 저장했고 숙소가 게시 상태인지 여부"),
 						fieldWithPath("target_wishlist_contains").optional().type(JsonFieldType.BOOLEAN)
-							.description("wishlistId 목록에 이 숙소가 있는지 여부. wishlistId를 생략했거나 내 활성 목록이 아니면 null"),
+							.description("wishlistId 목록에 이 숙소가 게시 상태로 있는지 여부. wishlistId를 생략했거나 내 활성 목록이 아니면 null"),
 						fieldWithPath("target_wishlist_found")
 							.description("wishlistId가 내 활성 목록인지 여부. 생략했거나 없거나 삭제됐거나 다른 회원의 목록이면 false"))));
 		}
@@ -190,21 +199,33 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본인 목록에 숙소를 추가하고 200과 숙소 연결 ID로 응답한다")
+		@DisplayName("본인 목록에 숙소를 추가하고 201과 숙소 연결 ID로 응답한다")
 		void addsAccommodationToOwnWishlist() throws Exception {
+			given(wishlistService.createWishlistAccommodation(42L, 101L, MEMBER_ID)).willReturn(501L);
+
+			mockMvc.perform(post(LIST_ITEMS, 42).cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"accommodation_id\":101}"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data.id").value(is(501)))
+				.andDo(documentHandler(sessionCookie(),
+					pathParameters(parameterWithName("wishlistId").description("숙소를 추가할 위시리스트 ID")),
+					requestFields(fieldWithPath("accommodation_id").description("추가할 공개 숙소 ID. 양수")),
+					successResponse(fieldWithPath("id")
+						.description("숙소 연결 ID(wishlistAccommodationId). 메모 변경·숙소 삭제에 사용, 숙소 ID나 목록 ID와 다름"))));
+		}
+
+		@Test
+		@DisplayName("프런트가 옮길 때까지 옛 경로로도 숙소를 추가한다")
+		void addsThroughLegacyPath() throws Exception {
 			given(wishlistService.createWishlistAccommodation(42L, 101L, MEMBER_ID)).willReturn(501L);
 
 			mockMvc.perform(post(ITEMS, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"accommodation_id\":101}"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
-				.andExpect(jsonPath("$.data.id").value(is(501)))
-				.andDo(documentHandler(sessionCookie(),
-					pathParameters(parameterWithName("id").description("숙소를 추가할 위시리스트 ID")),
-					requestFields(fieldWithPath("accommodation_id").description("추가할 공개 숙소 ID. 양수")),
-					successResponse(fieldWithPath("id")
-						.description("숙소 연결 ID(wishlistAccommodationId). 메모 변경·숙소 삭제에 사용, 숙소 ID나 목록 ID와 다름"))));
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.data.id").value(is(501)));
 		}
 
 		@ParameterizedTest
@@ -212,7 +233,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			"{\"accommodation_id\":-1}"})
 		@DisplayName("accommodation_id가 없거나 양수가 아니면 400(C001)으로 거절한다")
 		void rejectsInvalidAccommodationId(String body) throws Exception {
-			documentError(mockMvc.perform(post(ITEMS, 42).cookie(SESSION)
+			documentError(mockMvc.perform(post(LIST_ITEMS, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE, "accommodation_id가 없거나 양수가 아님");
 
@@ -222,7 +243,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("위시리스트 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericWishlistId() throws Exception {
-			documentError(mockMvc.perform(post(ITEMS, "abc").cookie(SESSION)
+			documentError(mockMvc.perform(post(LIST_ITEMS, "abc").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"accommodation_id\":101}")), ErrorType.INVALID_TYPE_VALUE, "경로의 위시리스트 ID가 숫자가 아님");
 
@@ -236,7 +257,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			throws Exception {
 			willThrow(error).given(wishlistService).createWishlistAccommodation(42L, 101L, MEMBER_ID);
 
-			documentError(mockMvc.perform(post(ITEMS, 42).cookie(SESSION)
+			documentError(mockMvc.perform(post(LIST_ITEMS, 42).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"accommodation_id\":101}")), expected, situation);
 		}
@@ -260,8 +281,21 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("id").description("메모를 바꿀 숙소 연결 ID(wishlistAccommodationId)")),
 					requestFields(fieldWithPath("memo")
-						.description("저장한 숙소의 메모. 1~1,024자(UTF-16 코드 단위), 공백만은 불가. null·빈 문자열로 지울 수 없음")),
+						.description("저장한 숙소의 메모. 1,024자(UTF-16 코드 단위) 이하. 빈 문자열이나 공백만 보내면 메모를 지움, null은 불가")),
 					successResponse(fieldWithPath("id").description("메모를 바꾼 숙소 연결 ID"))));
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"", "   "})
+		@DisplayName("빈 문자열과 공백만 있는 메모는 메모 지우기로 서비스에 넘긴다")
+		void passesBlankMemoToClear(String memo) throws Exception {
+			given(wishlistService.updateWishlistAccommodation(501L, memo, MEMBER_ID)).willReturn(501L);
+
+			mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(toMemoJson(memo)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.id").value(is(501)));
 		}
 
 		@ParameterizedTest(name = "{0}자")
@@ -279,11 +313,11 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest
 		@MethodSource(INVALID_MEMOS)
-		@DisplayName("메모가 없거나 null·빈 문자열·공백뿐이거나 1,024자를 넘으면 400(C001)으로 거절한다")
+		@DisplayName("메모가 없거나 null이거나 1,024자를 넘으면 400(C001)으로 거절한다")
 		void rejectsInvalidMemo(String body) throws Exception {
 			documentError(mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorType.INVALID_INPUT_VALUE, "메모가 없거나 공백뿐이거나 1,024자 초과");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "메모가 없거나 null이거나 1,024자 초과");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -298,16 +332,15 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			then(wishlistService).shouldHaveNoInteractions();
 		}
 
-		@Test
-		@DisplayName("없거나 다른 회원의 숙소 연결이면 403(W005)으로 응답한다")
-		void rejectsUnavailableItem() throws Exception {
-			willThrow(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED)).given(wishlistService)
-				.updateWishlistAccommodation(501L, "메모", MEMBER_ID);
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("kr.kro.airbob.core.api.controller.v1.wishlist.WishlistAccommodationControllerTest#itemErrors")
+		@DisplayName("없거나 지운 숙소 연결은 404(W003), 다른 회원의 숙소 연결은 403(W005)으로 응답한다")
+		void rejectsUnavailableItem(CoreException error, ErrorType expected, String situation) throws Exception {
+			willThrow(error).given(wishlistService).updateWishlistAccommodation(501L, "메모", MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(ITEMS, 501).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(toMemoJson("메모"))), ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED,
-				"숙소 연결이 없거나 삭제됐거나 다른 회원의 것");
+				.content(toMemoJson("메모"))), expected, situation);
 		}
 	}
 
@@ -338,14 +371,13 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			then(wishlistService).shouldHaveNoInteractions();
 		}
 
-		@Test
-		@DisplayName("없거나 이미 삭제됐거나 다른 회원의 숙소 연결이면 403(W005)으로 응답한다")
-		void rejectsUnavailableItem() throws Exception {
-			willThrow(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED)).given(wishlistService)
-				.deleteWishlistAccommodation(501L, MEMBER_ID);
+		@ParameterizedTest(name = "{2}")
+		@MethodSource("kr.kro.airbob.core.api.controller.v1.wishlist.WishlistAccommodationControllerTest#itemErrors")
+		@DisplayName("없거나 이미 지운 숙소 연결은 404(W003), 다른 회원의 숙소 연결은 403(W005)으로 응답한다")
+		void rejectsUnavailableItem(CoreException error, ErrorType expected, String situation) throws Exception {
+			willThrow(error).given(wishlistService).deleteWishlistAccommodation(501L, MEMBER_ID);
 
-			documentError(mockMvc.perform(delete(ITEMS, 501).cookie(SESSION)),
-				ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED, "숙소 연결이 없거나 이미 삭제됐거나 다른 회원의 것");
+			documentError(mockMvc.perform(delete(ITEMS, 501).cookie(SESSION)), expected, situation);
 		}
 	}
 
@@ -362,6 +394,18 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
+		@DisplayName("프런트가 옮길 때까지 옛 경로로도 목록의 숙소를 조회한다")
+		void readsThroughLegacyPath() throws Exception {
+			given(wishlistService.getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID)))
+				.willReturn(
+					new WishlistAccommodationPage("서울 여행", List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.wishlist_name").value(is("서울 여행")));
+		}
+
+		@Test
 		@DisplayName("목록 이름과 저장한 공개 숙소의 현재 정보를 응답한다")
 		void returnsCurrentAccommodationsOfOwnWishlist() throws Exception {
 			LocalDateTime addedAt = LocalDateTime.parse("2027-01-10T02:00:00");
@@ -373,14 +417,14 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 							"대한민국", null, "서울", "마포구", new BigDecimal("4.67"), 3, addedAt)),
 					new CursorResponse.PageInfo(true, nextCursor, 1)));
 
-			mockMvc.perform(get(ITEMS, 42).cookie(SESSION).param("size", "1"))
+			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION).param("size", "1"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.wishlist_name").value(is("서울 여행")))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].address_summary.state").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].is_in_wishlist").value(is(true)))
 				.andDo(documentHandler(sessionCookie(),
-					pathParameters(parameterWithName("id").description("조회할 위시리스트 ID")),
+					pathParameters(parameterWithName("wishlistId").description("조회할 위시리스트 ID")),
 					queryParameters(cursorParameters()),
 					successResponse(
 						fieldWithPath("wishlist_name").description("현재 위시리스트 이름. 빈 목록에서도 응답"),
@@ -417,7 +461,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.willReturn(
 					new WishlistAccommodationPage("서울 여행", List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
+			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.wishlist_name").value(is("서울 여행")))
 				.andExpect(jsonPath("$.data.wishlist_accommodations").isArray())
@@ -435,7 +479,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 							null, LocalDateTime.parse("2027-01-10T02:00:00"))),
 					new CursorResponse.PageInfo(false, null, 1)));
 
-			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
+			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].memo").value(nullValue()))
 				.andExpect(jsonPath("$.data.wishlist_accommodations[0].accommodation.thumbnail_url").value(nullValue()))
@@ -461,7 +505,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 							null, null, null)),
 					new CursorResponse.PageInfo(false, null, 2)));
 
-			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
+			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(
 					jsonPath("$.data.wishlist_accommodations[0].created_at").value(is("2027-01-10T02:00:00.123456Z")))
@@ -476,7 +520,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 				.willReturn(
 					new WishlistAccommodationPage("서울 여행", List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(ITEMS, 42).cookie(SESSION)
+			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION)
 				.param("cursor", encodeCursor(500L, lastCreatedAt))
 				.param("size", "50"))
 				.andExpect(status().isOk());
@@ -490,7 +534,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("위시리스트 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericWishlistId() throws Exception {
-			documentError(mockMvc.perform(get(ITEMS, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
+			documentError(mockMvc.perform(get(LIST_ITEMS, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 위시리스트 ID가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
@@ -502,7 +546,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void rejectsUnavailableWishlist(CoreException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID));
 
-			documentError(mockMvc.perform(get(ITEMS, 42).cookie(SESSION)), expected, situation);
+			documentError(mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION)), expected, situation);
 		}
 
 		private String encodeCursor(long lastId, LocalDateTime lastCreatedAt) {

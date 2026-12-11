@@ -36,7 +36,8 @@ public class WishlistAccommodation extends BaseEntity {
 	@JoinColumn(name = "accommodation_id")
 	private Accommodation accommodation;
 
+	/** 공백만 있는 메모는 메모 지우기로 보고 null로 저장 */
 	public void updateMemo(String memo) {
-		this.memo = memo;
+		this.memo = memo.isBlank() ? null : memo;
 	}
 }
