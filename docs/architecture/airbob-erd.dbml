@@ -184,12 +184,12 @@ Table accommodation_review_summary {
 
 Table wishlist {
   id bigint [pk, increment, not null]
-  member_id bigint
+  member_id bigint [not null]
   representative_accommodation_id bigint [note: 'accommodation.id 논리 참조. DB 외래키 없음.']
   name varchar(255) [not null]
-  created_at datetime(6)
+  created_at datetime(6) [not null]
   updated_at datetime(6) [not null]
-  status varchar(20) [not null]
+  status varchar(20) [not null, note: 'ACTIVE·DELETED만 허용(ck_wishlist_status)']
   created_by bigint
   updated_by bigint
   accommodation_count int [not null, default: 0]
@@ -203,10 +203,10 @@ Table wishlist {
 
 Table wishlist_accommodation {
   id bigint [pk, increment, not null]
-  wishlist_id bigint
-  accommodation_id bigint
+  wishlist_id bigint [not null]
+  accommodation_id bigint [not null]
   memo varchar(1024)
-  created_at datetime(6)
+  created_at datetime(6) [not null]
   updated_at datetime(6) [not null]
   created_by bigint
   updated_by bigint

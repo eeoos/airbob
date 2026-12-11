@@ -118,8 +118,8 @@ class RecentlyViewedQueryIntegrationTest {
 		jdbc.update("UPDATE accommodation SET status = 'UNPUBLISHED' WHERE id = 32");
 		jdbc.update("DELETE FROM wishlist_accommodation WHERE wishlist_id IN (51, 52)");
 		jdbc.update("""
-			INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, updated_at)
-			VALUES (64, 53, 31, NOW(6))
+			INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, created_at, updated_at)
+			VALUES (64, 53, 31, NOW(6), NOW(6))
 			""");
 		addHistory(OTHER_KEY, 31, "2026-09-08T00:00:00Z");
 		Statistics statistics = prepareMeasurement();
@@ -164,8 +164,8 @@ class RecentlyViewedQueryIntegrationTest {
 	void cardinalityDoesNotIncreaseQueriesOrChangeOrder(int size) {
 		List<Long> ids = LongStream.range(1_000, 1_000 + size).boxed().toList();
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, updated_at)
-			VALUES (51, '여행', 7, 'ACTIVE', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (51, '여행', 7, 'ACTIVE', NOW(6), NOW(6))
 			""");
 		for (long id : ids) {
 			jdbc.update("""
@@ -180,8 +180,8 @@ class RecentlyViewedQueryIntegrationTest {
 				""", id);
 			if (id % 2 == 0) {
 				jdbc.update("""
-					INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, updated_at)
-					VALUES (?, 51, ?, NOW(6))
+					INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, created_at, updated_at)
+					VALUES (?, 51, ?, NOW(6), NOW(6))
 					""", id + 2_000, id);
 			}
 		}
@@ -262,13 +262,13 @@ class RecentlyViewedQueryIntegrationTest {
 			VALUES (31, 4, 19, 4.75, NOW(6)), (32, 0, 0, 0.00, NOW(6))
 			""");
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, updated_at)
-			VALUES (51, '여름 여행', 7, 'ACTIVE', NOW(6)),
-				(52, '겨울 여행', 7, 'ACTIVE', NOW(6)), (53, '타인 여행', 8, 'ACTIVE', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (51, '여름 여행', 7, 'ACTIVE', NOW(6), NOW(6)),
+				(52, '겨울 여행', 7, 'ACTIVE', NOW(6), NOW(6)), (53, '타인 여행', 8, 'ACTIVE', NOW(6), NOW(6))
 			""");
 		jdbc.update("""
-			INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, updated_at)
-			VALUES (61, 51, 31, NOW(6)), (62, 52, 31, NOW(6)), (63, 53, 32, NOW(6))
+			INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, created_at, updated_at)
+			VALUES (61, 51, 31, NOW(6), NOW(6)), (62, 52, 31, NOW(6), NOW(6)), (63, 53, 32, NOW(6), NOW(6))
 			""");
 		for (long id : List.of(31L, 32L, 40L, 41L, 42L, 999L)) {
 			addHistory(KEY, id, "2026-09-06T00:00:00Z");

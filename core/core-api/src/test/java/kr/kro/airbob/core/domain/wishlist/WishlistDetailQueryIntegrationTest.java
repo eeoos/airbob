@@ -93,8 +93,8 @@ class WishlistDetailQueryIntegrationTest {
 			VALUES (21, '대한민국', '서울', '마포구', NOW(6))
 			""");
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, updated_at)
-			VALUES (?, '여름 여행', ?, 'ACTIVE', NOW(6)), (?, '다른 여행', ?, 'ACTIVE', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (?, '여름 여행', ?, 'ACTIVE', NOW(6), NOW(6)), (?, '다른 여행', ?, 'ACTIVE', NOW(6), NOW(6))
 			""", WISHLIST_ID, OWNER_ID, OTHER_WISHLIST_ID, OTHER_MEMBER_ID);
 	}
 
@@ -219,8 +219,8 @@ class WishlistDetailQueryIntegrationTest {
 		insertItem(504, WISHLIST_ID, 33);
 		insertItem(502, OTHER_WISHLIST_ID, 32);
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, updated_at)
-			VALUES (44, '삭제된 여행', ?, 'DELETED', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (44, '삭제된 여행', ?, 'DELETED', NOW(6), NOW(6))
 			""", OWNER_ID);
 		insertItem(503, 44, 32);
 
@@ -252,8 +252,8 @@ class WishlistDetailQueryIntegrationTest {
 	void membershipRemainsTrueUntilLastOwnMembershipIsRemoved() throws Exception {
 		insertAccommodation(31, "PUBLISHED");
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, updated_at)
-			VALUES (44, '다음 여행', ?, 'ACTIVE', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (44, '다음 여행', ?, 'ACTIVE', NOW(6), NOW(6))
 			""", OWNER_ID);
 		insertItem(501, WISHLIST_ID, 31);
 		insertItem(502, 44, 31);

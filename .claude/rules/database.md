@@ -29,3 +29,8 @@ paths:
 - V34: drops the settlement and statistics tables (`settlement`, `settlement_history`,
   `daily_revenue_stats`) with the features; their data was not backed up and will be reloaded when the
   features are rebuilt. A binary that still has those entities fails `ddl-auto: validate`, so roll forward.
+- V35: makes `wishlist.member_id`/`created_at` and `wishlist_accommodation.wishlist_id`/`accommodation_id`/
+  `created_at` NOT NULL and limits `wishlist.status` to `ACTIVE`/`DELETED` (`ck_wishlist_status`). It first
+  deletes, without backup, the rows that break these rules and the links of such wishlists (legacy data is
+  reloaded after the refactoring), and drops and re-adds the three foreign keys under the same names because
+  MySQL cannot change the nullability of a column in a foreign key. Older binaries already obey the rules.
