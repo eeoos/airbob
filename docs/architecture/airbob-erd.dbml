@@ -189,13 +189,17 @@ Table wishlist {
   name varchar(255) [not null]
   created_at datetime(6) [not null]
   updated_at datetime(6) [not null]
-  status varchar(20) [not null, note: 'ACTIVE·DELETED만 허용(ck_wishlist_status)']
+  status varchar(20) [not null]
   created_by bigint
   updated_by bigint
   accommodation_count int [not null, default: 0]
 
   indexes {
     member_id [name: 'FK_wishlist_member_id']
+  }
+
+  checks {
+    `(status collate utf8mb4_0900_bin in (_utf8mb4\'ACTIVE\',_utf8mb4\'DELETED\'))` [name: 'chk_wishlist_status']
   }
 
   Note: '회원의 위시리스트. 숙소 개수와 대표 숙소 ID를 함께 보관한다.'

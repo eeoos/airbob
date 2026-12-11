@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 위시리스트 쓰기 Implement 컴포넌트
- * 목록 삭제·숙소 추가는 {@link WishlistReader}로 잠근 위시리스트, 숙소 제거는 잠근 연결을 받음
+ * 목록 삭제·숙소 추가는 {@link WishlistReader}로 잠근 위시리스트, 숙소 제거는 부모 목록·연결 순서로 잠근 연결을 받음
  * 숙소 수와 표지는 조회할 때 계산하므로 저장하지 않음
  */
 @Component

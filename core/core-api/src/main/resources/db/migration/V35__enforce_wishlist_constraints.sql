@@ -27,7 +27,7 @@ ALTER TABLE wishlist
 ALTER TABLE wishlist
   MODIFY member_id bigint NOT NULL,
   MODIFY created_at datetime(6) NOT NULL,
-  ADD CONSTRAINT ck_wishlist_status CHECK (status COLLATE utf8mb4_0900_bin IN ('ACTIVE', 'DELETED')),
+  ADD CONSTRAINT chk_wishlist_status CHECK (status COLLATE utf8mb4_0900_bin IN ('ACTIVE', 'DELETED')),
   ADD CONSTRAINT FK_wishlist_member_id FOREIGN KEY (member_id) REFERENCES member (id);
 
 ALTER TABLE wishlist_accommodation

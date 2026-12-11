@@ -98,7 +98,7 @@ class WishlistConstraintsMigrationIntegrationTest {
 					INSERT INTO wishlist (name, member_id, status, created_at, updated_at)
 					VALUES ('모르는 상태', 1, '%s', '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456')
 					""".formatted(status))).as(status).isInstanceOf(SQLException.class)
-					.hasMessageContaining("ck_wishlist_status");
+					.hasMessageContaining("chk_wishlist_status");
 			}
 		}
 	}
