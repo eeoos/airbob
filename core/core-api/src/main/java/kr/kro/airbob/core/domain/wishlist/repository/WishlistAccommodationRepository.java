@@ -78,7 +78,7 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 
 	/**
 	 * 목록마다 게시되고 사진이 있는 숙소 중 가장 최근에 추가한(같은 시각이면 연결 ID가 큰) 숙소의 사진
-	 * 목록별로 (wishlist_id, created_at, id) 인덱스를 최신부터 읽다 첫 건에서 멈춤
+	 * 목록별 하위 쿼리가 최신 순서에서 조건을 만족하는 첫 건만 고름
 	 */
 	@Query(value = """
 		SELECT w.id AS wishlistId,

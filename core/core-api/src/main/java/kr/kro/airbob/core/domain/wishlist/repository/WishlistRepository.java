@@ -17,10 +17,6 @@ import kr.kro.airbob.core.domain.wishlist.repository.querydsl.WishlistRepository
 @Repository
 public interface WishlistRepository extends JpaRepository<Wishlist, Long>, WishlistRepositoryCustom {
 
-	boolean existsByIdAndMemberId(Long id, Long memberId);
-
-	Optional<Wishlist> findByIdAndStatus(Long id, WishlistStatus status);
-
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select w from Wishlist w where w.id = :id and w.status = :status")
 	Optional<Wishlist> findByIdAndStatusForUpdate(

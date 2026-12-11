@@ -234,7 +234,7 @@ class WishlistListReadIntegrationTest {
 		entityManager.clear();
 		entityManagerFactory.unwrap(SessionFactory.class).getStatistics().clear();
 		sqlCapture.statements.clear();
-		var result = WishlistResponseDto.WishlistInfos.from(
+		var result = WishlistResponseDto.WishlistInfos.of(
 			service.getWishlists(request, memberId, accommodationId), accommodationId != null);
 		// 목록 한 페이지는 요약 한 번, 목록이 있으면 표지 한 번
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();

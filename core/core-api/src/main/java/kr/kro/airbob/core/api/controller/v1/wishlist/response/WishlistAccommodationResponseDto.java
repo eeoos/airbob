@@ -42,7 +42,7 @@ public class WishlistAccommodationResponseDto {
 		AccommodationResponseDto.AccommodationBasicInfo accommodation,
 		AddressResponseDto.AddressSummaryInfo addressSummary,
 		AccommodationResponseDto.ReviewSummary reviewSummary,
-		Boolean isInWishlist) {
+		boolean isInWishlist) {
 		public static WishlistAccommodationInfo from(WishlistAccommodationItem item) {
 			return new WishlistAccommodationInfo(
 				item.wishlistAccommodationId(),

@@ -6,9 +6,9 @@ import java.time.LocalDateTime;
 import com.querydsl.core.annotations.QueryProjection;
 
 /**
- * A published accommodation saved in a wishlist, with its current card fields. createdAt is the stored UTC time
- * the accommodation was added and doubles as the cursor key. averageRating and reviewCount are null when the
- * accommodation has no review summary row.
+ * 위시리스트 상세의 게시된 숙소 한 건과 현재 카드 값
+ * createdAt은 숙소를 추가한 UTC 시각이며 커서 키
+ * averageRating·reviewCount는 후기 요약 행이 없으면 null
  */
 public record WishlistAccommodationItem(
 	long wishlistAccommodationId,

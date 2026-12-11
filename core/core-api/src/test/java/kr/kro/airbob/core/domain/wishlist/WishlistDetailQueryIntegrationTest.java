@@ -194,7 +194,7 @@ class WishlistDetailQueryIntegrationTest {
 		boolean inAny = false;
 		boolean inTarget = false;
 		do {
-			var page = WishlistResponseDto.WishlistInfos.from(service.getWishlists(CursorPageRequest.builder().size(20)
+			var page = WishlistResponseDto.WishlistInfos.of(service.getWishlists(CursorPageRequest.builder().size(20)
 				.lastId(cursor == null ? null : cursor.id())
 				.lastCreatedAt(cursor == null ? null : cursor.lastCreatedAt()).build(), OWNER_ID, 31L), true);
 			pages++;

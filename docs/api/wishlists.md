@@ -6,8 +6,8 @@
 
 | 값 | 의미 | 사용처 |
 |---|---|---|
-| `wishlistId` | 위시리스트 ID | 목록 이름 변경·삭제, 숙소 추가, 상세 조회 |
-| `accommodationId` | 숙소 ID | 저장 여부 조회의 쿼리 매개변수 |
+| `wishlistId` | 위시리스트 ID | 목록 이름 변경·삭제, 숙소 추가, 상세 조회, 저장 여부 조회의 쿼리 매개변수 |
+| `accommodationId` | 숙소 ID | 목록 조회·저장 여부 조회의 쿼리 매개변수 |
 | `accommodation_id` | 추가할 숙소 ID | 숙소 추가 요청의 JSON 필드 |
 | `wishlistAccommodationId` | 목록과 숙소를 연결한 항목의 ID | 메모 변경, 목록에서 숙소 삭제 |
 
