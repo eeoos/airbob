@@ -6,6 +6,7 @@ plugins {
 	alias(libs.plugins.spring.dependency.management) apply false
 	alias(libs.plugins.spotless) apply false
 	alias(libs.plugins.asciidoctor.convert) apply false
+	alias(libs.plugins.pitest) apply false
 }
 
 allprojects {
