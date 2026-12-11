@@ -61,7 +61,7 @@
 - `is_in_any_wishlist`는 본인의 활성 목록 중 하나라도 해당 숙소를 포함하고 숙소가 게시 상태인지를 뜻한다. 없거나 게시 상태가 아닌 숙소는 `false`다.
 - `wishlistId`가 본인의 활성 목록이면 `target_wishlist_found=true`이고 `target_wishlist_contains`에 실제 포함 여부를 반환한다.
 - `wishlistId`를 생략했거나 없는 목록·삭제된 목록·타인 소유 목록이면 `target_wishlist_found=false`, `target_wishlist_contains=null`이다. 이 경우도 200이며, 전체 저장 여부는 별도로 계산한다.
-- 숙소의 현재 공개 상태를 확인하지 않는다. 존재하지 않는 숙소 ID도 오류 대신 저장되지 않은 상태로 반환한다.
+- 없거나 게시되지 않은 숙소 ID도 오류 대신 200과 저장되지 않은 상태로 반환한다.
 
 예를 들어 내 다른 목록에는 저장되어 있지만 목록 42에는 없다면 다음과 같다.
 
