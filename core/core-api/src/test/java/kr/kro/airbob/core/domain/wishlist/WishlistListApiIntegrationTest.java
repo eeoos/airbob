@@ -278,13 +278,15 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 			assertThat(summary(OWNER, wishlistId, "").get("name").asString()).isEqualTo("가");
 		}
 
-		@Test
-		@DisplayName("1자 이름으로 바꾸면 조회에 그 이름이 나온다")
-		void renamesToOneLetter() {
+		@ParameterizedTest
+		@ValueSource(ints = {1, 255})
+		@DisplayName("1자·255자 이름으로 바꾸면 조회에 그 이름이 잘리지 않고 나온다")
+		void renamesToBoundaryLengths(int length) {
 			long wishlistId = createWishlist(OWNER, "여행");
+			String name = "가".repeat(length);
 
-			assertThat(patch(OWNER, WISHLISTS + "/" + wishlistId, Map.of("name", "가")).status()).isEqualTo(200);
-			assertThat(summary(OWNER, wishlistId, "").get("name").asString()).isEqualTo("가");
+			assertThat(patch(OWNER, WISHLISTS + "/" + wishlistId, Map.of("name", name)).status()).isEqualTo(200);
+			assertThat(summary(OWNER, wishlistId, "").get("name").asString()).isEqualTo(name);
 		}
 
 		@Test
@@ -325,6 +327,18 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 				assertThat(ids(list(OWNER, "").data().get("wishlists"), "id"))
 					.containsExactlyInAnyOrderElementsOf(created);
 			}
+		}
+
+		@Test
+		@DisplayName("이미 지운 목록을 다시 지우면 404(W001)다")
+		void rejectsDeletingDeletedList() {
+			long wishlistId = createWishlist(OWNER, "여행");
+			delete(OWNER, WISHLISTS + "/" + wishlistId);
+
+			Response response = delete(OWNER, WISHLISTS + "/" + wishlistId);
+
+			assertThat(response.status()).isEqualTo(404);
+			assertThat(response.code()).isEqualTo("W001");
 		}
 
 		@Test

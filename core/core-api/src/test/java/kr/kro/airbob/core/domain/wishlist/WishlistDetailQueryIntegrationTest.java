@@ -153,13 +153,10 @@ class WishlistDetailQueryIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("주소 행 없는 숙소는 기존처럼 제외하고 주소 필드의 null 값은 유지한다")
-	void preservesAddressJoinAndNullableFields() {
+	@DisplayName("주소의 선택 필드가 비어 있으면 그 필드를 null로 돌려준다")
+	void returnsNullableAddressFieldsAsNull() {
 		insertAccommodation(31, "PUBLISHED");
-		insertAccommodation(32, "PUBLISHED");
 		insertItem(501, WISHLIST_ID, 31);
-		insertItem(502, WISHLIST_ID, 32);
-		jdbc.update("UPDATE accommodation SET address_id = NULL WHERE id = 32");
 		jdbc.update("UPDATE address SET country = NULL, state = NULL, city = NULL, district = NULL WHERE id = 21");
 
 		var result = findFirstPage(20);

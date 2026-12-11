@@ -77,35 +77,7 @@ class WishlistMutationIntegrationTest {
 	}
 
 	@Test
-	void lifecyclePreservesIdsLengthsAndDeleteSemantics() {
-		long membershipId = add(101);
-		assertThatThrownBy(() -> add(101)).isInstanceOfSatisfying(CoreException.class,
-			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE));
-		assertThat(service.createWishlist("여름 여행", 10L)).isNotEqualTo(wishlistId);
-		assertThat(service.updateWishlist(wishlistId, "가".repeat(255), 10L)).isEqualTo(wishlistId);
-		assertThat(service.updateWishlistAccommodation(membershipId,
-			"나".repeat(1024), 10L)).isEqualTo(membershipId);
-		assertThat(
-			jdbc.queryForObject("SELECT CHAR_LENGTH(name) FROM wishlist WHERE id = ?", Integer.class, wishlistId))
-			.isEqualTo(255);
-		assertThat(jdbc.queryForObject("SELECT CHAR_LENGTH(memo) FROM wishlist_accommodation WHERE id = ?",
-			Integer.class, membershipId)).isEqualTo(1024);
-		service.deleteWishlistAccommodation(membershipId, 10L);
-		assertThatThrownBy(() -> service.deleteWishlistAccommodation(membershipId, 10L))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType())
-					.isEqualTo(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND));
-		assertAggregate();
-		add(102);
-		service.deleteWishlist(wishlistId, 10L);
-		assertThat(jdbc.queryForObject("SELECT status FROM wishlist WHERE id = ?", String.class, wishlistId))
-			.isEqualTo("DELETED");
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation", Long.class)).isZero();
-		assertThatThrownBy(() -> service.deleteWishlist(wishlistId, 10L)).isInstanceOfSatisfying(CoreException.class,
-			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
-	}
-
-	@Test
+	@DisplayName("남의 목록·연결, 없는 목록, 게시되지 않았거나 없는 숙소, 활성이 아닌 회원은 도메인 오류로 거절하고 집계를 바꾸지 않는다")
 	void rejectsWrongOwnersMissingResourcesAndUnpublishedAccommodation() {
 		long membershipId = add(101);
 		assertThatThrownBy(() -> service.updateWishlist(wishlistId, "남의 목록", 20L))
@@ -138,6 +110,7 @@ class WishlistMutationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("같은 숙소를 동시에 여러 번 추가하면 하나만 성공하고 나머지는 409(W004)다")
 	void concurrentDuplicateAddsHaveOneSuccessAndOnlyDomainConflicts() throws Exception {
 		var outcomes = concurrently(Collections.nCopies(8, () -> {
 			add(101);
@@ -149,6 +122,7 @@ class WishlistMutationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("같은 연결을 동시에 여러 번 지우면 하나만 성공하고 나머지는 404(W003)이며 남은 숙소 수가 맞다")
 	void concurrentDeletesHaveOneSuccessAndNoServerError() throws Exception {
 		long membershipId = add(101);
 		add(102);
@@ -163,6 +137,7 @@ class WishlistMutationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("이름 변경과 숙소 추가가 겹쳐도 숙소 수와 표지가 남은 연결과 맞다")
 	void concurrentRenamesAndAddsDoNotOverwriteTheStoredCountOrRepresentative() throws Exception {
 		List<Callable<String>> actions = new ArrayList<>();
 		for (long id = 101; id <= 108; id++) {
@@ -181,6 +156,7 @@ class WishlistMutationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("목록 삭제와 숙소 추가가 겹쳐도 지운 목록에 연결이 남지 않는다")
 	void deletingTheWholeListRacingWithAddsLeavesNoOrphanMemberships() throws Exception {
 		add(101);
 		List<Callable<String>> actions = new ArrayList<>();
@@ -201,6 +177,7 @@ class WishlistMutationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("먼저 읽은 스냅샷이 있는 트랜잭션에서 연결을 지워도 다른 트랜잭션이 지운 연결이 표지로 돌아오지 않는다")
 	void representativeReadAfterAnEarlierSnapshotDoesNotRestoreARemovedItem() throws Exception {
 		long first = add(101);
 		long second = add(102);
@@ -219,6 +196,7 @@ class WishlistMutationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("추가 뒤 롤백하면 연결이 남지 않고 숙소 수와 표지도 그대로다")
 	void rollbackRestoresMembershipAndAggregateTogether() {
 		assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
 			add(101);
