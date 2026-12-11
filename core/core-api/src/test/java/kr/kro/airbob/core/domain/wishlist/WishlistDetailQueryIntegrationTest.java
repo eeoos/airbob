@@ -180,8 +180,8 @@ class WishlistDetailQueryIntegrationTest {
 			jdbc.update(
 				"""
 					INSERT INTO wishlist
-						(id, name, member_id, status, accommodation_count, representative_accommodation_id, created_at, updated_at)
-					VALUES (?, '여행', ?, 'ACTIVE', 1, 31, '2026-07-01 00:00:00', NOW(6))
+						(id, name, member_id, status, created_at, updated_at)
+					VALUES (?, '여행', ?, 'ACTIVE', '2026-07-01 00:00:00', NOW(6))
 					""",
 				id, OWNER_ID);
 			insertItem(1000 + id, id, 31);
@@ -202,7 +202,8 @@ class WishlistDetailQueryIntegrationTest {
 			cursor = cursorDecoder.decode(page.pageInfo().nextCursor(), CursorData.class);
 		} while (cursor != null);
 		assertThat(pages).isEqualTo(3);
-		assertThat(before.getPrepareStatementCount()).isEqualTo(3);
+		// 페이지마다 요약 한 번과 표지 한 번
+		assertThat(before.getPrepareStatementCount()).isEqualTo(6);
 		assertThat(before.getEntityLoadCount()).isZero();
 
 		assertThat(membership(OWNER_ID, 31L, 100L))
@@ -210,11 +211,13 @@ class WishlistDetailQueryIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("찜 상태는 내 활성 위시리스트만 확인하고 비공개 숙소의 저장 상태도 보존한다")
-	void membershipPreservesOwnershipAndSavedUnpublishedAccommodation() {
+	@DisplayName("찜 상태는 내 활성 위시리스트의 게시된 숙소만 저장된 것으로 본다")
+	void membershipCountsOnlyOwnActiveListsAndPublishedAccommodations() {
 		insertAccommodation(31, "UNPUBLISHED");
 		insertAccommodation(32, "PUBLISHED");
+		insertAccommodation(33, "PUBLISHED");
 		insertItem(501, WISHLIST_ID, 31);
+		insertItem(504, WISHLIST_ID, 33);
 		insertItem(502, OTHER_WISHLIST_ID, 32);
 		jdbc.update("""
 			INSERT INTO wishlist (id, name, member_id, status, updated_at)
@@ -223,7 +226,11 @@ class WishlistDetailQueryIntegrationTest {
 		insertItem(503, 44, 32);
 
 		assertThat(membership(OWNER_ID, 31L, WISHLIST_ID))
+			.isEqualTo(new WishlistResponseDto.Membership(false, false, true));
+		assertThat(membership(OWNER_ID, 33L, WISHLIST_ID))
 			.isEqualTo(new WishlistResponseDto.Membership(true, true, true));
+		assertThat(membership(OWNER_ID, 33L, null))
+			.isEqualTo(new WishlistResponseDto.Membership(true, null, false));
 		assertThat(membership(OWNER_ID, 32L, WISHLIST_ID))
 			.isEqualTo(new WishlistResponseDto.Membership(false, false, true));
 		assertThat(membership(OWNER_ID, 32L, OTHER_WISHLIST_ID))
@@ -231,7 +238,7 @@ class WishlistDetailQueryIntegrationTest {
 		assertThat(membership(OWNER_ID, 32L, 44L))
 			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 		assertThat(membership(OWNER_ID, 31L, null))
-			.isEqualTo(new WishlistResponseDto.Membership(true, null, false));
+			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 		assertThat(membership(999L, 31L, WISHLIST_ID))
 			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 		assertThat(membership(OWNER_ID, 999L, 999L))

@@ -247,7 +247,8 @@ class WishlistMutationIntegrationTest {
 			return "deleted";
 		}));
 
-		assertThat(outcomes).contains("deleted").allMatch(outcome -> List.of("renamed", "deleted", "W001").contains(outcome));
+		assertThat(outcomes).contains("deleted")
+			.allMatch(outcome -> List.of("renamed", "deleted", "W001").contains(outcome));
 		assertThat(jdbc.queryForObject("SELECT status FROM wishlist WHERE id = ?", String.class, wishlistId))
 			.isEqualTo("DELETED");
 		assertThatThrownBy(() -> service.updateWishlist(wishlistId, "다시", 10L)).isInstanceOfSatisfying(
@@ -282,7 +283,8 @@ class WishlistMutationIntegrationTest {
 
 		assertThat(outcomes).contains("deleted");
 		List<Long> remaining = jdbc.queryForList(
-			"SELECT id FROM wishlist_accommodation WHERE wishlist_id = ? AND accommodation_id = 101", Long.class, wishlistId);
+			"SELECT id FROM wishlist_accommodation WHERE wishlist_id = ? AND accommodation_id = 101", Long.class,
+			wishlistId);
 		if (outcomes.contains("W004")) {
 			assertThat(remaining).isEmpty();
 		} else {
@@ -304,7 +306,8 @@ class WishlistMutationIntegrationTest {
 			return "deleted";
 		}));
 
-		assertThat(outcomes).contains("deleted").allMatch(outcome -> List.of("updated", "deleted", "W003").contains(outcome));
+		assertThat(outcomes).contains("deleted")
+			.allMatch(outcome -> List.of("updated", "deleted", "W003").contains(outcome));
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation WHERE id = ?", Long.class,
 			membershipId)).isZero();
 	}
@@ -322,7 +325,8 @@ class WishlistMutationIntegrationTest {
 			return "deleted";
 		}));
 
-		assertThat(outcomes).contains("deleted").allMatch(outcome -> List.of("updated", "deleted", "W003").contains(outcome));
+		assertThat(outcomes).contains("deleted")
+			.allMatch(outcome -> List.of("updated", "deleted", "W003").contains(outcome));
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation", Long.class)).isZero();
 	}
 

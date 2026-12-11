@@ -1,7 +1,9 @@
 package kr.kro.airbob.core.domain.wishlist;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -10,7 +12,9 @@ import org.springframework.stereotype.Component;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationWishlistReader;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistAccommodationRepository;
+import kr.kro.airbob.core.domain.wishlist.repository.WishlistAccommodationRepository.ThumbnailProjection;
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistRepository;
+import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistAccommodationOwnerProjection;
 import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistDetailHeaderProjection;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -42,17 +46,22 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 		return wishlist;
 	}
 
-	/** 부모 위시리스트, 저장된 숙소 순서로 잠금 */
+	/**
+	 * 부모 위시리스트, 저장된 숙소 순서로 잠금
+	 * 없거나 지운 연결(삭제된 목록의 연결 포함)은 404(W003), 다른 회원의 연결은 403(W005)
+	 * 앞선 소유 조회가 만든 RR 스냅샷 대신 잠금 대기 뒤의 현재 목록·연결을 다시 확인
+	 */
 	public WishlistAccommodation readOwnedAccommodationForUpdate(Long wishlistAccommodationId, Long memberId) {
-		Long wishlistId = wishlistAccommodationRepository
-			.findWishlistIdByIdAndMemberId(wishlistAccommodationId, memberId)
-			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
-		wishlistRepository.findByIdAndStatusForUpdate(wishlistId, WishlistStatus.ACTIVE)
-			.filter(wishlist -> wishlist.getMember().getId().equals(memberId))
-			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
-		// 앞선 ID 조회가 만든 RR 스냅샷 대신 잠금 대기 후의 현재 연결을 다시 확인한다.
+		WishlistAccommodationOwnerProjection owner = wishlistAccommodationRepository
+			.findOwnerById(wishlistAccommodationId)
+			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND));
+		if (!memberId.equals(owner.memberId())) {
+			throw new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED);
+		}
+		wishlistRepository.findByIdAndStatusForUpdate(owner.wishlistId(), WishlistStatus.ACTIVE)
+			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND));
 		return wishlistAccommodationRepository.findByIdForUpdate(wishlistAccommodationId)
-			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
+			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND));
 	}
 
 	/** 잠금 없이 소유를 확인한 회원의 활성 위시리스트 이름 */
@@ -69,16 +78,25 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 	/**
 	 * accommodationId는 선택
 	 * 주면 요약마다 그 숙소의 저장 여부 포함
+	 * 표지는 페이지의 목록 ID로 한 번 더 조회해 채움
 	 */
 	public Slice<WishlistSummary> readSummaries(Long memberId, Long accommodationId,
 		CursorRequest.CursorPageRequest page) {
-		return wishlistRepository.findSummariesByMemberIdAndStatusWithCursor(
+		Slice<WishlistSummary> summaries = wishlistRepository.findSummariesByMemberIdAndStatusWithCursor(
 			memberId,
 			WishlistStatus.ACTIVE,
 			page.lastId(),
 			page.lastCreatedAt(),
 			accommodationId,
 			PageRequest.of(0, page.size()));
+		if (summaries.isEmpty()) {
+			return summaries;
+		}
+		Map<Long, String> thumbnails = wishlistAccommodationRepository
+			.findThumbnails(summaries.map(WishlistSummary::id).getContent()).stream()
+			.filter(thumbnail -> thumbnail.getThumbnailUrl() != null)
+			.collect(Collectors.toMap(ThumbnailProjection::getWishlistId, ThumbnailProjection::getThumbnailUrl));
+		return summaries.map(summary -> summary.withThumbnailImageUrl(thumbnails.get(summary.id())));
 	}
 
 	public Slice<WishlistAccommodationItem> readPublishedAccommodations(Long wishlistId,
