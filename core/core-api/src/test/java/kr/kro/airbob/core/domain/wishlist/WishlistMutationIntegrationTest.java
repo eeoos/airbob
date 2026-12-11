@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -29,6 +30,7 @@ import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.member.MemberReader;
+import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -64,11 +66,12 @@ class WishlistMutationIntegrationTest {
 		for (int id = 101; id <= 110; id++) {
 			jdbc.update(
 				"""
-					INSERT INTO accommodation (id, member_id, name, accommodation_uid, status, base_price,
+					INSERT INTO accommodation (id, member_id, name, thumbnail_url, accommodation_uid, status, base_price,
 						check_in_time, check_out_time, created_at, updated_at)
-					VALUES (?, 20, '테스트 숙소', UUID_TO_BIN(UUID()), 'PUBLISHED', 100000, '15:00:00', '11:00:00', NOW(6), NOW(6))
+					VALUES (?, 20, '테스트 숙소', CONCAT('/p', ?, '.jpg'), UUID_TO_BIN(UUID()), 'PUBLISHED', 100000,
+						'15:00:00', '11:00:00', NOW(6), NOW(6))
 					""",
-				id);
+				id, id);
 		}
 		wishlistId = service.createWishlist("여름 여행", 10L);
 	}
@@ -91,7 +94,7 @@ class WishlistMutationIntegrationTest {
 		assertThatThrownBy(() -> service.deleteWishlistAccommodation(membershipId, 10L))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
-					.isEqualTo(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED));
+					.isEqualTo(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND));
 		assertAggregate();
 		add(102);
 		service.deleteWishlist(wishlistId, 10L);
@@ -153,8 +156,9 @@ class WishlistMutationIntegrationTest {
 			service.deleteWishlistAccommodation(membershipId, 10L);
 			return "deleted";
 		}));
-		assertThat(outcomes).containsOnly("deleted", "W005");
+		assertThat(outcomes).containsOnly("deleted", "W003");
 		assertThat(outcomes.stream().filter("deleted"::equals)).hasSize(1);
+		assertThat(summary().accommodationCount()).isEqualTo(1);
 		assertAggregate();
 	}
 
@@ -223,21 +227,165 @@ class WishlistMutationIntegrationTest {
 		assertAggregate();
 	}
 
+	@Test
+	@DisplayName("같은 이름의 목록 생성 두 건이 동시에 와도 둘 다 성공해 서로 다른 목록이 생긴다")
+	void concurrentCreationsWithSameNameBothSucceed() throws Exception {
+		var outcomes = concurrently(Collections.nCopies(2, () -> "created " + service.createWishlist("서울 여행", 10L)));
+
+		assertThat(outcomes).allMatch(outcome -> outcome.startsWith("created ")).doesNotHaveDuplicates();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist WHERE name = '서울 여행'", Long.class)).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("이름 변경과 목록 삭제가 겹쳐도 삭제된 목록이 되살아나지 않는다")
+	void renameRacingWithDeleteKeepsTheListDeleted() throws Exception {
+		var outcomes = concurrently(List.of(() -> {
+			service.updateWishlist(wishlistId, "바꾼 이름", 10L);
+			return "renamed";
+		}, () -> {
+			service.deleteWishlist(wishlistId, 10L);
+			return "deleted";
+		}));
+
+		assertThat(outcomes).contains("deleted").allMatch(outcome -> List.of("renamed", "deleted", "W001").contains(outcome));
+		assertThat(jdbc.queryForObject("SELECT status FROM wishlist WHERE id = ?", String.class, wishlistId))
+			.isEqualTo("DELETED");
+		assertThatThrownBy(() -> service.updateWishlist(wishlistId, "다시", 10L)).isInstanceOfSatisfying(
+			CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
+	}
+
+	@Test
+	@DisplayName("같은 목록을 동시에 여러 번 지우면 하나만 성공하고 나머지는 404(W001)다")
+	void concurrentListDeletesHaveOneSuccess() throws Exception {
+		add(101);
+
+		var outcomes = concurrently(Collections.nCopies(6, () -> {
+			service.deleteWishlist(wishlistId, 10L);
+			return "deleted";
+		}));
+
+		assertThat(outcomes).containsOnly("deleted", "W001");
+		assertThat(outcomes.stream().filter("deleted"::equals)).hasSize(1);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation", Long.class)).isZero();
+	}
+
+	@Test
+	@DisplayName("같은 숙소의 연결 삭제와 재추가가 겹쳐도 결과가 응답과 맞는다")
+	void removeRacingWithReaddMatchesResponses() throws Exception {
+		long membershipId = add(101);
+
+		var outcomes = concurrently(List.of(() -> {
+			service.deleteWishlistAccommodation(membershipId, 10L);
+			return "deleted";
+		}, () -> "added " + add(101)));
+
+		assertThat(outcomes).contains("deleted");
+		List<Long> remaining = jdbc.queryForList(
+			"SELECT id FROM wishlist_accommodation WHERE wishlist_id = ? AND accommodation_id = 101", Long.class, wishlistId);
+		if (outcomes.contains("W004")) {
+			assertThat(remaining).isEmpty();
+		} else {
+			assertThat(remaining).hasSize(1).doesNotContain(membershipId);
+		}
+		assertAggregate();
+	}
+
+	@Test
+	@DisplayName("메모 변경과 연결 삭제가 겹쳐도 삭제된 연결이 되살아나지 않는다")
+	void memoRacingWithRemoveKeepsTheLinkRemoved() throws Exception {
+		long membershipId = add(101);
+
+		var outcomes = concurrently(List.of(() -> {
+			service.updateWishlistAccommodation(membershipId, "창가", 10L);
+			return "updated";
+		}, () -> {
+			service.deleteWishlistAccommodation(membershipId, 10L);
+			return "deleted";
+		}));
+
+		assertThat(outcomes).contains("deleted").allMatch(outcome -> List.of("updated", "deleted", "W003").contains(outcome));
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation WHERE id = ?", Long.class,
+			membershipId)).isZero();
+	}
+
+	@Test
+	@DisplayName("메모 변경과 연결이 속한 목록의 삭제가 겹쳐도 연결이 되살아나지 않는다")
+	void memoRacingWithListDeleteKeepsTheLinkRemoved() throws Exception {
+		long membershipId = add(101);
+
+		var outcomes = concurrently(List.of(() -> {
+			service.updateWishlistAccommodation(membershipId, "창가", 10L);
+			return "updated";
+		}, () -> {
+			service.deleteWishlist(wishlistId, 10L);
+			return "deleted";
+		}));
+
+		assertThat(outcomes).contains("deleted").allMatch(outcome -> List.of("updated", "deleted", "W003").contains(outcome));
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation", Long.class)).isZero();
+	}
+
+	@Test
+	@DisplayName("대표 삭제와 새 숙소 추가가 겹쳐도 표지는 남은 숙소 중 최신이다")
+	void representativeRemoveRacingWithAddKeepsTheLatest() throws Exception {
+		add(101);
+		long representative = add(102);
+
+		concurrently(List.of(() -> {
+			service.deleteWishlistAccommodation(representative, 10L);
+			return "deleted";
+		}, () -> "added " + add(103)));
+
+		assertThat(summary().thumbnailImageUrl()).isEqualTo("/p103.jpg");
+		assertAggregate();
+	}
+
+	@Test
+	@DisplayName("대표를 포함한 두 연결을 동시에 지워도 표지와 숙소 수가 남은 숙소와 맞다")
+	void removingRepresentativeAndAnotherKeepsTheSurvivor() throws Exception {
+		add(101);
+		long second = add(102);
+		long representative = add(103);
+
+		concurrently(List.of(() -> {
+			service.deleteWishlistAccommodation(representative, 10L);
+			return "deleted";
+		}, () -> {
+			service.deleteWishlistAccommodation(second, 10L);
+			return "deleted";
+		}));
+
+		assertThat(summary().thumbnailImageUrl()).isEqualTo("/p101.jpg");
+		assertThat(summary().accommodationCount()).isEqualTo(1);
+	}
+
 	private long add(long accommodationId) {
 		return service.createWishlistAccommodation(wishlistId, accommodationId, 10L);
 	}
 
+	private WishlistSummary summary() {
+		return service.getWishlists(CursorRequest.CursorPageRequest.builder().size(20).build(), 10L, null)
+			.wishlists().stream()
+			.filter(item -> item.id().equals(wishlistId))
+			.findFirst()
+			.orElseThrow();
+	}
+
+	/** 목록 조회의 숙소 수·표지가 실제 남은 연결(게시된 숙소, 최신, 사진 있음)과 맞음 */
 	private void assertAggregate() {
-		long actualCount = jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation WHERE wishlist_id = ?",
-			Long.class, wishlistId);
-		var aggregate = jdbc.queryForMap(
-			"SELECT accommodation_count, representative_accommodation_id FROM wishlist WHERE id = ?", wishlistId);
-		assertThat(((Number)aggregate.get("accommodation_count")).longValue()).isEqualTo(actualCount);
-		var latest = jdbc.queryForList(
-			"SELECT accommodation_id FROM wishlist_accommodation WHERE wishlist_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-			Long.class, wishlistId);
-		assertThat(aggregate.get("representative_accommodation_id"))
-			.isEqualTo(latest.isEmpty() ? null : latest.getFirst());
+		long actualCount = jdbc.queryForObject("""
+			SELECT COUNT(*) FROM wishlist_accommodation wa JOIN accommodation a ON a.id = wa.accommodation_id
+			WHERE wa.wishlist_id = ? AND a.status = 'PUBLISHED'
+			""", Long.class, wishlistId);
+		var latest = jdbc.queryForList("""
+			SELECT a.thumbnail_url FROM wishlist_accommodation wa JOIN accommodation a ON a.id = wa.accommodation_id
+			WHERE wa.wishlist_id = ? AND a.status = 'PUBLISHED' AND a.thumbnail_url IS NOT NULL
+			ORDER BY wa.created_at DESC, wa.id DESC LIMIT 1
+			""", String.class, wishlistId);
+		WishlistSummary summary = summary();
+		assertThat(summary.accommodationCount().longValue()).isEqualTo(actualCount);
+		assertThat(summary.thumbnailImageUrl()).isEqualTo(latest.isEmpty() ? null : latest.getFirst());
 	}
 
 	private List<String> concurrently(List<Callable<String>> actions) throws Exception {
