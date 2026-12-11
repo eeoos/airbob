@@ -42,12 +42,12 @@ public class WishlistAccommodationResponseDto {
 		AccommodationResponseDto.AccommodationBasicInfo accommodation,
 		AddressResponseDto.AddressSummaryInfo addressSummary,
 		AccommodationResponseDto.ReviewSummary reviewSummary,
-		Boolean isInWishlist) {
+		boolean isInWishlist) {
 		public static WishlistAccommodationInfo from(WishlistAccommodationItem item) {
 			return new WishlistAccommodationInfo(
 				item.wishlistAccommodationId(),
 				item.memo(),
-				item.createdAt() == null ? null : item.createdAt().toInstant(ZoneOffset.UTC),
+				item.createdAt().toInstant(ZoneOffset.UTC),
 				new AccommodationResponseDto.AccommodationBasicInfo(
 					item.accommodationId(), item.accommodationName(), item.thumbnailUrl()),
 				new AddressResponseDto.AddressSummaryInfo(item.country(), item.state(), item.city(), item.district()),

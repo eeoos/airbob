@@ -220,6 +220,12 @@ abstract class WishlistApiScenarioSupport extends ContainerContextTest {
 			return body.at("/error/code").asString();
 		}
 
+		List<String> reasons() {
+			return StreamSupport.stream(body.at("/error/data").spliterator(), false)
+				.map(error -> error.get("reason").asString())
+				.toList();
+		}
+
 		long successId() {
 			if (status < 200 || status >= 300) {
 				throw new AssertionError("성공 응답이 아님: " + status + " " + body);

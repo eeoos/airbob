@@ -76,6 +76,6 @@ public class WishlistController {
 		Long memberId) {
 		WishlistSummaryPage page = wishlistService.getWishlists(request, memberId, accommodationId);
 		return ApiResponse.success(
-			WishlistResponseDto.WishlistInfos.from(page, accommodationId != null));
+			WishlistResponseDto.WishlistInfos.of(page, accommodationId != null));
 	}
 }

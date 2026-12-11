@@ -40,7 +40,7 @@ public enum ErrorType {
 	MEMBER_ROLE_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, ErrorCode.M007, "자신의 관리자 권한은 회수할 수 없습니다.", LogLevel.INFO),
 
 	// 숙소
-	ACCOMMODATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.A001, "존재하지 않거나 삭제된 숙소입니다.", LogLevel.INFO),
+	ACCOMMODATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.A001, "찾을 수 없거나 공개되지 않은 숙소입니다.", LogLevel.INFO),
 	ACCOMMODATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.A002, "숙소에 대한 접근 권한이 없습니다.", LogLevel.INFO),
 	ACCOMMODATION_NOT_PUBLISHED(HttpStatus.BAD_REQUEST, ErrorCode.A003, "게시된 상태의 숙소만 미게시할 수 있습니다.", LogLevel.INFO),
 	ACCOMMODATION_INVALID_TYPE(HttpStatus.BAD_REQUEST, ErrorCode.A004, "숙소 유형 코드가 유효하지 않습니다.", LogLevel.INFO),
@@ -112,10 +112,10 @@ public enum ErrorType {
 		LogLevel.WARN),
 
 	// 위시리스트
-	WISHLIST_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.W001, "존재하지 않는 위시리스트입니다.", LogLevel.INFO),
+	WISHLIST_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.W001, "위시리스트를 찾을 수 없습니다.", LogLevel.INFO),
 	WISHLIST_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.W002, "위시리스트에 대한 접근 권한이 없습니다.", LogLevel.INFO),
-	WISHLIST_ACCOMMODATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.W003, "존재하지 않는 위시리스트 항목입니다.", LogLevel.INFO),
-	WISHLIST_ACCOMMODATION_DUPLICATE(HttpStatus.CONFLICT, ErrorCode.W004, "이미 위시리스트에 추가된 숙소입니다.", LogLevel.INFO),
+	WISHLIST_ACCOMMODATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.W003, "저장한 숙소를 찾을 수 없습니다.", LogLevel.INFO),
+	WISHLIST_ACCOMMODATION_DUPLICATE(HttpStatus.CONFLICT, ErrorCode.W004, "이미 이 위시리스트에 저장한 숙소입니다.", LogLevel.INFO),
 	WISHLIST_ACCOMMODATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.W005, "위시리스트 항목에 대한 접근 권한이 없습니다.",
 		LogLevel.INFO),
 

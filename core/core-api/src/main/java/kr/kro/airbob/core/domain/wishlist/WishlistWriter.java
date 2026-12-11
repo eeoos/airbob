@@ -1,7 +1,5 @@
 package kr.kro.airbob.core.domain.wishlist;
 
-import java.util.List;
-
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
@@ -14,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 위시리스트 쓰기 Implement 컴포넌트
- * 호출자는 {@link WishlistReader}로 잠근 위시리스트를 넘김
+ * 목록 삭제·숙소 추가는 {@link WishlistReader}로 잠근 위시리스트, 숙소 제거는 부모 목록·연결 순서로 잠근 연결을 받음
  * 숙소 수와 표지는 조회할 때 계산하므로 저장하지 않음
  */
 @Component
@@ -31,11 +29,9 @@ public class WishlistWriter {
 			.build());
 	}
 
-	/** 저장된 숙소를 한 번에 지우고 위시리스트를 삭제 상태로 표시 */
+	/** 저장된 숙소 연결을 읽지 않고 DELETE 한 번으로 지운 뒤 위시리스트를 삭제 상태로 표시 */
 	public void delete(Wishlist wishlist) {
-		List<WishlistAccommodation> wishlistAccommodations = wishlistAccommodationRepository
-			.findAllByWishlistId(wishlist.getId());
-		wishlistAccommodationRepository.deleteAllInBatch(wishlistAccommodations);
+		wishlistAccommodationRepository.deleteAllByWishlistId(wishlist.getId());
 		wishlist.delete();
 	}
 

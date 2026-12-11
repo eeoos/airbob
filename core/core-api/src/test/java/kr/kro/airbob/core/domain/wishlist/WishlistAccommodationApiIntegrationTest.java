@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationWishlistReader;
+import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
 import tools.jackson.databind.JsonNode;
 
 @DisplayName("위시리스트 숙소 API 명세 시나리오(HTTP·MySQL)")
@@ -21,6 +22,8 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 
 	@Autowired
 	private AccommodationWishlistReader accommodationWishlistReader;
+	@Autowired
+	private SearchWishlistReader searchWishlistReader;
 
 	private JsonNode state(long memberId, String query) {
 		return membership(memberId, query).data();
@@ -90,20 +93,58 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		}
 
 		@Test
-		@DisplayName("저장 여부·목록의 포함 여부·최근 본 숙소의 표시가 추가와 삭제 직후 같다")
-		void keepsSavedFlagsConsistent() {
+		@DisplayName("추가·게시 중단·재게시·목록 삭제·연결 삭제를 거치는 동안 저장 표시를 계산하는 모든 쿼리가 같은 답을 낸다")
+		void keepsSavedFlagsConsistentAcrossQueries() {
 			insertPublished(101);
-			long wishlistId = createWishlist(OWNER, "여행");
+			long first = createWishlist(OWNER, "여행");
+			long second = createWishlist(OWNER, "출장");
+			assertSavedIn(first, false);
+			assertSavedAnywhere(false);
 
-			long linkId = add(OWNER, wishlistId, 101);
-			assertThat(state(OWNER, "?accommodationId=101").get("is_in_any_wishlist").asBoolean()).isTrue();
-			assertThat(summary(OWNER, wishlistId, "&accommodationId=101").get("is_contained").asBoolean()).isTrue();
-			assertThat(isInWishlistAfterViewing(OWNER, 101)).isTrue();
+			add(OWNER, first, 101);
+			long secondLink = add(OWNER, second, 101);
+			assertSavedIn(first, true);
+			assertSavedIn(second, true);
+			assertSavedAnywhere(true);
 
-			remove(OWNER, linkId);
-			assertThat(state(OWNER, "?accommodationId=101").get("is_in_any_wishlist").asBoolean()).isFalse();
-			assertThat(summary(OWNER, wishlistId, "&accommodationId=101").get("is_contained").asBoolean()).isFalse();
-			assertThat(isInWishlistAfterViewing(OWNER, 101)).isFalse();
+			changeStatus(101, "UNPUBLISHED");
+			assertSavedIn(first, false);
+			assertSavedIn(second, false);
+			assertSavedAnywhere(false);
+
+			changeStatus(101, "PUBLISHED");
+			assertSavedIn(first, true);
+			assertSavedIn(second, true);
+			assertSavedAnywhere(true);
+
+			delete(OWNER, WISHLISTS + "/" + first);
+			assertThat(state(OWNER, "?accommodationId=101&wishlistId=" + first).get("target_wishlist_found")
+				.asBoolean()).isFalse();
+			assertSavedIn(second, true);
+			assertSavedAnywhere(true);
+
+			remove(OWNER, secondLink);
+			assertSavedIn(second, false);
+			assertSavedAnywhere(false);
+		}
+
+		/** 목록 하나의 숙소 수·포함 여부·표지, 저장 여부 API의 지정 목록 값, 상세 항목과 숙소 101 저장 여부의 일치 단언 */
+		private void assertSavedIn(long wishlistId, boolean saved) {
+			JsonNode summary = summary(OWNER, wishlistId, "&accommodationId=101");
+			assertThat(summary.get("wishlist_item_count").asLong()).isEqualTo(saved ? 1 : 0);
+			assertThat(summary.get("is_contained").asBoolean()).isEqualTo(saved);
+			assertThat(summary.get("thumbnail_image_url").isNull()).isEqualTo(!saved);
+			assertThat(state(OWNER, "?accommodationId=101&wishlistId=" + wishlistId).get("target_wishlist_contains")
+				.asBoolean()).isEqualTo(saved);
+			assertThat(detailIds(OWNER, wishlistId)).hasSize(saved ? 1 : 0);
+		}
+
+		/** 저장 여부 API의 전체 값, 숙소 상세 포트, 검색·최근 본 숙소 일괄 포트와 숙소 101 저장 여부의 일치 단언 */
+		private void assertSavedAnywhere(boolean saved) {
+			assertThat(state(OWNER, "?accommodationId=101").get("is_in_any_wishlist").asBoolean()).isEqualTo(saved);
+			assertThat(accommodationWishlistReader.isInWishlist(101L, OWNER)).isEqualTo(saved);
+			assertThat(searchWishlistReader.readWishlistedAccommodationIds(OWNER, List.of(101L)).contains(101L))
+				.isEqualTo(saved);
 		}
 
 		@Test

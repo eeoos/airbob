@@ -57,7 +57,7 @@ public class WishlistAccommodationRepositoryImpl implements WishlistAccommodatio
 		List<WishlistAccommodationItem> content = query.where(
 			wishlistAccommodation.wishlist.id.eq(wishlistId),
 			accommodation.status.eq(AccommodationStatus.PUBLISHED),
-			cursorCondition(lastId, lastCreatedAt))
+			toCursorCondition(lastId, lastCreatedAt))
 			.orderBy(wishlistAccommodation.createdAt.desc(), wishlistAccommodation.id.desc())
 			.limit(pageable.getPageSize() + 1)
 			.fetch();
@@ -88,7 +88,7 @@ public class WishlistAccommodationRepositoryImpl implements WishlistAccommodatio
 		return new HashSet<>(result);
 	}
 
-	private BooleanExpression cursorCondition(Long lastId, LocalDateTime lastCreatedAt) {
+	private BooleanExpression toCursorCondition(Long lastId, LocalDateTime lastCreatedAt) {
 		if (lastId == null || lastCreatedAt == null) {
 			return null;
 		}

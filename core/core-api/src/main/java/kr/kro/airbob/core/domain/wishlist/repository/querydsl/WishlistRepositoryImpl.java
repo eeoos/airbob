@@ -39,7 +39,8 @@ public class WishlistRepositoryImpl implements WishlistRepositoryCustom {
 			.select(new QWishlistSummary(wishlist.id, wishlist.name, wishlist.createdAt, selectPublishedCount(),
 				Expressions.nullExpression(String.class), selectPublishedLinkId(accommodationId)))
 			.from(wishlist)
-			.where(wishlist.member.id.eq(memberId), wishlist.status.eq(status), cursorCondition(lastId, lastCreatedAt))
+			.where(wishlist.member.id.eq(memberId), wishlist.status.eq(status),
+				toCursorCondition(lastId, lastCreatedAt))
 			.orderBy(wishlist.createdAt.desc(), wishlist.id.desc())
 			.limit(pageable.getPageSize() + 1)
 			.fetch();
@@ -75,11 +76,11 @@ public class WishlistRepositoryImpl implements WishlistRepositoryCustom {
 				savedAccommodation.status.eq(AccommodationStatus.PUBLISHED));
 	}
 
-	private BooleanExpression cursorCondition(Long lastId, LocalDateTime lastCreatedAt) {
+	private BooleanExpression toCursorCondition(Long lastId, LocalDateTime lastCreatedAt) {
 		if (lastId == null || lastCreatedAt == null) {
-			return null; // 첫 페이지 조회 시 커서 조건 X
+			return null; // 첫 페이지는 커서 조건 없음
 		}
-		// createdAt < lastCreatedAt OR (createdAt = lastCreatedAt AND id < lastId)
+		// 커서보다 먼저 생성됐거나, 같은 시각이면 ID가 작은 목록
 		return wishlist.createdAt.lt(lastCreatedAt)
 			.or(wishlist.createdAt.eq(lastCreatedAt)
 				.and(wishlist.id.lt(lastId)));

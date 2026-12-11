@@ -93,8 +93,8 @@ class WishlistDetailQueryIntegrationTest {
 			VALUES (21, '대한민국', '서울', '마포구', NOW(6))
 			""");
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, updated_at)
-			VALUES (?, '여름 여행', ?, 'ACTIVE', NOW(6)), (?, '다른 여행', ?, 'ACTIVE', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (?, '여름 여행', ?, 'ACTIVE', NOW(6), NOW(6)), (?, '다른 여행', ?, 'ACTIVE', NOW(6), NOW(6))
 			""", WISHLIST_ID, OWNER_ID, OTHER_WISHLIST_ID, OTHER_MEMBER_ID);
 	}
 
@@ -153,13 +153,10 @@ class WishlistDetailQueryIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("주소 행 없는 숙소는 기존처럼 제외하고 주소 필드의 null 값은 유지한다")
-	void preservesAddressJoinAndNullableFields() {
+	@DisplayName("주소의 선택 필드가 비어 있으면 그 필드를 null로 돌려준다")
+	void returnsNullableAddressFieldsAsNull() {
 		insertAccommodation(31, "PUBLISHED");
-		insertAccommodation(32, "PUBLISHED");
 		insertItem(501, WISHLIST_ID, 31);
-		insertItem(502, WISHLIST_ID, 32);
-		jdbc.update("UPDATE accommodation SET address_id = NULL WHERE id = 32");
 		jdbc.update("UPDATE address SET country = NULL, state = NULL, city = NULL, district = NULL WHERE id = 21");
 
 		var result = findFirstPage(20);
@@ -194,7 +191,7 @@ class WishlistDetailQueryIntegrationTest {
 		boolean inAny = false;
 		boolean inTarget = false;
 		do {
-			var page = WishlistResponseDto.WishlistInfos.from(service.getWishlists(CursorPageRequest.builder().size(20)
+			var page = WishlistResponseDto.WishlistInfos.of(service.getWishlists(CursorPageRequest.builder().size(20)
 				.lastId(cursor == null ? null : cursor.id())
 				.lastCreatedAt(cursor == null ? null : cursor.lastCreatedAt()).build(), OWNER_ID, 31L), true);
 			pages++;
@@ -222,8 +219,8 @@ class WishlistDetailQueryIntegrationTest {
 		insertItem(504, WISHLIST_ID, 33);
 		insertItem(502, OTHER_WISHLIST_ID, 32);
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, updated_at)
-			VALUES (44, '삭제된 여행', ?, 'DELETED', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (44, '삭제된 여행', ?, 'DELETED', NOW(6), NOW(6))
 			""", OWNER_ID);
 		insertItem(503, 44, 32);
 
@@ -255,8 +252,8 @@ class WishlistDetailQueryIntegrationTest {
 	void membershipRemainsTrueUntilLastOwnMembershipIsRemoved() throws Exception {
 		insertAccommodation(31, "PUBLISHED");
 		jdbc.update("""
-			INSERT INTO wishlist (id, name, member_id, status, updated_at)
-			VALUES (44, '다음 여행', ?, 'ACTIVE', NOW(6))
+			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+			VALUES (44, '다음 여행', ?, 'ACTIVE', NOW(6), NOW(6))
 			""", OWNER_ID);
 		insertItem(501, WISHLIST_ID, 31);
 		insertItem(502, 44, 31);

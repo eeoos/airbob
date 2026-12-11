@@ -70,11 +70,10 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 
 	@ParameterizedTest
 	@ValueSource(ints = {0, 3, 1000})
-	@DisplayName("위시리스트를 soft delete하고 대상 연결만 최대 한 번의 DELETE로 제거한다")
+	@DisplayName("위시리스트를 soft delete하고 연결을 읽지 않고 대상 연결만 한 번의 DELETE로 제거한다")
 	void deletesOnlyTargetMemberships(int size) {
 		Fixture fixture = createFixture(size);
 		Map<String, Object> control = wishlistSnapshot(fixture.controlWishlistId());
-		Map<String, Object> target = wishlistSnapshot(fixture.targetWishlistId());
 		QueryCountContext context = new QueryCountContext("DELETE", "/api/v1/wishlists/{id}");
 		QueryCountContextHolder.initContext(context);
 		try {
@@ -82,14 +81,11 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 		} finally {
 			QueryCountContextHolder.clear();
 		}
-		assertThat(context.snapshot().countOf(SqlQueryType.SELECT)).isEqualTo(2);
-		assertThat(context.snapshot().countOf(SqlQueryType.DELETE)).isEqualTo(size == 0 ? 0 : 1);
+		assertThat(context.snapshot().countOf(SqlQueryType.SELECT)).isEqualTo(1);
+		assertThat(context.snapshot().countOf(SqlQueryType.DELETE)).isEqualTo(1);
 		assertThat(context.snapshot().countOf(SqlQueryType.UPDATE)).isEqualTo(1);
 		Map<String, Object> deleted = wishlistSnapshot(fixture.targetWishlistId());
 		assertThat(deleted.get("status")).isEqualTo("DELETED");
-		assertThat(deleted.get("accommodation_count")).isEqualTo(target.get("accommodation_count"));
-		assertThat(deleted.get("representative_accommodation_id"))
-			.isEqualTo(target.get("representative_accommodation_id"));
 		assertThat(deleted.get("updated_by")).isEqualTo(ownerId);
 		assertThat(membershipCount(fixture.targetWishlistId())).isZero();
 		assertThat(wishlistSnapshot(fixture.controlWishlistId())).isEqualTo(control);
@@ -141,8 +137,8 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 				VALUES (?, 'wishlist-test', UUID_TO_BIN(UUID()), 'DRAFT', 'UTC', '15:00:00', '11:00:00', NOW(6), NOW(6))
 				""", ownerId));
 		}
-		long target = insertWishlist("target", size, size == 0 ? null : accommodations.getLast());
-		long control = insertWishlist("control", 1, accommodations.getFirst());
+		long target = insertWishlist("target");
+		long control = insertWishlist("control");
 		for (int i = 0; i < size; i++) {
 			insertMembership(target, accommodations.get(i));
 		}
@@ -150,12 +146,11 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 		return new Fixture(target, control);
 	}
 
-	private long insertWishlist(String name, int count, Long representativeId) {
+	private long insertWishlist(String name) {
 		return insert("""
-			INSERT INTO wishlist (name, member_id, status, accommodation_count, representative_accommodation_id,
-			  created_at, updated_at, created_by, updated_by)
-			VALUES (?, ?, 'ACTIVE', ?, ?, NOW(6), NOW(6), ?, ?)
-			""", name, ownerId, count, representativeId, ownerId, ownerId);
+			INSERT INTO wishlist (name, member_id, status, created_at, updated_at, created_by, updated_by)
+			VALUES (?, ?, 'ACTIVE', NOW(6), NOW(6), ?, ?)
+			""", name, ownerId, ownerId, ownerId);
 	}
 
 	private void insertMembership(long wishlistId, long accommodationId) {

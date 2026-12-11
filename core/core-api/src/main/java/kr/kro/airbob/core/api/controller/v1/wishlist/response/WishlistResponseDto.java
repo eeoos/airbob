@@ -33,14 +33,16 @@ public class WishlistResponseDto {
 		}
 	}
 
-	@Builder
 	public record WishlistInfos(
 		List<WishlistInfo> wishlists,
 		CursorResponse.PageInfo pageInfo) {
-		/** selection: 요청이 accommodationId를 지정했는지. 지정하지 않으면 isContained는 null이다. */
-		public static WishlistInfos from(WishlistSummaryPage page, boolean selection) {
+		/**
+		 * accommodationIdRequested는 요청의 accommodationId 지정 여부
+		 * 지정하지 않으면 isContained는 null
+		 */
+		public static WishlistInfos of(WishlistSummaryPage page, boolean accommodationIdRequested) {
 			return new WishlistInfos(
-				page.wishlists().stream().map(summary -> WishlistInfo.from(summary, selection)).toList(),
+				page.wishlists().stream().map(summary -> WishlistInfo.of(summary, accommodationIdRequested)).toList(),
 				page.pageInfo());
 		}
 	}
@@ -54,14 +56,14 @@ public class WishlistResponseDto {
 		String thumbnailImageUrl,
 		Boolean isContained,
 		Long wishlistAccommodationId) {
-		public static WishlistInfo from(WishlistSummary summary, boolean selection) {
+		public static WishlistInfo of(WishlistSummary summary, boolean accommodationIdRequested) {
 			return new WishlistInfo(
 				summary.id(),
 				summary.name(),
-				summary.createdAt() == null ? null : summary.createdAt().toInstant(ZoneOffset.UTC),
-				summary.accommodationCount().longValue(),
+				summary.createdAt().toInstant(ZoneOffset.UTC),
+				summary.accommodationCount(),
 				summary.thumbnailImageUrl(),
-				selection ? summary.wishlistAccommodationId() != null : null,
+				accommodationIdRequested ? summary.wishlistAccommodationId() != null : null,
 				summary.wishlistAccommodationId());
 		}
 	}
