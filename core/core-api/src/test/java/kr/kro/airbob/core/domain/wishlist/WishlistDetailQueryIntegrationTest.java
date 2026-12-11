@@ -68,6 +68,8 @@ class WishlistDetailQueryIntegrationTest {
 	@Autowired
 	private WishlistService service;
 	@Autowired
+	private WishlistReader wishlistReader;
+	@Autowired
 	private JdbcTemplate jdbc;
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -237,6 +239,9 @@ class WishlistDetailQueryIntegrationTest {
 			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 		assertThat(membership(OWNER_ID, 32L, 44L))
 			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
+		// 숙소 상세의 찜 표시도 같은 기준(삭제된 목록에 남은 연결, 다른 회원의 연결은 제외)
+		assertThat(wishlistReader.isInWishlist(32L, OWNER_ID)).isFalse();
+		assertThat(wishlistReader.isInWishlist(33L, OWNER_ID)).isTrue();
 		assertThat(membership(OWNER_ID, 31L, null))
 			.isEqualTo(new WishlistResponseDto.Membership(false, null, false));
 		assertThat(membership(999L, 31L, WISHLIST_ID))
