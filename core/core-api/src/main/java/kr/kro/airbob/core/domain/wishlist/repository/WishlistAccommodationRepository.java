@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -94,7 +95,12 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 		@Param("wishlistIds")
 		Collection<Long> wishlistIds);
 
-	List<WishlistAccommodation> findAllByWishlistId(Long wishlistId);
+	/** 연결 엔티티를 읽지 않는 일괄 삭제, 호출자가 부모 위시리스트를 잠근 상태 */
+	@Modifying
+	@Query("delete from WishlistAccommodation wa where wa.wishlist.id = :wishlistId")
+	void deleteAllByWishlistId(
+		@Param("wishlistId")
+		Long wishlistId);
 
 	boolean existsByWishlistIdAndAccommodationId(Long wishlistId, Long accommodationId);
 

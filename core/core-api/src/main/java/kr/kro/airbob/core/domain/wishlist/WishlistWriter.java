@@ -1,7 +1,5 @@
 package kr.kro.airbob.core.domain.wishlist;
 
-import java.util.List;
-
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
@@ -31,11 +29,9 @@ public class WishlistWriter {
 			.build());
 	}
 
-	/** 저장된 숙소를 한 번에 지우고 위시리스트를 삭제 상태로 표시 */
+	/** 저장된 숙소 연결을 읽지 않고 DELETE 한 번으로 지운 뒤 위시리스트를 삭제 상태로 표시 */
 	public void delete(Wishlist wishlist) {
-		List<WishlistAccommodation> wishlistAccommodations = wishlistAccommodationRepository
-			.findAllByWishlistId(wishlist.getId());
-		wishlistAccommodationRepository.deleteAllInBatch(wishlistAccommodations);
+		wishlistAccommodationRepository.deleteAllByWishlistId(wishlist.getId());
 		wishlist.delete();
 	}
 
