@@ -501,6 +501,22 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		}
 
 		@Test
+		@DisplayName("대표가 아닌 숙소를 지우면 표지는 그대로이고 숙소 수만 준다")
+		void keepsThumbnailWhenRemovingOlderAccommodation() {
+			accommodation(101, "PUBLISHED", "/p1.jpg");
+			accommodation(102, "PUBLISHED", "/p2.jpg");
+			long wishlistId = createWishlist(OWNER, "여행");
+			long older = add(OWNER, wishlistId, 101);
+			add(OWNER, wishlistId, 102);
+
+			remove(OWNER, older);
+
+			JsonNode summary = summary(OWNER, wishlistId, "");
+			assertThat(summary.get("thumbnail_image_url").asString()).isEqualTo("/p2.jpg");
+			assertThat(summary.get("wishlist_item_count").asLong()).isEqualTo(1);
+		}
+
+		@Test
 		@DisplayName("한 목록의 연결을 지워도 다른 목록의 같은 숙소 연결·메모·숙소 수·표지와 저장 표시는 그대로다")
 		void keepsSameAccommodationInOtherList() {
 			published(101);
