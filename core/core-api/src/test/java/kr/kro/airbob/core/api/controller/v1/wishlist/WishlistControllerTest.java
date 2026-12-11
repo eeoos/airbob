@@ -276,7 +276,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 						fieldWithPath("wishlists[].created_at").optional().type(JsonFieldType.STRING)
 							.description("목록을 만든 UTC 시각. 과거 데이터는 null"),
 						fieldWithPath("wishlists[].wishlist_item_count")
-							.description("저장한 숙소 중 현재 게시된 숙소 수. 위시리스트 숙소 조회의 항목 수와 같음"),
+							.description("저장한 숙소 중 현재 게시된 숙소 수"),
 						fieldWithPath("wishlists[].thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description("게시되고 사진이 있는 숙소 중 가장 최근에 추가한 숙소의 현재 썸네일. 그런 숙소가 없으면 null"),
 						fieldWithPath("wishlists[].is_contained").optional().type(JsonFieldType.BOOLEAN)

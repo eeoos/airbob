@@ -49,7 +49,7 @@
 | 해당 숙소가 목록에 있고 게시 상태임 | `true` | 연결 ID |
 | 해당 숙소가 목록에 없거나 게시 상태가 아님 | `false` | `null` |
 
-`wishlist_item_count`는 저장한 숙소 중 현재 게시된 숙소 수라 상세 조회의 항목 수와 같다. `thumbnail_image_url`은 게시되고 사진이 있는 숙소 중 가장 최근에 추가한(같은 시각이면 연결 ID가 큰) 숙소의 현재 사진이고, 그런 숙소가 없으면 `null`이다.
+`wishlist_item_count`는 저장한 숙소 중 현재 게시된 숙소 수다. `thumbnail_image_url`은 게시되고 사진이 있는 숙소 중 가장 최근에 추가한(같은 시각이면 연결 ID가 큰) 숙소의 현재 사진이고, 그런 숙소가 없으면 `null`이다.
 
 숙소가 게시 중단·삭제되면 숙소 수·사진·저장 여부·상세 조회에서 빠진다. 저장한 연결과 메모는 지우지 않으므로 다시 게시되면 원래 자리에 메모와 함께 돌아온다. 연결 ID를 알면 숨은 숙소의 메모 변경·삭제도 할 수 있다.
 
@@ -59,7 +59,7 @@
 
 - `accommodationId`는 필수이며 빠지면 `400/C001`이다. `wishlistId`는 선택이다.
 - `is_in_any_wishlist`는 본인의 활성 목록 중 하나라도 해당 숙소를 포함하고 숙소가 게시 상태인지를 뜻한다. 없거나 게시 상태가 아닌 숙소는 `false`다.
-- `wishlistId`가 본인의 활성 목록이면 `target_wishlist_found=true`이고 `target_wishlist_contains`에 실제 포함 여부를 반환한다.
+- `wishlistId`가 본인의 활성 목록이면 `target_wishlist_found=true`이고 `target_wishlist_contains`에 그 숙소가 게시 상태로 이 목록에 있는지를 반환한다.
 - `wishlistId`를 생략했거나 없는 목록·삭제된 목록·타인 소유 목록이면 `target_wishlist_found=false`, `target_wishlist_contains=null`이다. 이 경우도 200이며, 전체 저장 여부는 별도로 계산한다.
 - 없거나 게시되지 않은 숙소 ID도 오류 대신 200과 저장되지 않은 상태로 반환한다.
 

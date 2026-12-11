@@ -112,7 +112,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 					successResponse(
 						fieldWithPath("is_in_any_wishlist").description("내 활성 목록 중 하나라도 이 숙소를 저장했고 숙소가 게시 상태인지 여부"),
 						fieldWithPath("target_wishlist_contains").optional().type(JsonFieldType.BOOLEAN)
-							.description("wishlistId 목록에 이 숙소가 있는지 여부. wishlistId를 생략했거나 내 활성 목록이 아니면 null"),
+							.description("wishlistId 목록에 이 숙소가 게시 상태로 있는지 여부. wishlistId를 생략했거나 내 활성 목록이 아니면 null"),
 						fieldWithPath("target_wishlist_found")
 							.description("wishlistId가 내 활성 목록인지 여부. 생략했거나 없거나 삭제됐거나 다른 회원의 목록이면 false"))));
 		}
