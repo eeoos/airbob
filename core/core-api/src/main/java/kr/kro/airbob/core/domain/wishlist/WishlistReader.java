@@ -9,13 +9,14 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Component;
 
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationWishlistReader;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistAccommodationRepository;
-import kr.kro.airbob.core.domain.wishlist.repository.WishlistAccommodationRepository.ThumbnailProjection;
 import kr.kro.airbob.core.domain.wishlist.repository.WishlistRepository;
 import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistAccommodationOwnerProjection;
 import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistDetailHeaderProjection;
+import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistThumbnailProjection;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -34,7 +35,7 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 
 	/**
 	 * 회원의 활성 위시리스트 잠금
-	 * 모든 변경이 부모 목록을 먼저 잠가 이름 변경, 저장된 개수, 대표 숙소, 항목 삭제가 직렬화됨
+	 * 모든 변경이 부모 목록을 먼저 잠가 이름 변경, 목록 삭제, 숙소 연결 추가·삭제·메모 변경이 직렬화됨
 	 */
 	public Wishlist readOwnedForUpdate(Long wishlistId, Long memberId) {
 		Wishlist wishlist = wishlistRepository.findByIdAndStatusForUpdate(wishlistId, WishlistStatus.ACTIVE)
@@ -95,7 +96,8 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 		Map<Long, String> thumbnails = wishlistAccommodationRepository
 			.findThumbnails(summaries.map(WishlistSummary::id).getContent()).stream()
 			.filter(thumbnail -> thumbnail.getThumbnailUrl() != null)
-			.collect(Collectors.toMap(ThumbnailProjection::getWishlistId, ThumbnailProjection::getThumbnailUrl));
+			.collect(Collectors.toMap(WishlistThumbnailProjection::getWishlistId,
+				WishlistThumbnailProjection::getThumbnailUrl));
 		return summaries.map(summary -> summary.withThumbnailImageUrl(thumbnails.get(summary.id())));
 	}
 
@@ -112,10 +114,11 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 			targetFound ? membership.getTargetMembership() != 0 : null, targetFound);
 	}
 
+	/** 회원의 활성 목록에 게시된 숙소로 저장돼 있는지(저장 여부 조회와 같은 기준) */
 	@Override
 	public boolean isInWishlist(Long accommodationId, Long viewerId) {
-		return wishlistAccommodationRepository.existsByWishlistMemberIdAndAccommodationId(
-			viewerId, accommodationId);
+		return wishlistAccommodationRepository.existsByMemberAndAccommodation(
+			viewerId, accommodationId, WishlistStatus.ACTIVE, AccommodationStatus.PUBLISHED);
 	}
 
 	@Override

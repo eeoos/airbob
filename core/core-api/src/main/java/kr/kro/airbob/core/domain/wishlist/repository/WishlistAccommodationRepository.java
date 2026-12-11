@@ -11,8 +11,11 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.wishlist.WishlistAccommodation;
+import kr.kro.airbob.core.domain.wishlist.WishlistStatus;
 import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistAccommodationOwnerProjection;
+import kr.kro.airbob.core.domain.wishlist.repository.projection.WishlistThumbnailProjection;
 import kr.kro.airbob.core.domain.wishlist.repository.querydsl.WishlistAccommodationRepositoryCustom;
 
 @Repository
@@ -72,12 +75,6 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 		@Param("id")
 		Long id);
 
-	interface ThumbnailProjection {
-		Long getWishlistId();
-
-		String getThumbnailUrl();
-	}
-
 	/**
 	 * 목록마다 게시되고 사진이 있는 숙소 중 가장 최근에 추가한(같은 시각이면 연결 ID가 큰) 숙소의 사진
 	 * 목록별로 (wishlist_id, created_at, id) 인덱스를 최신부터 읽다 첫 건에서 멈춤
@@ -93,7 +90,7 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 		FROM wishlist w
 		WHERE w.id IN (:wishlistIds)
 		""", nativeQuery = true)
-	List<ThumbnailProjection> findThumbnails(
+	List<WishlistThumbnailProjection> findThumbnails(
 		@Param("wishlistIds")
 		Collection<Long> wishlistIds);
 
@@ -101,5 +98,19 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 
 	boolean existsByWishlistIdAndAccommodationId(Long wishlistId, Long accommodationId);
 
-	boolean existsByWishlistMemberIdAndAccommodationId(Long memberId, Long accommodationId);
+	@Query("""
+		select count(wa) > 0
+		from WishlistAccommodation wa
+		where wa.wishlist.member.id = :memberId and wa.wishlist.status = :wishlistStatus
+			and wa.accommodation.id = :accommodationId and wa.accommodation.status = :accommodationStatus
+		""")
+	boolean existsByMemberAndAccommodation(
+		@Param("memberId")
+		Long memberId,
+		@Param("accommodationId")
+		Long accommodationId,
+		@Param("wishlistStatus")
+		WishlistStatus wishlistStatus,
+		@Param("accommodationStatus")
+		AccommodationStatus accommodationStatus);
 }

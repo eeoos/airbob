@@ -11,11 +11,16 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
+import kr.kro.airbob.core.domain.accommodation.port.AccommodationWishlistReader;
 import tools.jackson.databind.JsonNode;
 
 @DisplayName("위시리스트 숙소 API 명세 시나리오(HTTP·MySQL)")
 class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport {
+
+	@Autowired
+	private AccommodationWishlistReader accommodationWishlistReader;
 
 	private JsonNode state(long memberId, String query) {
 		return membership(memberId, query).data();
@@ -99,6 +104,18 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 			assertThat(state(OWNER, "?accommodationId=101").get("is_in_any_wishlist").asBoolean()).isFalse();
 			assertThat(summary(OWNER, wishlistId, "&accommodationId=101").get("is_contained").asBoolean()).isFalse();
 			assertThat(viewedInWishlist(OWNER, 101)).isFalse();
+		}
+
+		@Test
+		@DisplayName("숙소 상세의 찜 표시도 게시가 중단된 숙소는 저장되지 않은 것으로 본다")
+		void treatsUnpublishedAsNotSavedOnDetail() {
+			published(101);
+			add(OWNER, createWishlist(OWNER, "여행"), 101);
+			assertThat(accommodationWishlistReader.isInWishlist(101L, OWNER)).isTrue();
+
+			changeStatus(101, "UNPUBLISHED");
+
+			assertThat(accommodationWishlistReader.isInWishlist(101L, OWNER)).isFalse();
 		}
 
 		@Test

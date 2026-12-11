@@ -36,8 +36,8 @@ public class WishlistRepositoryImpl implements WishlistRepositoryCustom {
 	public Slice<WishlistSummary> findSummariesByMemberIdAndStatusWithCursor(Long memberId,
 		WishlistStatus status, Long lastId, LocalDateTime lastCreatedAt, Long accommodationId, Pageable pageable) {
 		List<WishlistSummary> content = queryFactory
-			.select(new QWishlistSummary(wishlist.id, wishlist.name, wishlist.createdAt, visibleCount(),
-				Expressions.nullExpression(String.class), visibleLinkId(accommodationId)))
+			.select(new QWishlistSummary(wishlist.id, wishlist.name, wishlist.createdAt, selectPublishedCount(),
+				Expressions.nullExpression(String.class), selectPublishedLinkId(accommodationId)))
 			.from(wishlist)
 			.where(wishlist.member.id.eq(memberId), wishlist.status.eq(status), cursorCondition(lastId, lastCreatedAt))
 			.orderBy(wishlist.createdAt.desc(), wishlist.id.desc())
@@ -51,7 +51,7 @@ public class WishlistRepositoryImpl implements WishlistRepositoryCustom {
 		return new SliceImpl<>(content, pageable, hasNext);
 	}
 
-	private Expression<Long> visibleCount() {
+	private Expression<Long> selectPublishedCount() {
 		QWishlistAccommodation counted = new QWishlistAccommodation("counted");
 		QAccommodation countedAccommodation = new QAccommodation("countedAccommodation");
 		return JPAExpressions.select(counted.count())
@@ -62,7 +62,7 @@ public class WishlistRepositoryImpl implements WishlistRepositoryCustom {
 	}
 
 	// UNIQUE(wishlist_id, accommodation_id)로 목록마다 최대 한 건
-	private Expression<Long> visibleLinkId(Long accommodationId) {
+	private Expression<Long> selectPublishedLinkId(Long accommodationId) {
 		if (accommodationId == null) {
 			return Expressions.nullExpression(Long.class);
 		}
