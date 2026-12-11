@@ -224,6 +224,8 @@ class WishlistMutationIntegrationTest {
 			add(101);
 			throw new IllegalStateException("intentional rollback");
 		})).isInstanceOf(IllegalStateException.class);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation WHERE wishlist_id = ?",
+			Long.class, wishlistId)).isZero();
 		assertAggregate();
 	}
 
@@ -336,11 +338,17 @@ class WishlistMutationIntegrationTest {
 		add(101);
 		long representative = add(102);
 
-		concurrently(List.of(() -> {
+		var outcomes = concurrently(List.of(() -> {
 			service.deleteWishlistAccommodation(representative, 10L);
 			return "deleted";
-		}, () -> "added " + add(103)));
+		}, () -> {
+			add(103);
+			return "added";
+		}));
 
+		assertThat(outcomes).containsExactly("deleted", "added");
+		assertThat(jdbc.queryForList("SELECT accommodation_id FROM wishlist_accommodation WHERE wishlist_id = ?",
+			Long.class, wishlistId)).containsExactlyInAnyOrder(101L, 103L);
 		assertThat(summary().thumbnailImageUrl()).isEqualTo("/p103.jpg");
 		assertAggregate();
 	}
