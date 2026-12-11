@@ -32,7 +32,7 @@ class WishlistConstraintsMigrationIntegrationTest {
 		"airbobdb_wishlist_constraints");
 
 	@Test
-	@DisplayName("V35는 규칙을 어기는 옛 목록과 그 연결, 규칙을 어기는 연결을 지우고 나머지 행은 그대로 둔다")
+	@DisplayName("V35는 규칙을 어기는 옛 목록(대소문자만 다른 상태 포함)과 그 연결, 규칙을 어기는 연결을 지우고 나머지 행은 그대로 둔다")
 	void deletesOnlyRowsBreakingTheRules() throws SQLException {
 		flyway(CLEANUP_DATABASE, "34").migrate();
 		List<String> keptWishlists;
@@ -45,7 +45,8 @@ class WishlistConstraintsMigrationIntegrationTest {
 				       (301, '지운 목록', 1, 'DELETED', '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456'),
 				       (302, '회원 없음', NULL, 'ACTIVE', '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456'),
 				       (303, '생성 시각 없음', 1, 'ACTIVE', NULL, '2026-10-16 01:00:00.123456'),
-				       (304, '모르는 상태', 1, 'ARCHIVED', '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456')
+				       (304, '모르는 상태', 1, 'ARCHIVED', '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456'),
+				       (305, '소문자 상태', 1, 'active', '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456')
 				""");
 			statement.executeUpdate("""
 				INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, memo, created_at, updated_at)
@@ -55,7 +56,8 @@ class WishlistConstraintsMigrationIntegrationTest {
 				       (403, 304, 10, NULL, '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456'),
 				       (404, NULL, 10, NULL, '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456'),
 				       (405, 300, NULL, NULL, '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456'),
-				       (406, 300, 11, NULL, NULL, '2026-10-16 01:00:00.123456')
+				       (406, 300, 11, NULL, NULL, '2026-10-16 01:00:00.123456'),
+				       (407, 305, 10, NULL, '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456')
 				""");
 			keptWishlists = rows(statement, "SELECT * FROM wishlist WHERE id IN (300, 301) ORDER BY id");
 			keptLinks = rows(statement, "SELECT * FROM wishlist_accommodation WHERE id = 400");
@@ -70,7 +72,7 @@ class WishlistConstraintsMigrationIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("V35 뒤에는 회원·목록·숙소·생성 시각이 없는 행과 ACTIVE·DELETED 밖의 목록 상태를 DB가 거절하고 외래 키 셋은 그대로다")
+	@DisplayName("V35 뒤에는 회원·목록·숙소·생성 시각이 없는 행과 대소문자까지 같은 ACTIVE·DELETED 밖의 목록 상태를 DB가 거절하고 외래 키 셋은 그대로다")
 	void rejectsRowsBreakingTheRulesAfterMigration() throws SQLException {
 		flyway(CONSTRAINT_DATABASE, "35").migrate();
 
@@ -91,10 +93,13 @@ class WishlistConstraintsMigrationIntegrationTest {
 					"wishlist"),
 				foreignKey("FK_wishlist_member_id", "wishlist", "member_id", "member"));
 			insertMemberAndAccommodations(statement);
-			assertThatThrownBy(() -> statement.executeUpdate("""
-				INSERT INTO wishlist (name, member_id, status, created_at, updated_at)
-				VALUES ('모르는 상태', 1, 'ARCHIVED', '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456')
-				""")).isInstanceOf(SQLException.class).hasMessageContaining("ck_wishlist_status");
+			for (String status : List.of("ARCHIVED", "active")) {
+				assertThatThrownBy(() -> statement.executeUpdate("""
+					INSERT INTO wishlist (name, member_id, status, created_at, updated_at)
+					VALUES ('모르는 상태', 1, '%s', '2026-10-16 01:00:00.123456', '2026-10-16 01:00:00.123456')
+					""".formatted(status))).as(status).isInstanceOf(SQLException.class)
+					.hasMessageContaining("ck_wishlist_status");
+			}
 		}
 	}
 
