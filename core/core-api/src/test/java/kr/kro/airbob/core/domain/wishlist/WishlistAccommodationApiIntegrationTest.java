@@ -33,7 +33,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("공개 숙소가 지정한 목록에 있으면 세 값이 모두 true다")
 		void reportsContainedPublishedAccommodation() {
-			published(101);
+			insertPublished(101);
 			long wishlistId = createWishlist(OWNER, "여행");
 			add(OWNER, wishlistId, 101);
 
@@ -47,7 +47,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("wishlistId를 생략해도 공개 숙소의 전체 저장 여부는 계산한다")
 		void computesAnyWithoutTarget() {
-			published(101);
+			insertPublished(101);
 			add(OWNER, createWishlist(OWNER, "여행"), 101);
 
 			JsonNode state = state(OWNER, "?accommodationId=101");
@@ -60,7 +60,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("내 다른 목록에 있으면 지정 목록이 남의 것·삭제됨·없음이어도 전체 여부는 true다")
 		void computesAnyIndependentlyOfTarget() {
-			published(101);
+			insertPublished(101);
 			add(OWNER, createWishlist(OWNER, "여행"), 101);
 			long othersList = createWishlist(OTHER, "다른 회원 목록");
 			long deletedList = createWishlist(OWNER, "지운 목록");
@@ -77,7 +77,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("저장한 뒤 게시가 중단된 숙소는 저장되지 않은 것으로 본다")
 		void treatsUnpublishedAsNotSaved() {
-			published(101);
+			insertPublished(101);
 			long wishlistId = createWishlist(OWNER, "여행");
 			add(OWNER, wishlistId, 101);
 
@@ -92,24 +92,24 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("저장 여부·목록의 포함 여부·최근 본 숙소의 표시가 추가와 삭제 직후 같다")
 		void keepsSavedFlagsConsistent() {
-			published(101);
+			insertPublished(101);
 			long wishlistId = createWishlist(OWNER, "여행");
 
 			long linkId = add(OWNER, wishlistId, 101);
 			assertThat(state(OWNER, "?accommodationId=101").get("is_in_any_wishlist").asBoolean()).isTrue();
 			assertThat(summary(OWNER, wishlistId, "&accommodationId=101").get("is_contained").asBoolean()).isTrue();
-			assertThat(viewedInWishlist(OWNER, 101)).isTrue();
+			assertThat(isInWishlistAfterViewing(OWNER, 101)).isTrue();
 
 			remove(OWNER, linkId);
 			assertThat(state(OWNER, "?accommodationId=101").get("is_in_any_wishlist").asBoolean()).isFalse();
 			assertThat(summary(OWNER, wishlistId, "&accommodationId=101").get("is_contained").asBoolean()).isFalse();
-			assertThat(viewedInWishlist(OWNER, 101)).isFalse();
+			assertThat(isInWishlistAfterViewing(OWNER, 101)).isFalse();
 		}
 
 		@Test
 		@DisplayName("숙소 상세의 찜 표시도 게시가 중단된 숙소는 저장되지 않은 것으로 본다")
 		void treatsUnpublishedAsNotSavedOnDetail() {
-			published(101);
+			insertPublished(101);
 			add(OWNER, createWishlist(OWNER, "여행"), 101);
 			assertThat(accommodationWishlistReader.isInWishlist(101L, OWNER)).isTrue();
 
@@ -121,9 +121,9 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("최근 본 숙소 기록을 지워도 저장 여부는 그대로다")
 		void keepsSavedAfterRecentlyViewedDeletion() {
-			published(101);
+			insertPublished(101);
 			add(OWNER, createWishlist(OWNER, "여행"), 101);
-			viewedInWishlist(OWNER, 101);
+			isInWishlistAfterViewing(OWNER, 101);
 
 			delete(OWNER, "/api/v1/members/recently-viewed/101");
 
@@ -138,7 +138,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("공개 숙소를 추가하면 201과 연결 ID를 주고, 그 ID는 목록·상세 조회와 같으며 처음 메모는 null이다")
 		void addsWithCreatedStatus() {
-			published(101);
+			insertPublished(101);
 			long wishlistId = createWishlist(OWNER, "여행");
 
 			Response response = addRequest(OWNER, wishlistId, 101);
@@ -155,20 +155,20 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("추가 직후 저장 여부와 최근 본 숙소 표시가 true가 된다")
 		void marksSavedImmediately() {
-			published(101);
-			assertThat(viewedInWishlist(OWNER, 101)).isFalse();
+			insertPublished(101);
+			assertThat(isInWishlistAfterViewing(OWNER, 101)).isFalse();
 
 			add(OWNER, createWishlist(OWNER, "여행"), 101);
 
 			assertThat(state(OWNER, "?accommodationId=101").get("is_in_any_wishlist").asBoolean()).isTrue();
-			assertThat(viewedInWishlist(OWNER, 101)).isTrue();
+			assertThat(isInWishlistAfterViewing(OWNER, 101)).isTrue();
 		}
 
 		@ParameterizedTest
 		@ValueSource(strings = {"DRAFT", "UNPUBLISHED", "DELETED"})
 		@DisplayName("게시되지 않은 숙소는 404(A001)이고 연결을 만들지 않는다")
 		void rejectsUnpublishedAccommodation(String status) {
-			accommodation(101, status, "/p1.jpg");
+			insertAccommodation(101, status, "/p1.jpg");
 			long wishlistId = createWishlist(OWNER, "여행");
 
 			Response response = addRequest(OWNER, wishlistId, 101);
@@ -193,7 +193,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)이고 연결을 만들지 않는다")
 		void rejectsUnavailableLists() {
-			published(101);
+			insertPublished(101);
 			long deletedList = createWishlist(OWNER, "지운 목록");
 			delete(OWNER, WISHLISTS + "/" + deletedList);
 			long othersList = createWishlist(OTHER, "다른 회원 목록");
@@ -208,8 +208,8 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("이미 있는 숙소를 다시 넣으면 409(W004)이고 기존 연결의 ID·메모·추가 시각, 숙소 수와 표지는 그대로다")
 		void keepsExistingLinkOnDuplicate() {
-			accommodation(101, "PUBLISHED", "/p1.jpg");
-			accommodation(102, "PUBLISHED", "/p2.jpg");
+			insertAccommodation(101, "PUBLISHED", "/p1.jpg");
+			insertAccommodation(102, "PUBLISHED", "/p2.jpg");
 			long wishlistId = createWishlist(OWNER, "여행");
 			long linkId = add(OWNER, wishlistId, 101);
 			changeMemo(OWNER, linkId, "창가");
@@ -228,7 +228,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("같은 숙소를 다른 목록에도 저장할 수 있다")
 		void savesSameAccommodationInAnotherList() {
-			published(101);
+			insertPublished(101);
 			long first = add(OWNER, createWishlist(OWNER, "첫째"), 101);
 
 			Response response = addRequest(OWNER, createWishlist(OWNER, "둘째"), 101);
@@ -240,8 +240,8 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("삭제한 숙소를 다시 추가하면 새 연결이 생기고 이전 메모는 돌아오지 않으며, 옛 연결 ID는 404(W003)이다")
 		void readdsWithNewLink() {
-			accommodation(101, "PUBLISHED", "/p1.jpg");
-			accommodation(102, "PUBLISHED", "/p2.jpg");
+			insertAccommodation(101, "PUBLISHED", "/p1.jpg");
+			insertAccommodation(102, "PUBLISHED", "/p2.jpg");
 			long wishlistId = createWishlist(OWNER, "여행");
 			long oldLink = add(OWNER, wishlistId, 101);
 			changeMemo(OWNER, oldLink, "옛 메모");
@@ -276,7 +276,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("저장한 숙소가 게시 중단된 뒤 다시 추가하면 404(A001)이고 기존 연결과 메모는 그대로다")
 		void keepsHiddenLinkOnReadd() {
-			published(101);
+			insertPublished(101);
 			long wishlistId = createWishlist(OWNER, "여행");
 			long linkId = add(OWNER, wishlistId, 101);
 			changeMemo(OWNER, linkId, "창가");
@@ -292,7 +292,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("호스트도 자기 공개 숙소를 저장할 수 있다")
 		void allowsHostToSaveOwnAccommodation() {
-			published(101);
+			insertPublished(101);
 
 			Response response = addRequest(HOST, createWishlist(HOST, "내 숙소"), 101);
 
@@ -302,7 +302,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("숙소를 추가해도 숙소의 상태와 수정 시각은 바뀌지 않는다")
 		void leavesAccommodationUntouched() {
-			published(101);
+			insertPublished(101);
 			Map<String, Object> before = jdbc
 				.queryForMap("SELECT status, updated_at FROM accommodation WHERE id = 101");
 
@@ -320,8 +320,8 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		private long wishlistId;
 		private long linkId;
 
-		private void saved() {
-			published(101);
+		private void saveLink() {
+			insertPublished(101);
 			wishlistId = createWishlist(OWNER, "여행");
 			linkId = add(OWNER, wishlistId, 101);
 		}
@@ -330,7 +330,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@ValueSource(strings = {"가", " 역 근처 ", "<script>&\"'\n🏠"})
 		@DisplayName("메모를 바꾸면 200과 연결 ID를 주고 상세 조회에 받은 값 그대로 나온다")
 		void storesMemoAsGiven(String memo) {
-			saved();
+			saveLink();
 
 			Response response = changeMemo(OWNER, linkId, memo);
 
@@ -342,7 +342,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("1,024자 메모와 이모지 512개(1,024 단위) 메모는 받고, 이모지 513개는 400(C001)이다")
 		void countsMemoInUtf16Units() {
-			saved();
+			saveLink();
 
 			assertThat(changeMemo(OWNER, linkId, "a".repeat(1024)).status()).isEqualTo(200);
 			assertThat(detailItem(OWNER, wishlistId, linkId).get("memo").asString()).isEqualTo("a".repeat(1024));
@@ -355,7 +355,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@ValueSource(strings = {"", "   "})
 		@DisplayName("빈 문자열이나 공백만 있는 메모는 메모를 지운다")
 		void clearsMemoWithBlankText(String memo) {
-			saved();
+			saveLink();
 			changeMemo(OWNER, linkId, "창가");
 
 			Response response = changeMemo(OWNER, linkId, memo);
@@ -367,7 +367,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("null 메모와 memo가 빠진 본문은 400(C001)이고 메모는 그대로다")
 		void rejectsNullMemo() {
-			saved();
+			saveLink();
 			changeMemo(OWNER, linkId, "창가");
 
 			String uri = WISHLISTS + "/accommodations/" + linkId;
@@ -379,7 +379,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("다른 회원의 연결이면 403(W005)이고 메모는 그대로다")
 		void deniesOthersLink() {
-			published(101);
+			insertPublished(101);
 			long othersLink = add(OTHER, createWishlist(OTHER, "다른 회원 목록"), 101);
 			changeMemo(OTHER, othersLink, "남의 메모");
 
@@ -390,7 +390,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("없는 연결, 지운 연결, 삭제된 목록에 있던 연결이면 404(W003)이다")
 		void reportsMissingLinks() {
-			saved();
+			saveLink();
 			long removed = add(OWNER, wishlistId, published102());
 			remove(OWNER, removed);
 			long deletedList = createWishlist(OWNER, "지울 목록");
@@ -407,7 +407,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("게시가 중단된 숙소의 연결도 메모를 바꿀 수 있다")
 		void changesMemoOfHiddenAccommodation() {
-			saved();
+			saveLink();
 			changeStatus(101, "UNPUBLISHED");
 
 			assertThat(changeMemo(OWNER, linkId, "숨은 숙소 메모").status()).isEqualTo(200);
@@ -417,7 +417,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("메모를 바꿔도 추가 시각·상세 순서·숙소 수·표지는 그대로이고 같은 메모로 두 번 바꿔도 200이다")
 		void keepsOrderAndAggregatesOnMemoChange() {
-			saved();
+			saveLink();
 			long newer = add(OWNER, wishlistId, published102());
 			JsonNode item = detailItem(OWNER, wishlistId, linkId);
 			JsonNode summary = summary(OWNER, wishlistId, "");
@@ -433,7 +433,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("메모는 목록별·회원별로 따로다")
 		void keepsMemosPerLink() {
-			saved();
+			saveLink();
 			long secondList = add(OWNER, createWishlist(OWNER, "둘째"), 101);
 			long othersLink = add(OTHER, createWishlist(OTHER, "다른 회원"), 101);
 
@@ -444,7 +444,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		}
 
 		private long published102() {
-			published(102);
+			insertPublished(102);
 			return 102;
 		}
 	}
@@ -456,8 +456,8 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("본인 연결을 지우면 200과 빈 데이터를 주고 숙소 수가 줄며 상세 조회에서 빠진다")
 		void removesOwnLink() {
-			published(101);
-			published(102);
+			insertPublished(101);
+			insertPublished(102);
 			long wishlistId = createWishlist(OWNER, "여행");
 			long removed = add(OWNER, wishlistId, 101);
 			long kept = add(OWNER, wishlistId, 102);
@@ -473,7 +473,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("다른 회원의 연결이면 403(W005)이고 연결은 그대로다")
 		void deniesOthersLink() {
-			published(101);
+			insertPublished(101);
 			long othersList = createWishlist(OTHER, "다른 회원 목록");
 			long othersLink = add(OTHER, othersList, 101);
 
@@ -484,7 +484,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("없는 연결, 두 번째 삭제, 삭제된 목록에 있던 연결이면 404(W003)이다")
 		void reportsMissingLinks() {
-			published(101);
+			insertPublished(101);
 			long wishlistId = createWishlist(OWNER, "여행");
 			long removed = add(OWNER, wishlistId, 101);
 			assertThat(remove(OWNER, removed).status()).isEqualTo(200);
@@ -502,9 +502,9 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("대표를 지우면 남은 숙소 중 추가 시각이 같으면 연결 ID가 큰 숙소의 사진이 표지가 된다")
 		void picksNextRepresentativeByTimeThenId() {
-			accommodation(101, "PUBLISHED", "/p1.jpg");
-			accommodation(102, "PUBLISHED", "/p2.jpg");
-			accommodation(103, "PUBLISHED", "/p3.jpg");
+			insertAccommodation(101, "PUBLISHED", "/p1.jpg");
+			insertAccommodation(102, "PUBLISHED", "/p2.jpg");
+			insertAccommodation(103, "PUBLISHED", "/p3.jpg");
 			long wishlistId = createWishlist(OWNER, "여행");
 			long first = add(OWNER, wishlistId, 101);
 			long second = add(OWNER, wishlistId, 102);
@@ -520,8 +520,8 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("대표가 아닌 숙소를 지우면 표지는 그대로이고 숙소 수만 준다")
 		void keepsThumbnailWhenRemovingOlderAccommodation() {
-			accommodation(101, "PUBLISHED", "/p1.jpg");
-			accommodation(102, "PUBLISHED", "/p2.jpg");
+			insertAccommodation(101, "PUBLISHED", "/p1.jpg");
+			insertAccommodation(102, "PUBLISHED", "/p2.jpg");
 			long wishlistId = createWishlist(OWNER, "여행");
 			long older = add(OWNER, wishlistId, 101);
 			add(OWNER, wishlistId, 102);
@@ -536,7 +536,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("한 목록의 연결을 지워도 다른 목록의 같은 숙소 연결·메모·숙소 수·표지와 저장 표시는 그대로다")
 		void keepsSameAccommodationInOtherList() {
-			published(101);
+			insertPublished(101);
 			long first = createWishlist(OWNER, "첫째");
 			long second = createWishlist(OWNER, "둘째");
 			long removed = add(OWNER, first, 101);
@@ -549,7 +549,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 			assertThat(summary(OWNER, second, "")).isEqualTo(before);
 			assertThat(storedMemo(kept)).isEqualTo("남는 메모");
 			assertThat(state(OWNER, "?accommodationId=101").get("is_in_any_wishlist").asBoolean()).isTrue();
-			assertThat(viewedInWishlist(OWNER, 101)).isTrue();
+			assertThat(isInWishlistAfterViewing(OWNER, 101)).isTrue();
 			assertThat(jdbc.queryForObject("SELECT status FROM accommodation WHERE id = 101", String.class))
 				.isEqualTo("PUBLISHED");
 		}
@@ -557,7 +557,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("게시가 중단된 숙소의 연결도 지울 수 있다")
 		void removesHiddenAccommodationLink() {
-			published(101);
+			insertPublished(101);
 			long wishlistId = createWishlist(OWNER, "여행");
 			long linkId = add(OWNER, wishlistId, 101);
 			changeStatus(101, "UNPUBLISHED");
@@ -583,9 +583,9 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("게시되지 않은 숙소는 빠지고 목록 조회 숫자도 같으며, 모두 숨으면 빈 배열과 이름을 준다")
 		void hidesUnpublishedAccommodations() {
-			published(101);
-			published(102);
-			published(103);
+			insertPublished(101);
+			insertPublished(102);
+			insertPublished(103);
 			long wishlistId = createWishlist(OWNER, "여행");
 			long first = add(OWNER, wishlistId, 101);
 			long second = add(OWNER, wishlistId, 102);
@@ -605,8 +605,8 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		@Test
 		@DisplayName("비공개였던 숙소가 다시 게시되면 원래 자리에 메모와 함께 나오고 숫자와 저장 여부도 돌아온다")
 		void restoresRepublishedAccommodation() {
-			published(101);
-			published(102);
+			insertPublished(101);
+			insertPublished(102);
 			long wishlistId = createWishlist(OWNER, "여행");
 			long first = add(OWNER, wishlistId, 101);
 			long second = add(OWNER, wishlistId, 102);
@@ -628,7 +628,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 			List<Long> visible = new ArrayList<>();
 			for (int index = 0; index < 35; index++) {
 				long accommodationId = 200 + index;
-				published(accommodationId);
+				insertPublished(accommodationId);
 				long linkId = add(OWNER, wishlistId, accommodationId);
 				if (index % 7 < 5) {
 					visible.add(linkId);
@@ -656,7 +656,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		void pagesWithSizes() {
 			long wishlistId = createWishlist(OWNER, "여행");
 			for (int index = 0; index < 51; index++) {
-				published(300 + index);
+				insertPublished(300 + index);
 				add(OWNER, wishlistId, 300 + index);
 			}
 
@@ -683,12 +683,12 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 			long wishlistId = createWishlist(OWNER, "여행");
 			List<Long> links = new ArrayList<>();
 			for (int index = 0; index < 25; index++) {
-				published(400 + index);
+				insertPublished(400 + index);
 				links.add(add(OWNER, wishlistId, 400 + index));
 			}
 			JsonNode first = detail(OWNER, wishlistId, "?size=20").data();
 
-			published(500);
+			insertPublished(500);
 			add(OWNER, wishlistId, 500);
 			remove(OWNER, links.get(2));
 			JsonNode second = detail(OWNER, wishlistId,

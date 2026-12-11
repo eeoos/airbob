@@ -169,7 +169,7 @@ abstract class WishlistApiScenarioSupport extends ContainerContextTest {
 	}
 
 	/** 최근 본 숙소에 기록한 뒤 그 숙소의 is_in_wishlist(목록에 없으면 실패) */
-	boolean viewedInWishlist(long memberId, long accommodationId) {
+	boolean isInWishlistAfterViewing(long memberId, long accommodationId) {
 		post(memberId, "/api/v1/members/recently-viewed/" + accommodationId, "");
 		JsonNode items = get(memberId, "/api/v1/members/recently-viewed").data().get("accommodations");
 		return StreamSupport.stream(items.spliterator(), false)
@@ -183,7 +183,7 @@ abstract class WishlistApiScenarioSupport extends ContainerContextTest {
 		return StreamSupport.stream(array.spliterator(), false).map(item -> item.get(field).asLong()).toList();
 	}
 
-	void accommodation(long id, String status, String thumbnailUrl) {
+	void insertAccommodation(long id, String status, String thumbnailUrl) {
 		jdbc.update("""
 			INSERT INTO accommodation
 				(id, name, member_id, address_id, thumbnail_url, status, accommodation_uid,
@@ -192,8 +192,8 @@ abstract class WishlistApiScenarioSupport extends ContainerContextTest {
 			""", id, HOST, thumbnailUrl, status);
 	}
 
-	void published(long id) {
-		accommodation(id, "PUBLISHED", "/stay-" + id + ".jpg");
+	void insertPublished(long id) {
+		insertAccommodation(id, "PUBLISHED", "/stay-" + id + ".jpg");
 	}
 
 	void changeStatus(long accommodationId, String status) {
