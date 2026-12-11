@@ -47,7 +47,7 @@ public class WishlistAccommodationResponseDto {
 			return new WishlistAccommodationInfo(
 				item.wishlistAccommodationId(),
 				item.memo(),
-				item.createdAt() == null ? null : item.createdAt().toInstant(ZoneOffset.UTC),
+				item.createdAt().toInstant(ZoneOffset.UTC),
 				new AccommodationResponseDto.AccommodationBasicInfo(
 					item.accommodationId(), item.accommodationName(), item.thumbnailUrl()),
 				new AddressResponseDto.AddressSummaryInfo(item.country(), item.state(), item.city(), item.district()),

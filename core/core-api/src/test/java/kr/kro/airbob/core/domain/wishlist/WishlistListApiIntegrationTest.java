@@ -182,7 +182,7 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 
 		@ParameterizedTest
 		@ValueSource(strings = {"{}", "{\"name\":null}", "{\"name\":\"\"}", "{\"name\":\"   \"}"})
-		@DisplayName("이름이 빠지거나 비었거나 공백뿐이면 이름을 입력하라는 이유 하나만 준다")
+		@DisplayName("이름이 빠지거나 비었거나 255자 이하의 공백뿐이면 이름을 입력하라는 이유 하나만 준다")
 		void reportsOneReasonForMissingName(String body) {
 			Response response = post(OWNER, WISHLISTS, body);
 

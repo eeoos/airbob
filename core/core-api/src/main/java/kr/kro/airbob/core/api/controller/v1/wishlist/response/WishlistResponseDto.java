@@ -60,7 +60,7 @@ public class WishlistResponseDto {
 			return new WishlistInfo(
 				summary.id(),
 				summary.name(),
-				summary.createdAt() == null ? null : summary.createdAt().toInstant(ZoneOffset.UTC),
+				summary.createdAt().toInstant(ZoneOffset.UTC),
 				summary.accommodationCount(),
 				summary.thumbnailImageUrl(),
 				accommodationIdRequested ? summary.wishlistAccommodationId() != null : null,

@@ -273,8 +273,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 					successResponse(
 						fieldWithPath("wishlists[].id").description("위시리스트 ID"),
 						fieldWithPath("wishlists[].name").description("현재 위시리스트 이름"),
-						fieldWithPath("wishlists[].created_at").optional().type(JsonFieldType.STRING)
-							.description("목록을 만든 UTC 시각. 과거 데이터는 null"),
+						fieldWithPath("wishlists[].created_at").description("목록을 만든 UTC 시각"),
 						fieldWithPath("wishlists[].wishlist_item_count")
 							.description("저장한 숙소 중 현재 게시된 숙소 수"),
 						fieldWithPath("wishlists[].thumbnail_image_url").optional().type(JsonFieldType.STRING)
@@ -312,19 +311,16 @@ class WishlistControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("생성 시각은 UTC(Z)로 응답하고 과거 데이터의 빈 생성 시각은 null로 응답한다")
+		@DisplayName("생성 시각은 UTC(Z)로 응답한다")
 		void writesCreatedAtInUtc() throws Exception {
 			given(wishlistService.getWishlists(any(), eq(MEMBER_ID), isNull())).willReturn(new WishlistSummaryPage(
-				List.of(
-					new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00.123456"), 2L, null,
-						null),
-					new WishlistSummary(43L, "옛 목록", null, 0L, null, null)),
-				new CursorResponse.PageInfo(false, null, 2)));
+				List.of(new WishlistSummary(42L, "서울 여행", LocalDateTime.parse("2027-01-10T02:00:00.123456"), 2L, null,
+					null)),
+				new CursorResponse.PageInfo(false, null, 1)));
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.wishlists[0].created_at").value(is("2027-01-10T02:00:00.123456Z")))
-				.andExpect(jsonPath("$.data.wishlists[1].created_at").value(nullValue()));
+				.andExpect(jsonPath("$.data.wishlists[0].created_at").value(is("2027-01-10T02:00:00.123456Z")));
 		}
 
 		@Test

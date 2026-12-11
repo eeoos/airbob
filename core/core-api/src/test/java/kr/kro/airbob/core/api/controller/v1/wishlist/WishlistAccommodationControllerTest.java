@@ -432,8 +432,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 							.description("숙소 연결 ID(wishlistAccommodationId). 메모 변경·숙소 삭제에 사용"),
 						fieldWithPath("wishlist_accommodations[].memo").optional().type(JsonFieldType.STRING)
 							.description("저장한 메모. 처음 추가하면 null"),
-						fieldWithPath("wishlist_accommodations[].created_at").optional().type(JsonFieldType.STRING)
-							.description("숙소를 목록에 추가한 UTC 시각. 메모를 바꿔도 그대로, 과거 데이터는 null"),
+						fieldWithPath("wishlist_accommodations[].created_at")
+							.description("숙소를 목록에 추가한 UTC 시각. 메모를 바꿔도 그대로"),
 						fieldWithPath("wishlist_accommodations[].accommodation.id").description("숙소 ID"),
 						fieldWithPath("wishlist_accommodations[].accommodation.name").description("현재 숙소 이름"),
 						fieldWithPath("wishlist_accommodations[].accommodation.thumbnail_url").optional()
@@ -494,22 +494,18 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("추가 시각은 UTC(Z)로 응답하고 과거 데이터의 빈 추가 시각은 null로 응답한다")
+		@DisplayName("추가 시각은 UTC(Z)로 응답한다")
 		void writesCreatedAtInUtc() throws Exception {
 			given(wishlistService.getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID)))
 				.willReturn(new WishlistAccommodationPage("서울 여행",
-					List.of(
-						new WishlistAccommodationItem(502L, null, 102L, "부산 하우스", null, "대한민국", null, "부산", null,
-							null, null, LocalDateTime.parse("2027-01-10T02:00:00.123456")),
-						new WishlistAccommodationItem(501L, null, 101L, "서울 하우스", null, "대한민국", null, "서울", null,
-							null, null, null)),
-					new CursorResponse.PageInfo(false, null, 2)));
+					List.of(new WishlistAccommodationItem(502L, null, 102L, "부산 하우스", null, "대한민국", null, "부산", null,
+						null, null, LocalDateTime.parse("2027-01-10T02:00:00.123456"))),
+					new CursorResponse.PageInfo(false, null, 1)));
 
 			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(
-					jsonPath("$.data.wishlist_accommodations[0].created_at").value(is("2027-01-10T02:00:00.123456Z")))
-				.andExpect(jsonPath("$.data.wishlist_accommodations[1].created_at").value(nullValue()));
+					jsonPath("$.data.wishlist_accommodations[0].created_at").value(is("2027-01-10T02:00:00.123456Z")));
 		}
 
 		@Test
