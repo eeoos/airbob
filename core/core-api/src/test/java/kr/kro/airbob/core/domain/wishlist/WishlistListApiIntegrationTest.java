@@ -280,12 +280,15 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 
 		@ParameterizedTest
 		@ValueSource(ints = {1, 255})
-		@DisplayName("1자·255자 이름으로 바꾸면 조회에 그 이름이 잘리지 않고 나온다")
+		@DisplayName("1자·255자 이름으로 바꾸면 200과 목록 ID를 주고 조회에 그 이름이 잘리지 않고 나온다")
 		void renamesToBoundaryLengths(int length) {
 			long wishlistId = createWishlist(OWNER, "여행");
 			String name = "가".repeat(length);
 
-			assertThat(patch(OWNER, WISHLISTS + "/" + wishlistId, Map.of("name", name)).status()).isEqualTo(200);
+			Response response = patch(OWNER, WISHLISTS + "/" + wishlistId, Map.of("name", name));
+
+			assertThat(response.status()).isEqualTo(200);
+			assertThat(response.successId()).isEqualTo(wishlistId);
 			assertThat(summary(OWNER, wishlistId, "").get("name").asString()).isEqualTo(name);
 		}
 
