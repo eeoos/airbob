@@ -43,9 +43,7 @@ public class WishlistAccommodationController {
 			wishlistService.getMembership(memberId, accommodationId, wishlistId)));
 	}
 
-	// 옛 경로는 프런트가 목록 아래 경로로 옮길 때까지 유지, 이후 정리 PR에서 삭제
-	@PostMapping({"/v1/members/wishlists/{wishlistId}/accommodations",
-		"/v1/members/wishlists/accommodations/{wishlistId}"})
+	@PostMapping("/v1/members/wishlists/{wishlistId}/accommodations")
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<WishlistAccommodationResponseDto.Create> createWishlistAccommodation(
 		@PathVariable
@@ -85,9 +83,7 @@ public class WishlistAccommodationController {
 		return ApiResponse.success();
 	}
 
-	// 옛 경로는 프런트가 목록 아래 경로로 옮길 때까지 유지, 이후 정리 PR에서 삭제
-	@GetMapping({"/v1/members/wishlists/{wishlistId}/accommodations",
-		"/v1/members/wishlists/accommodations/{wishlistId}"})
+	@GetMapping("/v1/members/wishlists/{wishlistId}/accommodations")
 	public ApiResponse<WishlistAccommodationResponseDto.WishlistAccommodationInfos> getWishlistAccommodations(
 		@CursorParam
 		CursorRequest.CursorPageRequest request,

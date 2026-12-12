@@ -29,7 +29,7 @@
 | 저장한 숙소 삭제 | `DELETE /api/v1/members/wishlists/accommodations/{id}` | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 | 상세 조회 | `GET /api/v1/members/wishlists/{wishlistId}/accommodations` | 200, `wishlist_accommodations`·`page_info`·`wishlist_name` |
 
-목록의 숙소 조회·추가는 목록 ID를 넣는 `/wishlists/{wishlistId}/accommodations`, 메모 변경·삭제는 연결 ID를 넣는 `/wishlists/accommodations/{id}`를 쓴다. 예전에 숙소 조회·추가에 쓰던 `/wishlists/accommodations/{wishlistId}`는 프런트가 옮길 때까지만 남겨 두며 곧 없앤다.
+목록의 숙소 조회·추가는 목록 ID를 넣는 `/wishlists/{wishlistId}/accommodations`, 메모 변경·삭제는 연결 ID를 넣는 `/wishlists/accommodations/{id}`를 쓴다. 연결 경로에 목록 ID를 넣던 예전 숙소 조회·추가(`GET`·`POST /wishlists/accommodations/{wishlistId}`)는 `405/C002`로 거절한다.
 
 1. `{"name":"서울 여행"}`으로 빈 목록을 생성한다. 생성 시 활성 회원인지 확인한다. 이름은 필수이며 1~255자이고 공백만으로 구성할 수 없다. 같은 이름의 목록은 여러 개 만들 수 있다. 이름 변경에도 같은 검증을 적용한다.
 2. 생성한 목록에 `{"accommodation_id":101}`로 공개된 숙소를 추가한다. 숙소 ID는 필수 양수다. 같은 목록의 중복 추가는 동시 요청도 `409/W004`로 거절한다. 다른 목록에는 같은 숙소를 저장할 수 있다.

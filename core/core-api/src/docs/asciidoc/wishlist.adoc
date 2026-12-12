@@ -23,7 +23,7 @@
 |===
 
 목록의 숙소 조회·추가는 ``/api/v1/members/wishlists/{wishlistId}/accommodations``, 메모 변경·숙소 삭제는 ``/api/v1/members/wishlists/accommodations/{id}``(숙소 연결 ID)를 쓴다.
-예전에 숙소 조회·추가에 쓰던 ``/api/v1/members/wishlists/accommodations/{wishlistId}``는 프런트가 옮길 때까지만 같은 동작으로 남겨 두며 곧 없앤다.
+연결 경로에 목록 ID를 넣는 예전 숙소 조회·추가(`GET`·`POST /api/v1/members/wishlists/accommodations/{wishlistId}`)는 받지 않으며 `405`(`C002`)로 응답한다.
 
 숙소 수, 대표 사진, 저장 여부, 위시리스트 숙소 조회는 모두 현재 게시된 숙소만 본다. 숙소가 게시 중단·삭제되어도 저장한 연결과 메모는 지우지 않으므로, 다시 게시되면 원래 자리에 메모와 함께 돌아온다.
 

@@ -140,6 +140,24 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 			assertThat(remove(OWNER, linkId).status()).isEqualTo(200);
 			assertThat(linkCount(wishlistId)).isZero();
 		}
+
+		@Test
+		@DisplayName("연결 경로에 목록 ID를 넣은 옛 숙소 추가·조회는 405(C002)이고 Allow에는 PATCH·DELETE만 있으며 연결을 만들지 않는다")
+		void rejectsListIdOnLinkPath() {
+			insertPublished(101);
+			long wishlistId = createWishlist(OWNER, "여행");
+			String linkPath = WISHLISTS + "/accommodations/" + wishlistId;
+
+			Response added = post(OWNER, linkPath, Map.of("accommodation_id", 101));
+			Response read = get(OWNER, linkPath);
+
+			for (Response response : List.of(added, read)) {
+				assertThat(response.status()).isEqualTo(405);
+				assertThat(response.code()).isEqualTo("C002");
+				assertThat(response.allow().split(",\\s*")).containsExactlyInAnyOrder("PATCH", "DELETE");
+			}
+			assertThat(linkCount(wishlistId)).isZero();
+		}
 	}
 
 	@Nested

@@ -216,18 +216,6 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 						.description("숙소 연결 ID(wishlistAccommodationId). 메모 변경·숙소 삭제에 사용, 숙소 ID나 목록 ID와 다름"))));
 		}
 
-		@Test
-		@DisplayName("프런트가 옮길 때까지 옛 경로로도 숙소를 추가한다")
-		void addsThroughLegacyPath() throws Exception {
-			given(wishlistService.createWishlistAccommodation(42L, 101L, MEMBER_ID)).willReturn(501L);
-
-			mockMvc.perform(post(ITEMS, 42).cookie(SESSION)
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"accommodation_id\":101}"))
-				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.data.id").value(is(501)));
-		}
-
 		@ParameterizedTest
 		@ValueSource(strings = {"{}", "{\"accommodation_id\":null}", "{\"accommodation_id\":0}",
 			"{\"accommodation_id\":-1}"})
@@ -391,18 +379,6 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 					"목록이 없거나 삭제됨"),
 				Arguments.of(new CoreException(ErrorType.WISHLIST_ACCESS_DENIED), ErrorType.WISHLIST_ACCESS_DENIED,
 					"다른 회원의 목록"));
-		}
-
-		@Test
-		@DisplayName("프런트가 옮길 때까지 옛 경로로도 목록의 숙소를 조회한다")
-		void readsThroughLegacyPath() throws Exception {
-			given(wishlistService.getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID)))
-				.willReturn(
-					new WishlistAccommodationPage("서울 여행", List.of(), new CursorResponse.PageInfo(false, null, 0)));
-
-			mockMvc.perform(get(ITEMS, 42).cookie(SESSION))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.wishlist_name").value(is("서울 여행")));
 		}
 
 		@Test
