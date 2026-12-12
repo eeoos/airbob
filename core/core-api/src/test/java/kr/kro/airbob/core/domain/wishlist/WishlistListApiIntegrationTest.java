@@ -113,15 +113,15 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 		}
 
 		@Test
-		@DisplayName("관리자 역할이어도 다른 회원의 목록과 연결은 바꾸거나 보지 못한다")
-		void deniesAdminOnOthersResources() {
+		@DisplayName("관리자 역할이어도 다른 회원의 목록과 연결은 없는 자원과 같은 404로 바꾸거나 보지 못한다")
+		void hidesOthersResourcesFromAdmin() {
 			insertPublished(101);
 			long wishlistId = createWishlist(OTHER, "다른 회원 목록");
 			long linkId = add(OTHER, wishlistId, 101);
 
-			assertThat(patch(ADMIN, WISHLISTS + "/" + wishlistId, Map.of("name", "관리자")).status()).isEqualTo(403);
-			assertThat(detail(ADMIN, wishlistId, "").status()).isEqualTo(403);
-			assertThat(changeMemo(ADMIN, linkId, "관리자 메모").status()).isEqualTo(403);
+			assertThat(patch(ADMIN, WISHLISTS + "/" + wishlistId, Map.of("name", "관리자")).code()).isEqualTo("W001");
+			assertThat(detail(ADMIN, wishlistId, "").code()).isEqualTo("W001");
+			assertThat(changeMemo(ADMIN, linkId, "관리자 메모").code()).isEqualTo("W003");
 			assertThat(summary(OTHER, wishlistId, "").get("name").asString()).isEqualTo("다른 회원 목록");
 			assertThat(storedMemo(linkId)).isNull();
 		}
