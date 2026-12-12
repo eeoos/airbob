@@ -124,7 +124,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 						fieldWithPath("payment_key").description(
 							"결제창에서 받은 결제 키. 최대 200자, 누락되거나 공백만 있으면 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함)"),
 						fieldWithPath("order_id").description(
-							"결제 시도 발급 응답의 order_id(예약 UID) 문자열 그대로. UUID로 해석할 수 없으면 400(C001), 해석한 UUID의 예약이 없으면 404(R001), 본인 예약의 UID 문자열이나 금액과 다르면 400(C001)"),
+							"결제 시도 발급 응답의 order_id(예약 UID) 문자열 그대로. UUID로 해석할 수 없으면 400(C001), 해석한 UUID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약이면 404(R001), 본인 예약의 UID 문자열이나 금액과 다르면 400(C001)"),
 						fieldWithPath("amount").description(
 							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647, 예약과 다르면 400(C001). 지금은 소수를 보내면 소수점 아래를 버림"),
 						fieldWithPath("payment_attempt_id").description("결제 시도 발급 응답의 payment_attempt_id")),
