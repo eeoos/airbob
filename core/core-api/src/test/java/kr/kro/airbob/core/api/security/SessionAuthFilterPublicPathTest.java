@@ -160,7 +160,6 @@ class SessionAuthFilterPublicPathTest {
 		then(redisTemplate).should(never()).hasKey("SESSION:valid-session");
 	}
 
-	@SuppressWarnings("unchecked")
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"/api/v1/accommodations/42",
@@ -197,6 +196,7 @@ class SessionAuthFilterPublicPathTest {
 		assertThat(response.getStatus()).isEqualTo(401);
 	}
 
+	@SuppressWarnings("unchecked")
 	private SessionAuthFilter createFilter() {
 		RedisTemplate<String, Object> redisTemplate = mock(RedisTemplate.class);
 		return new SessionAuthFilter(
