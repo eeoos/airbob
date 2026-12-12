@@ -47,7 +47,7 @@ class CouponIssueMetricResultResolverTest {
 			Arguments.of(ErrorType.COUPON_ALREADY_ISSUED, IssueResult.DUPLICATE),
 			Arguments.of(ErrorType.COUPON_NOT_ISSUABLE, IssueResult.NOT_ISSUABLE),
 			Arguments.of(ErrorType.COUPON_STOCK_NOT_PREPARED, IssueResult.UNPREPARED),
-			Arguments.of(ErrorType.COUPON_NOT_FOUND, IssueResult.ERROR));
+			Arguments.of(ErrorType.COUPON_NOT_FOUND, IssueResult.NOT_ISSUABLE));
 	}
 
 	static Stream<Arguments> databaseResults() {
@@ -55,6 +55,7 @@ class CouponIssueMetricResultResolverTest {
 			Arguments.of(ErrorType.COUPON_SOLD_OUT, DatabaseResult.REJECTED),
 			Arguments.of(ErrorType.COUPON_ALREADY_ISSUED, DatabaseResult.REJECTED),
 			Arguments.of(ErrorType.COUPON_NOT_ISSUABLE, DatabaseResult.REJECTED),
+			Arguments.of(ErrorType.COUPON_NOT_FOUND, DatabaseResult.REJECTED),
 			Arguments.of(ErrorType.COUPON_ISSUE_CONTENDED, DatabaseResult.ERROR),
 			Arguments.of(ErrorType.COUPON_STOCK_NOT_PREPARED, DatabaseResult.ERROR));
 	}

@@ -288,7 +288,7 @@ class CouponConcurrencyTest extends ContainerContextTest {
 					.isEqualTo(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED));
 		assertThatThrownBy(() -> issue(coupon, users.getFirst().getId()))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_STOCK_NOT_PREPARED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_NOT_FOUND));
 	}
 
 	@Test
@@ -324,7 +324,7 @@ class CouponConcurrencyTest extends ContainerContextTest {
 			jdbc.update("update coupon set is_active=false where id=?", coupon.getId());
 			assertThatThrownBy(() -> issue(coupon, users.getFirst().getId()))
 				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_NOT_ISSUABLE));
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_NOT_FOUND));
 			assertInventory(coupon, 0);
 		} finally {
 			org.springframework.transaction.support.TransactionSynchronizationManager

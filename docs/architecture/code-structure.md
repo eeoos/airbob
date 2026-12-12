@@ -52,15 +52,15 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
 | `messaging.alert` | `core.domain.operatoralert` (PR 17g. 수동 확인·DLT 사고를 Slack까지 전달하는 업무 기능이라 도메인으로 둔다. `application`은 도메인 루트로, `event`·`infrastructure.{kafka,outbox,slack}`·`monitoring`은 하위 패키지로) |
 | `geo`(지오코딩·시간대 포트와 구현) | `core.domain.accommodation.location` (PR 17h. 유일한 사용처인 accommodation이 포트를 갖는다. `GeocodingService` → `GeocodingGateway`, `GoogleGeocodingService`(`@Service`) → `GoogleGeocodingAdapter`(`@Component`). 도메인 결과 `GeocodeResult`에서 Google 응답 타입 viewport를 빼고, viewport 보정에만 쓰이던 `ViewportAdjuster`·`Coordinate`를 삭제) |
 | `common.exception.GlobalExceptionHandler` | `core.api.controller`의 `ApiControllerAdvice`(템플릿 이름) (Presentation이 도메인 예외를 아는 정방향 의존이 되어 `common` ↔ 도메인 순환이 사라졌다) |
-| `domain.auth`의 웹 보안(`SessionAuthFilter`, `AdminAuthInterceptor`, `@CurrentMemberId`와 리졸버, `AuthenticationRequiredException`, `SessionUtil` → `SessionCookie`) | `core.api.security` (PR 10a. 모든 Controller가 쓰는 웹 인프라라서 auth 도메인에서 뺐다. 이 때문에 생기던 member → auth 간선이 사라져 순환이 끊겼다) |
+| `domain.auth`의 웹 보안(`SessionAuthFilter`, `AdminAuthFilter`, `@CurrentMemberId`와 리졸버, `AuthenticationRequiredException`, `SessionUtil` → `SessionCookie`) | `core.api.security` (PR 10a. 모든 Controller가 쓰는 웹 인프라라서 auth 도메인에서 뺐다. 이 때문에 생기던 member → auth 간선이 사라져 순환이 끊겼다) |
 
 #### auth와 member의 경계 (PR 10a)
 
 - **auth**: 로그인·로그아웃(`AuthService`), 요청의 세션 확인(`SessionAuthenticationService`), 세션 발급·조회·삭제.
   세션 저장 형식(Redis 키)은 `SessionRedisRepository`만 안다. 필터도 `SessionAuthenticationService`를 거친다.
 - **member**: 회원 생애주기(가입·탈퇴·프로필), 역할과 이력, 자격 증명. 비밀번호 해시 생성은 가입에서, 검증은 `Member.matchesPassword`에서 한다.
-  auth는 `MemberReader`(`readActiveByEmail`, `readActiveForUpdate`)로 회원을 읽고, member의 Repository를 쓰지 않는다.
-- **웹 보안**(`core.api.security`): 필터는 세션을 확인해 `UserContext`를 채우고, 인터셉터는 `MemberService.isActiveAdmin`으로 관리자 경로를 막는다.
+  auth는 `MemberReader`(`findActiveByEmail`, `readActiveForUpdate`)로 회원을 읽고, member의 Repository를 쓰지 않는다.
+- **웹 보안**(`core.api.security`): 세션 필터는 세션을 확인해 `UserContext`를 채우고, 그다음 관리자 인가 필터(`AdminAuthFilter`)가 `MemberService.isActiveAdmin`으로 관리자 경로를 막는다. 둘 다 Spring MVC 앞의 서블릿 필터라 핸들러 조회 단계의 오류(405·413 등)보다 먼저다.
   세션 쿠키 이름과 속성은 `SessionCookie`가 정한다.
 - 탈퇴 시 세션 무효화는 member가 소유한 포트(`SessionInvalidator`)를 auth의 `SessionWriter`가 구현한다.
 
@@ -204,7 +204,7 @@ airbob/
 ```
 kr.kro.airbob
 ├─ core.api.config                         앱 설정
-├─ core.api.security                       세션 인증 필터, 관리자 인터셉터, @CurrentMemberId
+├─ core.api.security                       세션 인증 필터, 관리자 인가 필터, @CurrentMemberId
 ├─ core.api.controller                     전역 예외 처리, 공통 웹 설정
 ├─ core.api.controller.v1.<도메인>         Controller
 │   ├─ request/                            요청 DTO (toXxx()로 도메인 입력을 만든다)
@@ -307,7 +307,7 @@ Stop 훅도 이 테스트를 함께 실행한다. 실행 조건은 [코딩 컨�
 - **버전은 `gradle/libs.versions.toml`로 관리한다.** `gradle.properties`는 git에 올리지 않는 로컬 JDK 설정 파일이기 때문이다.
 - **HTTP 클라이언트는 Feign 대신 기존 RestClient를 유지하고, client 모듈은 HTTP 전송만 맡는다.** 템플릿의 client 모듈은 스스로 Spring 빈과 설정 yml을 갖고 응답을 클라이언트 모델로 바꾼다. airbob은 설정·빈 연결과, 결과를 도메인 결과로 바꾸는 판단(결제 실패 분류 등)을 core-api 어댑터에 둔다.
 - **코드 모양은 [코딩 컨벤션](../development/coding-convention.md)을 따른다.** 템플릿의 spring-javaformat 대신 네이버 Java 컨벤션을 Spotless로 강제한다. 템플릿과 달리 Lombok(`@RequiredArgsConstructor`, `@Slf4j`, `@Getter`)을 쓴다.
-- **REST Docs 테스트는 웹 계층 컨텍스트에서 쓴다.** 템플릿의 `RestDocsTest`는 `standaloneSetup`으로 컨트롤러 하나만 띄운다. airbob의 `ControllerDocsTest`는 세션 필터·관리자 인터셉터·인자 리졸버·예외 처리를 함께 띄운 컨텍스트(`ControllerTestApplication`)에서 실제 MVC 요청으로 문서를 써서, 모든 API의 공통 오류 표를 확인한다.
+- **REST Docs 테스트는 웹 계층 컨텍스트에서 쓴다.** 템플릿의 `RestDocsTest`는 `standaloneSetup`으로 컨트롤러 하나만 띄운다. airbob의 `ControllerDocsTest`는 세션 필터·관리자 필터·인자 리졸버·예외 처리를 함께 띄운 컨텍스트(`ControllerTestApplication`)에서 실제 MVC 요청으로 문서를 써서, 모든 API의 공통 오류 표를 확인한다.
 - **헬스 확인은 actuator로 한다.** 템플릿의 `HealthController`(`GET /health`) 대신 배포 스크립트와 컨테이너 헬스체크가 `/actuator/health`를 쓰고, readiness 그룹에 재고 준비 같은 애플리케이션 지표를 넣는다. actuator 노출도 템플릿(`prometheus`만)보다 넓지만(oci는 `health, info, prometheus, metrics`), 외부의 `/actuator` 요청은 nginx가 404로 막는다. 템플릿의 비동기 설정(`AsyncConfig`, `AsyncExceptionHandler`)은 `@Async`를 쓰는 곳이 없어 두지 않았다.
 - **실행 프로필은 배포 환경을 따른다.** 템플릿의 local(H2)·local-dev·dev·staging·live 대신 dev(로컬 Compose)·oci(운영)다(실험실용 aws 프로필은 2026-12-09 보관 도구 은퇴 때 제거). MySQL 전용 쿼리 때문에 H2 프로필이 맞지 않고, API 문서를 정적 리소스로 제공해 템플릿의 `spring.web.resources.add-mappings: false`도 쓰지 않는다.
 - **데이터소스는 Boot 자동 설정(`spring.datasource`)을 쓰고, 템플릿의 풀·드라이버 튜닝 값을 따르지 않는다.** 템플릿의 `socketTimeout` 3초, `connection-timeout` 1.1초 같은 값은 다른 부하를 가정한 것이다. `socketTimeout` 3초면 실행이 3초를 넘어 DB 응답이 없는 갱신·집계 쿼리가 airbob의 트랜잭션 한도(만료·견적 정리 10초)에 닿기 전에 실패한다.

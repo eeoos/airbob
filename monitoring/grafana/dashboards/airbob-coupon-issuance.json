@@ -154,7 +154,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "All completed issuance service calls, including success, sold_out, duplicate, contended, not_issuable, unprepared and error. Authentication failures before service entry are excluded. Compare with k6 offered/completed request counts.",
+      "description": "All completed issuance service calls, including success, sold_out, duplicate, contended, not_issuable and error (unprepared is no longer emitted; unprepared campaigns are unlisted and count as not_issuable). Authentication failures before service entry are excluded. Compare with k6 offered/completed request counts.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -372,7 +372,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Exactly one final result per service call: success; sold_out (409/CP002); duplicate (409/CP003); contended (503/CP012); not_issuable; unprepared; error. Final contention is distinct from a failed attempt that later succeeds or becomes sold out.",
+      "description": "Exactly one final result per service call: success; sold_out (409/CP002); duplicate (409/CP003); contended (503/CP012); not_issuable (404/CP001 missing or unlisted campaign, 409/CP005 listed but not started); unprepared (no longer emitted: unprepared campaigns are unlisted and return CP001); error. Final contention is distinct from a failed attempt that later succeeds or becomes sold out.",
       "fieldConfig": {
         "defaults": {
           "color": {

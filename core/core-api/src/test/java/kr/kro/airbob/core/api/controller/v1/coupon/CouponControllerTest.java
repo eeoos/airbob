@@ -277,16 +277,14 @@ class CouponControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND,
+					"캠페인이 없거나 캠페인 목록에 나오지 않는 상태(비활성, 발급 종료, 재고 미준비). 이미 발급받았어도 목록에서 빠지면 이 코드"),
 				Arguments.of(new CoreException(ErrorType.COUPON_SOLD_OUT), ErrorType.COUPON_SOLD_OUT,
 					"남은 재고가 없음. 품절로 표시"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_ISSUED), ErrorType.COUPON_ALREADY_ISSUED,
 					"이미 발급받음(사용·복원 뒤에도). 응답 유실 뒤 재요청이면 내 쿠폰 목록에서 첫 요청 결과 확인"),
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_ISSUABLE), ErrorType.COUPON_NOT_ISSUABLE,
-					"비활성, 발급 기간 밖, 양수 유한 수량이 아님. 기간이 끝났으면 이미 발급받았어도 이 코드가 먼저 나올 수 있음"),
-				Arguments.of(new CoreException(ErrorType.COUPON_STOCK_NOT_PREPARED),
-					ErrorType.COUPON_STOCK_NOT_PREPARED,
-					"발급 기간 안인데 재고 준비가 끝나지 않음"),
+					"목록에 나오는 캠페인이 아직 발급 시작 전이거나 양수 유한 수량이 아님(과거 데이터)"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUE_CONTENDED), ErrorType.COUPON_ISSUE_CONTENDED,
 					"재고나 캠페인 정책 잠금 경합(관리자 수정 포함)으로 재시도 한도를 소진. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"));
 		}

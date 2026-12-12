@@ -54,6 +54,22 @@ class WebMvcConfigurationCorsTest {
 		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isNull();
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"GET", "HEAD"})
+	@DisplayName("운영 프런트엔드 origin의 공개 조회 사전 요청에 GET과 HEAD를 허용한다")
+	void allowsPreflightForPublicReadMethods(String method) throws ServletException, IOException {
+		MockHttpServletRequest request = request("OPTIONS", "/api/v1/common-codes/AMENITY");
+		request.addHeader(HttpHeaders.ORIGIN, "https://www.airbob.cloud");
+		request.addHeader(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, method);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		FilterChain chain = mock(FilterChain.class);
+
+		corsFilter.doFilter(request, response, chain);
+
+		assertThat(response.getStatus()).isEqualTo(200);
+		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS)).contains(method);
+	}
+
 	private MockHttpServletRequest request(String method, String path) {
 		MockHttpServletRequest request = new MockHttpServletRequest(method, path);
 		request.setRequestURI(path);

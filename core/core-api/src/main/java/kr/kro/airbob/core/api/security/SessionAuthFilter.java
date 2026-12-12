@@ -34,7 +34,7 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		"/api/v1/members" // 회원가입
 	);
 
-	// GET 메서드일 때만 인증이 필요 없는 경로 목록
+	// GET 메서드(같은 핸들러가 처리하는 HEAD 포함)일 때만 인증이 필요 없는 경로 목록
 	private static final String[] PUBLIC_GET_PATHS = {
 		"/api/v1/accommodations/*", // 숙소 상세
 		"/api/v1/accommodations/*/availability", // 숙소 예약 가능 정보
@@ -61,7 +61,8 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 			.anyMatch(p -> pathMatcher.match(p, path));
 
 		// GET 메서드일 때만 공개되는 경로
-		boolean isPublicGet = "GET".equals(method) &&
+		// Spring MVC가 HEAD를 GET 핸들러로 처리하므로 HEAD도 같게 공개
+		boolean isPublicGet = ("GET".equals(method) || "HEAD".equals(method)) &&
 			Arrays.stream(PUBLIC_GET_PATHS)
 				.anyMatch(p -> pathMatcher.match(p, path));
 

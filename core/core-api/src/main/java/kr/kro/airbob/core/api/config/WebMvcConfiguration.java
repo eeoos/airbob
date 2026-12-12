@@ -13,7 +13,7 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
+import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.support.cursor.resolver.AbstractCursorParamArgumentResolver;
@@ -28,7 +28,6 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 
 	private final CurrentMemberIdArgumentResolver currentMemberIdArgumentResolver;
 	private final List<AbstractCursorParamArgumentResolver<?, ?>> cursorParamArgumentResolvers;
-	private final AdminAuthInterceptor adminAuthInterceptor;
 	private final QueryCountInterceptor queryCountInterceptor;
 
 	@Override
@@ -37,7 +36,8 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 		resolvers.add(currentMemberIdArgumentResolver);
 	}
 
-	// 관리자 전용 경로 인가 가드 (인증은 SessionAuthFilter 가 선행)
+	// 요청별 쿼리 수 측정(actuator·문서·정적 리소스 제외)
+	// 관리자 인가는 핸들러 조회 전에 돌도록 AdminAuthFilter(필터)가 담당
 	@Override
 	public void addInterceptors(InterceptorRegistry registry) {
 		registry.addInterceptor(queryCountInterceptor)
@@ -52,14 +52,11 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 				"/js/**",
 				"/images/**",
 				"/webjars/**");
-
-		registry.addInterceptor(adminAuthInterceptor)
-			.addPathPatterns("/api/v1/admin/**");
 	}
 
 	// 필터 등록 빈은 내장 Tomcat 시작 때 먼저 만들어짐
-	// 인스턴스 메서드면 이 설정의 생성자 의존(관리자 인터셉터 → 회원 서비스 → JPA 저장소)까지 그때 만들어
-	// Spring Boot 4에서는 그 시점에 EntityManager 빈을 찾지 못해 시작 실패, 그래서 static
+	// 인스턴스 메서드면 이 설정의 생성자 의존(쿼리 수 인터셉터 등)까지 그때 만들어
+	// Spring Boot 4에서는 그 시점에 JPA 쪽 빈(EntityManager)을 찾지 못해 시작 실패할 수 있음, 그래서 static
 	@Bean
 	public static FilterRegistrationBean<SessionAuthFilter> sessionFilter(SessionAuthFilter sessionAuthFilter) {
 		log.info("sessionFilter");
@@ -68,6 +65,15 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 		bean.addUrlPatterns("/api/v1/*");
 
 		bean.setOrder(1);
+		return bean;
+	}
+
+	// 관리자 인가는 세션 필터(1)가 UserContext를 채운 뒤, 핸들러 조회 전
+	@Bean
+	public static FilterRegistrationBean<AdminAuthFilter> adminFilter(AdminAuthFilter adminAuthFilter) {
+		FilterRegistrationBean<AdminAuthFilter> bean = new FilterRegistrationBean<>(adminAuthFilter);
+		bean.addUrlPatterns("/api/v1/admin/*");
+		bean.setOrder(2);
 		return bean;
 	}
 
@@ -87,8 +93,8 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 			"https://airbob.cloud" // 운영 루트
 		));
 
-		// 허용할 HTTP 메서드
-		config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+		// 허용할 HTTP 메서드(공개 GET 경로의 HEAD 포함)
+		config.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
 
 		// 허용할 헤더
 		config.setAllowedHeaders(List.of("*"));

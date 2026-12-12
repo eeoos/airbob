@@ -34,7 +34,7 @@ import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.api.config.WebMvcConfiguration;
-import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
+import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.member.Member;
@@ -77,7 +77,7 @@ class QueryCountMvcJpaPrometheusIntegrationTest extends ContainerContextTest {
 	private SessionAuthFilter sessionAuthFilter;
 
 	@MockitoBean
-	private AdminAuthInterceptor adminAuthInterceptor;
+	private AdminAuthFilter adminAuthFilter;
 
 	private long memberId;
 

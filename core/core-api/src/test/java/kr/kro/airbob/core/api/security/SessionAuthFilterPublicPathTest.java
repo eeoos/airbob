@@ -9,6 +9,8 @@ import java.time.Clock;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.mock.web.MockFilterChain;
@@ -156,6 +158,42 @@ class SessionAuthFilterPublicPathTest {
 		assertThat(response.getStatus()).isEqualTo(200);
 		then(valueOperations).should().get("SESSION:valid-session");
 		then(redisTemplate).should(never()).hasKey("SESSION:valid-session");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"/api/v1/accommodations/42",
+		"/api/v1/accommodations/42/availability",
+		"/api/v1/accommodations/42/reviews",
+		"/api/v1/search/accommodations",
+		"/api/v1/common-codes/AMENITY"})
+	@DisplayName("공개 GET 경로의 HEAD 요청도 GET처럼 익명으로 필터 체인에 전달한다")
+	void passesAnonymousHeadOnPublicGetPaths(String path) throws Exception {
+		SessionAuthFilter filter = createFilter();
+		MockHttpServletRequest request = new MockHttpServletRequest("HEAD", path);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, response, chain);
+
+		assertThat(chain.getRequest()).isSameAs(request);
+		assertThat(response.getStatus()).isEqualTo(200);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"HEAD:/api/v1/auth/me", "GET:/api/v1/members/wishlists/1", "PUT:/api/v1/members/wishlists"})
+	@DisplayName("로그인이 필요한 경로는 메서드를 지원하는지와 관계없이 익명 요청을 401(M004)로 먼저 거절한다")
+	void rejectsAnonymousRequestOnProtectedPathBeforeMethodCheck(String target) throws Exception {
+		SessionAuthFilter filter = createFilter();
+		String[] parts = target.split(":", 2);
+		MockHttpServletRequest request = new MockHttpServletRequest(parts[0], parts[1]);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertThat(response.getStatus()).isEqualTo(401);
 	}
 
 	@SuppressWarnings("unchecked")
