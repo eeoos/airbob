@@ -2,10 +2,15 @@ package kr.kro.airbob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -140,6 +145,26 @@ class ApplicationServerStartupTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("20MB를 넘는 multipart를 관리자 경로에 보내면 일반 회원은 413 대신 403, 관리자는 413을 받는다")
+	void rejectsMemberOnAdminPathBeforeMultipartSizeCheck() throws Exception {
+		jdbc.update("""
+			INSERT INTO member (id, nickname, status, role, updated_at)
+			VALUES (20, '큰 본문 회원', 'ACTIVE', 'MEMBER', NOW(6)), (21, '큰 본문 관리자', 'ACTIVE', 'ADMIN', NOW(6))
+			""");
+		String memberSession = UUID.randomUUID().toString();
+		String adminSession = UUID.randomUUID().toString();
+		sessions.saveSession(memberSession, 20L);
+		sessions.saveSession(adminSession, 21L);
+		try {
+			assertThat(oversizedMultipartStatusLine(memberSession)).startsWith("HTTP/1.1 403");
+			assertThat(oversizedMultipartStatusLine(adminSession)).startsWith("HTTP/1.1 413");
+		} finally {
+			sessions.deleteSession(memberSession);
+			sessions.deleteSession(adminSession);
+		}
+	}
+
+	@Test
 	@DisplayName("앱 시작 때 Flyway가 이 테스트의 빈 데이터베이스에 마이그레이션을 모두 적용한다")
 	void migratesItsEmptyDatabaseOnStartup() throws SQLException {
 		// createDatabase가 비워 만들고 다른 누구도 마이그레이션하지 않는 데이터베이스라, 남은 것이 없으면 앱 시작 때 적용한 것
@@ -157,5 +182,30 @@ class ApplicationServerStartupTest extends ContextTest {
 			"redis://" + SharedContainers.REDIS.getHost() + ":" + SharedContainers.REDIS.getMappedPort(6379));
 		assertThat(environment.getProperty("accommodation.detail-cache.redis.username")).isEmpty();
 		assertThat(environment.getProperty("accommodation.detail-cache.redis.password")).isEmpty();
+	}
+
+	// 헤더만 보내 본문 크기 한도 판정을 받음
+	// 큰 본문을 실제로 보내면 Tomcat의 swallow 한도가 연결을 끊어 응답을 받기 전에 끊길 수 있음(AccommodationUploadHttpTest와 같은 방식)
+	private String oversizedMultipartStatusLine(String sessionId) throws IOException {
+		try (Socket socket = new Socket("127.0.0.1", port)) {
+			socket.setSoTimeout(5000);
+			String headers = "POST /api/v1/admin/coupons HTTP/1.1\r\n"
+				+ "Host: 127.0.0.1:" + port + "\r\n"
+				+ "Cookie: SESSION_ID=" + sessionId + "\r\n"
+				+ "Content-Type: multipart/form-data; boundary=admin-order-boundary\r\n"
+				+ "Content-Length: " + (20 * 1024 * 1024 + 1) + "\r\nExpect: 100-continue\r\n\r\n";
+			socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
+			socket.getOutputStream().flush();
+			BufferedReader reader = new BufferedReader(
+				new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+			String status = reader.readLine();
+			if (status != null && status.startsWith("HTTP/1.1 100")) {
+				while (!reader.readLine().isEmpty()) {
+					// 100 Continue 응답의 헤더를 건너뜀
+				}
+				status = reader.readLine();
+			}
+			return status;
+		}
 	}
 }
