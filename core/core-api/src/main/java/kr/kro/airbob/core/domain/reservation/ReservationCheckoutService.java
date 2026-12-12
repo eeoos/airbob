@@ -112,6 +112,10 @@ public class ReservationCheckoutService {
 		String reason,
 		Member guest) {
 		Accommodation accommodation = findBookingSnapshotNowait(request.accommodationId());
+		// 날짜 재고를 잠그기 전 거절이라 롤백할 보유가 없는 확정 거절
+		if (accommodation.isOwnedBy(guest.getId())) {
+			throw new CoreException(ErrorType.RESERVATION_OWN_ACCOMMODATION_DENIED);
+		}
 		validateOccupancy(accommodation, request.guestCount());
 		if (!request.checkOutDate().isAfter(request.checkInDate())) {
 			throw new CoreException(ErrorType.INVALID_RESERVATION_DATE);

@@ -39,6 +39,9 @@ public class ReservationQuoteService {
 		Accommodation accommodation = accommodationReader.findQuoteSnapshotByIdAndStatus(
 			request.accommodationId(), AccommodationStatus.PUBLISHED)
 			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
+		if (accommodation.isOwnedBy(memberId)) {
+			throw new CoreException(ErrorType.RESERVATION_OWN_ACCOMMODATION_DENIED);
+		}
 		validateOccupancy(accommodation, request.guestCount());
 		if (!request.checkOutDate().isAfter(request.checkInDate())) {
 			throw new CoreException(ErrorType.INVALID_RESERVATION_DATE);

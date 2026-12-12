@@ -63,7 +63,7 @@ class PaymentOperationQueryServiceTest {
 
 		assertThatThrownBy(() -> Detail.from(queryService().get(OPERATION_UID, 999L)))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 	}
 
 	@Test

@@ -54,7 +54,7 @@ class ReservationResponseDtoTest {
 			checkIn.atZone(zone).toInstant(), checkOut.atZone(zone).toInstant(), zone.getId(), null,
 			7L, "호스트 계약 숙소", null,
 			"미국", "New York", "New York", null, "Test Street", null, "10001",
-			2L, "테스트 게스트", null, 100_001L);
+			"테스트 게스트", null, 100_001L);
 
 		ReservationResponseDto.HostDetail response = ReservationResponseDto.HostDetail.from(detail);
 
@@ -232,7 +232,7 @@ class ReservationResponseDtoTest {
 			new HostReservationDetailProjection(reservation.getReservationUid(), reservation.getReservationCode(),
 				reservation.getStatus(), createdAt, 2, reservation.getCheckInAt(), reservation.getCheckOutAt(),
 				reservationZone.getId(), reservation.getMessage(), 10L, accommodation.getName(), null,
-				null, null, null, null, null, null, null, 2L, guest.getNickname(), null, null));
+				null, null, null, null, null, null, null, guest.getNickname(), null, null));
 		ReservationResponseDto.GuestReservationInfo guestInfo = ReservationResponseDto.GuestReservationInfo
 			.from(GuestReservationPage.Item.of(new GuestReservationListProjection(
 				reservation.getId(), reservation.getReservationUid(), reservation.getCheckInDate(),
@@ -244,7 +244,7 @@ class ReservationResponseDtoTest {
 				reservation.getId(), reservation.getReservationUid(), reservation.getReservationCode(),
 				reservation.getTotalPrice(), reservation.getCurrency(), reservation.getGuestCount(),
 				reservation.getCheckInDate(), reservation.getCheckOutDate(), reservation.getTimeZoneId(),
-				reservation.getStatus(), createdAt, guest.getId(), guest.getNickname(), null,
+				reservation.getStatus(), createdAt, guest.getNickname(), null,
 				accommodation.getId(), accommodation.getName(), null));
 
 		assertThat(guestDetail.createdAt()).isEqualTo(Instant.parse("2026-03-01T09:30:00Z"));

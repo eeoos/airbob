@@ -184,7 +184,7 @@ class PaymentOperationReadQueryIntegrationTest {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(() -> PaymentOperationResponseDto.Detail.from(service.get(OPERATION_UID, 20L)))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_NOT_FOUND));
 		assertSingleProjection(statistics);
 	}
 

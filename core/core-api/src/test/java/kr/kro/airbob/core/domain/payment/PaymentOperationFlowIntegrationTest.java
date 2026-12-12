@@ -40,7 +40,10 @@ import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -90,6 +93,8 @@ import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefre
 import kr.kro.airbob.core.domain.search.messaging.outbox.OutboxAccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessage;
@@ -117,6 +122,8 @@ import tools.jackson.databind.json.JsonMapper;
 	ReservationHistoryBatchWriter.class,
 	PaymentCancellationCommandService.class,
 	PaymentReader.class,
+	PaymentTransactionReader.class,
+	PaymentQueryService.class,
 	PaymentOperationReader.class,
 	PaymentOperationWriter.class,
 	PaymentOperationLeaseManager.class,
@@ -167,6 +174,8 @@ class PaymentOperationFlowIntegrationTest {
 	@Autowired
 	private PaymentOperationQueryService queryService;
 	@Autowired
+	private PaymentQueryService paymentQueryService;
+	@Autowired
 	private PaymentOperationManualReviewCommandService manualReviewCommandService;
 	@Autowired
 	private PaymentOperationRecoveryService recoveryService;
@@ -189,6 +198,7 @@ class PaymentOperationFlowIntegrationTest {
 	private PaymentOperationExecutionListener listener;
 	private long ownerId;
 	private long nonOwnerId;
+	private long hostId;
 	private long reservationId;
 	private long memberCouponId;
 	private final Map<UUID, String> acceptedStatusUrls = new HashMap<>();
@@ -662,27 +672,63 @@ class PaymentOperationFlowIntegrationTest {
 		}
 	}
 
-	@Test
-	void nonOwnerCreateAndRead() throws Exception {
-		PersistenceSnapshot beforeForbiddenCreate = persistenceSnapshot();
-		MvcResult forbiddenCreate = accept(nonOwnerId, status().isForbidden());
+	@ParameterizedTest
+	@EnumSource(Outsider.class)
+	@DisplayName("숙소 호스트와 다른 회원의 결제 확인·작업 조회는 없는 예약·작업과 같은 404로 거절하고 아무것도 바꾸지 않는다")
+	void rejectsOutsiderConfirmationAndOperationReadLikeMissingResources(Outsider outsider) throws Exception {
+		long outsiderId = outsiderId(outsider);
+		PersistenceSnapshot beforeRejectedCreate = persistenceSnapshot();
+		MvcResult rejectedCreate = accept(outsiderId, status().isNotFound());
 
-		assertThat(persistenceSnapshot()).isEqualTo(beforeForbiddenCreate);
-		assertForbiddenResponseHasNoDataOrDetails(forbiddenCreate);
-		assertNoSecret(forbiddenCreate.getResponse().getContentAsString());
+		assertThat(persistenceSnapshot()).isEqualTo(beforeRejectedCreate);
+		assertErrorCode(rejectedCreate, ErrorType.RESERVATION_NOT_FOUND);
+		assertRejectedResponseHasNoDataOrDetails(rejectedCreate);
+		assertNoSecret(rejectedCreate.getResponse().getContentAsString());
 
 		UUID operationUid = acceptedOperationUid(accept(ownerId, status().isAccepted()));
-		PersistenceSnapshot beforeForbiddenRead = persistenceSnapshot();
-		MvcResult forbiddenRead = readOperation(operationUid, nonOwnerId, status().isForbidden());
+		PersistenceSnapshot beforeRejectedRead = persistenceSnapshot();
+		MvcResult rejectedRead = readOperation(operationUid, outsiderId, status().isNotFound());
 
-		assertThat(persistenceSnapshot()).isEqualTo(beforeForbiddenRead);
-		assertForbiddenResponseHasNoDataOrDetails(forbiddenRead);
-		assertThat(forbiddenRead.getResponse().getContentAsString())
+		assertThat(persistenceSnapshot()).isEqualTo(beforeRejectedRead);
+		assertErrorCode(rejectedRead, ErrorType.PAYMENT_OPERATION_NOT_FOUND);
+		assertRejectedResponseHasNoDataOrDetails(rejectedRead);
+		assertThat(rejectedRead.getResponse().getContentAsString())
 			.doesNotContain(PAYMENT_KEY)
 			.doesNotContain(operationUid.toString())
 			.doesNotContain(RESERVATION_UID.toString());
 		assertDurableState(operationUid, QUEUED, PAYMENT_PROCESSING, 0, 0, List.of());
 		assertOperationPrivacy(operationUid, "PENDING");
+	}
+
+	@ParameterizedTest
+	@EnumSource(Outsider.class)
+	@DisplayName("숙소 호스트와 다른 회원의 결제한 예약 취소·결제 기록 조회는 없는 예약·결제와 같은 404로 거절하고 아무것도 바꾸지 않는다")
+	void rejectsOutsiderCancellationAndPaymentReadLikeMissingResources(Outsider outsider) {
+		long outsiderId = outsiderId(outsider);
+		preparePaidConfirmedReservation();
+		PersistenceSnapshot before = persistenceSnapshot();
+
+		assertThatThrownBy(() -> cancellationCommandService.requestCancellation(
+			RESERVATION_UID.toString(), new PaymentCancellation("남의 취소", AMOUNT), outsiderId))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
+		assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(PAYMENT_KEY, outsiderId))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
+		assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(RESERVATION_UID.toString(), outsiderId))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
+
+		assertThat(persistenceSnapshot()).isEqualTo(before);
+	}
+
+	private long outsiderId(Outsider outsider) {
+		return outsider == Outsider.HOST ? hostId : nonOwnerId;
+	}
+
+	private void assertErrorCode(MvcResult result, ErrorType expected) throws Exception {
+		assertThat(objectMapper.readTree(result.getResponse().getContentAsString()).path("error").path("code")
+			.asString()).isEqualTo(expected.getCode().name());
 	}
 
 	private MvcResult accept(long memberId, org.springframework.test.web.servlet.ResultMatcher expectedStatus)
@@ -849,7 +895,7 @@ class PaymentOperationFlowIntegrationTest {
 			cancellation ? "사용자 요청" : null);
 	}
 
-	private void assertForbiddenResponseHasNoDataOrDetails(MvcResult result) throws Exception {
+	private void assertRejectedResponseHasNoDataOrDetails(MvcResult result) throws Exception {
 		JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
 		assertThat(response.path("result").asString()).isEqualTo("ERROR");
 		assertThat(fieldNames(response)).containsExactlyInAnyOrder("result", "data", "error");
@@ -1016,12 +1062,17 @@ class PaymentOperationFlowIntegrationTest {
 			VALUES ('task10-non-owner@test.com', 'task10-non-owner', 'MEMBER', 'ACTIVE', NOW(6))
 			""");
 		nonOwnerId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+		jdbc.update("""
+			INSERT INTO member (email, nickname, role, status, updated_at)
+			VALUES ('task10-host@test.com', 'task10-host', 'MEMBER', 'ACTIVE', NOW(6))
+			""");
+		hostId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 
 		jdbc.update("""
 			INSERT INTO accommodation (
 			  member_id, check_in_time, check_out_time, accommodation_uid, updated_at, status, time_zone_id
 			) VALUES (?, '15:00:00', '11:00:00', UNHEX(REPLACE(?, '-', '')), NOW(6), 'DRAFT', 'UTC')
-			""", ownerId, ACCOMMODATION_UID.toString());
+			""", hostId, ACCOMMODATION_UID.toString());
 		long accommodationId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 
 		jdbc.update("""
@@ -1065,6 +1116,11 @@ class PaymentOperationFlowIntegrationTest {
 			) VALUES (?, ?, true, NOW(6), ?, NOW(6), NOW(6))
 			""", ownerId, couponId, reservationId);
 		memberCouponId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+	}
+
+	private enum Outsider {
+		HOST,
+		OTHER_MEMBER
 	}
 
 	private record PersistenceSnapshot(

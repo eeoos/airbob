@@ -287,7 +287,7 @@ class HostReservationListReadQueryIntegrationTest {
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(sqlCapture.statements).hasSize(1);
 		String sql = sqlCapture.statements.getFirst();
-		assertThat(sql.substring("select ".length(), sql.indexOf(" from ")).split(",")).hasSize(17);
+		assertThat(sql.substring("select ".length(), sql.indexOf(" from ")).split(",")).hasSize(16);
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		assertThat(sql).doesNotContain(" join address ", "payment_transaction", " join payment ",
 			".description", ".message", ".email", ".role", ".updated_at", ".created_by");

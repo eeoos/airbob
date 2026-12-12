@@ -227,7 +227,7 @@ class PaymentOperationCommandServiceTest {
 			() -> PaymentOperationResponseDto.Accepted
 				.from(service.requestConfirmation(request().toConfirmation(), 999L)))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 
 		assertThat(pendingReservation.getStatus()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
 		then(paymentOperationRepository).shouldHaveNoInteractions();

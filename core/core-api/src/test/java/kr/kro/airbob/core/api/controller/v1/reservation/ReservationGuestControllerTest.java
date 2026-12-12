@@ -152,15 +152,20 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 						fieldWithPath("address.district").optional().type(JsonFieldType.STRING)
 							.description("동·읍·면. 없으면 null"),
 						fieldWithPath("address.street").optional().type(JsonFieldType.STRING)
-							.description("도로명. 없으면 null"),
+							.description(
+								"도로명. 유효 예약(CONFIRMED·CANCELLATION_PENDING·CANCELLATION_FAILED)에만 주고 그 밖의 상태와 값이 없으면 null"),
 						fieldWithPath("address.detail").optional().type(JsonFieldType.STRING)
-							.description("상세 주소. 없으면 null"),
+							.description(
+								"상세 주소. 유효 예약(CONFIRMED·CANCELLATION_PENDING·CANCELLATION_FAILED)에만 주고 그 밖의 상태와 값이 없으면 null"),
 						fieldWithPath("address.postal_code").optional().type(JsonFieldType.STRING)
-							.description("우편번호. 없으면 null"),
+							.description(
+								"우편번호. 유효 예약(CONFIRMED·CANCELLATION_PENDING·CANCELLATION_FAILED)에만 주고 그 밖의 상태와 값이 없으면 null"),
 						fieldWithPath("coordinate.latitude").optional().type(JsonFieldType.NUMBER)
-							.description("숙소의 현재 위도. 없으면 null"),
+							.description(
+								"숙소의 현재 위도. 유효 예약(CONFIRMED·CANCELLATION_PENDING·CANCELLATION_FAILED)에만 주고 그 밖의 상태와 값이 없으면 null"),
 						fieldWithPath("coordinate.longitude").optional().type(JsonFieldType.NUMBER)
-							.description("숙소의 현재 경도. 없으면 null"),
+							.description(
+								"숙소의 현재 경도. 유효 예약(CONFIRMED·CANCELLATION_PENDING·CANCELLATION_FAILED)에만 주고 그 밖의 상태와 값이 없으면 null"),
 						fieldWithPath("host.nickname").optional().type(JsonFieldType.STRING)
 							.description("호스트의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("host.thumbnail_image_url").optional().type(JsonFieldType.STRING)

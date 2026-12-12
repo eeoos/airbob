@@ -22,7 +22,7 @@ public class PaymentOperationQueryService {
 	public PaymentOperationDetail get(UUID operationUid, Long memberId) {
 		PaymentOperationDetailRow operation = operationReader.readDetail(operationUid);
 		if (!Objects.equals(operation.requesterMemberId(), memberId)) {
-			throw new CoreException(ErrorType.PAYMENT_ACCESS_DENIED);
+			throw new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND);
 		}
 		return PaymentOperationDetail.of(operation, clock.instant());
 	}

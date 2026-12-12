@@ -188,7 +188,6 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			(rs, row) -> rs.getObject(1, LocalDateTime.class), persisted.getId()))
 			.isEqualTo(LocalDateTime.ofInstant(expected.checkOutAt(), ZoneOffset.UTC));
 		assertOwnedLocalNights(accommodation, persisted.getId(), expected, "HOLD");
-		assertGuestAndHostDetail(reservationUid, expected);
 
 		// 무료 체크아웃으로 외부 결제사 없이 실제 확정 경로를 거침
 		Accommodation complimentary = fixture(expected, 0L);
@@ -197,6 +196,8 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 		Reservation confirmed = reservationRepository.findByReservationUid(UUID.fromString(freeReservationUid))
 			.orElseThrow();
 		assertOwnedLocalNights(complimentary, confirmed.getId(), expected, "OCCUPIED");
+		// 호스트 상세가 결제 대기 예약을 감추므로 확정 예약으로 게스트·호스트 상세 확인
+		assertGuestAndHostDetail(freeReservationUid, expected);
 		AccommodationDocument document = searchReader.findPublished(complimentary.getAccommodationUid()).orElseThrow();
 		assertThat(document.timeZoneId()).isEqualTo(expected.zone());
 		assertThat(document.reservationRanges()).singleElement().satisfies(range -> {

@@ -74,7 +74,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 			return new HostReservationListProjection(id, UUID.fromString(reservationUid), reservationCode, 190000L,
 				"KRW",
 				2,
-				LocalDate.parse("2027-01-10"), LocalDate.parse("2027-01-12"), "Asia/Seoul", status, createdAt, 20L,
+				LocalDate.parse("2027-01-10"), LocalDate.parse("2027-01-12"), "Asia/Seoul", status, createdAt,
 				guestNickname, guestNickname == null ? null : "https://cdn.example.invalid/member/20.jpg", 101L,
 				"서울 하우스",
 				thumbnailUrl);
@@ -249,7 +249,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 					ReservationStatus.CONFIRMED, LocalDateTime.parse("2027-01-01T00:00:00.123456"), 2, CHECK_IN_AT,
 					CHECK_OUT_AT, "Asia/Seoul", "늦은 체크인 예정입니다.", 101L, "서울 하우스",
 					"https://cdn.example.invalid/accommodation/101.jpg", "대한민국", "서울특별시", "서울", "종로구", "가상로 123",
-					"101호", "03000", 20L, "여행자", "https://cdn.example.invalid/member/20.jpg", 190000L));
+					"101호", "03000", "여행자", "https://cdn.example.invalid/member/20.jpg", 190000L));
 
 			mockMvc.perform(get(RESERVATION, RESERVATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -271,7 +271,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("reservation_uid").description("예약 UID"),
 						fieldWithPath("reservation_code").description("화면에 표시하는 예약 코드"),
 						fieldWithPath("status").description(
-							"저장된 예약 상태. 정리 전에는 기한이 지난 결제 대기도 PAYMENT_PENDING, 목록에서 빠지는 결제 대기·처리 중도 조회됨"),
+							"저장된 예약 상태. 목록처럼 결제 대기·처리 중인 예약은 조회되지 않음(404 R001)"),
 						fieldWithPath("created_at").optional().type(JsonFieldType.STRING)
 							.description("예약 생성 UTC 시각"),
 						fieldWithPath("guest_count").description("예약 인원"),
@@ -310,29 +310,12 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("기한이 지난 결제 대기 예약도 정리 전에는 저장된 결제 대기 상태로 응답한다")
-		void returnsStoredPendingStatus() throws Exception {
-			given(reservationQueryService.getHostReservationDetail(RESERVATION_UID, MEMBER_ID))
-				.willReturn(new HostReservationDetailProjection(UUID.fromString(RESERVATION_UID), "AB12CD",
-					ReservationStatus.PAYMENT_PENDING, LocalDateTime.parse("2026-12-31T23:44:59"), 2, CHECK_IN_AT,
-					CHECK_OUT_AT, "Asia/Seoul", null, 101L, "서울 하우스", null, null, null, null, null, null, null, null,
-					20L,
-					null, null, null));
-
-			mockMvc.perform(get(RESERVATION, RESERVATION_UID).cookie(SESSION))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.status").value(is("PAYMENT_PENDING")))
-				.andExpect(jsonPath("$.data.hold_expires_at").doesNotExist())
-				.andExpect(jsonPath("$.data.payment_allowed").doesNotExist());
-		}
-
-		@Test
 		@DisplayName("값이 없는 필드와 결제 기록이 없는 예약은 null로 응답한다")
 		void returnsNullsForMissingValues() throws Exception {
 			given(reservationQueryService.getHostReservationDetail(RESERVATION_UID, MEMBER_ID))
 				.willReturn(new HostReservationDetailProjection(UUID.fromString(RESERVATION_UID), "AB12CD",
 					ReservationStatus.CONFIRMED, null, 2, CHECK_IN_AT, CHECK_OUT_AT, "Asia/Seoul", null, 101L, "서울 하우스",
-					null, null, null, null, null, null, null, null, 20L, null, null, null));
+					null, null, null, null, null, null, null, null, null, null, null));
 
 			mockMvc.perform(get(RESERVATION, RESERVATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -358,7 +341,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 				.getHostReservationDetail("not-a-uuid", MEMBER_ID);
 
 			documentError(mockMvc.perform(get(RESERVATION, "not-a-uuid").cookie(SESSION)),
-				ErrorType.RESERVATION_NOT_FOUND, "예약 UID를 해석할 수 없음, 예약이 없음, 숙소의 현재 소유자가 아님");
+				ErrorType.RESERVATION_NOT_FOUND, "예약 UID를 해석할 수 없음, 예약이 없음, 숙소의 현재 소유자가 아님, 결제 대기·처리 중인 예약");
 		}
 	}
 }
