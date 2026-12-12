@@ -333,7 +333,7 @@ class ReviewApiIntegrationTest {
 	@ParameterizedTest
 	@org.junit.jupiter.params.provider.ValueSource(strings = {"PUBLISHED", "HIDDEN", "DELETE"})
 	@DisplayName("이미지 추가는 게시 리뷰에만, 이미지 삭제는 리뷰 상태와 상관없이 작성자만 하고 남·숙소 호스트·없는 리뷰 경로는 리뷰부터 404(V001)다")
-	void imageMutationsCheckTheReviewFirst(String status) throws Exception {
+	void checksTheReviewBeforeImageMutations(String status) throws Exception {
 		long id = create();
 		var file = new org.springframework.mock.web.MockMultipartFile("images", "review.png", "image/png",
 			new byte[] {1});

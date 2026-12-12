@@ -241,7 +241,7 @@ class ReservationCheckoutServiceTest {
 	@ParameterizedTest
 	@EnumSource(value = AccommodationStatus.class, names = {"DRAFT", "DELETED"})
 	@DisplayName("초안·삭제 숙소는 실제 작성 API와 같이 후기 작성을 허용하지 않는다")
-	void unpublishedAccommodationIsNotReviewable(AccommodationStatus status) {
+	void deniesReviewOfDraftOrDeletedAccommodation(AccommodationStatus status) {
 		accommodation = Accommodation.builder()
 			.id(1L).name("비공개 숙소").member(host).status(status).build();
 		UUID reservationUid = UUID.randomUUID();
@@ -256,7 +256,7 @@ class ReservationCheckoutServiceTest {
 
 	@Test
 	@DisplayName("게시 중단 숙소도 실제 작성 API와 같이 체크아웃한 게스트의 후기 작성을 허용한다")
-	void suspendedAccommodationIsReviewable() {
+	void allowsReviewOfSuspendedAccommodation() {
 		accommodation = Accommodation.builder()
 			.id(1L).name("게시 중단 숙소").member(host).status(AccommodationStatus.UNPUBLISHED).build();
 		UUID reservationUid = UUID.randomUUID();
@@ -270,7 +270,7 @@ class ReservationCheckoutServiceTest {
 
 	@Test
 	@DisplayName("숙소 호스트 본인의 예약이면 실제 작성 API와 같이 후기 작성을 허용하지 않는다")
-	void ownAccommodationIsNotReviewable() {
+	void deniesReviewOfOwnAccommodation() {
 		accommodation = Accommodation.builder()
 			.id(1L).name("내 숙소").member(guest).status(AccommodationStatus.PUBLISHED).build();
 		UUID reservationUid = UUID.randomUUID();

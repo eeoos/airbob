@@ -154,13 +154,14 @@ class WishlistMutationIntegrationTest {
 	@DisplayName("목록 잠금을 기다리는 동안 숙소가 게시 중단되면 잠금 뒤 최신 상태를 보고 404(A001)로 거절한다")
 	void rechecksAccommodationAfterWaitingForTheListLock() throws Exception {
 		try (var executor = Executors.newSingleThreadExecutor()) {
-			Future<String> adding = new TransactionTemplate(transactionManager).execute(transaction -> {
+			Future<ErrorType> adding = new TransactionTemplate(transactionManager).execute(transaction -> {
 				jdbc.queryForObject("SELECT id FROM wishlist WHERE id = ? FOR UPDATE", Long.class, wishlistId);
-				Future<String> submitted = executor.submit(() -> {
+				Future<ErrorType> submitted = executor.submit(() -> {
 					try {
-						return "added " + service.createWishlistAccommodation(wishlistId, 101L, 10L);
+						service.createWishlistAccommodation(wishlistId, 101L, 10L);
+						return null;
 					} catch (CoreException exception) {
-						return exception.getErrorType().getCode().name();
+						return exception.getErrorType();
 					}
 				});
 				await().atMost(Duration.ofSeconds(10)).until(SharedContainers::hasLockWaits);
@@ -168,7 +169,7 @@ class WishlistMutationIntegrationTest {
 				return submitted;
 			});
 
-			assertThat(adding.get(20, TimeUnit.SECONDS)).isEqualTo("A001");
+			assertThat(adding.get(20, TimeUnit.SECONDS)).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND);
 		}
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist_accommodation", Long.class)).isZero();
 	}

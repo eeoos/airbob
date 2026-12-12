@@ -14,45 +14,30 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import kr.kro.airbob.core.api.config.ClockConfiguration;
-import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
-import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
-import kr.kro.airbob.core.domain.accommodation.location.GeocodingGateway;
-import kr.kro.airbob.core.domain.accommodation.location.TimeZoneResolver;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
-import kr.kro.airbob.core.domain.commoncode.CommonCodeReader;
 import kr.kro.airbob.core.domain.member.Member;
-import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
-import kr.kro.airbob.core.domain.reservation.ReservationReader;
-import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventorySeeder;
-import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 import kr.kro.airbob.testsupport.SharedContainers;
 
-@ContainerDataJpaTest
+@SpringBootTest(properties = {
+	"spring.cloud.aws.s3.enabled=false",
+	"accommodation.detail-cache.enabled=false"
+})
 @ActiveProfiles("test")
-@Import({ClockConfiguration.class, JpaAuditingConfiguration.class, QueryDslConfiguration.class,
-	AccommodationCommandService.class,
-	MemberReader.class, ReservationReader.class,
-	AccommodationReader.class, AccommodationWriter.class, AccommodationValidator.class,
-	AccommodationLocationResolver.class})
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DisplayName("숙소 관리 요청의 소유 확인과 숙소 행 잠금 MySQL 계약")
-class AccommodationOwnershipLockIntegrationTest {
+@MockElasticsearchAndS3
+class AccommodationOwnershipLockIntegrationTest extends ContainerContextTest {
 
 	@Autowired
 	private AccommodationCommandService commandService;
@@ -68,24 +53,6 @@ class AccommodationOwnershipLockIntegrationTest {
 
 	@Autowired
 	private JdbcTemplate jdbc;
-
-	@MockitoBean
-	private CommonCodeReader commonCodeReader;
-
-	@MockitoBean
-	private GeocodingGateway geocodingService;
-
-	@MockitoBean
-	private TimeZoneResolver timeZoneResolver;
-
-	@MockitoBean
-	private AccommodationSearchRefreshPublisher searchRefreshPublisher;
-
-	@MockitoBean
-	private AccommodationDetailCacheInvalidationPublisher cacheInvalidationPublisher;
-
-	@MockitoBean
-	private ReservationInventorySeeder inventorySeeder;
 
 	@Test
 	@DisplayName("다른 호스트의 숙소 관리 요청은 숙소 행을 잠그기 전에 거절해, 거절한 트랜잭션이 끝나기 전에도 체크아웃의 공유 잠금이 바로 잡힌다")
@@ -113,7 +80,7 @@ class AccommodationOwnershipLockIntegrationTest {
 
 	@Test
 	@DisplayName("체크아웃이 숙소 공유 잠금을 쥐고 미래 예약을 넣는 동안 주인의 체크인 시각 변경은 기다렸다가, 그 예약을 보고 400(C001)으로 거절한다")
-	void ownerChangeSeesReservationCommittedWhileWaitingForTheLock() throws Exception {
+	void rejectsOwnerChangeAfterReservationCommittedWhileWaiting() throws Exception {
 		long hostId = createMember("lock-host");
 		long guestId = createMember("lock-guest");
 		long accommodationId = createAccommodation(hostId);
@@ -121,14 +88,14 @@ class AccommodationOwnershipLockIntegrationTest {
 			new AccommodationPatch(null, null, null, null, null, LocalTime.of(16, 0), null), null, null, null);
 
 		try (var executor = Executors.newSingleThreadExecutor()) {
-			Future<String> changing = new TransactionTemplate(transactionManager).execute(transaction -> {
+			Future<ErrorType> changing = new TransactionTemplate(transactionManager).execute(transaction -> {
 				jdbc.queryForObject("SELECT id FROM accommodation WHERE id = ? FOR SHARE", Long.class, accommodationId);
-				Future<String> submitted = executor.submit(() -> {
+				Future<ErrorType> submitted = executor.submit(() -> {
 					try {
 						commandService.updateAccommodation(accommodationId, checkInChange, hostId);
-						return "updated";
+						return null;
 					} catch (CoreException exception) {
-						return exception.getErrorType().getCode().name();
+						return exception.getErrorType();
 					}
 				});
 				await().atMost(Duration.ofSeconds(10)).until(SharedContainers::hasLockWaits);
@@ -136,7 +103,7 @@ class AccommodationOwnershipLockIntegrationTest {
 				return submitted;
 			});
 
-			assertThat(changing.get(20, TimeUnit.SECONDS)).isEqualTo("C001");
+			assertThat(changing.get(20, TimeUnit.SECONDS)).isEqualTo(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 

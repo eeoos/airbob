@@ -445,7 +445,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	@ParameterizedTest
 	@EnumSource(value = AccommodationStatus.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
 	@DisplayName("게시되지 않은 숙소의 예약도 상세를 읽고, 리뷰는 작성 API와 같이 게시 중단 숙소에만 쓸 수 있다")
-	void guestCanReadUnpublishedStayAndReviewOnlySuspendedOne(AccommodationStatus status) {
+	void readsUnpublishedStayAndAllowsReviewOnlyWhenSuspended(AccommodationStatus status) {
 		jdbc.update("UPDATE accommodation SET status = ? WHERE id = 30", status.name());
 		jdbc.update("UPDATE reservation SET status = 'CONFIRMED', check_out_at = ? WHERE id = 40",
 			java.sql.Timestamp.from(NOW));
