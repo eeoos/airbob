@@ -160,4 +160,8 @@ public class Accommodation extends BaseEntity {
 	public String bookingCurrency() {
 		return currency == null || currency.isBlank() ? "KRW" : currency;
 	}
+
+	public boolean isOwnedBy(Long memberId) {
+		return member != null && Objects.equals(member.getId(), memberId);
+	}
 }
