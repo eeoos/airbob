@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
@@ -15,6 +16,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 
+import jakarta.servlet.FilterChain;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
@@ -98,6 +100,38 @@ class AdminAuthFilterTest {
 
 		then(resolver).should().resolveException(request, response, null, failure);
 		assertThat(chain.getRequest()).isNull();
+	}
+
+	@Test
+	@DisplayName("예외 처리기가 처리하지 못한 역할 조회 예외는 그대로 다시 던진다")
+	void rethrowsRoleLookupFailureWhenResolverDoesNotHandleIt() {
+		UserContext.set(new UserInfo(1L));
+		IllegalStateException failure = new IllegalStateException("database down");
+		HandlerExceptionResolver resolver = mock(HandlerExceptionResolver.class);
+		given(memberServiceProvider.getObject()).willReturn(memberService);
+		given(memberService.isActiveAdmin(1L)).willThrow(failure);
+		given(resolverProvider.getObject()).willReturn(resolver);
+
+		assertThatThrownBy(() -> filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/admin/coupons"),
+			new MockHttpServletResponse(), new MockFilterChain()))
+			.isSameAs(failure);
+	}
+
+	@Test
+	@DisplayName("활성 관리자의 요청이 필터를 지난 뒤 난 예외는 예외 처리기를 거치지 않고 그대로 전파한다")
+	void propagatesDownstreamFailureWithoutExceptionResolver() {
+		UserContext.set(new UserInfo(1L));
+		IllegalStateException downstream = new IllegalStateException("handler failed");
+		given(memberServiceProvider.getObject()).willReturn(memberService);
+		given(memberService.isActiveAdmin(1L)).willReturn(true);
+		FilterChain failingChain = (request, response) -> {
+			throw downstream;
+		};
+
+		assertThatThrownBy(() -> filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/admin/coupons"),
+			new MockHttpServletResponse(), failingChain))
+			.isSameAs(downstream);
+		then(resolverProvider).shouldHaveNoInteractions();
 	}
 
 	@Test
