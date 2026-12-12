@@ -7,8 +7,10 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -16,6 +18,10 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.FilterChain;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.context.UserContext;
@@ -35,8 +41,18 @@ class AdminAuthFilterTest {
 	private final ObjectProvider<HandlerExceptionResolver> resolverProvider = mock(ObjectProvider.class);
 	private final AdminAuthFilter filter = new AdminAuthFilter(memberServiceProvider, resolverProvider, objectMapper);
 
+	private final Logger filterLogger = (Logger)LoggerFactory.getLogger(AdminAuthFilter.class);
+	private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+
+	@BeforeEach
+	void attachLogs() {
+		logs.start();
+		filterLogger.addAppender(logs);
+	}
+
 	@AfterEach
 	void tearDown() {
+		filterLogger.detachAppender(logs);
 		UserContext.clear();
 	}
 
@@ -52,6 +68,7 @@ class AdminAuthFilterTest {
 		filter.doFilter(request, new MockHttpServletResponse(), chain);
 
 		assertThat(chain.getRequest()).isSameAs(request);
+		assertThat(logs.list).isEmpty();
 	}
 
 	@Test
@@ -67,6 +84,7 @@ class AdminAuthFilterTest {
 
 		assertThat(chain.getRequest()).isNull();
 		assertForbidden(response);
+		assertSingleDeniedLog();
 	}
 
 	@Test
@@ -79,6 +97,7 @@ class AdminAuthFilterTest {
 
 		assertThat(chain.getRequest()).isNull();
 		assertForbidden(response);
+		assertSingleDeniedLog();
 		then(memberServiceProvider).shouldHaveNoInteractions();
 	}
 
@@ -100,6 +119,7 @@ class AdminAuthFilterTest {
 
 		then(resolver).should().resolveException(request, response, null, failure);
 		assertThat(chain.getRequest()).isNull();
+		assertThat(logs.list).isEmpty();
 	}
 
 	@Test
@@ -141,6 +161,15 @@ class AdminAuthFilterTest {
 
 		then(memberServiceProvider).shouldHaveNoInteractions();
 		then(resolverProvider).shouldHaveNoInteractions();
+	}
+
+	// 공통 예외 처리가 인터셉터의 403을 남기던 것처럼 INFO 한 줄, 스택 트레이스 없음
+	private void assertSingleDeniedLog() {
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage()).contains("admin access denied (403)");
+			assertThat(event.getThrowableProxy()).isNull();
+		});
 	}
 
 	private void assertForbidden(MockHttpServletResponse response) throws Exception {
