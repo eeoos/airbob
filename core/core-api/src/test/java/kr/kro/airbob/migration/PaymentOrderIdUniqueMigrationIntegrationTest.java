@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,7 +22,7 @@ import kr.kro.airbob.testsupport.SharedContainers;
 /**
  * 결제 주문 ID 유일 키 마이그레이션 확인
  * V37은 결제 한 건의 업무 식별자인 payment.order_id에 유일 키를 걸어 주문 ID 결제 조회가 전체 스캔하지 않게 함
- * 겹치는 옛 주문 ID가 있으면 지우지 않고 마이그레이션 실패
+ * 같은 주문 ID의 옛 결제 행은 가장 작은 ID 하나만 남기고 정리한 뒤 키를 검
  * 끝 버전을 V37로 고정해 뒤 마이그레이션이 payment를 바꿔도 이 확인은 유지
  */
 @Tag("context")
@@ -69,23 +68,27 @@ class PaymentOrderIdUniqueMigrationIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("같은 주문 ID를 가진 옛 결제 행이 있으면 V37은 행을 지우지 않고 실패한다")
-	void failsWithoutDeletingDuplicatedOrderIds() throws SQLException {
+	@DisplayName("같은 주문 ID를 가진 옛 결제 행은 가장 작은 ID 하나만 남기고 지운 뒤 유일 키를 건다")
+	void keepsSmallestPaymentIdOfDuplicatedOrderIds() throws SQLException {
 		flyway(DUPLICATED, "36").migrate();
-		List<String> paymentsBefore;
 		try (Connection connection = connect(DUPLICATED); Statement statement = connection.createStatement()) {
-			insertReservations(statement, 2);
-			insertPayment(statement, 1, FIRST_ORDER_ID, "payment-key-1");
+			insertReservations(statement, 4);
 			insertPayment(statement, 2, FIRST_ORDER_ID, "payment-key-2");
-			paymentsBefore = rows(statement, "SELECT * FROM payment ORDER BY id");
+			insertPayment(statement, 1, FIRST_ORDER_ID, "payment-key-1");
+			insertPayment(statement, 3, FIRST_ORDER_ID, "payment-key-3");
+			insertPayment(statement, 4, SECOND_ORDER_ID, "payment-key-4");
 		}
 
-		assertThatThrownBy(() -> flyway(DUPLICATED, "37").migrate())
-			.isInstanceOf(FlywayException.class)
-			.hasMessageContaining("Duplicate entry");
+		assertThat(flyway(DUPLICATED, "37").migrate().migrationsExecuted).isEqualTo(1);
 
 		try (Connection connection = connect(DUPLICATED); Statement statement = connection.createStatement()) {
-			assertThat(rows(statement, "SELECT * FROM payment ORDER BY id")).isEqualTo(paymentsBefore);
+			assertThat(rows(statement, "SELECT id, order_id, payment_key FROM payment ORDER BY id")).containsExactly(
+				"id=1;order_id=" + FIRST_ORDER_ID + ";payment_key=payment-key-1;",
+				"id=4;order_id=" + SECOND_ORDER_ID + ";payment_key=payment-key-4;");
+			assertThat(rows(statement, """
+				SELECT INDEX_NAME, NON_UNIQUE FROM information_schema.STATISTICS
+				WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payment' AND COLUMN_NAME = 'order_id'
+				""")).containsExactly("INDEX_NAME=uk_payment_order_id;NON_UNIQUE=0;");
 		}
 	}
 
