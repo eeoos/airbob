@@ -1,5 +1,7 @@
 package kr.kro.airbob.core.domain.coupon;
 
+import java.time.LocalDateTime;
+
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
@@ -33,7 +35,9 @@ public class CouponIssuer {
 		units.clearPersistenceContext();
 		Coupon coupon = coupons.findByIdForShareNowait(couponId)
 			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
-		validate(coupon);
+		LocalDateTime now = units.databaseNow();
+		validateListed(coupon, now);
+		validateIssueOpen(coupon, now);
 		if (memberCoupons.existsByMemberIdAndCouponId(memberId, couponId))
 			throw new CoreException(ErrorType.COUPON_ALREADY_ISSUED);
 		var unit = units.lockAvailable(couponId).orElseThrow(NoAvailableUnitException::new);
@@ -42,26 +46,31 @@ public class CouponIssuer {
 	}
 
 	/**
-	 * 롤백된 시도 뒤 새 스냅샷에서 이미 발급, 발급 불가, 매진을 가려 던진다.
+	 * 롤백된 시도 뒤 새 스냅샷에서 목록에 없는 캠페인, 이미 발급, 발급 불가, 매진을 이 순서로 가려 던진다.
 	 * 아무것도 던지지 않으면 재시도할 수 있는 경합이다.
 	 */
 	public void classifyFailedAttempt(Long couponId, Long memberId) {
 		units.clearPersistenceContext();
+		Coupon coupon = coupons.findById(couponId).orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
+		LocalDateTime now = units.databaseNow();
+		validateListed(coupon, now);
 		if (memberCoupons.existsByMemberIdAndCouponId(memberId, couponId))
 			throw new CoreException(ErrorType.COUPON_ALREADY_ISSUED);
-		Coupon coupon = coupons.findById(couponId).orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
-		validate(coupon);
+		validateIssueOpen(coupon, now);
 		if (!units.hasRemaining(couponId))
 			throw new CoreException(ErrorType.COUPON_SOLD_OUT);
 	}
 
-	private void validate(Coupon coupon) {
-		if (coupon.getTotalQuantity() == null || coupon.getTotalQuantity() < 1
-			|| !Boolean.TRUE.equals(coupon.getIsActive()) || !coupon.isIssueOpen(units.databaseNow())) {
+	// 목록에 없는 캠페인(비활성, 종료, 재고 미준비)은 존재와 상태를 드러내지 않도록 없는 캠페인과 같은 CP001
+	private void validateListed(Coupon coupon, LocalDateTime now) {
+		if (!coupon.isListedAt(now))
+			throw new CoreException(ErrorType.COUPON_NOT_FOUND);
+	}
+
+	// 목록에 나오는 캠페인 중 시작 전이거나 수량이 없는 과거 데이터
+	private void validateIssueOpen(Coupon coupon, LocalDateTime now) {
+		if (coupon.getTotalQuantity() == null || coupon.getTotalQuantity() < 1 || !coupon.isIssueOpen(now))
 			throw new CoreException(ErrorType.COUPON_NOT_ISSUABLE);
-		}
-		if (!coupon.isStockPrepared())
-			throw new CoreException(ErrorType.COUPON_STOCK_NOT_PREPARED);
 	}
 
 	/** SKIP LOCKED로 잡을 재고가 없다. 매진인지 경합인지는 {@link #classifyFailedAttempt}가 가린다. */

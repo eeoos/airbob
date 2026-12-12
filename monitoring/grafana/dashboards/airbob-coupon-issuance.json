@@ -372,7 +372,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Exactly one final result per service call: success; sold_out (409/CP002); duplicate (409/CP003); contended (503/CP012); not_issuable; unprepared; error. Final contention is distinct from a failed attempt that later succeeds or becomes sold out.",
+      "description": "Exactly one final result per service call: success; sold_out (409/CP002); duplicate (409/CP003); contended (503/CP012); not_issuable (404/CP001 missing or unlisted campaign, 409/CP005 listed but not started); unprepared (no longer emitted: unprepared campaigns are unlisted and return CP001); error. Final contention is distinct from a failed attempt that later succeeds or becomes sold out.",
       "fieldConfig": {
         "defaults": {
           "color": {

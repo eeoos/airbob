@@ -133,7 +133,7 @@ public enum ErrorType {
 	COUPON_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.CP001, "존재하지 않는 쿠폰입니다.", LogLevel.INFO),
 	COUPON_SOLD_OUT(HttpStatus.CONFLICT, ErrorCode.CP002, "쿠폰이 모두 소진되었습니다.", LogLevel.INFO),
 	COUPON_ALREADY_ISSUED(HttpStatus.CONFLICT, ErrorCode.CP003, "이미 발급받은 쿠폰입니다.", LogLevel.INFO),
-	COUPON_NOT_ISSUABLE(HttpStatus.CONFLICT, ErrorCode.CP005, "발급할 수 없는 쿠폰입니다. (기간 만료 또는 비활성)", LogLevel.INFO),
+	COUPON_NOT_ISSUABLE(HttpStatus.CONFLICT, ErrorCode.CP005, "발급할 수 없는 쿠폰입니다.", LogLevel.INFO),
 	MEMBER_COUPON_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.CP006, "보유하지 않은 쿠폰입니다.", LogLevel.INFO),
 	COUPON_ALREADY_USED(HttpStatus.CONFLICT, ErrorCode.CP007, "이미 사용한 쿠폰입니다.", LogLevel.INFO),
 	COUPON_NOT_APPLICABLE(HttpStatus.CONFLICT, ErrorCode.CP008, "사용할 수 없는 쿠폰입니다. (기간 만료/비활성 또는 최소 결제 금액 미달)",
