@@ -54,8 +54,9 @@ public class WishlistService {
 	}
 
 	/**
-	 * READ_COMMITTED, 잠금 없는 소유 확인이 RR 스냅샷을 먼저 만들어도 목록 잠금 뒤의 숙소 게시 여부·중복 확인이 최신 커밋을 봄
-	 * 중복 확인을 잠금 읽기로 바꾸면 없는 키의 갭 잠금 때문에 서로 다른 목록의 첫 추가가 교착
+	 * READ_COMMITTED, 일반 조회마다 새 스냅샷이라 목록 잠금을 기다린 뒤의 숙소 게시 여부·중복 확인이 그사이 커밋을 봄
+	 * REPEATABLE_READ면 잠금 전 소유 확인이 만든 스냅샷을 잠금 뒤에도 써서 그사이 게시 중단된 숙소를 추가
+	 * 그렇다고 중복 확인을 FOR SHARE로 하면 없는 키의 갭 잠금 때문에 서로 다른 새 목록의 첫 추가가 교착
 	 * 같은 목록의 추가는 목록 잠금으로 줄을 서고, (목록, 숙소) 유일 제약이 마지막 방어
 	 */
 	@Transactional(isolation = Isolation.READ_COMMITTED)

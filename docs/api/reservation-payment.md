@@ -141,7 +141,7 @@ API의 상태 문자열을 그대로 사용한다. 관리자 API의 내부 작�
 
 `check_in_date_time`, `check_out_date_time`은 오프셋 없는 숙소 현지 일시이며 `time_zone_id`와 함께 읽는다. 게스트 상세의 `check_in_time`, `check_out_time`은 `15:00:00`, `11:00:00` 같은 문자열이다. `created_at`, `server_time`, `hold_expires_at`은 UTC다. 결제 기록이 없으면 `payment`는 null이며 과거 회원 데이터의 닉네임·이메일도 null일 수 있다.
 
-`can_write_review`는 리뷰 작성 API와 같은 기준이다. 숙소가 PUBLISHED 또는 UNPUBLISHED이고, 본인이 숙소 호스트가 아니며, 예약이 CONFIRMED 또는 CANCELLATION_FAILED이고, 체크아웃 시각에 도달했고, 같은 숙소에 본인의 게시된 리뷰가 없을 때 true다.
+`can_write_review`는 조회한 예약 한 건을 기준으로 리뷰 작성 API와 같은 조건을 본다. 작성 API는 그 숙소에 대한 회원의 예약 중 하나라도 조건을 채우면 받으므로, 다른 예약의 값과 다를 수 있다. 숙소가 PUBLISHED 또는 UNPUBLISHED이고, 본인이 숙소 호스트가 아니며, 예약이 CONFIRMED 또는 CANCELLATION_FAILED이고, 체크아웃 시각에 도달했고, 같은 숙소에 본인의 게시된 리뷰가 없을 때 true다.
 
 목록 경로는 상세 경로에서 마지막 UID를 뺀 주소다. `cursor`, `size`, `filterType` 쿼리를 받으며 생성 시각·ID 내림차순이다. 기본 20개, 최대 50개이며 필터를 바꾸면 커서를 초기화한다. 쿼리는 `filter_type`이 아닌 `filterType`이다.
 
