@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.api.controller.v1.auth;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,7 +34,7 @@ public class AuthController {
 		Login request, HttpServletResponse response) {
 		String sessionId = authService.login(request.getEmail(), request.getPassword());
 
-		response.addCookie(SessionCookie.create(sessionId));
+		response.addHeader(HttpHeaders.SET_COOKIE, SessionCookie.create(sessionId).toString());
 
 		return ApiResponse.success();
 	}

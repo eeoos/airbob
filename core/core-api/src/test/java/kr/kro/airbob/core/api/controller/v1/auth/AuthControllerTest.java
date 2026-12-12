@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.auth;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
@@ -27,6 +28,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -64,7 +66,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("활성 회원의 이메일과 비밀번호가 맞으면 HttpOnly 세션 쿠키를 발급하고 data가 null인 성공으로 응답한다")
+		@DisplayName("활성 회원의 이메일과 비밀번호가 맞으면 HttpOnly·Secure·SameSite=Lax 세션 쿠키를 발급하고 data가 null인 성공으로 응답한다")
 		void issuesHttpOnlySessionCookie() throws Exception {
 			given(authService.login("docs@example.invalid", "example-password")).willReturn("issued-session");
 
@@ -74,6 +76,8 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data").value(nullValue()))
 				.andExpect(cookie().value("SESSION_ID", "issued-session"))
 				.andExpect(cookie().httpOnly("SESSION_ID", true))
+				.andExpect(cookie().secure("SESSION_ID", true))
+				.andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("; SameSite=Lax")))
 				.andExpect(cookie().path("SESSION_ID", "/"))
 				.andExpect(cookie().maxAge("SESSION_ID", 3600))
 				.andDo(documentHandler(

@@ -8,7 +8,7 @@
 
 `POST /api/v1/auth/login`
 
-가입한 활성 회원의 이메일과 비밀번호로 로그인한다. 성공하면 ``Set-Cookie``로 HttpOnly·Secure·SameSite=Lax `SESSION_ID` 쿠키를 발급하고, 응답 본문에는 세션 ID를 담지 않는다. 다른 사이트에서 보낸 요청에는 이 쿠키가 실리지 않는다.
+가입한 활성 회원의 이메일과 비밀번호로 로그인한다. 성공하면 ``Set-Cookie``로 HttpOnly·Secure·SameSite=Lax `SESSION_ID` 쿠키를 발급하고, 응답 본문에는 세션 ID를 담지 않는다. 다른 사이트에서 보낸 fetch·XHR 요청과 폼 POST에는 이 쿠키가 실리지 않고, 다른 사이트의 링크로 이동하는 GET 요청에는 실린다.
 브라우저 정책상 JavaScript에서는 `Set-Cookie` 헤더와 HttpOnly 쿠키 값을 읽을 수 없다. 로그인한 뒤 로그인 회원 조회의 200 응답으로 세션을 확인한다.
 
 .요청
