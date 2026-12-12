@@ -12,6 +12,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.servlet.ModelAndView;
 
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.context.UserContext;
@@ -27,7 +29,9 @@ class AdminAuthFilterTest {
 	private final MemberService memberService = mock(MemberService.class);
 	@SuppressWarnings("unchecked")
 	private final ObjectProvider<MemberService> memberServiceProvider = mock(ObjectProvider.class);
-	private final AdminAuthFilter filter = new AdminAuthFilter(memberServiceProvider, objectMapper);
+	@SuppressWarnings("unchecked")
+	private final ObjectProvider<HandlerExceptionResolver> resolverProvider = mock(ObjectProvider.class);
+	private final AdminAuthFilter filter = new AdminAuthFilter(memberServiceProvider, resolverProvider, objectMapper);
 
 	@AfterEach
 	void tearDown() {
@@ -77,11 +81,32 @@ class AdminAuthFilterTest {
 	}
 
 	@Test
-	@DisplayName("회원 서비스는 필터를 만들 때가 아니라 요청 때 찾는다")
-	void looksUpMemberServiceOnlyWhenRequestArrives() {
-		new AdminAuthFilter(memberServiceProvider, objectMapper);
+	@DisplayName("역할 조회에서 난 예외는 MVC 공통 예외 처리기로 넘기고 체인에 넘기지 않는다")
+	void delegatesRoleLookupFailureToExceptionResolver() throws Exception {
+		UserContext.set(new UserInfo(1L));
+		IllegalStateException failure = new IllegalStateException("database down");
+		HandlerExceptionResolver resolver = mock(HandlerExceptionResolver.class);
+		given(memberServiceProvider.getObject()).willReturn(memberService);
+		given(memberService.isActiveAdmin(1L)).willThrow(failure);
+		given(resolverProvider.getObject()).willReturn(resolver);
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/admin/coupons");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		given(resolver.resolveException(request, response, null, failure)).willReturn(new ModelAndView());
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, response, chain);
+
+		then(resolver).should().resolveException(request, response, null, failure);
+		assertThat(chain.getRequest()).isNull();
+	}
+
+	@Test
+	@DisplayName("회원 서비스와 예외 처리기는 필터를 만들 때가 아니라 요청 때 찾는다")
+	void looksUpDependenciesOnlyWhenRequestArrives() {
+		new AdminAuthFilter(memberServiceProvider, resolverProvider, objectMapper);
 
 		then(memberServiceProvider).shouldHaveNoInteractions();
+		then(resolverProvider).shouldHaveNoInteractions();
 	}
 
 	private void assertForbidden(MockHttpServletResponse response) throws Exception {

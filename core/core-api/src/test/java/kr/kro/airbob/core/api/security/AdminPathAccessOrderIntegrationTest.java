@@ -1,26 +1,32 @@
 package kr.kro.airbob.core.api.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.willThrow;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import kr.kro.airbob.ContainerContextTest;
+import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +47,8 @@ class AdminPathAccessOrderIntegrationTest extends ContainerContextTest {
 	private JdbcTemplate jdbc;
 	@Autowired
 	private AdminAuthFilter adminAuthFilter;
+	@MockitoSpyBean
+	private MemberService memberService;
 	private MockMvc mvc;
 
 	@BeforeEach
@@ -80,6 +88,20 @@ class AdminPathAccessOrderIntegrationTest extends ContainerContextTest {
 		assertThat(response.getStatus()).isEqualTo(405);
 		assertThat(jsonMapper.readTree(response.getContentAsString()).at("/error/code").asString()).isEqualTo("C002");
 		assertThat(response.getHeader("Allow")).isNotNull();
+	}
+
+	@Test
+	@DisplayName("역할 조회가 DB 장애로 실패하면 다른 API와 같은 500(C003) 공통 응답을 준다")
+	void answersRoleLookupFailureWithCommonErrorResponse() throws Exception {
+		willThrow(new DataAccessResourceFailureException("database down")).given(memberService).isActiveAdmin(MEMBER);
+
+		MockHttpServletResponse response = call(MEMBER, "GET:/api/v1/admin/common-code-groups");
+
+		assertThat(response.getStatus()).isEqualTo(500);
+		assertThat(jsonMapper.readTree(response.getContentAsString()))
+			.isEqualTo(jsonMapper.readTree("""
+				{"result":"ERROR","data":null,"error":{"code":"C003","message":"%s","data":null}}
+				""".formatted(ErrorType.INTERNAL_SERVER_ERROR.getMessage())));
 	}
 
 	private MockHttpServletResponse call(long memberId, String target) throws Exception {
