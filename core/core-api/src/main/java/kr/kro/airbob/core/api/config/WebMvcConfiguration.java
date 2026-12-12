@@ -82,6 +82,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 		// 자격 증명을 허용하므로 누구나 배포할 수 있는 출처(*.vercel.app 등)는 넣지 않음
 		config.setAllowedOriginPatterns(List.of(
 			"http://localhost:3000", // 로컬 개발용
+			"http://127.0.0.1:3000", // 로컬 개발용(Vite가 띄우는 주소, 프록시가 Origin을 그대로 넘김)
 			"https://www.airbob.cloud", // 운영 메인
 			"https://airbob.cloud" // 운영 루트
 		));
