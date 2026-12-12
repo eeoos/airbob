@@ -844,13 +844,13 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("없거나 다른 회원의 숙소면 404(A001)로 응답한다")
+		@DisplayName("없거나 삭제됐거나 다른 회원의 숙소면 404(A001)로 응답한다")
 		void rejectsUnavailableAccommodation() throws Exception {
 			willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(accommodationQueryService)
 				.getHostAccommodationDetail(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(HOST_ACCOMMODATION, 101).cookie(SESSION)),
-				ErrorType.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 다른 회원의 것(삭제된 본인 숙소는 조회됨)");
+				ErrorType.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 삭제됐거나 다른 회원의 것");
 		}
 	}
 }

@@ -13,7 +13,7 @@
     "country": "미국", "state": "New York", "city": "New York", "district": null,
     "street": "Test Street", "detail": null, "postal_code": "10001"
   },
-  "guest": { "id": 2, "nickname": "테스트 게스트", "thumbnail_image_url": null },
+  "guest": { "nickname": "테스트 게스트", "thumbnail_image_url": null },
   "payment": {
     "total_amount": 100001
   }

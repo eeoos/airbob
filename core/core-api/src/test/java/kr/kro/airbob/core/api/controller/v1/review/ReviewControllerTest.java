@@ -506,7 +506,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.reviews[0].id").value(is(201)))
 				.andExpect(jsonPath("$.data.reviews[0].rating").value(is(5)))
 				.andExpect(jsonPath("$.data.reviews[0].reviewed_at").value(is("2027-01-10T02:00:00.123456Z")))
-				.andExpect(jsonPath("$.data.reviews[0].reviewer.id").value(is(10)))
+				.andExpect(jsonPath("$.data.reviews[0].reviewer.id").doesNotExist())
 				.andExpect(jsonPath("$.data.reviews[0].images[0].id").value(is(301)))
 				.andExpect(jsonPath("$.data.reviews[0].images[0].image_url")
 					.value(is("https://cdn.example.com/review-301.png")))
@@ -527,7 +527,6 @@ class ReviewControllerTest extends ControllerDocsTest {
 							.description("현재 본문. 과거 데이터는 null"),
 						fieldWithPath("reviews[].reviewed_at").optional().type(JsonFieldType.STRING)
 							.description("최초 작성 UTC 시각(마이크로초까지). 수정해도 바뀌지 않음, 과거 데이터는 null"),
-						fieldWithPath("reviews[].reviewer.id").description("작성자 회원 ID"),
 						fieldWithPath("reviews[].reviewer.nickname").optional().type(JsonFieldType.STRING)
 							.description("작성자의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("reviews[].reviewer.thumbnail_image_url").optional().type(JsonFieldType.STRING)

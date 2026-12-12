@@ -33,7 +33,6 @@
     "longitude": -74.0
   },
   "host": {
-    "id": 10,
     "nickname": "테스트 호스트",
     "thumbnail_image_url": "/contract/host.jpg"
   },

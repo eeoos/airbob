@@ -11,6 +11,7 @@ import org.hibernate.SessionFactory;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -114,7 +115,8 @@ class HostAccommodationDetailReadIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(AccommodationStatus.class)
+	@EnumSource(value = AccommodationStatus.class, names = "DELETED", mode = EnumSource.Mode.EXCLUDE)
+	@DisplayName("삭제 전 상태(초안·게시·게시 중단)의 본인 숙소는 편집기 계약 그대로 준다")
 	void preservesOwnedEditorContractForEveryExistingStatus(AccommodationStatus status) throws Exception {
 		jdbc.update("UPDATE accommodation SET status = ? WHERE id = 31", status.name());
 		Statistics statistics = prepareMeasurement();
@@ -198,6 +200,18 @@ class HostAccommodationDetailReadIntegrationTest {
 		assertThat(response.policy().maxOccupancy()).isEqualTo(6);
 		assertThat(response.policy().infantOccupancy()).isEqualTo(2);
 		assertReadQueries(statistics);
+	}
+
+	@Test
+	@DisplayName("삭제한 본인 숙소는 없는 숙소와 같은 404(A001)이고 컬렉션을 읽지 않는다")
+	void hidesDeletedOwnedAccommodation() {
+		jdbc.update("UPDATE accommodation SET status = 'DELETED' WHERE id = 31");
+		Statistics statistics = prepareMeasurement();
+		assertThatThrownBy(
+			() -> AccommodationResponseDto.HostDetail.from(service.getHostAccommodationDetail(31L, 202L)))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
+		assertRejectedQuery(statistics);
 	}
 
 	@ParameterizedTest

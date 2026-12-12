@@ -17,7 +17,6 @@
   },
   "coordinate": { "latitude": 37.55, "longitude": 126.92 },
   "host": {
-    "id": 20,
     "nickname": "공개 상세 호스트",
     "thumbnail_image_url": "/contract/public-host.jpg"
   },

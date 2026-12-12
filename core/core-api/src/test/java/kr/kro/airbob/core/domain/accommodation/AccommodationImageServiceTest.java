@@ -38,6 +38,7 @@ import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageUpload
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
+import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -283,10 +284,25 @@ class AccommodationImageServiceTest {
 	}
 
 	@Test
-	@DisplayName("다른 숙소의 이미지 ID로는 이미지를 삭제할 수 없다")
-	void rejectImageBelongingToAnotherAccommodation() {
+	@DisplayName("본인의 다른 숙소 이미지 ID로는 지울 수 없고 400(C009)이다")
+	void rejectImageBelongingToAnotherOwnedAccommodation() {
+		assertImageDeletionRejected(2L, ErrorType.INVALID_INPUT);
+	}
+
+	@Test
+	@DisplayName("다른 호스트 숙소의 이미지 ID는 없는 이미지와 같은 404(I004)라 그 이미지가 있는지 드러나지 않는다")
+	void hideImageBelongingToAnotherHost() {
+		assertImageDeletionRejected(9L, ErrorType.IMAGE_NOT_FOUND);
+	}
+
+	private void assertImageDeletionRejected(Long imageOwnerId, ErrorType expected) {
 		Accommodation requestedAccommodation = accommodation(1L, null);
-		Accommodation otherAccommodation = accommodation(3L, null);
+		Accommodation otherAccommodation = Accommodation.builder()
+			.id(3L)
+			.accommodationUid(UUID.randomUUID())
+			.status(AccommodationStatus.DRAFT)
+			.member(Member.builder().id(imageOwnerId).build())
+			.build();
 		AccommodationImage otherImage = image(10L, otherAccommodation, "https://cdn.example.com/other.jpg");
 
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNot(
@@ -296,7 +312,7 @@ class AccommodationImageServiceTest {
 
 		assertThatThrownBy(() -> accommodationImageService.deleteImage(1L, 10L, 2L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(expected));
 
 		then(s3ImageUploader).shouldHaveNoInteractions();
 		then(accommodationImageRepository).should(never()).delete(any());

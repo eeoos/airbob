@@ -107,7 +107,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.check_in_time").value(is("15:00:00")))
 				.andExpect(jsonPath("$.data.check_out_time").value(is("11:00:00")))
 				.andExpect(jsonPath("$.data.can_write_review").value(is(true)))
-				.andExpect(jsonPath("$.data.host.id").value(is(30)))
+				.andExpect(jsonPath("$.data.host.id").doesNotExist())
 				.andExpect(jsonPath("$.data.payment.method").value(is("카드")))
 				.andExpect(jsonPath("$.data.payment.total_amount").value(is(190000)))
 				.andExpect(jsonPath("$.data.payment.status").value(is("DONE")))
@@ -161,7 +161,6 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 							.description("숙소의 현재 위도. 없으면 null"),
 						fieldWithPath("coordinate.longitude").optional().type(JsonFieldType.NUMBER)
 							.description("숙소의 현재 경도. 없으면 null"),
-						fieldWithPath("host.id").description("숙소 현재 소유자의 회원 ID"),
 						fieldWithPath("host.nickname").optional().type(JsonFieldType.STRING)
 							.description("호스트의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("host.thumbnail_image_url").optional().type(JsonFieldType.STRING)
