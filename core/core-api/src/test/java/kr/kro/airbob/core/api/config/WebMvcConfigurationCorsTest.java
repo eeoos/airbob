@@ -38,6 +38,22 @@ class WebMvcConfigurationCorsTest {
 		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS)).isEqualTo("true");
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"https://airbob-front-git-main.vercel.app", "https://attacker.vercel.app"})
+	@DisplayName("누구나 배포할 수 있는 vercel.app origin의 요청은 CORS로 거절하고 허용 헤더를 주지 않는다")
+	void rejectsRequestsFromVercelOrigins(String origin) throws ServletException, IOException {
+		MockHttpServletRequest request = request("GET", "/api/v1/accommodations");
+		request.addHeader(HttpHeaders.ORIGIN, origin);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		FilterChain chain = mock(FilterChain.class);
+
+		corsFilter.doFilter(request, response, chain);
+
+		then(chain).shouldHaveNoInteractions();
+		assertThat(response.getStatus()).isEqualTo(403);
+		assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isNull();
+	}
+
 	private MockHttpServletRequest request(String method, String path) {
 		MockHttpServletRequest request = new MockHttpServletRequest(method, path);
 		request.setRequestURI(path);
