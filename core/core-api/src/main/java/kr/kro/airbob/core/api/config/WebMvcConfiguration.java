@@ -93,8 +93,8 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 			"https://airbob.cloud" // 운영 루트
 		));
 
-		// 허용할 HTTP 메서드
-		config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+		// 허용할 HTTP 메서드(공개 GET 경로의 HEAD 포함)
+		config.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
 
 		// 허용할 헤더
 		config.setAllowedHeaders(List.of("*"));
