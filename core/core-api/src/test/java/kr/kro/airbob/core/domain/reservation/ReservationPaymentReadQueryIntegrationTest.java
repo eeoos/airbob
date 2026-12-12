@@ -11,6 +11,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 import org.hibernate.SessionFactory;
@@ -213,6 +214,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 
 	@Test
 	void hostKeepsMissingPaymentAndAddressWithoutReadingLegacyLedger() throws Exception {
+		jdbc.update("UPDATE reservation SET status = 'EXPIRED' WHERE id = 40");
 		insertTransaction(61, "VIRTUAL_ISSUED", null, null, "2026-09-01 10:00:00");
 		jdbc.update("""
 			INSERT INTO reservation (id, reservation_uid, accommodation_id, guest_id,
@@ -247,6 +249,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 
 	@Test
 	void hostDistinguishesRecordedZeroPaymentFromMissingPayment() {
+		jdbc.update("UPDATE reservation SET status = 'CONFIRMED' WHERE id = 40");
 		insertPayment(0L, 0L, "DONE");
 		Statistics statistics = prepareMeasurement();
 
@@ -264,6 +267,21 @@ class ReservationPaymentReadQueryIntegrationTest {
 
 		assertThatThrownBy(() -> ReservationResponseDto.HostDetail
 			.from(service.getHostReservationDetail(RESERVATION_UID.toString(), memberId)))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
+		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+		assertThat(statistics.getEntityLoadCount()).isZero();
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class, names = {"PAYMENT_PENDING", "PAYMENT_PROCESSING"})
+	@DisplayName("결제 대기·처리 중 예약은 호스트 목록처럼 상세에서도 없는 예약과 같은 404(R001)로 감춘다")
+	void hostDetailHidesReservationBeforePayment(ReservationStatus status) {
+		jdbc.update("UPDATE reservation SET status = ? WHERE id = 40", status.name());
+		Statistics statistics = prepareMeasurement();
+
+		assertThatThrownBy(() -> ReservationResponseDto.HostDetail
+			.from(service.getHostReservationDetail(RESERVATION_UID.toString(), 10L)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
@@ -390,6 +408,40 @@ class ReservationPaymentReadQueryIntegrationTest {
 		assertThat(detail.paymentAllowed()).isFalse();
 		assertThat(detail.holdExpiresAt()).isNull();
 		assertGuestQuery(statistics, false);
+	}
+
+	@ParameterizedTest
+	@EnumSource(ReservationStatus.class)
+	@DisplayName("게스트 상세의 전체 주소·우편번호·좌표는 결제가 끝나고 숙박이 살아 있는 예약에만 주고, 그 밖에는 요약 주소만 준다")
+	void guestSeesFullAddressOnlyForPaidLiveReservation(ReservationStatus status) throws Exception {
+		jdbc.update("""
+			INSERT INTO address (id, country, state, city, district, street, detail, postal_code,
+				latitude, longitude, updated_at)
+			VALUES (31, '대한민국', '서울특별시', '서울', '마포구', '월드컵북로 1', '101호', '03900',
+				37.5, 126.9, NOW(6))
+			""");
+		jdbc.update("UPDATE accommodation SET address_id = 31 WHERE id = 30");
+		jdbc.update("UPDATE reservation SET status = ? WHERE id = 40", status.name());
+		boolean fullAddressVisible = Set.of(ReservationStatus.CONFIRMED, ReservationStatus.CANCELLATION_PENDING,
+			ReservationStatus.CANCELLATION_FAILED).contains(status);
+
+		var detail = ReservationResponseDto.GuestDetail
+			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID));
+
+		assertThat(objectMapper.readTree(objectMapper.writeValueAsString(detail.address())))
+			.isEqualTo(objectMapper.readTree(fullAddressVisible
+				? """
+					{"country":"대한민국","state":"서울특별시","city":"서울","district":"마포구",
+					"street":"월드컵북로 1","detail":"101호","postal_code":"03900"}
+					"""
+				: """
+					{"country":"대한민국","state":"서울특별시","city":"서울","district":"마포구",
+					"street":null,"detail":null,"postal_code":null}
+					"""));
+		assertThat(objectMapper.readTree(objectMapper.writeValueAsString(detail.coordinate())))
+			.isEqualTo(objectMapper.readTree(fullAddressVisible
+				? "{\"latitude\":37.5,\"longitude\":126.9}"
+				: "{\"latitude\":null,\"longitude\":null}"));
 	}
 
 	@Test

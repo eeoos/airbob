@@ -229,7 +229,7 @@ class PaymentCancellationCommandServiceTest {
 		assertThatThrownBy(() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
 			RESERVATION_UID.toString(), new PaymentCancellation("공격자", null), 999L)))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 
 		then(paymentRepository).shouldHaveNoInteractions();
 		then(operationRepository).shouldHaveNoInteractions();

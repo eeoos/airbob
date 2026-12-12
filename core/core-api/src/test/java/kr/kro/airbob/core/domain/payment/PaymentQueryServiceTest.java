@@ -113,7 +113,7 @@ class PaymentQueryServiceTest {
 		}
 
 		@Test
-		@DisplayName("소유권 검증 실패 시 PAYMENT_ACCESS_DENIED로 거부한다")
+		@DisplayName("다른 회원의 결제는 없는 결제와 같은 PAYMENT_NOT_FOUND로 거부한다")
 		void throwsWhenNotOwner() {
 			// given
 			Long wrongMemberId = 999L;
@@ -124,7 +124,7 @@ class PaymentQueryServiceTest {
 			// when & then
 			assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(paymentKey, wrongMemberId))
 				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 		}
 
 	}
@@ -162,7 +162,7 @@ class PaymentQueryServiceTest {
 		}
 
 		@Test
-		@DisplayName("소유권 검증 실패 시 PAYMENT_ACCESS_DENIED로 거부한다")
+		@DisplayName("다른 회원의 결제는 없는 결제와 같은 PAYMENT_NOT_FOUND로 거부한다")
 		void throwsWhenNotOwner() {
 			// given
 			Long wrongMemberId = 999L;
@@ -173,7 +173,7 @@ class PaymentQueryServiceTest {
 			// when & then
 			assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(orderId, wrongMemberId))
 				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_ACCESS_DENIED));
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 		}
 	}
 }

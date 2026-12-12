@@ -61,6 +61,7 @@ import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
+import kr.kro.airbob.core.domain.reservation.policy.ReservationStayPricePolicy;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationQuoteRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
@@ -122,6 +123,7 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 	@MockitoBean
 	private BookingWindowProvider bookingWindowProvider;
 
+	private Member host;
 	private Member guest;
 	private Accommodation accommodation;
 
@@ -312,6 +314,65 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_QUOTE_NOT_FOUND));
 
 		assertQuoteAndCheckoutRemainUnconsumed(quote.quoteUid());
+	}
+
+	@Test
+	@DisplayName("숙소 호스트 본인의 견적은 403(R027)으로 거절하고 견적을 저장하지 않는다")
+	void rejectsQuoteForOwnAccommodation() {
+		assertThatThrownBy(() -> createQuote(host, null))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType())
+					.isEqualTo(ErrorType.RESERVATION_OWN_ACCOMMODATION_DENIED));
+
+		assertThat(quoteRepository.count()).isZero();
+	}
+
+	@Test
+	@DisplayName("자기 숙소 견적이 남아 있어도 체크아웃은 날짜 재고를 잠그기 전에 403(R027)으로 거절하고 견적·멱등성 키를 소비하지 않는다")
+	void rejectsCheckoutOfOwnAccommodationBeforeLockingInventory() throws Exception {
+		ReservationQuote hostQuote = quoteRepository.save(ReservationQuote.create(
+			host.getId(),
+			new NewReservationQuote(accommodation.getId(), CHECK_IN, CHECK_OUT, 2, null),
+			accommodation.getName(),
+			"KRW",
+			ReservationStayPricePolicy.calculate(NIGHTLY_PRICE, CHECK_IN, CHECK_OUT),
+			0L,
+			NOW));
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		CountDownLatch lockAcquired = new CountDownLatch(1);
+		CountDownLatch releaseLock = new CountDownLatch(1);
+		Future<?> inventoryLockHolder = executor.submit(() -> new TransactionTemplate(transactionManager)
+			.executeWithoutResult(status -> {
+				jdbcTemplate.queryForList("""
+					SELECT stay_date FROM accommodation_inventory_day
+					WHERE accommodation_id = ? AND stay_date >= ? AND stay_date < ?
+					FOR UPDATE
+					""", accommodation.getId(), CHECK_IN, CHECK_OUT);
+				lockAcquired.countDown();
+				await(releaseLock);
+			}));
+		try {
+			assertThat(lockAcquired.await(10, TimeUnit.SECONDS)).isTrue();
+
+			assertThatThrownBy(() -> checkoutService.checkout(
+				new ReservationRequestDto.Checkout(hostQuote.getQuoteUid(), null).toCheckout(),
+				host.getId(),
+				"own-accommodation-checkout"))
+				.as("재고 행 잠금을 시도했다면 R025(잠금 경합)")
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType())
+						.isEqualTo(ErrorType.RESERVATION_OWN_ACCOMMODATION_DENIED));
+		} finally {
+			releaseLock.countDown();
+			inventoryLockHolder.get(10, TimeUnit.SECONDS);
+			executor.shutdownNow();
+		}
+
+		assertQuoteAndCheckoutRemainUnconsumed(hostQuote.getQuoteUid());
+		assertThat(jdbcTemplate.queryForObject("""
+			SELECT COUNT(*) FROM accommodation_inventory_day
+			WHERE accommodation_id = ? AND stay_date >= ? AND stay_date < ? AND state <> 'FREE'
+			""", Long.class, accommodation.getId(), CHECK_IN, CHECK_OUT)).isZero();
 	}
 
 	@Test
@@ -509,7 +570,7 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 	}
 
 	private void createFixture() {
-		Member host = memberRepository.save(
+		host = memberRepository.save(
 			Member.builder().email("quote-host@test.com").nickname("quote-host").build());
 		guest = memberRepository.save(
 			Member.builder().email("quote-guest@test.com").nickname("quote-guest").build());
