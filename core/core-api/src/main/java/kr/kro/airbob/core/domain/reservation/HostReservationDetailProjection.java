@@ -26,7 +26,6 @@ public record HostReservationDetailProjection(
 	String street,
 	String addressDetail,
 	String postalCode,
-	Long guestId,
 	String guestNickname,
 	String guestThumbnailImageUrl,
 	Long paymentAmount) {

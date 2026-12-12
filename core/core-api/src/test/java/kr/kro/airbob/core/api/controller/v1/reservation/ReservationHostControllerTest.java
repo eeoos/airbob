@@ -74,7 +74,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 			return new HostReservationListProjection(id, UUID.fromString(reservationUid), reservationCode, 190000L,
 				"KRW",
 				2,
-				LocalDate.parse("2027-01-10"), LocalDate.parse("2027-01-12"), "Asia/Seoul", status, createdAt, 20L,
+				LocalDate.parse("2027-01-10"), LocalDate.parse("2027-01-12"), "Asia/Seoul", status, createdAt,
 				guestNickname, guestNickname == null ? null : "https://cdn.example.invalid/member/20.jpg", 101L,
 				"서울 하우스",
 				thumbnailUrl);
@@ -249,7 +249,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 					ReservationStatus.CONFIRMED, LocalDateTime.parse("2027-01-01T00:00:00.123456"), 2, CHECK_IN_AT,
 					CHECK_OUT_AT, "Asia/Seoul", "늦은 체크인 예정입니다.", 101L, "서울 하우스",
 					"https://cdn.example.invalid/accommodation/101.jpg", "대한민국", "서울특별시", "서울", "종로구", "가상로 123",
-					"101호", "03000", 20L, "여행자", "https://cdn.example.invalid/member/20.jpg", 190000L));
+					"101호", "03000", "여행자", "https://cdn.example.invalid/member/20.jpg", 190000L));
 
 			mockMvc.perform(get(RESERVATION, RESERVATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -315,7 +315,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 			given(reservationQueryService.getHostReservationDetail(RESERVATION_UID, MEMBER_ID))
 				.willReturn(new HostReservationDetailProjection(UUID.fromString(RESERVATION_UID), "AB12CD",
 					ReservationStatus.CONFIRMED, null, 2, CHECK_IN_AT, CHECK_OUT_AT, "Asia/Seoul", null, 101L, "서울 하우스",
-					null, null, null, null, null, null, null, null, 20L, null, null, null));
+					null, null, null, null, null, null, null, null, null, null, null));
 
 			mockMvc.perform(get(RESERVATION, RESERVATION_UID).cookie(SESSION))
 				.andExpect(status().isOk())

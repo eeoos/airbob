@@ -18,7 +18,6 @@ public record HostReservationListProjection(
 	String timeZoneId,
 	ReservationStatus status,
 	LocalDateTime createdAt,
-	Long guestId,
 	String guestNickname,
 	String guestThumbnailImageUrl,
 	Long accommodationId,

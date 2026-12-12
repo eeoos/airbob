@@ -200,7 +200,7 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 			select new kr.kro.airbob.core.domain.reservation.HostReservationListProjection(
 				r.id, r.reservationUid, r.reservationCode, r.totalPrice, r.currency, r.guestCount,
 				r.checkInDate, r.checkOutDate, r.timeZoneId, r.status, r.createdAt,
-				guest.id, guest.nickname, guest.thumbnailImageUrl,
+				guest.nickname, guest.thumbnailImageUrl,
 				display.id, display.name, display.thumbnailUrl
 			)
 			from (
@@ -255,7 +255,7 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 				accommodation.id, accommodation.name, accommodation.thumbnailUrl,
 				address.country, address.state, address.city, address.district, address.street, address.detail,
 				address.postalCode,
-				guestMember.id, guestMember.nickname, guestMember.thumbnailImageUrl,
+				guestMember.nickname, guestMember.thumbnailImageUrl,
 				payment.amount))
 			.from(reservation)
 			.innerJoin(reservation.accommodation, accommodation)

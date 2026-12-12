@@ -583,7 +583,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		assertThat(sqlCapture.statements).hasSize(1);
 		String sql = sqlCapture.statements.getFirst();
-		assertThat(sql.substring("select ".length(), sql.indexOf(" from ")).split(",")).hasSize(23);
+		assertThat(sql.substring("select ".length(), sql.indexOf(" from ")).split(",")).hasSize(22);
 		assertThat(sql).contains("left join payment ")
 			.doesNotContain("payment_transaction", ".payment_key", ".balance_amount", ".description",
 				".latitude", ".longitude", ".updated_at", ".expires_at", ".total_price", ".discount_amount", ".email");
