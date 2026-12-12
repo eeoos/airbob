@@ -96,6 +96,8 @@ public enum ErrorType {
 		ErrorCode.R026,
 		"예약 가능한 날짜 정보를 준비하고 있습니다. 잠시 후 다시 시도해 주세요.",
 		LogLevel.WARN),
+	RESERVATION_OWN_ACCOMMODATION_DENIED(HttpStatus.FORBIDDEN, ErrorCode.R027, "본인 숙소는 예약할 수 없습니다.",
+		LogLevel.INFO),
 
 	// 결제
 	PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.P001, "존재하지 않는 결제 정보입니다.", LogLevel.INFO),

@@ -67,6 +67,7 @@ public enum ErrorCode {
 	R024,
 	R025,
 	R026,
+	R027,
 
 	// 결제
 	P001,
