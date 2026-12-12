@@ -116,6 +116,8 @@ class AuthSessionLifecycleIntegrationTest {
 	void loginCookieAuthenticatesUntilLogoutRevokesTheRedisSession() throws Exception {
 		Cookie session = login();
 		assertThat(session.isHttpOnly()).isTrue();
+		assertThat(session.getSecure()).isTrue();
+		assertThat(session.getAttribute("SameSite")).isEqualTo("Lax");
 		assertThat(session.getPath()).isEqualTo("/");
 		assertThat(session.getMaxAge()).isEqualTo(3600);
 		assertThat(redis.getExpire("SESSION:" + session.getValue())).isBetween(3590L, 3600L);

@@ -40,7 +40,7 @@ public class SessionRedisRepository {
 			return Optional.of(number.longValue());
 		}
 		if (value != null) {
-			log.warn("세션 값 타입 오류: SESSION:{} 타입 = {}", sessionId, value.getClass().getName());
+			log.warn("Session value has unexpected type {}", value.getClass().getName());
 		}
 		return Optional.empty();
 	}

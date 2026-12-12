@@ -25,7 +25,7 @@ public class SessionReader {
 		try {
 			memberId = sessionRedisRepository.getMemberIdBySession(sessionId);
 		} catch (RuntimeException exception) {
-			log.warn("유효하지 않은 세션값 (무시): SESSION:{}", sessionId, exception);
+			log.warn("Session value could not be read; treating the request as unauthenticated", exception);
 			return Optional.empty();
 		}
 

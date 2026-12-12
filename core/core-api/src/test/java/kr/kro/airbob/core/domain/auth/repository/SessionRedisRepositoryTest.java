@@ -18,11 +18,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.ZSetOperations;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 @DisplayName("세션 Redis 저장소 단위 테스트")
 class SessionRedisRepositoryTest {
 
@@ -121,5 +123,16 @@ class SessionRedisRepositoryTest {
 
 		then(redisTemplate).should().delete("MEMBER_SESSION_ACTIVE:10");
 		then(redisTemplate).should().delete("MEMBER_SESSIONS:10");
+	}
+
+	@Test
+	@DisplayName("세션 값의 형식이 틀리면 비어 있는 결과를 주고 로그에 세션 ID를 남기지 않는다")
+	void returnsEmptyForMalformedSessionValueWithoutLoggingSessionId(CapturedOutput output) {
+		given(redisTemplate.opsForValue()).willReturn(valueOperations);
+		given(valueOperations.get("SESSION:secret-session-id")).willReturn("not-a-member-id");
+
+		assertThat(sessionRedisRepository.getMemberIdBySession("secret-session-id")).isEmpty();
+
+		assertThat(output).contains("java.lang.String").doesNotContain("secret-session-id");
 	}
 }
