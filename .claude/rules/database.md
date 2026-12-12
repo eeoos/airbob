@@ -34,3 +34,6 @@ paths:
   deletes, without backup, the rows that break these rules and the links of such wishlists (legacy data is
   reloaded after the refactoring), and drops and re-adds the three foreign keys under the same names because
   MySQL cannot change the nullability of a column in a foreign key. Older binaries already obey the rules.
+- V36: drops the unused denormalized `wishlist.accommodation_count` and `representative_accommodation_id` (from V3)
+  with an explicit `ALGORITHM=INSTANT`, so the migration fails instead of rebuilding the table if MySQL cannot drop
+  them instantly. Entities stopped mapping them in #300, so the binary still running during the migration is unaffected.

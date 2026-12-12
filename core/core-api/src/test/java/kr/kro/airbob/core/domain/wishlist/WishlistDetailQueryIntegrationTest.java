@@ -437,8 +437,8 @@ class WishlistDetailQueryIntegrationTest {
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(2);
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		assertThat(selectedColumnCounts()).containsExactly(2, 12);
-		assertThat(sqlCapture.statements.getFirst()).doesNotContain(" join ", ".accommodation_count",
-			".representative_accommodation_id", ".created_at", ".updated_at", " for update");
+		assertThat(sqlCapture.statements.getFirst()).doesNotContain(" join ", ".created_at", ".updated_at",
+			" for update");
 		String itemSql = sqlCapture.statements.getLast();
 		String selected = itemSql.substring("select ".length(), itemSql.indexOf(" from "));
 		assertThat(selected).doesNotContain(".description", ".base_price", ".time_zone_id", ".street", ".detail",

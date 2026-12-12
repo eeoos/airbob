@@ -241,7 +241,7 @@ class WishlistListReadIntegrationTest {
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(result.wishlists().isEmpty() ? 1 : 2);
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		assertThat(sqlCapture.statements.getFirst()).startsWith("select")
-			.doesNotContain(" join member ", " for update", "representative_accommodation_id", "accommodation_count");
+			.doesNotContain(" join member ", " for update");
 		if (!result.wishlists().isEmpty()) {
 			assertThat(sqlCapture.statements.getLast()).contains("limit 1");
 		}
