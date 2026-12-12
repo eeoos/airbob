@@ -516,7 +516,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
 				.andDo(documentHandler(
 					pathParameters(
-						parameterWithName("accommodationId").description("조회할 숙소 ID. 숙소의 존재·게시 여부는 확인하지 않음")),
+						parameterWithName("accommodationId").description("조회할 게시 숙소 ID. 없거나 게시 상태가 아니면 404(A001)")),
 					queryParameters(parameterWithName("sortType").optional().description(
 						"정렬. LATEST(기본, 작성 시각 내림차순, 같은 시각은 리뷰 ID 내림차순)·HIGHEST_RATING(높은 평점순)·LOWEST_RATING(낮은 평점순), 두 평점순은 평점이 같으면 작성 시각 내림차순 그다음 리뷰 ID 내림차순. 바꾸면 cursor 없이 처음부터"))
 						.and(cursorParameters()),
