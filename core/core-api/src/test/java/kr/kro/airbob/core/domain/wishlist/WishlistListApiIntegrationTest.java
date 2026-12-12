@@ -264,12 +264,16 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 				Arguments.of("{\"name\":\"" + "😀".repeat(128) + "\"}", NAME_TOO_LONG));
 		}
 
-		@Test
-		@DisplayName("다른 회원의 목록이면 403(W002)이고 이름은 그대로다")
-		void deniesOthersList() {
+		@ParameterizedTest(name = "요청자 {0}")
+		@ValueSource(longs = {OWNER, HOST, ADMIN})
+		@DisplayName("다른 회원·호스트·관리자가 남의 목록 이름을 바꾸면 없는 목록과 같은 404(W001)이고 이름은 그대로다")
+		void hidesOthersList(long requesterId) {
 			long wishlistId = createWishlist(OTHER, "다른 회원 목록");
 
-			assertThat(patch(OWNER, WISHLISTS + "/" + wishlistId, Map.of("name", "바꿈")).code()).isEqualTo("W002");
+			Response response = patch(requesterId, WISHLISTS + "/" + wishlistId, Map.of("name", "바꿈"));
+
+			assertThat(response.status()).isEqualTo(404);
+			assertThat(response.code()).isEqualTo("W001");
 			assertThat(summary(OTHER, wishlistId, "").get("name").asString()).isEqualTo("다른 회원 목록");
 		}
 
@@ -362,14 +366,18 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 			assertThat(response.code()).isEqualTo("W001");
 		}
 
-		@Test
-		@DisplayName("다른 회원의 목록이면 403(W002)이고 목록·연결·숙소 수는 그대로다")
-		void deniesOthersList() {
+		@ParameterizedTest(name = "요청자 {0}")
+		@ValueSource(longs = {OWNER, HOST, ADMIN})
+		@DisplayName("다른 회원·호스트·관리자가 남의 목록을 지우면 없는 목록과 같은 404(W001)이고 목록·연결·숙소 수는 그대로다")
+		void hidesOthersList(long requesterId) {
 			insertPublished(101);
 			long wishlistId = createWishlist(OTHER, "다른 회원 목록");
 			add(OTHER, wishlistId, 101);
 
-			assertThat(delete(OWNER, WISHLISTS + "/" + wishlistId).code()).isEqualTo("W002");
+			Response response = delete(requesterId, WISHLISTS + "/" + wishlistId);
+
+			assertThat(response.status()).isEqualTo(404);
+			assertThat(response.code()).isEqualTo("W001");
 			assertThat(summary(OTHER, wishlistId, "").get("wishlist_item_count").asLong()).isEqualTo(1);
 			assertThat(linkCount(wishlistId)).isEqualTo(1);
 		}

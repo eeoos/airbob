@@ -232,7 +232,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		}
 
 		@Test
-		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)이고 연결을 만들지 않는다")
+		@DisplayName("없거나 삭제된 목록과 다른 회원의 목록은 모두 404(W001)이고 연결을 만들지 않는다")
 		void rejectsUnavailableLists() {
 			insertPublished(101);
 			long deletedList = createWishlist(OWNER, "지운 목록");
@@ -241,9 +241,26 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 
 			assertThat(addRequest(OWNER, 999_999, 101).code()).isEqualTo("W001");
 			assertThat(addRequest(OWNER, deletedList, 101).code()).isEqualTo("W001");
-			assertThat(addRequest(OWNER, othersList, 101).code()).isEqualTo("W002");
+			assertThat(addRequest(OWNER, othersList, 101).code()).isEqualTo("W001");
 			assertThat(linkCount(deletedList)).isZero();
 			assertThat(linkCount(othersList)).isZero();
+		}
+
+		@ParameterizedTest(name = "요청자 {0}")
+		@ValueSource(longs = {OWNER, HOST, ADMIN})
+		@DisplayName("남의 목록이면 숙소가 비공개거나 이미 들어 있어도 다른 회원·호스트·관리자 모두 목록 검사에서 404(W001)이다")
+		void hidesOthersListBeforeAccommodationChecks(long requesterId) {
+			insertPublished(101);
+			insertAccommodation(102, "UNPUBLISHED", "/u.jpg");
+			long othersList = createWishlist(OTHER, "다른 회원 목록");
+			add(OTHER, othersList, 101);
+
+			for (long accommodationId : List.of(101L, 102L, 999_999L)) {
+				Response response = addRequest(requesterId, othersList, accommodationId);
+				assertThat(response.status()).isEqualTo(404);
+				assertThat(response.code()).isEqualTo("W001");
+			}
+			assertThat(linkCount(othersList)).isEqualTo(1);
 		}
 
 		@Test
@@ -417,14 +434,18 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 			assertThat(storedMemo(linkId)).isEqualTo("창가");
 		}
 
-		@Test
-		@DisplayName("다른 회원의 연결이면 403(W005)이고 메모는 그대로다")
-		void deniesOthersLink() {
+		@ParameterizedTest(name = "요청자 {0}")
+		@ValueSource(longs = {OWNER, HOST, ADMIN})
+		@DisplayName("다른 회원·호스트·관리자가 남의 연결 메모를 바꾸면 없는 연결과 같은 404(W003)이고 메모는 그대로다")
+		void hidesOthersLink(long requesterId) {
 			insertPublished(101);
 			long othersLink = add(OTHER, createWishlist(OTHER, "다른 회원 목록"), 101);
 			changeMemo(OTHER, othersLink, "남의 메모");
 
-			assertThat(changeMemo(OWNER, othersLink, "바꿈").code()).isEqualTo("W005");
+			Response response = changeMemo(requesterId, othersLink, "바꿈");
+
+			assertThat(response.status()).isEqualTo(404);
+			assertThat(response.code()).isEqualTo("W003");
 			assertThat(storedMemo(othersLink)).isEqualTo("남의 메모");
 		}
 
@@ -511,14 +532,18 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 			assertThat(detailIds(OWNER, wishlistId)).containsExactly(kept);
 		}
 
-		@Test
-		@DisplayName("다른 회원의 연결이면 403(W005)이고 연결은 그대로다")
-		void deniesOthersLink() {
+		@ParameterizedTest(name = "요청자 {0}")
+		@ValueSource(longs = {OWNER, HOST, ADMIN})
+		@DisplayName("다른 회원·호스트·관리자가 남의 연결을 지우면 없는 연결과 같은 404(W003)이고 연결은 그대로다")
+		void hidesOthersLink(long requesterId) {
 			insertPublished(101);
 			long othersList = createWishlist(OTHER, "다른 회원 목록");
 			long othersLink = add(OTHER, othersList, 101);
 
-			assertThat(remove(OWNER, othersLink).code()).isEqualTo("W005");
+			Response response = remove(requesterId, othersLink);
+
+			assertThat(response.status()).isEqualTo(404);
+			assertThat(response.code()).isEqualTo("W003");
 			assertThat(linkCount(othersList)).isEqualTo(1);
 		}
 
@@ -611,6 +636,20 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 	@Nested
 	@DisplayName("목록의 숙소 조회(상세)")
 	class DetailTest {
+
+		@ParameterizedTest(name = "요청자 {0}")
+		@ValueSource(longs = {OWNER, HOST, ADMIN})
+		@DisplayName("다른 회원·호스트·관리자가 남의 목록을 조회하면 없는 목록과 같은 404(W001)이다")
+		void hidesOthersList(long requesterId) {
+			insertPublished(101);
+			long othersList = createWishlist(OTHER, "다른 회원 목록");
+			add(OTHER, othersList, 101);
+
+			Response response = detail(requesterId, othersList, "");
+
+			assertThat(response.status()).isEqualTo(404);
+			assertThat(response.code()).isEqualTo("W001");
+		}
 
 		@Test
 		@DisplayName("아주 큰 없는 목록 ID는 404(W001)이다")

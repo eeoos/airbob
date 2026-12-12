@@ -121,7 +121,7 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertThatThrownBy(() -> wishlistService.deleteWishlist(fixture.targetWishlistId(), ownerId + 1))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertThat(jdbcTemplate.queryForObject(
 			"SELECT COUNT(*) FROM wishlist_accommodation WHERE wishlist_id = ?",
 			Long.class,
