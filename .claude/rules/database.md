@@ -36,4 +36,5 @@ paths:
   MySQL cannot change the nullability of a column in a foreign key. Older binaries already obey the rules.
 - V36: drops the unused denormalized `wishlist.accommodation_count` and `representative_accommodation_id` (from V3)
   with an explicit `ALGORITHM=INSTANT`, so the migration fails instead of rebuilding the table if MySQL cannot drop
-  them instantly. Entities stopped mapping them in #300, so the binary still running during the migration is unaffected.
+  them instantly. Entities stopped mapping them in #300, so a binary from #300 on still passes `ddl-auto: validate`
+  after V36 (the OCI deploy stops the app before Flyway, so no binary runs during the migration itself).
