@@ -36,7 +36,6 @@ public class ReviewRepositoryImpl implements ReviewRepositoryCustom {
 				review.rating,
 				review.content,
 				review.createdAt,
-				member.id,
 				member.nickname,
 				member.thumbnailImageUrl))
 			.from(review)

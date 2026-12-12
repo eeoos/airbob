@@ -310,7 +310,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 			ObjectNode expected = (ObjectNode)objectMapper.readTree(fixture);
 			expected.put("reservation_uid", RESERVATION_UID.toString()).put("request_message", "늦은 체크인");
 			((ObjectNode)expected.get("accommodation")).put("id", 30).put("thumbnail_url", "/contract/stay.jpg");
-			((ObjectNode)expected.get("guest")).put("id", 20).put("thumbnail_image_url", "/contract/guest.jpg");
+			((ObjectNode)expected.get("guest")).put("thumbnail_image_url", "/contract/guest.jpg");
 			((ObjectNode)expected.get("address")).put("district", "Manhattan").put("detail", "Unit 1");
 			assertThat(objectMapper.readTree(objectMapper.writeValueAsString(detail))).isEqualTo(expected);
 		}

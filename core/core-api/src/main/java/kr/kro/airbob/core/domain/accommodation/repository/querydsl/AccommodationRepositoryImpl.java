@@ -125,7 +125,8 @@ public class AccommodationRepositoryImpl implements AccommodationRepositoryCusto
 			.leftJoin(accommodation.occupancyPolicy, occupancyPolicy)
 			.where(
 				accommodation.id.eq(accommodationId),
-				accommodation.member.id.eq(hostId))
+				accommodation.member.id.eq(hostId),
+				accommodation.status.ne(AccommodationStatus.DELETED))
 			.fetchOne();
 
 		return Optional.ofNullable(result);

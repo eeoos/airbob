@@ -78,8 +78,11 @@ public class AccommodationImageService {
 
 		AccommodationImage image = accommodationImageReader.readById(imageId);
 
+		// 남의 숙소 이미지는 없는 이미지와 같은 404(I004), 본인의 다른 숙소 이미지만 400(C009)
 		if (!image.getAccommodation().getId().equals(accommodationId)) {
-			throw new CoreException(ErrorType.INVALID_INPUT);
+			throw new CoreException(image.getAccommodation().getMember().getId().equals(memberId)
+				? ErrorType.INVALID_INPUT
+				: ErrorType.IMAGE_NOT_FOUND);
 		}
 
 		accommodationImageWriter.delete(image);

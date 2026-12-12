@@ -320,7 +320,7 @@ include::{snippets}/accommodation-host/get-host-accommodations/error-codes.adoc[
 
 `GET /api/v1/profile/host/accommodations/{accommodationId}`
 
-본인 숙소의 관리용 상세를 조회한다. 모든 상태(`DELETED` 포함)를 조회할 수 있다.
+본인 숙소의 관리용 상세를 조회한다. 초안·게시·게시 중단 상태를 조회할 수 있고, 삭제한 숙소는 없는 숙소와 같은 404(`A001`)이다.
 공개 상세의 ``address_summary``와 달리 ``address``에 전체 주소가 있다. 주소나 인원 정책이 없는 초안은 객체 안의 값이 ``null``이고, 이미지·편의시설이 없으면 ``[]``다.
 응답의 ``amenities[].type``이 수정 요청의 ``amenity_infos[].name``에 쓰는 코드다.
 

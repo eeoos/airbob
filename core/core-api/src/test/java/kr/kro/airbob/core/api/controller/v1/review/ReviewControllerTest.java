@@ -494,10 +494,10 @@ class ReviewControllerTest extends ControllerDocsTest {
 			String nextCursor = encodeCursor(202L, secondReviewedAt, 3);
 			given(reviewService.getReviews(eq(101L), any(), eq(ReviewSortType.LATEST))).willReturn(new ReviewPage(
 				List.of(
-					new ReviewItem(201, 5, CONTENT, LocalDateTime.parse("2027-01-10T02:00:00.123456"), 10, "여행자",
+					new ReviewItem(201, 5, CONTENT, LocalDateTime.parse("2027-01-10T02:00:00.123456"), "여행자",
 						"https://cdn.example.com/member-10.png",
 						List.of(new StoredImage(301L, "https://cdn.example.com/review-301.png"))),
-					new ReviewItem(202, 3, "조용하고 좋았어요.", secondReviewedAt, 20, "숙박객", null, List.of())),
+					new ReviewItem(202, 3, "조용하고 좋았어요.", secondReviewedAt, "숙박객", null, List.of())),
 				new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("size", "2"))
@@ -578,7 +578,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("본문·작성 시각·작성자 닉네임이 없는 과거 리뷰는 null로 응답한다")
 		void writesLegacyValuesAsNull() throws Exception {
 			given(reviewService.getReviews(eq(101L), any(), eq(ReviewSortType.LATEST))).willReturn(new ReviewPage(
-				List.of(new ReviewItem(203, 4, null, null, 30, null, null, List.of())),
+				List.of(new ReviewItem(203, 4, null, null, null, null, List.of())),
 				new CursorResponse.PageInfo(false, null, 1)));
 
 			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101))

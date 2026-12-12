@@ -202,7 +202,7 @@ class AccommodationDetailQueryCountTest {
 		assertThat(response.reviewSummary().totalCount()).isEqualTo(4);
 		assertThat(response.reviewSummary().averageRating()).isEqualByComparingTo("4.50");
 		assertThat(response.timeZoneId()).isEqualTo("Asia/Seoul");
-		assertThat(response.host().id()).isEqualTo(host.getId());
+		assertThat(response.host().nickname()).isEqualTo(host.getNickname());
 		assertThat(response.coordinate().latitude()).isEqualTo(37.55);
 		assertThat(response.coordinate().longitude()).isEqualTo(126.92);
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(3);

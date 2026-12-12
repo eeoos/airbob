@@ -9,16 +9,15 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class MemberResponseDto {
 
+	/** 다른 회원에게 보이는 회원 정보, 회원 ID 없이 닉네임과 프로필 이미지만 */
 	@Builder
 	public record MemberInfo(
-		long id,
 		String nickname,
 		String thumbnailImageUrl) {
 		public static MemberInfo from(Member member) {
 			if (member == null)
 				return MemberInfo.builder().build();
 			return MemberInfo.builder()
-				.id(member.getId())
 				.nickname(member.getNickname())
 				.thumbnailImageUrl(member.getThumbnailImageUrl())
 				.build();

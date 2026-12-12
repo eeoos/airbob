@@ -551,8 +551,9 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
-				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND, "이미지가 없음"),
-				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT, "이미지가 다른 숙소의 것"));
+				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND,
+					"이미지가 없거나 다른 호스트 숙소의 것"),
+				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT, "이미지가 본인의 다른 숙소의 것"));
 		}
 
 		@Test

@@ -163,7 +163,7 @@ public class AccommodationResponseDto {
 
 		private static MemberResponseDto.MemberInfo toHost(AccommodationDetailSnapshot.Host host) {
 			return host == null ? null
-				: new MemberResponseDto.MemberInfo(host.id(), host.nickname(), host.thumbnailImageUrl());
+				: new MemberResponseDto.MemberInfo(host.nickname(), host.thumbnailImageUrl());
 		}
 
 		private static PolicyResponseDto.PolicyInfo toPolicy(AccommodationDetailSnapshot.Policy policy) {
