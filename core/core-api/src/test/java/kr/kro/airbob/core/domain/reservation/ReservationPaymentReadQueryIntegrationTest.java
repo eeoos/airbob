@@ -262,6 +262,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	@ParameterizedTest
 	@ValueSource(longs = {GUEST_ID, 999L})
 	void anotherMemberCannotReadHostDetail(long memberId) {
+		jdbc.update("UPDATE reservation SET status = 'CONFIRMED' WHERE id = 40");
 		insertPayment(100001L, 100001L, "DONE");
 		Statistics statistics = prepareMeasurement();
 
@@ -276,7 +277,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	@ParameterizedTest
 	@EnumSource(value = ReservationStatus.class, names = {"PAYMENT_PENDING", "PAYMENT_PROCESSING"})
 	@DisplayName("결제 대기·처리 중 예약은 호스트 목록처럼 상세에서도 없는 예약과 같은 404(R001)로 감춘다")
-	void hostDetailHidesReservationBeforePayment(ReservationStatus status) {
+	void hidesUnpaidReservationFromHostDetail(ReservationStatus status) {
 		jdbc.update("UPDATE reservation SET status = ? WHERE id = 40", status.name());
 		Statistics statistics = prepareMeasurement();
 
@@ -413,7 +414,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	@ParameterizedTest
 	@EnumSource(ReservationStatus.class)
 	@DisplayName("게스트 상세의 전체 주소·우편번호·좌표는 결제가 끝나고 숙박이 살아 있는 예약에만 주고, 그 밖에는 요약 주소만 준다")
-	void guestSeesFullAddressOnlyForPaidLiveReservation(ReservationStatus status) throws Exception {
+	void showsFullAddressOnlyForActiveReservation(ReservationStatus status) throws Exception {
 		jdbc.update("""
 			INSERT INTO address (id, country, state, city, district, street, detail, postal_code,
 				latitude, longitude, updated_at)

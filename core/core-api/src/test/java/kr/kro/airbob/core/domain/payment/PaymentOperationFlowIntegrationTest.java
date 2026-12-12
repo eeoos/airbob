@@ -675,7 +675,7 @@ class PaymentOperationFlowIntegrationTest {
 	@ParameterizedTest
 	@EnumSource(Outsider.class)
 	@DisplayName("숙소 호스트와 다른 회원의 결제 확인·작업 조회는 없는 예약·작업과 같은 404로 거절하고 아무것도 바꾸지 않는다")
-	void outsiderCreateAndReadLikeMissingResources(Outsider outsider) throws Exception {
+	void rejectsOutsiderConfirmationAndOperationReadLikeMissingResources(Outsider outsider) throws Exception {
 		long outsiderId = outsiderId(outsider);
 		PersistenceSnapshot beforeRejectedCreate = persistenceSnapshot();
 		MvcResult rejectedCreate = accept(outsiderId, status().isNotFound());
@@ -703,7 +703,7 @@ class PaymentOperationFlowIntegrationTest {
 	@ParameterizedTest
 	@EnumSource(Outsider.class)
 	@DisplayName("숙소 호스트와 다른 회원의 결제한 예약 취소·결제 기록 조회는 없는 예약·결제와 같은 404로 거절하고 아무것도 바꾸지 않는다")
-	void outsiderCancelAndPaymentReadLikeMissingResources(Outsider outsider) {
+	void rejectsOutsiderCancellationAndPaymentReadLikeMissingResources(Outsider outsider) {
 		long outsiderId = outsiderId(outsider);
 		preparePaidConfirmedReservation();
 		PersistenceSnapshot before = persistenceSnapshot();
