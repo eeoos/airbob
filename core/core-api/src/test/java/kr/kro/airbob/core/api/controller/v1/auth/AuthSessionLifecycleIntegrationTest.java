@@ -167,10 +167,12 @@ class AuthSessionLifecycleIntegrationTest {
 		MockHttpServletResponse missingMember = mvc.perform(post("/api/v1/auth/login")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(mapper.writeValueAsString(Map.of("email", "missing@example.invalid", "password", PASSWORD))))
-			.andExpect(status().isNotFound())
-			.andExpect(jsonPath("$.error.code").value("M001"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.error.code").value("M003"))
+			.andExpect(jsonPath("$.error.message").value("이메일 또는 비밀번호가 일치하지 않습니다."))
 			.andReturn().getResponse();
 
+		assertThat(missingMember.getContentAsString()).isEqualTo(wrongPassword.getContentAsString());
 		assertThat(wrongPassword.getCookie("SESSION_ID")).isNull();
 		assertThat(missingMember.getCookie("SESSION_ID")).isNull();
 		assertThat(redis.hasKey("MEMBER_SESSION_ACTIVE:10")).isFalse();

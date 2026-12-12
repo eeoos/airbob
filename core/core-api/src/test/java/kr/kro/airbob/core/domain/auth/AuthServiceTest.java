@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.then;
 
 import java.util.Optional;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mindrot.jbcrypt.BCrypt;
@@ -52,6 +53,19 @@ class AuthServiceTest {
 			.willReturn(Optional.of(member));
 
 		assertThatThrownBy(() -> authService.login("guest@airbob.test", "password1"))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_PASSWORD));
+		then(sessionIssuer).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("없는 이메일과 활성이 아닌 회원은 비밀번호 불일치와 같은 INVALID_PASSWORD(M003)로 거절한다")
+	void loginRejectsUnknownOrInactiveMemberLikeWrongPassword() {
+		AuthService authService = new AuthService(new MemberReader(memberRepository), sessionIssuer, sessionWriter);
+		given(memberRepository.findByEmailAndStatus("nobody@airbob.test", MemberStatus.ACTIVE))
+			.willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> authService.login("nobody@airbob.test", "password1"))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_PASSWORD));
 		then(sessionIssuer).shouldHaveNoInteractions();
