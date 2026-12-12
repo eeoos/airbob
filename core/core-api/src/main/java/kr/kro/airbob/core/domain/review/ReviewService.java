@@ -48,9 +48,9 @@ public class ReviewService {
 
 		// 일관된 읽기 전에 이 작성자의 중복 확인과 저장을 직렬화
 		Member author = lockActiveMember(memberId);
-		Accommodation accommodation = findAccommodationById(accommodationId);
+		Accommodation accommodation = accommodationReader.readReviewable(accommodationId);
 
-		validateReviewCreation(accommodationId, memberId);
+		validateReviewCreation(accommodation, memberId);
 
 		Review savedReview = reviewWriter.create(accommodation, author, rating, content);
 
@@ -67,8 +67,9 @@ public class ReviewService {
 	public Long updateReviewContent(Long reviewId, String content, Integer rating, Long memberId) {
 		Review review = lockReviewByIdAndAuthorId(reviewId, memberId);
 
+		// 삭제·숨김 리뷰는 작성자에게도 없는 리뷰와 같은 404(V001)
 		if (review.getStatus() != ReviewStatus.PUBLISHED) {
-			throw new CoreException(ErrorType.REVIEW_UPDATE_FORBIDDEN);
+			throw new CoreException(ErrorType.REVIEW_NOT_FOUND);
 		}
 
 		review.updateContent(content);
@@ -113,6 +114,8 @@ public class ReviewService {
 		CursorRequest.ReviewCursorPageRequest cursorRequest,
 		ReviewSortType sortType) {
 
+		// 공개 상세와 같이 게시되지 않았거나 없는 숙소는 리뷰도 404(A001)
+		accommodationReader.readPublished(accommodationId);
 		Slice<ReviewItem> reviewSlice = reviewReader.readPublishedPage(accommodationId, cursorRequest, sortType);
 
 		List<ReviewItem> reviews = reviewSlice.getContent();
@@ -139,7 +142,12 @@ public class ReviewService {
 		return new ReviewPage(reviews, pageInfo);
 	}
 
-	private void validateReviewCreation(Long accommodationId, Long memberId) {
+	private void validateReviewCreation(Accommodation accommodation, Long memberId) {
+		Long accommodationId = accommodation.getId();
+		// 숙소 호스트는 자기 숙소에 예약이 있어도 리뷰를 쓸 수 없음
+		if (accommodation.getMember().getId().equals(memberId)) {
+			throw new CoreException(ErrorType.REVIEW_CREATION_DENIED);
+		}
 		// 예약한 사용자인지와 체크아웃까지 완료했는지 확인
 		if (!reservationReader.existsPastCompletedReservationByGuest(
 			accommodationId, memberId, clock.instant())) {
@@ -153,10 +161,6 @@ public class ReviewService {
 
 	private Member lockActiveMember(Long memberId) {
 		return memberReader.readActiveForUpdate(memberId);
-	}
-
-	private Accommodation findAccommodationById(Long accommodationId) {
-		return accommodationReader.readPublished(accommodationId);
 	}
 
 	private Review lockReviewByIdAndAuthorId(Long reviewId, Long memberId) {

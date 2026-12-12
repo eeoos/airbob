@@ -121,7 +121,11 @@ public class AccommodationCommandService {
 	private void changeOwned(Long accommodationId, Long memberId, Consumer<Accommodation> change) {
 		TransactionTemplate ownershipCheck = new TransactionTemplate(transactionManager);
 		ownershipCheck.setReadOnly(true);
-		ownershipCheck.executeWithoutResult(status -> accommodationReader.verifyOwned(accommodationId, memberId));
+		ownershipCheck.executeWithoutResult(status -> {
+			if (!accommodationReader.existsOwned(accommodationId, memberId)) {
+				throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
+			}
+		});
 		new TransactionTemplate(transactionManager).executeWithoutResult(
 			status -> change.accept(accommodationReader.readOwnedForUpdate(accommodationId, memberId)));
 	}

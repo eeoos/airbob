@@ -33,6 +33,18 @@ public class ReviewReader implements ReservationReviewReader {
 			.orElseThrow(() -> new CoreException(ErrorType.REVIEW_NOT_FOUND));
 	}
 
+	/**
+	 * 회원이 쓴 게시 리뷰
+	 * 없거나 다른 회원의 리뷰, 삭제·숨김 리뷰면 REVIEW_NOT_FOUND
+	 */
+	public Review readPublishedByAuthor(Long reviewId, Long memberId) {
+		Review review = readByAuthor(reviewId, memberId);
+		if (review.getStatus() != ReviewStatus.PUBLISHED) {
+			throw new CoreException(ErrorType.REVIEW_NOT_FOUND);
+		}
+		return review;
+	}
+
 	/** 회원이 쓴 리뷰를 쓰기 잠금으로 읽는다. 요약 갱신이 커밋될 때까지 같은 잠금 아래에서 현재 상태와 평점을 본다. */
 	public Review readByAuthorForUpdate(Long reviewId, Long memberId) {
 		return reviewRepository.findByIdAndAuthorIdForUpdate(reviewId, memberId)

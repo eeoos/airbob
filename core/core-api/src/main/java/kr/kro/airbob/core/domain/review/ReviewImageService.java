@@ -31,7 +31,7 @@ public class ReviewImageService {
 	@Transactional
 	public List<StoredImage> uploadReviewImages(Long reviewId, List<MultipartFile> images, Long memberId) {
 
-		Review review = reviewReader.readByAuthor(reviewId, memberId);
+		Review review = reviewReader.readPublishedByAuthor(reviewId, memberId);
 		images.forEach(this::validateImageFile);
 
 		List<String> imageUrls = new ArrayList<>();
@@ -48,8 +48,13 @@ public class ReviewImageService {
 		return reviewImageWriter.addAll(review, imageUrls);
 	}
 
+	/**
+	 * 리뷰부터 확인(없거나 남의 리뷰면 404 V001), 그다음 이미지(없거나 남의 이미지면 404 I004)
+	 * 본인의 다른 리뷰 이미지면 400(C009), 삭제·숨김 리뷰의 이미지도 작성자는 지울 수 있음
+	 */
 	@Transactional
 	public void deleteReviewImage(Long reviewId, Long imageId, Long memberId) {
+		reviewReader.readByAuthor(reviewId, memberId);
 		ReviewImage image = reviewImageReader.readByAuthor(imageId, memberId);
 
 		if (!image.getReview().getId().equals(reviewId)) {

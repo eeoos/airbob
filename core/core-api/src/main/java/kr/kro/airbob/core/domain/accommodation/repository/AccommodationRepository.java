@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.accommodation.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,6 +37,8 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, Lo
 		AccommodationStatus status);
 
 	Optional<Accommodation> findByIdAndStatus(Long id, AccommodationStatus status);
+
+	Optional<Accommodation> findByIdAndStatusIn(Long id, Collection<AccommodationStatus> statuses);
 
 	@EntityGraph(attributePaths = "occupancyPolicy")
 	@Query("SELECT a FROM Accommodation a WHERE a.id = :id AND a.status = :status")

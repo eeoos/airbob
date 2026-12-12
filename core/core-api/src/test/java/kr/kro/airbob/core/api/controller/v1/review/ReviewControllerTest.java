@@ -114,9 +114,9 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND,
 					"세션 회원이 없거나 활성 상태가 아님"),
 				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
-					"숙소가 없거나 게시 상태가 아님"),
+					"숙소가 없거나 초안·삭제 상태(게시 중단 숙소에는 쓸 수 있음)"),
 				Arguments.of(new CoreException(ErrorType.REVIEW_CREATION_DENIED), ErrorType.REVIEW_CREATION_DENIED,
-					"이 숙소에 본인의 CONFIRMED·CANCELLATION_FAILED 예약이 없거나 체크아웃 시각 전"),
+					"숙소 호스트 본인이거나, 이 숙소에 본인의 CONFIRMED·CANCELLATION_FAILED 예약이 없거나 체크아웃 시각 전"),
 				Arguments.of(new CoreException(ErrorType.REVIEW_ALREADY_EXISTS), ErrorType.REVIEW_ALREADY_EXISTS,
 					"이 숙소에 본인의 게시된 리뷰가 이미 있음(삭제·숨김 리뷰는 세지 않음)"));
 		}
@@ -225,9 +225,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"리뷰가 없거나 다른 회원의 것"),
-				Arguments.of(new CoreException(ErrorType.REVIEW_UPDATE_FORBIDDEN), ErrorType.REVIEW_UPDATE_FORBIDDEN,
-					"본인 리뷰지만 삭제·숨김 상태"));
+					"리뷰가 없거나 다른 회원의 것, 삭제·숨김 상태"));
 		}
 
 		@Test
@@ -366,7 +364,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"리뷰가 없거나 다른 회원의 것"),
+					"리뷰가 없거나 다른 회원의 것, 삭제·숨김 상태"),
 				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
 				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
@@ -439,10 +437,12 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.REVIEW_ACCESS_DENIED), ErrorType.REVIEW_ACCESS_DENIED,
-					"이미지가 없거나 다른 회원의 것, 이미 삭제함"),
+				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
+					"경로의 리뷰가 없거나 다른 회원의 것(숙소 호스트 포함), 이미지보다 먼저 확인"),
+				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND,
+					"본인 리뷰 경로지만 이미지가 없거나 다른 회원의 것, 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT,
-					"본인 이미지지만 경로의 리뷰 ID가 실제 소속 리뷰와 다름"));
+					"본인 이미지지만 본인의 다른 리뷰 것"));
 		}
 
 		static Stream<Arguments> nonNumericIdPairs() {
@@ -601,6 +601,16 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.reviews").isArray())
 				.andExpect(jsonPath("$.data.reviews").isEmpty())
 				.andExpect(jsonPath("$.data.page_info.current_size").value(is(0)));
+		}
+
+		@Test
+		@DisplayName("숙소가 없거나 게시 상태가 아니면 리뷰가 있어도 404(A001)로 응답한다")
+		void rejectsUnpublishedAccommodation() throws Exception {
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(reviewService)
+				.getReviews(eq(101L), any(), eq(ReviewSortType.LATEST));
+
+			documentError(mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101)), ErrorType.ACCOMMODATION_NOT_FOUND,
+				"숙소가 없거나 게시 상태가 아님(초안·게시 중단·삭제)");
 		}
 
 		@ParameterizedTest
