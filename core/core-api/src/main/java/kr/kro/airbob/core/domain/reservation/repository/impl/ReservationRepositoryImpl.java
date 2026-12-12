@@ -40,8 +40,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 
-	private static final List<ReservationStatus> ACTIVE_RESERVATION_STATUSES = List.of(CONFIRMED, CANCELLATION_PENDING,
-		CANCELLATION_FAILED);
 	// 호스트 목록·상세에서 감추는 결제 전 상태
 	private static final List<ReservationStatus> HOST_HIDDEN_STATUSES = List.of(PAYMENT_PENDING, PAYMENT_PROCESSING);
 
@@ -229,7 +227,7 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 		}
 		if (filterType != null) {
 			query.setParameter("filterStatuses", filterType == ReservationFilterType.CANCELLED
-				? List.of(CANCELLED, EXPIRED) : ACTIVE_RESERVATION_STATUSES);
+				? List.of(CANCELLED, EXPIRED) : ReservationStatus.activeStatuses());
 			if (filterType != ReservationFilterType.CANCELLED) {
 				query.setParameter("now", now);
 			}
@@ -308,7 +306,7 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 	}
 
 	private BooleanExpression activeReservationStatus() {
-		return reservation.status.in(ACTIVE_RESERVATION_STATUSES);
+		return reservation.status.in(ReservationStatus.activeStatuses());
 	}
 
 	private BooleanExpression inventoryOccupyingReservationStatus(Instant now) {

@@ -26,6 +26,10 @@ public enum ReservationStatus {
 		return ACTIVE_STATUSES.contains(this);
 	}
 
+	public static Set<ReservationStatus> activeStatuses() {
+		return ACTIVE_STATUSES;
+	}
+
 	public boolean isReviewableReservation() {
 		return REVIEWABLE_STATUSES.contains(this);
 	}
