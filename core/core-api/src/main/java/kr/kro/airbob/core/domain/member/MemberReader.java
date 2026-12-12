@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
@@ -34,10 +35,9 @@ public class MemberReader {
 		return memberRepository.getReferenceById(memberId);
 	}
 
-	/** 로그인용: 이메일로 활성 회원을 찾는다. */
-	public Member readActiveByEmail(String email) {
-		return memberRepository.findByEmailAndStatus(email, MemberStatus.ACTIVE)
-			.orElseThrow(() -> new CoreException(ErrorType.MEMBER_NOT_FOUND));
+	/** 로그인용: 이메일로 활성 회원을 찾는다. 없으면 호출자가 비밀번호 불일치와 같게 거절 */
+	public Optional<Member> findActiveByEmail(String email) {
+		return memberRepository.findByEmailAndStatus(email, MemberStatus.ACTIVE);
 	}
 
 	/** 활성 회원 행을 잠근다. 세션 발급처럼 회원 상태·비밀번호 변경과 직렬화해야 하는 작업이 쓴다. */

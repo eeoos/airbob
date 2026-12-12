@@ -33,7 +33,7 @@ public enum ErrorType {
 	// 인증·회원
 	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.M001, "존재하지 않거나 활성 상태가 아닌 사용자입니다.", LogLevel.INFO),
 	EMAIL_DUPLICATION(HttpStatus.CONFLICT, ErrorCode.M002, "이미 존재하는 이메일입니다.", LogLevel.INFO),
-	INVALID_PASSWORD(HttpStatus.UNAUTHORIZED, ErrorCode.M003, "비밀번호가 일치하지 않습니다.", LogLevel.INFO),
+	INVALID_PASSWORD(HttpStatus.UNAUTHORIZED, ErrorCode.M003, "이메일 또는 비밀번호가 일치하지 않습니다.", LogLevel.INFO),
 	UNAUTHORIZED_ACCESS(HttpStatus.UNAUTHORIZED, ErrorCode.M004, "인증이 필요합니다.", LogLevel.INFO),
 	HOST_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.M005, "숙소에 대한 수정/삭제 권한이 없는 호스트입니다.", LogLevel.INFO),
 	ADMIN_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.M006, "관리자 권한이 필요합니다.", LogLevel.INFO),

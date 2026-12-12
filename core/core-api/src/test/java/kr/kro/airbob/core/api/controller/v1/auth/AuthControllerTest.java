@@ -60,9 +60,8 @@ class AuthControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> loginErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND,
-					"이메일에 해당하는 활성 회원이 없음"),
-				Arguments.of(new CoreException(ErrorType.INVALID_PASSWORD), ErrorType.INVALID_PASSWORD, "비밀번호가 틀림"));
+				Arguments.of(new CoreException(ErrorType.INVALID_PASSWORD), ErrorType.INVALID_PASSWORD,
+					"이메일에 해당하는 활성 회원이 없거나(없는 이메일, 탈퇴·휴면 회원) 비밀번호가 틀림. 계정 존재를 드러내지 않도록 같은 응답"));
 		}
 
 		@Test
@@ -119,7 +118,7 @@ class AuthControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("loginErrors")
-		@DisplayName("활성 회원이 없으면 404(M001), 비밀번호가 틀리면 401(M003)로 세션 없이 응답한다")
+		@DisplayName("활성 회원이 없거나 비밀번호가 틀리면 모두 401(M003)로 세션 없이 응답한다")
 		void rejectsUnknownMemberOrWrongPassword(CoreException error, ErrorType expected, String situation)
 			throws Exception {
 			willThrow(error).given(authService).login("docs@example.invalid", "example-password");
