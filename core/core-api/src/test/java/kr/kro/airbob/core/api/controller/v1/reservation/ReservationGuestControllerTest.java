@@ -138,7 +138,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 						fieldWithPath("request_message").optional().type(JsonFieldType.STRING)
 							.description("체크아웃 때 보낸 요청 사항. 없으면 null"),
 						fieldWithPath("can_write_review").description(
-							"숙소가 게시 중이고, CONFIRMED·CANCELLATION_FAILED 예약이 체크아웃 시각에 도달했으며, 이 숙소에 게시된 본인 리뷰가 없으면 true"),
+							"리뷰 작성 API와 같은 기준. 숙소가 게시 중이거나 게시 중단이고, 본인이 숙소 호스트가 아니며, CONFIRMED·CANCELLATION_FAILED 예약이 체크아웃 시각에 도달했고, 이 숙소에 게시된 본인 리뷰가 없으면 true"),
 						fieldWithPath("accommodation.id").description("숙소 ID"),
 						fieldWithPath("accommodation.name").description("숙소의 현재 이름"),
 						fieldWithPath("accommodation.thumbnail_url").optional().type(JsonFieldType.STRING)

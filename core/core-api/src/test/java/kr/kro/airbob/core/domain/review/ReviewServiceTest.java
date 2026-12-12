@@ -9,8 +9,8 @@ import static org.mockito.Mockito.*;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -47,8 +47,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 @DisplayName("리뷰 서비스 단위 테스트")
 class ReviewServiceTest {
 
-	private static final List<AccommodationStatus> REVIEWABLE_STATUSES = List.of(AccommodationStatus.PUBLISHED,
-		AccommodationStatus.UNPUBLISHED);
+	private static final Set<AccommodationStatus> REVIEWABLE_STATUSES = AccommodationStatus.reviewableStatuses();
 
 	@Mock
 	private ReviewRepository reviewRepository;

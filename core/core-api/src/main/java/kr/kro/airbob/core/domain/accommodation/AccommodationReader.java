@@ -30,13 +30,11 @@ public class AccommodationReader {
 	}
 
 	/**
-	 * 리뷰를 쓸 수 있는 숙소(게시·게시 중단)
-	 * 게시 중단으로 체크아웃한 게스트의 리뷰 권리가 사라지지 않음
+	 * 리뷰를 쓸 수 있는 숙소(게시·게시 중단, AccommodationStatus.reviewableStatuses)
 	 * 초안·삭제·없는 숙소면 ACCOMMODATION_NOT_FOUND
 	 */
 	public Accommodation readReviewable(Long accommodationId) {
-		return accommodationRepository.findByIdAndStatusIn(accommodationId,
-			List.of(AccommodationStatus.PUBLISHED, AccommodationStatus.UNPUBLISHED))
+		return accommodationRepository.findByIdAndStatusIn(accommodationId, AccommodationStatus.reviewableStatuses())
 			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 	}
 
