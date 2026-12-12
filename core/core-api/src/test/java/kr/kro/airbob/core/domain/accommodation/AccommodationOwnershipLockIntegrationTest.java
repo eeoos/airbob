@@ -2,9 +2,13 @@ package kr.kro.airbob.core.domain.accommodation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
+import java.time.LocalTime;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +41,7 @@ import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPubl
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.SharedContainers;
 
 @ContainerDataJpaTest
 @ActiveProfiles("test")
@@ -85,8 +90,8 @@ class AccommodationOwnershipLockIntegrationTest {
 	@Test
 	@DisplayName("다른 호스트의 숙소 관리 요청은 숙소 행을 잠그기 전에 거절해, 거절한 트랜잭션이 끝나기 전에도 체크아웃의 공유 잠금이 바로 잡힌다")
 	void rejectsOtherHostBeforeLockingAccommodation() throws Exception {
-		long accommodationId = createAccommodation();
-		long otherHostId = createMember();
+		long accommodationId = createAccommodation(createMember("lock-host"));
+		long otherHostId = createMember("other-host");
 
 		try (var executor = Executors.newSingleThreadExecutor()) {
 			new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
@@ -106,6 +111,46 @@ class AccommodationOwnershipLockIntegrationTest {
 		}
 	}
 
+	@Test
+	@DisplayName("체크아웃이 숙소 공유 잠금을 쥐고 미래 예약을 넣는 동안 주인의 체크인 시각 변경은 기다렸다가, 그 예약을 보고 400(C001)으로 거절한다")
+	void ownerChangeSeesReservationCommittedWhileWaitingForTheLock() throws Exception {
+		long hostId = createMember("lock-host");
+		long guestId = createMember("lock-guest");
+		long accommodationId = createAccommodation(hostId);
+		AccommodationUpdate checkInChange = new AccommodationUpdate(
+			new AccommodationPatch(null, null, null, null, null, LocalTime.of(16, 0), null), null, null, null);
+
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			Future<String> changing = new TransactionTemplate(transactionManager).execute(transaction -> {
+				jdbc.queryForObject("SELECT id FROM accommodation WHERE id = ? FOR SHARE", Long.class, accommodationId);
+				Future<String> submitted = executor.submit(() -> {
+					try {
+						commandService.updateAccommodation(accommodationId, checkInChange, hostId);
+						return "updated";
+					} catch (CoreException exception) {
+						return exception.getErrorType().getCode().name();
+					}
+				});
+				await().atMost(Duration.ofSeconds(10)).until(SharedContainers::hasLockWaits);
+				insertFutureReservation(accommodationId, guestId);
+				return submitted;
+			});
+
+			assertThat(changing.get(20, TimeUnit.SECONDS)).isEqualTo("C001");
+		}
+	}
+
+	private void insertFutureReservation(long accommodationId, long guestId) {
+		jdbc.update("""
+			INSERT INTO reservation (reservation_uid, reservation_code, accommodation_id, guest_id,
+				check_in_date, check_out_date, check_in_at, check_out_at, time_zone_id,
+				guest_count, total_price, discount_amount, currency, status, expires_at, created_at, updated_at)
+			VALUES (UUID_TO_BIN(?), 'LOCK0001', ?, ?, '2099-01-08', '2099-01-10',
+				'2099-01-08 06:00:00', '2099-01-10 02:00:00', 'Asia/Seoul', 2, 200000, 0, 'KRW', 'CONFIRMED',
+				'2099-01-01 00:00:00', NOW(6), NOW(6))
+			""", UUID.randomUUID().toString(), accommodationId, guestId);
+	}
+
 	private boolean lockForShareWithoutWaiting(long accommodationId) {
 		return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(transaction -> {
 			try {
@@ -118,16 +163,13 @@ class AccommodationOwnershipLockIntegrationTest {
 		}));
 	}
 
-	private long createAccommodation() {
-		return new TransactionTemplate(transactionManager).execute(status -> {
-			Member host = memberRepository.save(Member.builder()
-				.email(UUID.randomUUID() + "@example.test").nickname("lock-host").build());
-			return accommodationRepository.save(Accommodation.createAccommodation(host)).getId();
-		});
+	private long createAccommodation(long hostId) {
+		return new TransactionTemplate(transactionManager).execute(status -> accommodationRepository
+			.save(Accommodation.createAccommodation(memberRepository.findById(hostId).orElseThrow())).getId());
 	}
 
-	private long createMember() {
+	private long createMember(String nickname) {
 		return new TransactionTemplate(transactionManager).execute(status -> memberRepository.save(Member.builder()
-			.email(UUID.randomUUID() + "@example.test").nickname("other-host").build()).getId());
+			.email(UUID.randomUUID() + "@example.test").nickname(nickname).build()).getId());
 	}
 }

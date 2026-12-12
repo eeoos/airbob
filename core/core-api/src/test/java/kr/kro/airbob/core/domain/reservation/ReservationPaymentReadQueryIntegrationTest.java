@@ -17,6 +17,7 @@ import org.hibernate.SessionFactory;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -443,15 +444,18 @@ class ReservationPaymentReadQueryIntegrationTest {
 
 	@ParameterizedTest
 	@EnumSource(value = AccommodationStatus.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
-	void guestCanReadUnpublishedStayButCannotReviewIt(AccommodationStatus status) {
+	@DisplayName("게시되지 않은 숙소의 예약도 상세를 읽고, 리뷰는 작성 API와 같이 게시 중단 숙소에만 쓸 수 있다")
+	void guestCanReadUnpublishedStayAndReviewOnlySuspendedOne(AccommodationStatus status) {
 		jdbc.update("UPDATE accommodation SET status = ? WHERE id = 30", status.name());
 		jdbc.update("UPDATE reservation SET status = 'CONFIRMED', check_out_at = ? WHERE id = 40",
 			java.sql.Timestamp.from(NOW));
 		Statistics statistics = prepareMeasurement();
 
+		boolean reviewable = status == AccommodationStatus.UNPUBLISHED;
 		assertThat(ReservationResponseDto.GuestDetail
-			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).canWriteReview()).isFalse();
-		assertGuestQuery(statistics, false);
+			.from(service.getMyReservationDetail(RESERVATION_UID.toString(), GUEST_ID)).canWriteReview())
+			.isEqualTo(reviewable);
+		assertGuestQuery(statistics, reviewable);
 	}
 
 	@ParameterizedTest

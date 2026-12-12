@@ -127,6 +127,22 @@ public final class SharedContainers {
 	}
 
 	/**
+	 * 공유 MySQL에 잠금을 기다리는 트랜잭션이 있는지
+	 * 앱 계정(airbob)에는 innodb_trx를 볼 PROCESS 권한이 없어 root로 조회
+	 * 한 트랜잭션이 잠금을 쥔 채 다른 요청이 그 잠금을 기다리는 시점을 맞추는 동시성 테스트용
+	 */
+	public static boolean hasLockWaits() {
+		try (Connection connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
+			Statement statement = connection.createStatement();
+			ResultSet result = statement.executeQuery(
+				"SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")) {
+			return result.next() && result.getLong(1) > 0;
+		} catch (SQLException exception) {
+			throw new IllegalStateException("Failed to read InnoDB lock waits", exception);
+		}
+	}
+
+	/**
 	 * 새 컨테이너처럼 되돌리기
 	 * MySQL은 flyway_schema_history만 남기고 모든 테이블을 비운 뒤 마이그레이션 직후의 기준 데이터를 다시 넣음, Redis는 모든 키 삭제
 	 * DELETE가 아닌 TRUNCATE로 자동 증가 값까지 처음으로 되돌림
