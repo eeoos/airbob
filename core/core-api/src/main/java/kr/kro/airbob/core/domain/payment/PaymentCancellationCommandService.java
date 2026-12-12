@@ -67,7 +67,7 @@ public class PaymentCancellationCommandService {
 		UUID reservationUid = parseReservationUid(reservationUidValue);
 		Reservation reservation = reservationReader.readByUidForUpdate(reservationUid);
 		if (!reservation.belongsToGuest(memberId)) {
-			throw new CoreException(ErrorType.PAYMENT_ACCESS_DENIED);
+			throw new CoreException(ErrorType.RESERVATION_NOT_FOUND);
 		}
 		Instant now = clock.instant();
 

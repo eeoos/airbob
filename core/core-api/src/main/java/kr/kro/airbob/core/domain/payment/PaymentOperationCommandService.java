@@ -37,7 +37,7 @@ public class PaymentOperationCommandService {
 		UUID reservationUid = parseReservationUid(request.orderId());
 		Reservation reservation = reservationReader.readByUidForUpdate(reservationUid);
 		if (!reservation.belongsToGuest(memberId)) {
-			throw new CoreException(ErrorType.PAYMENT_ACCESS_DENIED);
+			throw new CoreException(ErrorType.RESERVATION_NOT_FOUND);
 		}
 		if (!reservation.matchesPaymentRequest(request.orderId(), request.amount().longValue())) {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);

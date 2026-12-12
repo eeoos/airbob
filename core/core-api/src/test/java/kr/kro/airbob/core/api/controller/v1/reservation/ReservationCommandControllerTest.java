@@ -627,8 +627,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"예약 UID를 해석할 수 없음, 유료 예약의 새 취소에서 전액 결제가 유지되지 않았거나 결제 잔액과 다른 금액(부분 취소)을 보냄, 0원 예약에 금액을 보냄"),
-				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND, "예약이 없음"),
-				error(new CoreException(ErrorType.PAYMENT_ACCESS_DENIED), ErrorType.PAYMENT_ACCESS_DENIED, "다른 회원의 예약"),
+				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
+					"예약이 없거나 다른 회원(숙소 호스트 포함)의 예약"),
 				error(new CoreException(ErrorType.PAYMENT_NOT_FOUND), ErrorType.PAYMENT_NOT_FOUND,
 					"유료 결제 기록이 없음. 결제 대기 해제에는 보유 해제 API를 사용"),
 				error(new CoreException(ErrorType.CANNOT_CANCEL_RESERVATION),

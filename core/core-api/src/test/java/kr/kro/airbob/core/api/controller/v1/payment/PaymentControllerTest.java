@@ -95,9 +95,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
 					"주문 ID를 UUID로 해석할 수 없음, 본인 예약의 UID 문자열이나 금액과 다름"),
 				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
-					"주문 ID를 해석한 UUID의 예약이 없음"),
-				error(new CoreException(ErrorType.PAYMENT_ACCESS_DENIED), ErrorType.PAYMENT_ACCESS_DENIED,
-					"다른 게스트의 예약"),
+					"주문 ID를 해석한 UUID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약"),
 				error(new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID),
 					ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID,
 					"발급된 결제 시도 ID와 다름"),
@@ -213,8 +211,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 	static Stream<Arguments> lookupErrors() {
 		return Stream.of(
 			error(new CoreException(ErrorType.PAYMENT_NOT_FOUND), ErrorType.PAYMENT_NOT_FOUND,
-				"결제 기록이 없음(결제 반영 전, 0원 예약 포함)"),
-			error(new CoreException(ErrorType.PAYMENT_ACCESS_DENIED), ErrorType.PAYMENT_ACCESS_DENIED, "다른 게스트의 결제"));
+				"결제 기록이 없음(결제 반영 전, 0원 예약 포함), 다른 회원(숙소 호스트 포함)의 결제"));
 	}
 
 	@Nested

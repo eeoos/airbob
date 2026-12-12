@@ -30,7 +30,7 @@ public class PaymentQueryService {
 
 	private void validateOwner(Payment payment, Long memberId) {
 		if (!payment.getReservation().getGuest().getId().equals(memberId)) {
-			throw new CoreException(ErrorType.PAYMENT_ACCESS_DENIED);
+			throw new CoreException(ErrorType.PAYMENT_NOT_FOUND);
 		}
 	}
 

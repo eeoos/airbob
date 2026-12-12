@@ -93,9 +93,7 @@ class PaymentOperationControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.PAYMENT_OPERATION_NOT_FOUND),
-					ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없음"),
-				Arguments.of(new CoreException(ErrorType.PAYMENT_ACCESS_DENIED), ErrorType.PAYMENT_ACCESS_DENIED,
-					"다른 회원이 요청한 작업"));
+					ErrorType.PAYMENT_OPERATION_NOT_FOUND, "작업이 없거나 다른 회원이 요청한 작업"));
 		}
 
 		@Test
