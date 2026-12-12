@@ -45,7 +45,7 @@ public class Payment extends BaseEntity {
 	@Column(nullable = false, unique = true)
 	private String paymentKey;
 
-	@Column(nullable = false)
+	@Column(nullable = false, unique = true)
 	private String orderId;
 
 	@Column(nullable = false)
