@@ -302,7 +302,7 @@ include::{snippets}/reservation-host/get-host-reservations/error-codes.adoc[]
 
 `GET /api/v1/profile/host/reservations/{reservationUid}`
 
-예약 숙소의 현재 소유자에게 상세를 준다. 숙소가 게시 중단·삭제 상태이거나 예약이 결제 대기·처리 중이어도 조회된다. 해석할 수 없는 UID, 없는 예약, 현재 소유자가 아닌 회원의 요청은 모두 404(`R001`)다.
+예약 숙소의 현재 소유자에게 상세를 준다. 숙소가 게시 중단·삭제 상태여도 조회된다. 해석할 수 없는 UID, 없는 예약, 현재 소유자가 아닌 회원의 요청, 목록에서 빠지는 결제 대기·처리 중인 예약은 모두 404(`R001`)다.
 ``status``는 저장된 상태라 정리 전에는 기한이 지난 결제 대기도 ``PAYMENT_PENDING``이다. 게스트 상세와 달리 ``hold_expires_at``, ``payment_allowed``, ``coordinate``, ``check_in_time``·``check_out_time`` 필드가 없다. ``payment``는 결제 기록이 없으면 null이고, 있으면 결제 금액만 담는다.
 
 .요청

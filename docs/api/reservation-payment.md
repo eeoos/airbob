@@ -153,7 +153,7 @@ API의 상태 문자열을 그대로 사용한다. 관리자 API의 내부 작�
 | PAST | 체크아웃 시각에 도달했거나 지난 유효 예약 | 동일 |
 | CANCELLED | CANCELLED·EXPIRED 및 기한이 지난 PAYMENT_PENDING | 저장된 CANCELLED·EXPIRED |
 
-여기서 유효 예약은 CONFIRMED·CANCELLATION_PENDING·CANCELLATION_FAILED다. 호스트 목록은 모든 필터에서 결제 대기·처리 중을 제외한다. 숙소의 게시 중단·삭제 상태는 기존 예약 조회를 막지 않는다.
+여기서 유효 예약은 CONFIRMED·CANCELLATION_PENDING·CANCELLATION_FAILED다. 호스트 목록은 모든 필터에서 결제 대기·처리 중을 제외하고, 호스트 상세도 이 예약을 없는 예약과 같은 404/R001로 감춘다. 숙소의 게시 중단·삭제 상태는 기존 예약 조회를 막지 않는다.
 
 | 요청 | 없는 예약·다른 회원의 예약·잘못된 UID |
 |---|---|

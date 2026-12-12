@@ -42,6 +42,8 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 
 	private static final List<ReservationStatus> ACTIVE_RESERVATION_STATUSES = List.of(CONFIRMED, CANCELLATION_PENDING,
 		CANCELLATION_FAILED);
+	// 호스트 목록·상세에서 감추는 결제 전 상태
+	private static final List<ReservationStatus> HOST_HIDDEN_STATUSES = List.of(PAYMENT_PENDING, PAYMENT_PROCESSING);
 
 	private final JPAQueryFactory queryFactory;
 	private final EntityManager entityManager;
@@ -218,7 +220,7 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 			order by page.createdAt desc, page.id desc
 			""".formatted(buildHostReservationFilter(filterType), cursorFilter), HostReservationListProjection.class)
 			.setParameter("hostId", hostId)
-			.setParameter("excludedStatuses", List.of(PAYMENT_PENDING, PAYMENT_PROCESSING))
+			.setParameter("excludedStatuses", HOST_HIDDEN_STATUSES)
 			.setParameter("fetchLimit", Math.addExact(pageable.getPageSize(), 1));
 
 		if (hasCursor) {
@@ -262,7 +264,8 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 			.leftJoin(payment).on(payment.reservation.id.eq(reservation.id))
 			.where(
 				reservation.reservationUid.eq(reservationUid),
-				accommodation.member.id.eq(hostId))
+				accommodation.member.id.eq(hostId),
+				reservation.status.notIn(HOST_HIDDEN_STATUSES))
 			.fetchOne();
 
 		return Optional.ofNullable(result);
