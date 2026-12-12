@@ -1,7 +1,6 @@
 package kr.kro.airbob.core.domain.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -18,6 +17,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.ContainerContextTest;
-import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
+import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
@@ -57,7 +59,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 	@Autowired
 	private SessionRedisRepository sessionRedisRepository;
 	@Autowired
-	private AdminAuthInterceptor adminAuthInterceptor;
+	private AdminAuthFilter adminAuthFilter;
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 	@Autowired
@@ -98,7 +100,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("기존 세션은 재발급 없이 역할 승격과 회수를 다음 관리자 요청에 즉시 반영한다")
-	void existingSessionImmediatelyReflectsPromotionAndRevocation() {
+	void existingSessionImmediatelyReflectsPromotionAndRevocation() throws Exception {
 		Member actor = createAdmin("session-actor@test.com");
 		Member target = createMember("session-target@test.com");
 		sessionRedisRepository.saveSession(EXISTING_SESSION_ID, target.getId());
@@ -109,7 +111,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 		changeRoleAs(actor.getId(), target.getId(), MemberRole.ADMIN, "기존 세션 관리자 승격");
 		try {
 			UserContext.set(new UserInfo(target.getId()));
-			assertThat(adminAuthInterceptor.preHandle(null, null, new Object())).isTrue();
+			assertThat(passesAdminFilter()).isTrue();
 		} finally {
 			UserContext.clear();
 		}
@@ -119,9 +121,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 		changeRoleAs(actor.getId(), target.getId(), MemberRole.MEMBER, "기존 세션 관리자 권한 회수");
 		try {
 			UserContext.set(new UserInfo(target.getId()));
-			assertThatThrownBy(() -> adminAuthInterceptor.preHandle(null, null, new Object()))
-				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
+			assertThat(passesAdminFilter()).isFalse();
 		} finally {
 			UserContext.clear();
 		}
@@ -294,5 +294,13 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 		} finally {
 			UserContext.clear();
 		}
+	}
+
+	// 다음 관리자 요청을 흉내 내 관리자 필터가 체인에 넘기는지
+	private boolean passesAdminFilter() throws Exception {
+		MockFilterChain chain = new MockFilterChain();
+		adminAuthFilter.doFilter(new MockHttpServletRequest("GET", "/api/v1/admin/common-code-groups"),
+			new MockHttpServletResponse(), chain);
+		return chain.getRequest() != null;
 	}
 }

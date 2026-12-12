@@ -157,7 +157,8 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		}
 		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(false);
 		if (access == Access.ADMIN) {
-			expectCoreError(api.request().cookie(SESSION), ErrorType.ADMIN_ACCESS_DENIED);
+			// 관리자 필터가 MVC 앞에서 직접 응답하므로 세션 필터의 401처럼 응답으로 확인
+			expectError(api.request().cookie(SESSION), ErrorType.ADMIN_ACCESS_DENIED);
 			errors.add(toRow(ErrorType.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
 			given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
 		}

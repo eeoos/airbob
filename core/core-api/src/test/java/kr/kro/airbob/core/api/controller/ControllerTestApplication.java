@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.WebMvcConfiguration;
-import kr.kro.airbob.core.api.security.AdminAuthInterceptor;
+import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
@@ -30,7 +30,7 @@ import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 
 /**
  * 컨트롤러 문서 테스트의 Spring 컨텍스트
- * {@code @RestController}와 웹 계층(직렬화, 예외 처리, 세션 필터, 관리자 인터셉터, 인자 리졸버)만 기동
+ * {@code @RestController}와 웹 계층(직렬화, 예외 처리, 세션 필터, 관리자 필터, 인자 리졸버)만 기동
  * DB·Redis·Kafka·Elasticsearch는 제외, 서비스는 {@link MockedServices}의 목
  * 앱 전체를 띄우는 테스트의 컴포넌트 스캔에 잡히지 않도록 {@code @TestComponent}, 문서 테스트는 {@code classes}로 명시해 로드
  */
@@ -42,7 +42,7 @@ import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 	DataWebAutoConfiguration.class})
 @Import({WebMvcConfiguration.class, ApiControllerAdvice.class, SessionAuthFilter.class,
 	SessionAuthenticationService.class, SessionReader.class, SessionRedisRepository.class, ClockConfiguration.class,
-	AdminAuthInterceptor.class, QueryCountInterceptor.class, CurrentMemberIdArgumentResolver.class, CursorDecoder.class,
+	AdminAuthFilter.class, QueryCountInterceptor.class, CurrentMemberIdArgumentResolver.class, CursorDecoder.class,
 	CursorParamArgumentResolver.class, CouponCampaignCursorParamArgumentResolver.class,
 	ReviewCursorParamArgumentResolver.class})
 public class ControllerTestApplication {}
