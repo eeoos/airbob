@@ -44,4 +44,4 @@ paths:
   2026-12-12). It first deletes, without backup, every legacy payment row that shares an order ID with a row of a
   smaller ID (current code cannot create such rows; legacy data is reloaded after the refactoring). No foreign key
   references `payment`; `payment_transaction.payment_id` is a logical reference, so ledger rows of deleted legacy
-  payments stay.
+  payments stay. Older binaries keep running after V37 because they never write a duplicate order ID.
