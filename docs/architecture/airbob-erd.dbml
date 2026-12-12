@@ -433,6 +433,7 @@ Table payment {
     payment_key [unique, name: 'payment_key']
     payment_uid [unique, name: 'payment_uid']
     reservation_id [unique, name: 'reservation_id']
+    order_id [unique, name: 'uk_payment_order_id']
   }
 
   Note: '예약별 확정 결제와 잔액'

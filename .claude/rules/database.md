@@ -38,3 +38,8 @@ paths:
   with an explicit `ALGORITHM=INSTANT`, so the migration fails instead of rebuilding the table if MySQL cannot drop
   them instantly. Entities stopped mapping them in #300, so a binary from #300 on still passes `ddl-auto: validate`
   after V36 (the OCI deploy stops the app before Flyway, so no binary runs during the migration itself).
+- V37: adds `uk_payment_order_id`, a unique key on `payment.order_id`, with `ALGORITHM=INPLACE, LOCK=NONE`. The order ID
+  is the payment's business identifier: one payment row per reservation, and the order ID is that reservation's UID,
+  checked on confirmation. The order-ID payment lookup used to scan the whole table (21–30 s in production on
+  2026-12-12). If legacy rows share an order ID, the migration fails instead of deleting them; the legacy data is
+  reloaded after the refactoring, so delete those rows and redeploy.
