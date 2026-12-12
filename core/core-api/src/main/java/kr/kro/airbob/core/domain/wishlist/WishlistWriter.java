@@ -36,8 +36,8 @@ public class WishlistWriter {
 	}
 
 	public WishlistAccommodation addAccommodation(Wishlist wishlist, Accommodation accommodation) {
-		if (wishlistAccommodationRepository.existsByWishlistIdAndAccommodationId(
-			wishlist.getId(), accommodation.getId())) {
+		if (wishlistAccommodationRepository.countByWishlistIdAndAccommodationIdForShare(
+			wishlist.getId(), accommodation.getId()) > 0) {
 			throw new CoreException(ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE);
 		}
 		return wishlistAccommodationRepository.save(WishlistAccommodation.builder()

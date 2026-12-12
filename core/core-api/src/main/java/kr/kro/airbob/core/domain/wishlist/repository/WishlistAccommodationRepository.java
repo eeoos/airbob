@@ -102,7 +102,21 @@ public interface WishlistAccommodationRepository extends JpaRepository<WishlistA
 		@Param("wishlistId")
 		Long wishlistId);
 
-	boolean existsByWishlistIdAndAccommodationId(Long wishlistId, Long accommodationId);
+	/**
+	 * 목록에 같은 숙소의 연결이 있는지 현재 읽기(FOR SHARE)로 셈
+	 * 호출자가 부모 위시리스트를 잠근 상태, 잠금을 기다리는 동안 다른 트랜잭션이 커밋한 연결까지 봄
+	 * 앞선 잠금 없는 소유 확인이 만든 RR 스냅샷으로는 그 연결이 보이지 않음
+	 */
+	@Query(value = """
+		SELECT COUNT(*) FROM wishlist_accommodation
+		WHERE wishlist_id = :wishlistId AND accommodation_id = :accommodationId
+		FOR SHARE
+		""", nativeQuery = true)
+	long countByWishlistIdAndAccommodationIdForShare(
+		@Param("wishlistId")
+		Long wishlistId,
+		@Param("accommodationId")
+		Long accommodationId);
 
 	@Query("""
 		select count(wa) > 0

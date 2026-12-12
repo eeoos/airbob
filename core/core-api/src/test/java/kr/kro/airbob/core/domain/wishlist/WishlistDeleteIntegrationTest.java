@@ -81,7 +81,9 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 		} finally {
 			QueryCountContextHolder.clear();
 		}
-		assertThat(context.snapshot().countOf(SqlQueryType.SELECT)).isEqualTo(1);
+		assertThat(context.snapshot().countOf(SqlQueryType.SELECT))
+			.as("잠금 없는 소유 확인과 목록 잠금")
+			.isEqualTo(2);
 		assertThat(context.snapshot().countOf(SqlQueryType.DELETE)).isEqualTo(1);
 		assertThat(context.snapshot().countOf(SqlQueryType.UPDATE)).isEqualTo(1);
 		Map<String, Object> deleted = wishlistSnapshot(fixture.targetWishlistId());
