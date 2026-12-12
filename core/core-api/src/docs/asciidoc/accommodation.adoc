@@ -198,7 +198,7 @@ include::{snippets}/accommodation-host/unpublish-accommodation/error-codes.adoc[
 `DELETE /api/v1/accommodations/{accommodationId}`
 
 본인 숙소를 ``DELETED``로 논리 삭제한다. 요청 본문은 없고, 기존 예약을 자동으로 취소하지 않는다.
-삭제한 숙소는 내 숙소 목록에서 빠지고, 이후 수정·게시·이미지 변경·삭제 요청은 404(`A001`)이다. 내 숙소 상세는 삭제 뒤에도 조회된다.
+삭제한 숙소는 내 숙소 목록에서 빠지고, 이후 수정·게시·이미지 변경·삭제 요청은 404(`A001`)이다. 내 숙소 상세도 삭제 뒤에는 404(`A001`)다. 지난 예약은 호스트 예약 목록·상세에서 계속 볼 수 있다.
 
 .요청
 include::{snippets}/accommodation-host/delete-accommodation/http-request.adoc[]
