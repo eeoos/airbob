@@ -17,6 +17,7 @@ import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -27,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
  * 필터 빈은 내장 Tomcat 시작 때 먼저 만들어지므로 회원 서비스는 요청 때 찾음(JPA 빈을 시작 순서에 묶지 않음)
  * 역할 조회 장애는 MVC 공통 예외 처리로 넘겨 다른 API와 같은 500(C003) 응답·오류 로그
  */
+@Slf4j
 @Component
 public class AdminAuthFilter extends OncePerRequestFilter {
 
@@ -48,6 +50,8 @@ public class AdminAuthFilter extends OncePerRequestFilter {
 		throws ServletException, IOException {
 		UserInfo userInfo = UserContext.get();
 		if (userInfo == null || userInfo.id() == null) {
+			log.info("[AdminAuthFilter] admin access denied (403), no authenticated member: {} {}",
+				request.getMethod(), request.getRequestURI());
 			sendForbiddenError(response);
 			return;
 		}
@@ -62,6 +66,8 @@ public class AdminAuthFilter extends OncePerRequestFilter {
 			return;
 		}
 		if (!activeAdmin) {
+			log.info("[AdminAuthFilter] admin access denied (403): member={} {} {}",
+				userInfo.id(), request.getMethod(), request.getRequestURI());
 			sendForbiddenError(response);
 			return;
 		}
