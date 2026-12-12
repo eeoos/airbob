@@ -35,7 +35,10 @@ public class MemberReader {
 		return memberRepository.getReferenceById(memberId);
 	}
 
-	/** 로그인용: 이메일로 활성 회원을 찾는다. 없으면 호출자가 비밀번호 불일치와 같게 거절 */
+	/**
+	 * 로그인용 이메일의 활성 회원
+	 * 없으면 호출자가 비밀번호 불일치와 같게 거절
+	 */
 	public Optional<Member> findActiveByEmail(String email) {
 		return memberRepository.findByEmailAndStatus(email, MemberStatus.ACTIVE);
 	}

@@ -19,7 +19,8 @@ import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 쿠폰 관리 API (ADMIN 전용 — AdminAuthFilter가 /api/v1/admin/** 보호).
+ * 쿠폰 관리 API
+ * ADMIN 전용, AdminAuthFilter가 /api/v1/admin/** 보호
  */
 @RestController
 @RequiredArgsConstructor

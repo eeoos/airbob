@@ -46,8 +46,8 @@ public class CouponIssuer {
 	}
 
 	/**
-	 * 롤백된 시도 뒤 새 스냅샷에서 목록에 없는 캠페인, 이미 발급, 발급 불가, 매진을 이 순서로 가려 던진다.
-	 * 아무것도 던지지 않으면 재시도할 수 있는 경합이다.
+	 * 롤백된 시도 뒤 새 스냅샷에서 목록에 없는 캠페인, 이미 발급, 발급 불가, 매진 순서의 판정
+	 * 아무것도 던지지 않으면 재시도할 수 있는 경합
 	 */
 	public void classifyFailedAttempt(Long couponId, Long memberId) {
 		units.clearPersistenceContext();
