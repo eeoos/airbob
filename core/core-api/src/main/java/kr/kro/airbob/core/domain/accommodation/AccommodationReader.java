@@ -40,6 +40,17 @@ public class AccommodationReader {
 	}
 
 	/**
+	 * 호스트의 삭제되지 않은 숙소인지 잠금 없이 확인
+	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
+	 */
+	public void verifyOwned(Long accommodationId, Long hostId) {
+		if (!accommodationRepository.existsByIdAndMemberIdAndStatusNot(
+			accommodationId, hostId, AccommodationStatus.DELETED)) {
+			throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
+		}
+	}
+
+	/**
 	 * 호스트의 삭제되지 않은 숙소(잠그지 않음)
 	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
 	 */
