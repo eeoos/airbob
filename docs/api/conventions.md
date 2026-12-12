@@ -18,7 +18,7 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 {"email":"docs@example.invalid","password":"example-password"}
 ```
 
-성공 시 `Set-Cookie`로 `SESSION_ID`가 발급된다. 쿠키는 HttpOnly, Path=/, Max-Age=3600이며, 서버 세션도 발급 후 최대 1시간 유지된다. 응답 JSON에 세션 ID는 포함하지 않는다. 브라우저가 이 쿠키를 저장하고 API 요청에 보낸다. 프런트엔드(`https://www.airbob.cloud`)는 API(`https://api.airbob.cloud`)와 출처가 달라, 로그인 요청과 이후 요청 모두 자격 증명 포함 옵션(fetch의 `credentials: 'include'`, axios의 `withCredentials: true`)을 켜야 쿠키가 저장·전송된다. `GET /api/v1/auth/me`의 200 응답으로 로그인 상태를 확인한다. 회원 ID는 서버에서 결정하며, 과거 회원 데이터의 이메일·닉네임은 null일 수 있다.
+성공 시 `Set-Cookie`로 `SESSION_ID`가 발급된다. 쿠키는 HttpOnly, Secure, SameSite=Lax, Path=/, Max-Age=3600이며, 서버 세션도 발급 후 최대 1시간 유지된다. SameSite=Lax라 다른 사이트에서 보낸 요청에는 쿠키가 실리지 않는다. 프런트엔드와 API는 같은 사이트(`airbob.cloud`)라 영향이 없다. API가 자격 증명을 허용하는 출처는 운영 프런트엔드와 로컬 개발(`http://localhost:3000`)뿐이며, Vercel 미리보기 주소(`*.vercel.app`)는 허용하지 않는다. 응답 JSON에 세션 ID는 포함하지 않는다. 브라우저가 이 쿠키를 저장하고 API 요청에 보낸다. 프런트엔드(`https://www.airbob.cloud`)는 API(`https://api.airbob.cloud`)와 출처가 달라, 로그인 요청과 이후 요청 모두 자격 증명 포함 옵션(fetch의 `credentials: 'include'`, axios의 `withCredentials: true`)을 켜야 쿠키가 저장·전송된다. `GET /api/v1/auth/me`의 200 응답으로 로그인 상태를 확인한다. 회원 ID는 서버에서 결정하며, 과거 회원 데이터의 이메일·닉네임은 null일 수 있다.
 
 로그아웃은 해당 쿠키가 가리키는 서버 세션 한 개만 무효화하고 다른 로그인 세션은 유지한다. 별도 매개변수나 요청 본문은 없으며, `SESSION_ID`를 복사해 넣을 필요가 없다. 현재 API는 브라우저의 쿠키를 삭제하는 `Set-Cookie`를 내려주지 않으므로 쿠키가 남아 있을 수 있다. 이 쿠키로 이후 인증 요청이나 로그아웃을 다시 실행하면 401/M004를 받는다. API마다 로그인이 필요한지는 [API 문서](https://api.airbob.cloud/docs/index.html)의 공통 오류 표에 적혀 있다.
 

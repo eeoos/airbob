@@ -81,7 +81,8 @@ class AuthControllerTest extends ControllerDocsTest {
 						fieldWithPath("email").description("가입한 활성 회원의 이메일. 빈 값·공백만은 불가"),
 						fieldWithPath("password").description("회원 비밀번호. 빈 값·공백만은 불가")),
 					responseCookies(cookieWithName("SESSION_ID")
-						.description("세션 ID. HttpOnly, Path=/, Max-Age=3600(서버 세션과 같은 1시간). 응답 본문에는 없음")),
+						.description(
+							"세션 ID. HttpOnly, Secure, SameSite=Lax, Path=/, Max-Age=3600(서버 세션과 같은 1시간). 응답 본문에는 없음")),
 					emptySuccessResponse()));
 		}
 
