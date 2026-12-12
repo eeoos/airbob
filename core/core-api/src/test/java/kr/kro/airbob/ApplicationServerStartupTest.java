@@ -9,6 +9,7 @@ import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
@@ -20,11 +21,13 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 import kr.kro.airbob.testsupport.SharedContainers;
 
@@ -58,6 +61,12 @@ class ApplicationServerStartupTest extends ContextTest {
 
 	@Autowired
 	private Flyway flyway;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Autowired
+	private SessionRedisRepository sessions;
 
 	@LocalServerPort
 	private int port;
@@ -101,6 +110,33 @@ class ApplicationServerStartupTest extends ContextTest {
 		assertThat(output.getOut()).containsPattern(
 			"(?m)^\\d{4}-\\d{2}-\\d{2}T[^|]+Z\\|[^|]+\\|[0-9a-f]{32},[0-9a-f]{16}\\|[^|]{15}\\|.*"
 				+ "\\[SessionAuthFilter\\] 필수 인증 실패 \\(401\\): GET /api/v1/members/wishlists$");
+	}
+
+	@Test
+	@DisplayName("관리자 인가 필터가 세션 필터 다음, 핸들러 조회 전에 돌아 일반 회원의 지원하지 않는 메서드 요청을 405 대신 403(M006)으로 거절한다")
+	void rejectsMemberOnAdminPathBeforeMethodCheck() throws Exception {
+		// 이 테스트만 쓰는 빈 데이터베이스라 고정 ID로 일반 회원 하나를 만듦
+		jdbc.update("""
+			INSERT INTO member (id, nickname, status, role, updated_at)
+			VALUES (10, '일반 회원', 'ACTIVE', 'MEMBER', NOW(6))
+			""");
+		String sessionId = UUID.randomUUID().toString();
+		sessions.saveSession(sessionId, 10L);
+		try {
+			// 관리자 쿠폰 경로는 POST만 있어 GET은 MVC에서라면 405
+			HttpResponse<String> response = HttpClient.newHttpClient().send(
+				HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/admin/coupons"))
+					.header("Cookie", "SESSION_ID=" + sessionId)
+					.GET()
+					.build(),
+				HttpResponse.BodyHandlers.ofString());
+
+			assertThat(response.statusCode()).isEqualTo(403);
+			assertThat(response.body()).contains("\"code\":\"M006\"");
+			assertThat(response.headers().firstValue("Allow")).isEmpty();
+		} finally {
+			sessions.deleteSession(sessionId);
+		}
 	}
 
 	@Test
