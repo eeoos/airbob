@@ -154,7 +154,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "All completed issuance service calls, including success, sold_out, duplicate, contended, not_issuable, unprepared and error. Authentication failures before service entry are excluded. Compare with k6 offered/completed request counts.",
+      "description": "All completed issuance service calls, including success, sold_out, duplicate, contended, not_issuable and error (unprepared is no longer emitted; unprepared campaigns are unlisted and count as not_issuable). Authentication failures before service entry are excluded. Compare with k6 offered/completed request counts.",
       "fieldConfig": {
         "defaults": {
           "color": {
