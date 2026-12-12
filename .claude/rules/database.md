@@ -43,4 +43,5 @@ paths:
   checked on confirmation. The order-ID payment lookup used to scan the whole table (21–30 s in production on
   2026-12-12). It first deletes, without backup, every legacy payment row that shares an order ID with a row of a
   smaller ID (current code cannot create such rows; legacy data is reloaded after the refactoring). No foreign key
-  references `payment`.
+  references `payment`; `payment_transaction.payment_id` is a logical reference, so ledger rows of deleted legacy
+  payments stay.

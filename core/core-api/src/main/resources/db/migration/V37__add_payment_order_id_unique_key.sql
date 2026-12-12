@@ -4,7 +4,8 @@
 
 -- 같은 주문 ID의 옛 결제 행은 가장 작은 ID 하나만 남기고 백업 없이 삭제
 -- 지금 코드는 결제 확인 때 주문 ID가 예약 UID와 같은지 검사해 겹치는 행을 만들지 않으므로 지워지는 것은 옛 데이터뿐(재적재 대상)
--- payment를 참조하는 외래 키는 없음(payment_transaction은 주문 ID만 보관)
+-- payment를 참조하는 외래 키는 없음
+-- payment_transaction의 payment_id는 외래 키 없는 논리 참조라, 지운 옛 결제를 가리키는 원장 행은 그대로 남음
 DELETE duplicated
 FROM payment duplicated
   JOIN payment kept ON kept.order_id = duplicated.order_id AND kept.id < duplicated.id;
