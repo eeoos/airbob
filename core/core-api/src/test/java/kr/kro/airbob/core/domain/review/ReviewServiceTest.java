@@ -47,7 +47,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 @DisplayName("리뷰 서비스 단위 테스트")
 class ReviewServiceTest {
 
-	private static final Set<AccommodationStatus> REVIEWABLE_STATUSES = AccommodationStatus.reviewableStatuses();
+	private static final Set<AccommodationStatus> REVIEWABLE_STATUSES = AccommodationStatus.REVIEWABLE_STATUSES;
 
 	@Mock
 	private ReviewRepository reviewRepository;
