@@ -35,21 +35,18 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 
 	/**
 	 * 회원의 활성 위시리스트 잠금
+	 * 잠그기 전에 잠금 없는 조회로 소유를 확인해 남의 목록 요청이 주인의 목록 행을 잠그지 않음
 	 * 모든 변경이 부모 목록을 먼저 잠가 이름 변경, 목록 삭제, 숙소 연결 추가·삭제·메모 변경이 직렬화됨
 	 */
 	public Wishlist readOwnedForUpdate(Long wishlistId, Long memberId) {
-		Wishlist wishlist = wishlistRepository.findByIdAndStatusForUpdate(wishlistId, WishlistStatus.ACTIVE)
+		readOwnedHeader(wishlistId, memberId);
+		return wishlistRepository.findByIdAndStatusForUpdate(wishlistId, WishlistStatus.ACTIVE)
 			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_NOT_FOUND));
-
-		if (!wishlist.getMember().getId().equals(memberId)) {
-			throw new CoreException(ErrorType.WISHLIST_ACCESS_DENIED);
-		}
-		return wishlist;
 	}
 
 	/**
 	 * 부모 위시리스트, 저장된 숙소 순서로 잠금
-	 * 없거나 지운 연결(삭제된 목록의 연결 포함)은 404(W003), 다른 회원의 연결은 403(W005)
+	 * 없거나 지운 연결(삭제된 목록의 연결 포함)과 다른 회원의 연결 모두 404(W003)
 	 * 앞선 소유 조회가 만든 RR 스냅샷 대신 잠금 대기 뒤의 현재 목록·연결을 다시 확인
 	 */
 	public WishlistAccommodation readOwnedAccommodationForUpdate(Long wishlistAccommodationId, Long memberId) {
@@ -57,7 +54,7 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 			.findOwnerById(wishlistAccommodationId)
 			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND));
 		if (!memberId.equals(owner.memberId())) {
-			throw new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED);
+			throw new CoreException(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND);
 		}
 		wishlistRepository.findByIdAndStatusForUpdate(owner.wishlistId(), WishlistStatus.ACTIVE)
 			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND));
@@ -67,13 +64,18 @@ public class WishlistReader implements AccommodationWishlistReader, SearchWishli
 
 	/** 잠금 없이 소유를 확인한 회원의 활성 위시리스트 이름 */
 	public String readOwnedName(Long wishlistId, Long memberId) {
+		return readOwnedHeader(wishlistId, memberId).name();
+	}
+
+	/** 없거나 지운 목록과 남의 목록 모두 404(W001) */
+	private WishlistDetailHeaderProjection readOwnedHeader(Long wishlistId, Long memberId) {
 		WishlistDetailHeaderProjection header = wishlistRepository
 			.findDetailHeaderByIdAndStatus(wishlistId, WishlistStatus.ACTIVE)
 			.orElseThrow(() -> new CoreException(ErrorType.WISHLIST_NOT_FOUND));
 		if (!header.memberId().equals(memberId)) {
-			throw new CoreException(ErrorType.WISHLIST_ACCESS_DENIED);
+			throw new CoreException(ErrorType.WISHLIST_NOT_FOUND);
 		}
-		return header.name();
+		return header;
 	}
 
 	/**

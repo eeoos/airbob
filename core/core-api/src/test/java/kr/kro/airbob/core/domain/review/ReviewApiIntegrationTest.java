@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -132,7 +133,7 @@ class ReviewApiIntegrationTest {
 			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
 		assertThatThrownBy(() -> service.updateReviewContent(id, "삭제 후 수정", null, 10L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_UPDATE_FORBIDDEN));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
 		assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id = ?", String.class, id)).isEqualTo("DELETE");
 		assertSummaryMatchesPublishedRows();
 		assertThat(create()).isNotEqualTo(id);
@@ -175,7 +176,7 @@ class ReviewApiIntegrationTest {
 		jdbc.update("UPDATE review SET status = 'HIDDEN' WHERE id = ?", id);
 		assertThatThrownBy(() -> service.updateReviewContent(id, "숨긴 리뷰", null, 10L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_UPDATE_FORBIDDEN));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
 		assertThatThrownBy(() -> service.deleteReview(id, 10L)).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
 	}
@@ -222,16 +223,46 @@ class ReviewApiIntegrationTest {
 		});
 	}
 
-	@Test
-	void listDoesNotRequireAnExistingOrCurrentlyPublishedAccommodation() {
+	@ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"DRAFT", "UNPUBLISHED", "DELETED"})
+	@DisplayName("게시되지 않은 숙소의 리뷰 목록은 게시 리뷰가 있어도 없는 숙소와 같은 404(A001)이다")
+	void hidesReviewsOfUnpublishedAccommodation(String status) {
 		insertReview(201, 10, 3, "PUBLISHED", CREATED_AT);
-		jdbc.update("UPDATE accommodation SET status = 'DRAFT' WHERE id = 101");
+		jdbc.update("UPDATE accommodation SET status = ? WHERE id = 101", status);
 		var firstPage = CursorRequest.ReviewCursorPageRequest.builder().size(20).build();
-		assertThat(service.getReviews(101L, firstPage, ReviewSortType.LATEST).reviews()).hasSize(1);
-		var missing = service.getReviews(999L, firstPage, ReviewSortType.LATEST);
-		assertThat(missing.reviews()).isEmpty();
-		assertThat(missing.pageInfo().hasNext()).isFalse();
-		assertThat(missing.pageInfo().nextCursor()).isNull();
+
+		for (long accommodationId : List.of(101L, 999L)) {
+			assertThatThrownBy(() -> service.getReviews(accommodationId, firstPage, ReviewSortType.LATEST))
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
+		}
+	}
+
+	@ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"UNPUBLISHED", "DRAFT", "DELETED"})
+	@DisplayName("체크아웃한 게스트는 게시 중단 숙소에도 리뷰를 쓰고, 초안·삭제 숙소는 404(A001)이다")
+	void allowsReviewOnUnpublishedButNotDraftOrDeletedAccommodation(String status) {
+		jdbc.update("UPDATE accommodation SET status = ? WHERE id = 101", status);
+
+		if (status.equals("UNPUBLISHED")) {
+			assertThat(create()).isPositive();
+			assertSummaryMatchesPublishedRows();
+		} else {
+			assertThatThrownBy(this::create).isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review", Long.class)).isZero();
+		}
+	}
+
+	@Test
+	@DisplayName("숙소 호스트는 자기 숙소에 체크아웃한 예약이 있어도 리뷰를 쓸 수 없다(403/V003)")
+	void rejectsReviewByAccommodationHost() {
+		jdbc.update("UPDATE reservation SET guest_id = 30");
+
+		assertThatThrownBy(() -> service.createReview(101L, 5, "내 숙소 최고", 30L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_CREATION_DENIED));
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review", Long.class)).isZero();
 	}
 
 	@Test
@@ -294,37 +325,74 @@ class ReviewApiIntegrationTest {
 			() -> {
 				service.deleteReview(id, 10L);
 				return "deleted";
-			}))).allMatch(outcome -> List.of("updated", "deleted", "V005").contains(outcome));
+			}))).allMatch(outcome -> List.of("updated", "deleted", "V001").contains(outcome));
 		assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id = ?", String.class, id)).isEqualTo("DELETE");
 		assertSummaryMatchesPublishedRows();
 	}
 
 	@ParameterizedTest
 	@org.junit.jupiter.params.provider.ValueSource(strings = {"PUBLISHED", "HIDDEN", "DELETE"})
-	void imageMutationsUseOwnershipAndAssociationRatherThanReviewStatus(String status) throws Exception {
+	@DisplayName("이미지 추가는 게시 리뷰에만, 이미지 삭제는 리뷰 상태와 상관없이 작성자만 하고 남·숙소 호스트·없는 리뷰 경로는 리뷰부터 404(V001)다")
+	void checksTheReviewBeforeImageMutations(String status) throws Exception {
 		long id = create();
-		jdbc.update("UPDATE review SET status = ? WHERE id = ?", status, id);
 		var file = new org.springframework.mock.web.MockMultipartFile("images", "review.png", "image/png",
 			new byte[] {1});
 		given(uploader.upload(file, "reviews/" + id)).willReturn("https://example.invalid/review.png");
-		assertThatThrownBy(() -> imageService.uploadReviewImages(id, List.of(file), 20L))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
-		var uploaded = imageService.uploadReviewImages(id, List.of(file), 10L);
-		long imageId = uploaded.getFirst().id();
-		assertThat(uploaded.getFirst().imageUrl()).isEqualTo("https://example.invalid/review.png");
-		assertThatThrownBy(() -> imageService.deleteReviewImage(id, imageId, 20L))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_ACCESS_DENIED));
+		long imageId = imageService.uploadReviewImages(id, List.of(file), 10L).getFirst().id();
+		jdbc.update("UPDATE review SET status = ? WHERE id = ?", status, id);
+
+		for (long requester : List.of(20L, 30L)) {
+			assertThatThrownBy(() -> imageService.uploadReviewImages(id, List.of(file), requester))
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
+			assertThatThrownBy(() -> imageService.deleteReviewImage(id, imageId, requester))
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
+		}
 		assertThatThrownBy(() -> imageService.deleteReviewImage(id + 100, imageId, 10L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT));
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_image", Long.class)).isEqualTo(1);
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
+		if (status.equals("PUBLISHED")) {
+			assertThat(imageService.uploadReviewImages(id, List.of(file), 10L)).hasSize(1);
+		} else {
+			assertThatThrownBy(() -> imageService.uploadReviewImages(id, List.of(file), 10L))
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_NOT_FOUND));
+		}
+		long before = jdbc.queryForObject("SELECT COUNT(*) FROM review_image", Long.class);
+
 		imageService.deleteReviewImage(id, imageId, 10L);
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_image", Long.class)).isZero();
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_image", Long.class)).isEqualTo(before - 1);
 		assertThatThrownBy(() -> imageService.deleteReviewImage(id, imageId, 10L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REVIEW_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.IMAGE_NOT_FOUND));
+	}
+
+	@Test
+	@DisplayName("본인 리뷰 경로에 남의 이미지나 없는 이미지는 404(I004), 본인의 다른 리뷰 이미지는 400(C009)이다")
+	void distinguishesOthersImagesFromOwnImagesOfAnotherReview() throws Exception {
+		var file = new org.springframework.mock.web.MockMultipartFile("images", "review.png", "image/png",
+			new byte[] {1});
+		given(uploader.upload(any(), any())).willReturn("https://example.invalid/review.png");
+		long ownReview = create();
+		long ownImage = imageService.uploadReviewImages(ownReview, List.of(file), 10L).getFirst().id();
+		jdbc.update("UPDATE reservation SET guest_id = 20");
+		long othersReview = service.createReview(101L, 4, "다른 회원 리뷰", 20L);
+		long othersImage = imageService.uploadReviewImages(othersReview, List.of(file), 20L).getFirst().id();
+		jdbc.update("UPDATE reservation SET guest_id = 10");
+		service.deleteReview(ownReview, 10L);
+		long newOwnReview = create();
+
+		for (long imageId : List.of(othersImage, 999_999L)) {
+			assertThatThrownBy(() -> imageService.deleteReviewImage(newOwnReview, imageId, 10L))
+				.isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.IMAGE_NOT_FOUND));
+		}
+		assertThatThrownBy(() -> imageService.deleteReviewImage(newOwnReview, ownImage, 10L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT));
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_image", Long.class)).isEqualTo(2);
 	}
 
 	private List<String> concurrently(List<Callable<String>> actions) throws Exception {

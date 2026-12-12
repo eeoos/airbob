@@ -74,9 +74,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 	static Stream<Arguments> itemErrors() {
 		return Stream.of(
 			Arguments.of(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND),
-				ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND, "숙소 연결이 없거나 지워짐(삭제한 목록의 연결 포함)"),
-			Arguments.of(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED),
-				ErrorType.WISHLIST_ACCOMMODATION_ACCESS_DENIED, "다른 회원의 숙소 연결"));
+				ErrorType.WISHLIST_ACCOMMODATION_NOT_FOUND,
+				"숙소 연결이 없거나 지워졌거나(삭제한 목록의 연결 포함) 다른 회원의 숙소 연결"));
 	}
 
 	private static String toMemoJson(String memo) {
@@ -188,9 +187,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> creationErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.WISHLIST_NOT_FOUND), ErrorType.WISHLIST_NOT_FOUND,
-					"목록이 없거나 삭제됨"),
-				Arguments.of(new CoreException(ErrorType.WISHLIST_ACCESS_DENIED), ErrorType.WISHLIST_ACCESS_DENIED,
-					"다른 회원의 목록"),
+					"목록이 없거나 삭제됐거나 다른 회원의 목록"),
 				Arguments.of(new CoreException(ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE),
 					ErrorType.WISHLIST_ACCOMMODATION_DUPLICATE,
 					"같은 목록에 이미 저장한 숙소(동시 요청 포함)"),
@@ -322,7 +319,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("kr.kro.airbob.core.api.controller.v1.wishlist.WishlistAccommodationControllerTest#itemErrors")
-		@DisplayName("없거나 지운 숙소 연결은 404(W003), 다른 회원의 숙소 연결은 403(W005)으로 응답한다")
+		@DisplayName("없거나 지운 숙소 연결과 다른 회원의 숙소 연결은 404(W003)로 응답한다")
 		void rejectsUnavailableItem(CoreException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).updateWishlistAccommodation(501L, "메모", MEMBER_ID);
 
@@ -361,7 +358,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("kr.kro.airbob.core.api.controller.v1.wishlist.WishlistAccommodationControllerTest#itemErrors")
-		@DisplayName("없거나 이미 지운 숙소 연결은 404(W003), 다른 회원의 숙소 연결은 403(W005)으로 응답한다")
+		@DisplayName("없거나 이미 지운 숙소 연결과 다른 회원의 숙소 연결은 404(W003)로 응답한다")
 		void rejectsUnavailableItem(CoreException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).deleteWishlistAccommodation(501L, MEMBER_ID);
 
@@ -376,9 +373,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> wishlistErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.WISHLIST_NOT_FOUND), ErrorType.WISHLIST_NOT_FOUND,
-					"목록이 없거나 삭제됨"),
-				Arguments.of(new CoreException(ErrorType.WISHLIST_ACCESS_DENIED), ErrorType.WISHLIST_ACCESS_DENIED,
-					"다른 회원의 목록"));
+					"목록이 없거나 삭제됐거나 다른 회원의 목록"));
 		}
 
 		@Test
@@ -514,7 +509,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("wishlistErrors")
-		@DisplayName("없거나 삭제된 목록은 404(W001), 다른 회원의 목록은 403(W002)으로 응답한다")
+		@DisplayName("없거나 삭제된 목록과 다른 회원의 목록은 404(W001)로 응답한다")
 		void rejectsUnavailableWishlist(CoreException error, ErrorType expected, String situation) throws Exception {
 			willThrow(error).given(wishlistService).getWishlistAccommodations(eq(42L), any(), eq(MEMBER_ID));
 

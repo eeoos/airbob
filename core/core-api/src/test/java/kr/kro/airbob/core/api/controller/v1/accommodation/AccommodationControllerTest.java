@@ -81,7 +81,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.coordinate.latitude").isNumber())
 				.andExpect(jsonPath("$.data.coordinate.latitude")
 					.value(comparesEqualTo(new BigDecimal("37.5729")), BigDecimal.class))
-				.andExpect(jsonPath("$.data.host.id").value(is(7)))
+				.andExpect(jsonPath("$.data.host.id").doesNotExist())
 				.andExpect(jsonPath("$.data.amenities[0].type").value(is("WIFI")))
 				.andExpect(jsonPath("$.data.images[0].id").value(is(301)))
 				.andExpect(
@@ -115,7 +115,6 @@ class AccommodationControllerTest extends ControllerDocsTest {
 							.description("구·군"),
 						fieldWithPath("coordinate.latitude").optional().type(JsonFieldType.NUMBER).description("위도"),
 						fieldWithPath("coordinate.longitude").optional().type(JsonFieldType.NUMBER).description("경도"),
-						fieldWithPath("host.id").description("호스트 회원 ID"),
 						fieldWithPath("host.nickname").optional().type(JsonFieldType.STRING)
 							.description("호스트 닉네임. 과거 데이터는 null"),
 						fieldWithPath("host.thumbnail_image_url").optional().type(JsonFieldType.STRING)

@@ -19,9 +19,10 @@ review checks.
 - Capitalize only the first letter of an abbreviation, two-letter ones included: `userId`, `ioError`, not
   `userID`. Do not copy an enum constant into a method name (`returnsCardDescription`, not `CARD_description`).
 - Name classes with nouns and interfaces with nouns or adjectives. Start methods with a verb or a
-  preposition (`toCondition`, `withTicker`). In test code, a helper that builds and returns a value (test data, a
-  fixture, or a REST Docs descriptor or snippet) may instead be named with a noun for what it returns
-  (`sessionCookie`, `pageInfoFields`, `accommodation(...)`); a verb name such as `createValidRequest` is also fine.
+  preposition (`toCondition`, `withTicker`). In test code, a helper that builds or reads and returns a value
+  (test data, a fixture, a REST Docs descriptor or snippet, or a value read from the database or an API response)
+  may instead be named with a noun for what it returns (`sessionCookie`, `pageInfoFields`, `accommodation(...)`,
+  `rows`, `tableExists`); a verb name such as `createValidRequest` or `readTimeZone` is also fine.
   The same applies to argument factories that JUnit selects through `@MethodSource`: test `rejectsInvalidUpdates`
   uses `@MethodSource("invalidUpdates")` to reach factory `invalidUpdates`. When the annotation omits the name,
   JUnit looks for a factory with the test method's own name, so the factory keeps it. A static factory declared on

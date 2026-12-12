@@ -26,6 +26,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AddressRequestDto;
@@ -86,6 +87,8 @@ class AccommodationCommandServiceTest {
 	private ReservationInventorySeeder inventorySeeder;
 	@Mock
 	private Clock clock;
+	@Mock
+	private PlatformTransactionManager transactionManager;
 
 	private AccommodationCommandService accommodationCommandService;
 
@@ -97,10 +100,28 @@ class AccommodationCommandServiceTest {
 				occupancyPolicyRepository, accommodationAmenityRepository, clock),
 			new AccommodationValidator(commonCodeReader, reservationReader, accommodationImageRepository, clock),
 			new AccommodationLocationResolver(geocodingService, timeZoneResolver),
-			memberReader, searchRefreshPublisher, cacheInvalidationPublisher, inventorySeeder);
+			memberReader, searchRefreshPublisher, cacheInvalidationPublisher, inventorySeeder, transactionManager);
 		lenient().when(clock.instant()).thenReturn(NOW);
+		lenient().when(accommodationRepository.existsByIdAndMemberIdAndStatusNot(anyLong(), anyLong(), any()))
+			.thenReturn(true);
 		lenient().when(reservationReader.existsFutureInventoryReservation(anyLong(), eq(NOW)))
 			.thenReturn(false);
+	}
+
+	@Test
+	@DisplayName("다른 호스트의 숙소면 잠금 조회 전에 404(A001)로 거절하고 아무것도 바꾸지 않는다")
+	void rejectOtherHostBeforeLocking() {
+		given(accommodationRepository.existsByIdAndMemberIdAndStatusNot(1L, 3L, AccommodationStatus.DELETED))
+			.willReturn(false);
+
+		assertThatThrownBy(() -> accommodationCommandService.deleteAccommodation(1L, 3L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
+
+		then(accommodationRepository).should(never()).findByIdAndMemberIdAndStatusNotForUpdate(
+			anyLong(), anyLong(), any());
+		then(searchRefreshPublisher).shouldHaveNoInteractions();
+		then(cacheInvalidationPublisher).shouldHaveNoInteractions();
 	}
 
 	@Test

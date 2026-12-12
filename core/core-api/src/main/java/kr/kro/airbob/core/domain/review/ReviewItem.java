@@ -13,19 +13,18 @@ public record ReviewItem(
 	int rating,
 	String content,
 	LocalDateTime reviewedAt,
-	long reviewerId,
 	String reviewerNickname,
 	String reviewerThumbnailImageUrl,
 	List<StoredImage> images) {
 
 	@QueryProjection
 	public ReviewItem(long id, int rating, String content, LocalDateTime reviewedAt,
-		long reviewerId, String reviewerNickname, String reviewerThumbnailImageUrl) {
-		this(id, rating, content, reviewedAt, reviewerId, reviewerNickname, reviewerThumbnailImageUrl, List.of());
+		String reviewerNickname, String reviewerThumbnailImageUrl) {
+		this(id, rating, content, reviewedAt, reviewerNickname, reviewerThumbnailImageUrl, List.of());
 	}
 
 	public ReviewItem withImages(List<StoredImage> images) {
-		return new ReviewItem(id, rating, content, reviewedAt, reviewerId, reviewerNickname, reviewerThumbnailImageUrl,
+		return new ReviewItem(id, rating, content, reviewedAt, reviewerNickname, reviewerThumbnailImageUrl,
 			images);
 	}
 }

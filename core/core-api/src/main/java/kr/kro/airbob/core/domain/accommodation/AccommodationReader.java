@@ -30,6 +30,15 @@ public class AccommodationReader {
 	}
 
 	/**
+	 * 리뷰를 쓸 수 있는 숙소(게시·게시 중단, AccommodationStatus.REVIEWABLE_STATUSES)
+	 * 초안·삭제·없는 숙소면 ACCOMMODATION_NOT_FOUND
+	 */
+	public Accommodation readReviewable(Long accommodationId) {
+		return accommodationRepository.findByIdAndStatusIn(accommodationId, AccommodationStatus.REVIEWABLE_STATUSES)
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
+	}
+
+	/**
 	 * 호스트의 삭제되지 않은 숙소를 쓰기 잠금으로 읽기
 	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
 	 */
@@ -37,6 +46,12 @@ public class AccommodationReader {
 		return accommodationRepository.findByIdAndMemberIdAndStatusNotForUpdate(
 			accommodationId, hostId, AccommodationStatus.DELETED)
 			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
+	}
+
+	/** 호스트의 삭제되지 않은 숙소인지 잠금 없이 확인 */
+	public boolean existsOwned(Long accommodationId, Long hostId) {
+		return accommodationRepository.existsByIdAndMemberIdAndStatusNot(
+			accommodationId, hostId, AccommodationStatus.DELETED);
 	}
 
 	/**
@@ -72,8 +87,8 @@ public class AccommodationReader {
 	}
 
 	/**
-	 * 호스트의 숙소 상세
-	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
+	 * 호스트의 삭제되지 않은 숙소 상세
+	 * 없거나 삭제됐거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
 	 */
 	public HostAccommodationDetailProjection readHostDetail(Long accommodationId, Long hostId) {
 		return accommodationRepository.findWithDetailsByIdAndHostId(accommodationId, hostId)

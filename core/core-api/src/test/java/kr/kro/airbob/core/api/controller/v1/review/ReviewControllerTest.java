@@ -114,9 +114,9 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND,
 					"세션 회원이 없거나 활성 상태가 아님"),
 				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
-					"숙소가 없거나 게시 상태가 아님"),
+					"숙소가 없거나 초안·삭제 상태(게시 중단 숙소에는 쓸 수 있음)"),
 				Arguments.of(new CoreException(ErrorType.REVIEW_CREATION_DENIED), ErrorType.REVIEW_CREATION_DENIED,
-					"이 숙소에 본인의 CONFIRMED·CANCELLATION_FAILED 예약이 없거나 체크아웃 시각 전"),
+					"숙소 호스트 본인이거나, 이 숙소에 본인의 CONFIRMED·CANCELLATION_FAILED 예약이 없거나 체크아웃 시각 전"),
 				Arguments.of(new CoreException(ErrorType.REVIEW_ALREADY_EXISTS), ErrorType.REVIEW_ALREADY_EXISTS,
 					"이 숙소에 본인의 게시된 리뷰가 이미 있음(삭제·숨김 리뷰는 세지 않음)"));
 		}
@@ -225,9 +225,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"리뷰가 없거나 다른 회원의 것"),
-				Arguments.of(new CoreException(ErrorType.REVIEW_UPDATE_FORBIDDEN), ErrorType.REVIEW_UPDATE_FORBIDDEN,
-					"본인 리뷰지만 삭제·숨김 상태"));
+					"리뷰가 없거나 다른 회원의 것, 삭제·숨김 상태"));
 		}
 
 		@Test
@@ -366,7 +364,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"리뷰가 없거나 다른 회원의 것"),
+					"리뷰가 없거나 다른 회원의 것, 삭제·숨김 상태"),
 				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
 				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
@@ -439,10 +437,12 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.REVIEW_ACCESS_DENIED), ErrorType.REVIEW_ACCESS_DENIED,
-					"이미지가 없거나 다른 회원의 것, 이미 삭제함"),
+				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
+					"경로의 리뷰가 없거나 다른 회원의 것(숙소 호스트 포함), 이미지보다 먼저 확인"),
+				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND,
+					"본인 리뷰 경로지만 이미지가 없거나 다른 회원의 것, 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT,
-					"본인 이미지지만 경로의 리뷰 ID가 실제 소속 리뷰와 다름"));
+					"본인 이미지지만 본인의 다른 리뷰 것"));
 		}
 
 		static Stream<Arguments> nonNumericIdPairs() {
@@ -494,10 +494,10 @@ class ReviewControllerTest extends ControllerDocsTest {
 			String nextCursor = encodeCursor(202L, secondReviewedAt, 3);
 			given(reviewService.getReviews(eq(101L), any(), eq(ReviewSortType.LATEST))).willReturn(new ReviewPage(
 				List.of(
-					new ReviewItem(201, 5, CONTENT, LocalDateTime.parse("2027-01-10T02:00:00.123456"), 10, "여행자",
+					new ReviewItem(201, 5, CONTENT, LocalDateTime.parse("2027-01-10T02:00:00.123456"), "여행자",
 						"https://cdn.example.com/member-10.png",
 						List.of(new StoredImage(301L, "https://cdn.example.com/review-301.png"))),
-					new ReviewItem(202, 3, "조용하고 좋았어요.", secondReviewedAt, 20, "숙박객", null, List.of())),
+					new ReviewItem(202, 3, "조용하고 좋았어요.", secondReviewedAt, "숙박객", null, List.of())),
 				new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("size", "2"))
@@ -506,7 +506,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.reviews[0].id").value(is(201)))
 				.andExpect(jsonPath("$.data.reviews[0].rating").value(is(5)))
 				.andExpect(jsonPath("$.data.reviews[0].reviewed_at").value(is("2027-01-10T02:00:00.123456Z")))
-				.andExpect(jsonPath("$.data.reviews[0].reviewer.id").value(is(10)))
+				.andExpect(jsonPath("$.data.reviews[0].reviewer.id").doesNotExist())
 				.andExpect(jsonPath("$.data.reviews[0].images[0].id").value(is(301)))
 				.andExpect(jsonPath("$.data.reviews[0].images[0].image_url")
 					.value(is("https://cdn.example.com/review-301.png")))
@@ -516,7 +516,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
 				.andDo(documentHandler(
 					pathParameters(
-						parameterWithName("accommodationId").description("조회할 숙소 ID. 숙소의 존재·게시 여부는 확인하지 않음")),
+						parameterWithName("accommodationId").description("조회할 게시 숙소 ID. 없거나 게시 상태가 아니면 404(A001)")),
 					queryParameters(parameterWithName("sortType").optional().description(
 						"정렬. LATEST(기본, 작성 시각 내림차순, 같은 시각은 리뷰 ID 내림차순)·HIGHEST_RATING(높은 평점순)·LOWEST_RATING(낮은 평점순), 두 평점순은 평점이 같으면 작성 시각 내림차순 그다음 리뷰 ID 내림차순. 바꾸면 cursor 없이 처음부터"))
 						.and(cursorParameters()),
@@ -527,7 +527,6 @@ class ReviewControllerTest extends ControllerDocsTest {
 							.description("현재 본문. 과거 데이터는 null"),
 						fieldWithPath("reviews[].reviewed_at").optional().type(JsonFieldType.STRING)
 							.description("최초 작성 UTC 시각(마이크로초까지). 수정해도 바뀌지 않음, 과거 데이터는 null"),
-						fieldWithPath("reviews[].reviewer.id").description("작성자 회원 ID"),
 						fieldWithPath("reviews[].reviewer.nickname").optional().type(JsonFieldType.STRING)
 							.description("작성자의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("reviews[].reviewer.thumbnail_image_url").optional().type(JsonFieldType.STRING)
@@ -579,7 +578,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("본문·작성 시각·작성자 닉네임이 없는 과거 리뷰는 null로 응답한다")
 		void writesLegacyValuesAsNull() throws Exception {
 			given(reviewService.getReviews(eq(101L), any(), eq(ReviewSortType.LATEST))).willReturn(new ReviewPage(
-				List.of(new ReviewItem(203, 4, null, null, 30, null, null, List.of())),
+				List.of(new ReviewItem(203, 4, null, null, null, null, List.of())),
 				new CursorResponse.PageInfo(false, null, 1)));
 
 			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101))
@@ -602,6 +601,16 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.reviews").isArray())
 				.andExpect(jsonPath("$.data.reviews").isEmpty())
 				.andExpect(jsonPath("$.data.page_info.current_size").value(is(0)));
+		}
+
+		@Test
+		@DisplayName("숙소가 없거나 게시 상태가 아니면 리뷰가 있어도 404(A001)로 응답한다")
+		void rejectsUnpublishedAccommodation() throws Exception {
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(reviewService)
+				.getReviews(eq(101L), any(), eq(ReviewSortType.LATEST));
+
+			documentError(mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101)), ErrorType.ACCOMMODATION_NOT_FOUND,
+				"숙소가 없거나 게시 상태가 아님(초안·게시 중단·삭제)");
 		}
 
 		@ParameterizedTest

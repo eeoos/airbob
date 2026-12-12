@@ -89,7 +89,7 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 
 수정·게시·이미지 변경은 삭제되지 않은 본인 소유 숙소에만 가능하다. 소유권이 없는 숙소도 403이 아닌 404/A001을 반환한다. `/unpublish`는 PUBLISHED → UNPUBLISHED이며 다른 상태에서 호출하면 400/A003이다. 삭제는 DELETED로 바꾸는 논리 삭제이며 게시 중단·삭제가 기존 예약을 자동 취소하지 않는다. 검색과 공개 상세 캐시에는 상태 변경이 비동기로 반영된다.
 
-`GET /api/v1/profile/host/accommodations`는 생성 시각·ID 내림차순이며 삭제된 숙소를 항상 제외한다. status를 생략하면 삭제를 제외한 모든 상태를 조회하고, DELETED로 조회하면 빈 목록이다. 반면 `GET /api/v1/profile/host/accommodations/{accommodationId}`는 소유자라면 삭제된 숙소도 조회할 수 있다.
+`GET /api/v1/profile/host/accommodations`는 생성 시각·ID 내림차순이며 삭제된 숙소를 항상 제외한다. status를 생략하면 삭제를 제외한 모든 상태를 조회하고, DELETED로 조회하면 빈 목록이다. `GET /api/v1/profile/host/accommodations/{accommodationId}`도 삭제한 숙소는 없는 숙소와 같은 404/A001이다. 삭제한 숙소의 지난 예약은 호스트 예약 목록·상세에서 계속 볼 수 있다.
 
 게시 필수 정보가 부족하면 400/A009의 `error.data`에서 `field`와 `reason`을 확인한다. 예를 들어 `field: "addressInfo"`는 요청의 `address_info`에 해당한다. 이미지 부족은 400/A006이다. 이미 게시된 숙소에 게시를 다시 요청해도 조건을 재검사한 뒤 200을 반환한다.
 
@@ -167,4 +167,4 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 
 `images`가 없으면 400/C001, 빈 파일은 400/I007, 형식 오류는 400/I003이다. 서버의 multipart 크기 제한에 걸리면 413/I009이며, 애플리케이션의 개별 파일 검사에서 초과를 발견하면 400/I008이다. 큰 요청은 웹서버가 오류 응답 전달 전에 연결을 종료할 수도 있으므로 클라이언트에서도 전송 전 크기를 확인한다.
 
-숙소 업로드 응답의 `data.uploaded_images`는 이번에 추가한 이미지의 `id`와 `image_url`이다. 삭제 경로의 `imageId`에는 이 ID를 사용한다. 이미지가 다른 숙소에 속하면 400/C009, 이미지가 없으면 404/I004이다. 대표 사진은 가장 작은 ID의 이미지이며 이를 삭제하면 다음 이미지로 바뀐다. 마지막 이미지를 삭제하면 대표 사진은 null이지만 숙소 게시 상태가 자동으로 바뀌지는 않는다.
+숙소 업로드 응답의 `data.uploaded_images`는 이번에 추가한 이미지의 `id`와 `image_url`이다. 삭제 경로의 `imageId`에는 이 ID를 사용한다. 이미지가 본인의 다른 숙소에 속하면 400/C009, 이미지가 없거나 다른 호스트 숙소의 것이면 404/I004이다. 대표 사진은 가장 작은 ID의 이미지이며 이를 삭제하면 다음 이미지로 바뀐다. 마지막 이미지를 삭제하면 대표 사진은 null이지만 숙소 게시 상태가 자동으로 바뀌지는 않는다.

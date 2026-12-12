@@ -9,7 +9,6 @@ import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.reservation.port.ReservationReviewReader;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
@@ -92,8 +91,10 @@ public class ReservationQueryService {
 		}
 	}
 
+	/** 리뷰 작성 API와 같은 기준: 게시·게시 중단 숙소, 숙소 호스트 본인 제외 */
 	private boolean canWriteReview(Long memberId, GuestReservationDetailProjection reservation, Instant serverTime) {
-		if (reservation.accommodationStatus() != AccommodationStatus.PUBLISHED
+		if (!reservation.accommodationStatus().isReviewable()
+			|| memberId.equals(reservation.hostId())
 			|| !reservation.status().isReviewableReservation()
 			|| reservation.checkOutAt().isAfter(serverTime)) {
 			return false;

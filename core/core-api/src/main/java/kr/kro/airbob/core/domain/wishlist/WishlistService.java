@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.wishlist;
 
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
@@ -52,7 +53,13 @@ public class WishlistService {
 		return new WishlistSummaryPage(slice.getContent(), pageInfo);
 	}
 
-	@Transactional
+	/**
+	 * READ_COMMITTED, 일반 조회마다 새 스냅샷이라 목록 잠금을 기다린 뒤의 숙소 게시 여부·중복 확인이 그사이 커밋을 봄
+	 * REPEATABLE_READ면 잠금 전 소유 확인이 만든 스냅샷을 잠금 뒤에도 써서 그사이 게시 중단된 숙소를 추가
+	 * 그렇다고 중복 확인을 FOR SHARE로 하면 없는 키의 갭 잠금 때문에 서로 다른 새 목록의 첫 추가가 교착
+	 * 같은 목록의 추가는 목록 잠금으로 줄을 서고, (목록, 숙소) 유일 제약이 마지막 방어
+	 */
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public Long createWishlistAccommodation(Long wishlistId, Long accommodationId, Long memberId) {
 		Wishlist wishlist = wishlistReader.readOwnedForUpdate(wishlistId, memberId);
 		Accommodation accommodation = accommodationReader.readPublished(accommodationId);

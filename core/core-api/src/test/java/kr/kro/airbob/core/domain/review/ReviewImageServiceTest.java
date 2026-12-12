@@ -112,6 +112,7 @@ class ReviewImageServiceTest {
 			.review(review)
 			.imageUrl("https://cdn.example.com/review.jpg")
 			.build();
+		given(reviewRepository.findByIdAndAuthorId(10L, 2L)).willReturn(Optional.of(review));
 		given(reviewImageRepository.findByIdAndReviewAuthorId(20L, 2L))
 			.willReturn(Optional.of(image));
 

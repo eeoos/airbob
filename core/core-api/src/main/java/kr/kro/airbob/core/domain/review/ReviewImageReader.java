@@ -21,11 +21,11 @@ public class ReviewImageReader {
 
 	/**
 	 * 회원이 쓴 리뷰의 이미지
-	 * 없거나 다른 회원의 이미지면 REVIEW_ACCESS_DENIED
+	 * 없거나 다른 회원의 이미지면 IMAGE_NOT_FOUND
 	 */
 	public ReviewImage readByAuthor(Long imageId, Long memberId) {
 		return reviewImageRepository.findByIdAndReviewAuthorId(imageId, memberId)
-			.orElseThrow(() -> new CoreException(ErrorType.REVIEW_ACCESS_DENIED));
+			.orElseThrow(() -> new CoreException(ErrorType.IMAGE_NOT_FOUND));
 	}
 
 	/** 리뷰 ID별 이미지. 이미지가 없는 리뷰는 맵에 없다. */

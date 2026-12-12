@@ -214,7 +214,7 @@ include::{snippets}/wishlist-accommodation/create-wishlist-accommodation/error-c
 `PATCH /api/v1/members/wishlists/accommodations/{id}`
 
 경로의 ``id``는 숙소 연결 ID다. 본인 목록에 저장한 숙소의 메모를 바꾼다. 빈 문자열이나 공백만 보내면 메모를 지운다. ``memo``가 null이거나 빠지면 400(`C001`)이다.
-저장한 뒤 숙소가 비공개가 되어도 바꿀 수 있다. 없거나 지운 숙소 연결(삭제한 목록에 있던 연결 포함)이면 404(`W003`), 다른 회원의 숙소 연결이면 403(`W005`)이다.
+저장한 뒤 숙소가 비공개가 되어도 바꿀 수 있다. 없거나 지운 숙소 연결(삭제한 목록에 있던 연결 포함)과 다른 회원의 숙소 연결 모두 404(`W003`)이다. 남의 연결이 있는지는 드러나지 않는다.
 
 .요청
 include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/http-request.adoc[]
@@ -246,7 +246,7 @@ include::{snippets}/wishlist-accommodation/update-wishlist-accommodation/error-c
 `DELETE /api/v1/members/wishlists/accommodations/{id}`
 
 경로의 ``id``는 숙소 연결 ID다. 본인 목록에서 숙소 연결과 메모를 지운다. 저장한 뒤 숙소가 비공개가 되어도 지울 수 있다.
-없거나 이미 지운 숙소 연결(삭제한 목록에 있던 연결 포함)이면 404(`W003`), 다른 회원의 숙소 연결이면 403(`W005`)이다.
+없거나 이미 지운 숙소 연결(삭제한 목록에 있던 연결 포함)과 다른 회원의 숙소 연결 모두 404(`W003`)이다.
 
 .요청
 include::{snippets}/wishlist-accommodation/delete-wishlist-accommodation/http-request.adoc[]

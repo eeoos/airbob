@@ -10,6 +10,7 @@ import static org.mockito.Mockito.*;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,8 @@ import kr.kro.airbob.core.support.error.ErrorType;
 @DisplayName("리뷰 서비스 단위 테스트")
 class ReviewServiceTest {
 
+	private static final Set<AccommodationStatus> REVIEWABLE_STATUSES = AccommodationStatus.REVIEWABLE_STATUSES;
+
 	@Mock
 	private ReviewRepository reviewRepository;
 	@Mock
@@ -79,11 +82,11 @@ class ReviewServiceTest {
 	}
 
 	@Test
-	@DisplayName("숙소가 비공개로 바뀌면 후기 작성과 집계 변경을 거부한다")
+	@DisplayName("숙소가 초안·삭제 상태이거나 없으면 후기 작성과 집계 변경을 거부한다")
 	void rejectCreationWhenAccommodationIsNoLongerPublished() {
 		given(memberReader.readActiveForUpdate(2L))
 			.willReturn(member());
-		given(accommodationRepository.findByIdAndStatus(1L, AccommodationStatus.PUBLISHED))
+		given(accommodationRepository.findByIdAndStatusIn(1L, REVIEWABLE_STATUSES))
 			.willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> reviewService.createReview(1L, 5, "후기", 2L))
@@ -102,7 +105,7 @@ class ReviewServiceTest {
 		Instant now = Instant.parse("2030-01-01T00:00:00Z");
 		given(memberReader.readActiveForUpdate(2L))
 			.willReturn(member());
-		given(accommodationRepository.findByIdAndStatus(1L, AccommodationStatus.PUBLISHED))
+		given(accommodationRepository.findByIdAndStatusIn(1L, REVIEWABLE_STATUSES))
 			.willReturn(Optional.of(accommodation()));
 		given(clock.instant()).willReturn(now);
 		given(reservationRepository.existsPastCompletedReservationByGuest(1L, 2L, now)).willReturn(false);
@@ -122,7 +125,7 @@ class ReviewServiceTest {
 		Instant now = Instant.parse("2030-01-01T00:00:00Z");
 		given(memberReader.readActiveForUpdate(2L))
 			.willReturn(member());
-		given(accommodationRepository.findByIdAndStatus(1L, AccommodationStatus.PUBLISHED))
+		given(accommodationRepository.findByIdAndStatusIn(1L, REVIEWABLE_STATUSES))
 			.willReturn(Optional.of(accommodation()));
 		given(clock.instant()).willReturn(now);
 		given(reservationRepository.existsPastCompletedReservationByGuest(1L, 2L, now)).willReturn(true);
@@ -146,7 +149,7 @@ class ReviewServiceTest {
 		Review savedReview = review(10L, 5, accommodation, author);
 		given(memberReader.readActiveForUpdate(2L))
 			.willReturn(author);
-		given(accommodationRepository.findByIdAndStatus(1L, AccommodationStatus.PUBLISHED))
+		given(accommodationRepository.findByIdAndStatusIn(1L, REVIEWABLE_STATUSES))
 			.willReturn(Optional.of(accommodation));
 		given(clock.instant()).willReturn(Instant.parse("2030-01-01T00:00:00Z"));
 		given(reservationRepository.existsPastCompletedReservationByGuest(
@@ -214,6 +217,7 @@ class ReviewServiceTest {
 			.id(1L)
 			.accommodationUid(UUID.fromString("11111111-1111-1111-1111-111111111111"))
 			.status(AccommodationStatus.PUBLISHED)
+			.member(Member.builder().id(9L).build())
 			.build();
 	}
 

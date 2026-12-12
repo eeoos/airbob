@@ -107,7 +107,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.check_in_time").value(is("15:00:00")))
 				.andExpect(jsonPath("$.data.check_out_time").value(is("11:00:00")))
 				.andExpect(jsonPath("$.data.can_write_review").value(is(true)))
-				.andExpect(jsonPath("$.data.host.id").value(is(30)))
+				.andExpect(jsonPath("$.data.host.id").doesNotExist())
 				.andExpect(jsonPath("$.data.payment.method").value(is("카드")))
 				.andExpect(jsonPath("$.data.payment.total_amount").value(is(190000)))
 				.andExpect(jsonPath("$.data.payment.status").value(is("DONE")))
@@ -138,7 +138,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 						fieldWithPath("request_message").optional().type(JsonFieldType.STRING)
 							.description("체크아웃 때 보낸 요청 사항. 없으면 null"),
 						fieldWithPath("can_write_review").description(
-							"숙소가 게시 중이고, CONFIRMED·CANCELLATION_FAILED 예약이 체크아웃 시각에 도달했으며, 이 숙소에 게시된 본인 리뷰가 없으면 true"),
+							"리뷰 작성 API와 같은 기준. 숙소가 게시 중이거나 게시 중단이고, 본인이 숙소 호스트가 아니며, CONFIRMED·CANCELLATION_FAILED 예약이 체크아웃 시각에 도달했고, 이 숙소에 게시된 본인 리뷰가 없으면 true"),
 						fieldWithPath("accommodation.id").description("숙소 ID"),
 						fieldWithPath("accommodation.name").description("숙소의 현재 이름"),
 						fieldWithPath("accommodation.thumbnail_url").optional().type(JsonFieldType.STRING)
@@ -161,7 +161,6 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 							.description("숙소의 현재 위도. 없으면 null"),
 						fieldWithPath("coordinate.longitude").optional().type(JsonFieldType.NUMBER)
 							.description("숙소의 현재 경도. 없으면 null"),
-						fieldWithPath("host.id").description("숙소 현재 소유자의 회원 ID"),
 						fieldWithPath("host.nickname").optional().type(JsonFieldType.STRING)
 							.description("호스트의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("host.thumbnail_image_url").optional().type(JsonFieldType.STRING)

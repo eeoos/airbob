@@ -387,7 +387,7 @@ class WishlistDetailQueryIntegrationTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
-	@DisplayName("타인의 위시리스트는 항목 유무와 무관하게 항목 조회 전 접근을 거부한다")
+	@DisplayName("타인의 위시리스트는 항목 유무와 무관하게 항목 조회 전 없는 목록(W001)으로 거절한다")
 	void anotherMembersWishlistIsDeniedEvenWhenEmpty(boolean populated) {
 		if (populated) {
 			insertAccommodation(31, "PUBLISHED");
@@ -397,7 +397,7 @@ class WishlistDetailQueryIntegrationTest {
 		assertThatThrownBy(() -> service.getWishlistAccommodations(
 			WISHLIST_ID, CursorPageRequest.builder().size(20).build(), OTHER_MEMBER_ID))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertHeaderOnlyRead(statistics);
 	}
 

@@ -81,7 +81,9 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 		} finally {
 			QueryCountContextHolder.clear();
 		}
-		assertThat(context.snapshot().countOf(SqlQueryType.SELECT)).isEqualTo(1);
+		assertThat(context.snapshot().countOf(SqlQueryType.SELECT))
+			.as("잠금 없는 소유 확인과 목록 잠금")
+			.isEqualTo(2);
 		assertThat(context.snapshot().countOf(SqlQueryType.DELETE)).isEqualTo(1);
 		assertThat(context.snapshot().countOf(SqlQueryType.UPDATE)).isEqualTo(1);
 		Map<String, Object> deleted = wishlistSnapshot(fixture.targetWishlistId());
@@ -121,7 +123,7 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertThatThrownBy(() -> wishlistService.deleteWishlist(fixture.targetWishlistId(), ownerId + 1))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.WISHLIST_NOT_FOUND));
 		assertThat(jdbcTemplate.queryForObject(
 			"SELECT COUNT(*) FROM wishlist_accommodation WHERE wishlist_id = ?",
 			Long.class,

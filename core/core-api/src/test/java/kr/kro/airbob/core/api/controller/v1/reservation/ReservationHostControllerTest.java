@@ -105,7 +105,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.reservations[0].guest_count").value(is(2)))
 				.andExpect(jsonPath("$.data.reservations[0].status").value(is("CONFIRMED")))
 				.andExpect(jsonPath("$.data.reservations[0].created_at").value(is("2026-12-21T03:00:00Z")))
-				.andExpect(jsonPath("$.data.reservations[0].guest.id").value(is(20)))
+				.andExpect(jsonPath("$.data.reservations[0].guest.id").doesNotExist())
 				.andExpect(jsonPath("$.data.reservations[0].guest.nickname").value(is("여행자")))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_id").doesNotExist())
 				.andExpect(jsonPath("$.data.reservations[1].reservation_uid").value(is(RESERVATION_UID)))
@@ -131,7 +131,6 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 							"저장된 예약 상태. 결제 대기·처리 중은 목록에 나오지 않음"),
 						fieldWithPath("reservations[].created_at").optional().type(JsonFieldType.STRING)
 							.description("예약 생성 UTC 시각. 목록 정렬 기준"),
-						fieldWithPath("reservations[].guest.id").description("게스트 회원 ID"),
 						fieldWithPath("reservations[].guest.nickname").optional().type(JsonFieldType.STRING)
 							.description("게스트의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("reservations[].guest.thumbnail_image_url").optional().type(JsonFieldType.STRING)
@@ -261,7 +260,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.guest_count").value(is(2)))
 				.andExpect(jsonPath("$.data.check_in_date_time").value(is("2027-01-10T15:00:00")))
 				.andExpect(jsonPath("$.data.check_out_date_time").value(is("2027-01-12T11:00:00")))
-				.andExpect(jsonPath("$.data.guest.id").value(is(20)))
+				.andExpect(jsonPath("$.data.guest.id").doesNotExist())
 				.andExpect(jsonPath("$.data.payment.total_amount").value(is(190000)))
 				.andExpect(jsonPath("$.data.coordinate").doesNotExist())
 				.andExpect(jsonPath("$.data.check_in_time").doesNotExist())
@@ -301,7 +300,6 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 							.description("상세 주소. 없으면 null"),
 						fieldWithPath("address.postal_code").optional().type(JsonFieldType.STRING)
 							.description("우편번호. 없으면 null"),
-						fieldWithPath("guest.id").description("게스트 회원 ID"),
 						fieldWithPath("guest.nickname").optional().type(JsonFieldType.STRING)
 							.description("게스트의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("guest.thumbnail_image_url").optional().type(JsonFieldType.STRING)

@@ -233,7 +233,7 @@ public class ReservationResponseDto {
 				.address(new AddressResponseDto.AddressInfo(detail.country(), detail.state(), detail.city(),
 					detail.district(), detail.street(), detail.addressDetail(), detail.postalCode()))
 				.coordinate(new AddressResponseDto.Coordinate(detail.latitude(), detail.longitude()))
-				.host(new MemberResponseDto.MemberInfo(detail.hostId(), detail.hostNickname(),
+				.host(new MemberResponseDto.MemberInfo(detail.hostNickname(),
 					detail.hostThumbnailImageUrl()))
 				.payment(detail.paymentId() == null ? null : new PaymentResponseDto.GuestPaymentInfo(
 					detail.paymentMethod().getDescription(), detail.paymentAmount(),
@@ -269,7 +269,7 @@ public class ReservationResponseDto {
 				.status(reservation.status())
 				.createdAt(toUtcInstant(reservation.createdAt()))
 				.guest(new MemberResponseDto.MemberInfo(
-					reservation.guestId(), reservation.guestNickname(), reservation.guestThumbnailImageUrl()))
+					reservation.guestNickname(), reservation.guestThumbnailImageUrl()))
 				.accommodation(new AccommodationResponseDto.AccommodationBasicInfo(
 					reservation.accommodationId(), reservation.accommodationName(),
 					reservation.accommodationThumbnailUrl()))
@@ -321,7 +321,7 @@ public class ReservationResponseDto {
 				.address(new AddressResponseDto.AddressInfo(detail.country(), detail.state(), detail.city(),
 					detail.district(), detail.street(), detail.addressDetail(), detail.postalCode()))
 				.guest(new MemberResponseDto.MemberInfo(
-					detail.guestId(), detail.guestNickname(), detail.guestThumbnailImageUrl()))
+					detail.guestNickname(), detail.guestThumbnailImageUrl()))
 				.payment(
 					detail.paymentAmount() == null ? null
 						: new PaymentResponseDto.HostPaymentInfo(detail.paymentAmount()))
