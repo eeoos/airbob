@@ -227,7 +227,7 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 		}
 		if (filterType != null) {
 			query.setParameter("filterStatuses", filterType == ReservationFilterType.CANCELLED
-				? List.of(CANCELLED, EXPIRED) : ReservationStatus.activeStatuses());
+				? List.of(CANCELLED, EXPIRED) : ReservationStatus.ACTIVE_STATUSES);
 			if (filterType != ReservationFilterType.CANCELLED) {
 				query.setParameter("now", now);
 			}
@@ -306,7 +306,7 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 	}
 
 	private BooleanExpression activeReservationStatus() {
-		return reservation.status.in(ReservationStatus.activeStatuses());
+		return reservation.status.in(ReservationStatus.ACTIVE_STATUSES);
 	}
 
 	private BooleanExpression inventoryOccupyingReservationStatus(Instant now) {

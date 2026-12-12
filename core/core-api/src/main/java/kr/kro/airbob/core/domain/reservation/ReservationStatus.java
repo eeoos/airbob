@@ -17,17 +17,13 @@ public enum ReservationStatus {
 		CANCELLATION_FAILED);
 
 	// 결제가 끝나고 숙박이 살아 있는 유효 예약
-	private static final Set<ReservationStatus> ACTIVE_STATUSES = Set.of(
+	public static final Set<ReservationStatus> ACTIVE_STATUSES = Set.of(
 		CONFIRMED,
 		CANCELLATION_PENDING,
 		CANCELLATION_FAILED);
 
 	public boolean isActiveReservation() {
 		return ACTIVE_STATUSES.contains(this);
-	}
-
-	public static Set<ReservationStatus> activeStatuses() {
-		return ACTIVE_STATUSES;
 	}
 
 	public boolean isReviewableReservation() {
