@@ -211,6 +211,7 @@ public class ReservationResponseDto {
 			ZoneId timeZone = ZoneId.of(detail.timeZoneId());
 			LocalDateTime checkInDateTime = LocalDateTime.ofInstant(detail.checkInAt(), timeZone);
 			LocalDateTime checkOutDateTime = LocalDateTime.ofInstant(detail.checkOutAt(), timeZone);
+			boolean fullAddressVisible = guestDetail.fullAddressVisible();
 
 			return GuestDetail.builder()
 				.reservationUid(detail.reservationUid().toString())
@@ -231,8 +232,12 @@ public class ReservationResponseDto {
 				.accommodation(new AccommodationResponseDto.AccommodationBasicInfo(
 					detail.accommodationId(), detail.accommodationName(), detail.accommodationThumbnailUrl()))
 				.address(new AddressResponseDto.AddressInfo(detail.country(), detail.state(), detail.city(),
-					detail.district(), detail.street(), detail.addressDetail(), detail.postalCode()))
-				.coordinate(new AddressResponseDto.Coordinate(detail.latitude(), detail.longitude()))
+					detail.district(), fullAddressVisible ? detail.street() : null,
+					fullAddressVisible ? detail.addressDetail() : null,
+					fullAddressVisible ? detail.postalCode() : null))
+				.coordinate(fullAddressVisible
+					? new AddressResponseDto.Coordinate(detail.latitude(), detail.longitude())
+					: new AddressResponseDto.Coordinate(null, null))
 				.host(new MemberResponseDto.MemberInfo(detail.hostNickname(),
 					detail.hostThumbnailImageUrl()))
 				.payment(detail.paymentId() == null ? null : new PaymentResponseDto.GuestPaymentInfo(

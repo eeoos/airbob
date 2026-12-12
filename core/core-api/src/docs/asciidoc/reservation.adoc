@@ -225,6 +225,7 @@ include::{snippets}/reservation-guest/get-guest-reservations/error-codes.adoc[]
 `GET /api/v1/profile/guest/reservations/{reservationUid}`
 
 본인 예약의 상세를 조회한다. 해석할 수 없는 UID, 없는 예약, 다른 회원의 예약은 모두 404(`R001`)다.
+도로명·상세 주소·우편번호와 좌표는 결제가 끝나고 숙박이 살아 있는 유효 예약(``CONFIRMED``·``CANCELLATION_PENDING``·``CANCELLATION_FAILED``)에만 준다. 결제 대기·처리 중, 만료, 취소 완료 예약은 ``address``·``coordinate`` 객체는 그대로 두고 이 값들만 ``null``이며, 국가·시·도·시·군·구·동은 그대로 준다.
 ``status``는 조회 시점의 상태다. 기한이 지난 결제 대기는 정리 전에도 ``EXPIRED``이고 ``payment_allowed``는 ``false``지만, ``hold_expires_at``에는 지난 기한이 남을 수 있다. 결제할 수 있는지는 ``payment_allowed``로 판단한다.
 체크인·체크아웃 일시는 오프셋 없는 숙소 현지 일시이므로 ``time_zone_id``와 함께 읽는다. ``payment``는 결제 기록이 없으면 null이다.
 

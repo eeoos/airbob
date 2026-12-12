@@ -138,7 +138,9 @@ API의 상태 문자열을 그대로 사용한다. 관리자 API의 내부 작�
 
 게스트 상세는 `/api/v1/profile/guest/reservations/{reservationUid}`, 호스트 상세는 `/api/v1/profile/host/reservations/{reservationUid}`이다. 경로에는 `reservation_uid`를 사용하며 화면용 `reservation_code`나 숫자 `reservation_id`를 넣지 않는다. 호스트의 권한은 숙소의 현재 소유자를 기준으로 확인한다.
 
-게스트 상세와 체크아웃 재조회는 기한이 지난 결제 대기를 정리 작업 전에도 `status=EXPIRED`, `payment_allowed=false`로 보여 준다. 이때 `hold_expires_at`에는 과거 기한이 남아 있을 수 있다. 호스트 상세는 저장된 상태를 반환하므로 정리 전에는 PAYMENT_PENDING일 수 있다. 호스트 목록에서 제외되는 결제 대기·처리 중 예약도 상세로는 조회할 수 있다.
+게스트 상세와 체크아웃 재조회는 기한이 지난 결제 대기를 정리 작업 전에도 `status=EXPIRED`, `payment_allowed=false`로 보여 준다. 이때 `hold_expires_at`에는 과거 기한이 남아 있을 수 있다. 호스트 상세는 저장된 상태를 반환하지만, 결제 대기·처리 중 예약은 목록처럼 404/R001로 감추므로 정리 전의 결제 대기도 보이지 않는다.
+
+게스트 상세의 도로명·상세 주소·우편번호(`address.street`·`detail`·`postal_code`)와 좌표(`coordinate`)는 유효 예약에만 값이 있다. 결제 대기·처리 중, 만료, 취소 완료 예약은 두 객체를 그대로 두고 이 값들만 null이며 국가·시·도·시·군·구·동은 준다.
 
 `check_in_date_time`, `check_out_date_time`은 오프셋 없는 숙소 현지 일시이며 `time_zone_id`와 함께 읽는다. 게스트 상세의 `check_in_time`, `check_out_time`은 `15:00:00`, `11:00:00` 같은 문자열이다. `created_at`, `server_time`, `hold_expires_at`은 UTC다. 결제 기록이 없으면 `payment`는 null이며 과거 회원 데이터의 닉네임·이메일도 null일 수 있다.
 
