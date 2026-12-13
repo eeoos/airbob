@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -63,6 +64,18 @@ import tools.jackson.databind.ObjectMapper;
 class InputParsingHttpTest extends ContextTest {
 
 	private static final String SECRET = "x2-secret-value";
+	private static final String USER_DATA_LOG_MODE = "org.apache.juli.logging.UserDataHelper.CONFIG";
+
+	// Tomcat은 처리기마다 같은 종류의 첫 해석 오류만 INFO로 남기고 다음부터 DEBUG로 낮춤
+	// 테스트 순서와 무관하게 INFO 기록 경로를 타도록 이 클래스의 Tomcat이 만드는 처리기는 모든 해석 오류를 INFO로 기록
+	static {
+		System.setProperty(USER_DATA_LOG_MODE, "INFO_ALL");
+	}
+
+	@AfterAll
+	static void restoreUserDataLogMode() {
+		System.clearProperty(USER_DATA_LOG_MODE);
+	}
 
 	@LocalServerPort
 	int port;
@@ -137,6 +150,15 @@ class InputParsingHttpTest extends ContextTest {
 		assertThat(response.contentType()).startsWith("application/json");
 		assertThat(mapper.readTree(response.body()).at("/result").asString()).isEqualTo("SUCCESS");
 		then(memberService).should().createMember(any());
+	}
+
+	@Test
+	@DisplayName("요청 대상에 허용 밖 문자가 있는 요청 줄 해석 오류는 요청 대상을 Tomcat 로그에 남기지 않는다")
+	void doesNotLogMalformedRequestTargets(CapturedOutput output) throws Exception {
+		RawResponse response = send("GET /api/v1/payments/" + SECRET + "{", "");
+
+		assertError(response, 400, "C004");
+		assertThat(output).doesNotContain(SECRET);
 	}
 
 	@Test
