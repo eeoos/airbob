@@ -8,6 +8,7 @@ import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -89,6 +90,19 @@ public class ApiControllerAdvice {
 		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}'",
 			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A");
 
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
+			ErrorType.INVALID_TYPE_VALUE.getStatus());
+	}
+
+	// 공백만 있는 숫자·UUID 경로 값은 변환 결과가 null이라 누락 예외로 도착
+	// 형 오류와 같은 400(C004)
+	// 매핑에 없는 경로 변수 이름은 코드 결함이라 그대로 500
+	@ExceptionHandler(MissingPathVariableException.class)
+	protected ResponseEntity<ApiResponse<?>> handleMissingPathVariable(MissingPathVariableException e) {
+		if (!e.isMissingAfterConversion()) {
+			return handleException(e);
+		}
+		log.info("Path variable '{}' is empty after conversion", e.getVariableName());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
 			ErrorType.INVALID_TYPE_VALUE.getStatus());
 	}

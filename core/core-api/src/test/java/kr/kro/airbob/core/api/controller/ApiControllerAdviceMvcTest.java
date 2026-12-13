@@ -12,12 +12,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.io.IOException;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -268,6 +271,25 @@ class ApiControllerAdviceMvcTest {
 		});
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"/test/errors/typed/{id}", "/test/errors/uuid/{id}"})
+	@DisplayName("공백만 있어 변환 뒤 사라진 숫자·UUID 경로 값은 500 대신 400(C004)으로 응답한다")
+	void rejectsPathVariablesMissingAfterConversion(String path) throws Exception {
+		mockMvc.perform(get(path, " "))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value("C004"));
+
+		assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO);
+	}
+
+	@Test
+	@DisplayName("매핑에 없는 경로 변수 이름은 매핑 결함이라 500(C003)으로 응답한다")
+	void keepsUndeclaredPathVariablesAsServerErrors() throws Exception {
+		mockMvc.perform(get("/test/errors/undeclared/1"))
+			.andExpect(status().isInternalServerError())
+			.andExpect(jsonPath("$.error.code").value("C003"));
+	}
+
 	@RestController
 	private static final class FailureController {
 		@GetMapping("/test/errors/success")
@@ -325,6 +347,16 @@ class ApiControllerAdviceMvcTest {
 		void typed(
 			@PathVariable
 			Long id) {}
+
+		@GetMapping("/test/errors/uuid/{id}")
+		void uuid(
+			@PathVariable
+			UUID id) {}
+
+		@GetMapping("/test/errors/undeclared/{id}")
+		void undeclared(
+			@PathVariable("other")
+			Long other) {}
 
 		@PostMapping("/test/errors/validation/ordinary")
 		void ordinaryValidation(
