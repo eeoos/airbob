@@ -1,9 +1,18 @@
 package kr.kro.airbob.core.api.config;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
+
 import org.springframework.core.ResolvableType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
@@ -18,8 +27,15 @@ import tools.jackson.databind.type.LogicalType;
  * 응답은 쓰지 않음, 응답 쓰기는 Boot 기본 JSON 변환기와 공유 JsonMapper 빈 담당
  * 읽기 매퍼는 공유 매퍼의 이름 규칙·모듈을 이어받고 아래 엄격 설정만 더한 사본
  * 공유 매퍼(Elasticsearch 클라이언트, 숙소 상세 캐시, 커서, 필터 응답)의 읽기는 그대로
+ * 본문이 1MiB를 넘으면 해석 전에 413(C012)
+ * Content-Length가 한도를 넘으면 그 값으로 판정, 없으면(chunked) 한도+1바이트까지 읽어 판정
+ * 이 변환기 앞에서 Spring이 빈 본문인지 보려고 첫 1바이트는 읽음(Expect: 100-continue면 100 응답 뒤 본문을 받음)
+ * 변환기는 핸들러를 찾고 Content-Type으로 고른 뒤 본문 인자를 읽을 때 불림
+ * 그래서 순서는 인증(401) → 관리자(403) → 405 → 415 → 413 → 본문 해석 → 필드 검증
  */
 public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageConverter {
+
+	public static final int MAX_BODY_BYTES = 1024 * 1024;
 
 	private RequestBodyJsonHttpMessageConverter(JsonMapper strictMapper) {
 		super(strictMapper);
@@ -60,6 +76,17 @@ public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageC
 	}
 
 	@Override
+	public Object read(ResolvableType type, HttpInputMessage inputMessage, Map<String, Object> hints)
+		throws IOException {
+		return super.read(type, readWithinLimit(inputMessage), hints);
+	}
+
+	@Override
+	protected Object readInternal(Class<?> clazz, HttpInputMessage inputMessage) throws IOException {
+		return super.readInternal(clazz, readWithinLimit(inputMessage));
+	}
+
+	@Override
 	public boolean canWrite(Class<?> clazz, MediaType mediaType) {
 		return false;
 	}
@@ -67,5 +94,31 @@ public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageC
 	@Override
 	public boolean canWrite(ResolvableType type, Class<?> valueClass, MediaType mediaType) {
 		return false;
+	}
+
+	// 한도 안의 본문을 메모리에 읽어 둔 입력, 한도를 넘으면 해석하지 않고 413
+	private static HttpInputMessage readWithinLimit(HttpInputMessage inputMessage) throws IOException {
+		HttpHeaders headers = inputMessage.getHeaders();
+		if (headers.getContentLength() > MAX_BODY_BYTES) {
+			throw new CoreException(ErrorType.REQUEST_BODY_TOO_LARGE);
+		}
+		byte[] body = inputMessage.getBody().readNBytes(MAX_BODY_BYTES + 1);
+		if (body.length > MAX_BODY_BYTES) {
+			throw new CoreException(ErrorType.REQUEST_BODY_TOO_LARGE);
+		}
+		return new BufferedInputMessage(headers, body);
+	}
+
+	private record BufferedInputMessage(HttpHeaders headers, byte[] body) implements HttpInputMessage {
+
+		@Override
+		public InputStream getBody() {
+			return new ByteArrayInputStream(body);
+		}
+
+		@Override
+		public HttpHeaders getHeaders() {
+			return headers;
+		}
 	}
 }

@@ -197,6 +197,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				.content("{\"" + name + "\":" + wrongValue + "}"), ErrorType.INVALID_TYPE_VALUE, name);
 			errors.add(toRow(ErrorType.INVALID_TYPE_VALUE,
 				"값을 그 필드의 형으로 읽지 못함(JSON 형이 다름, 정수 자리의 소수·문자열, 자료형 범위를 넘는 정수, 표기가 다른 날짜·시각·UUID·enum, 문자열이 아닌 자리의 빈 문자열), error.data에 그 필드"));
+			// 한도를 넘는 본문은 JSON 문법 오류(뒤의 x)가 있어도 해석 전에 413
+			String oversized = "{}" + " ".repeat(RequestBodyJsonHttpMessageConverter.MAX_BODY_BYTES - 2) + "x";
+			expectNoFieldError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(oversized),
+				ErrorType.REQUEST_BODY_TOO_LARGE, CoreException.class);
+			errors.add(toRow(ErrorType.REQUEST_BODY_TOO_LARGE, "본문이 1MiB(1,048,576바이트)를 넘음"));
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
 				ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
 			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 ``text/plain``으로 보냄"));

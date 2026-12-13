@@ -3,9 +3,13 @@ package kr.kro.airbob.core.api.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,8 +18,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.ResolvableType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
+import org.springframework.mock.http.MockHttpInputMessage;
 
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.PropertyNamingStrategies;
@@ -23,7 +33,7 @@ import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * JSON 요청 본문 읽기 매퍼의 값 표기
+ * JSON 요청 본문 읽기 매퍼의 값 표기와 본문 크기 한도
  * 받는 표기와 거절하는 표기의 경계 사례, 거절은 형 불일치 예외(응답 400 C004)
  */
 @DisplayName("JSON 요청 본문 읽기 매퍼")
@@ -38,6 +48,7 @@ class RequestBodyJsonHttpMessageConverterTest {
 	private static final RequestBodyJsonHttpMessageConverter CONVERTER = RequestBodyJsonHttpMessageConverter.from(
 		SHARED_MAPPER);
 	private static final JsonMapper MAPPER = CONVERTER.getMapper();
+	private static final int MAX = RequestBodyJsonHttpMessageConverter.MAX_BODY_BYTES;
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', value = {
@@ -158,6 +169,58 @@ class RequestBodyJsonHttpMessageConverterTest {
 		assertThat(CONVERTER.canWrite(Values.class, MediaType.APPLICATION_JSON)).isFalse();
 		assertThat(SHARED_MAPPER.readValue("{\"count\":5.9,\"names\":\"WIFI\",\"unknown\":1}", Values.class))
 			.isEqualTo(new Values(null, null, null, null, null, 5, null, null, List.of("WIFI")));
+	}
+
+	@Test
+	@DisplayName("본문은 1MiB(1,048,576바이트)까지 해석하고 Content-Length 없이 1바이트라도 넘으면 해석 전에 413(C012)으로 거절한다")
+	void readsBodiesUpToOneMebibyte() throws IOException {
+		assertThat(CONVERTER.read(ResolvableType.forClass(Values.class), message(padded(MAX), -1), null))
+			.isEqualTo(new Values(null, null, null, null, null, 1, null, null, null));
+
+		assertThatThrownBy(() -> CONVERTER.read(ResolvableType.forClass(Values.class), message(padded(MAX + 1), -1),
+			null))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REQUEST_BODY_TOO_LARGE));
+	}
+
+	@Test
+	@DisplayName("Content-Length가 1MiB를 넘으면 본문을 읽지 않고 413(C012)으로 거절한다")
+	void rejectsDeclaredOversizedBodiesWithoutReadingThem() {
+		HttpInputMessage unreadable = new HttpInputMessage() {
+			@Override
+			public InputStream getBody() {
+				throw new AssertionError("body must not be read");
+			}
+
+			@Override
+			public HttpHeaders getHeaders() {
+				HttpHeaders headers = new HttpHeaders();
+				headers.setContentLength(MAX + 1);
+				return headers;
+			}
+		};
+
+		assertThatThrownBy(() -> CONVERTER.read(ResolvableType.forClass(Values.class), unreadable, null))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REQUEST_BODY_TOO_LARGE));
+	}
+
+	// {"count":1} 뒤를 공백으로 채워 정확히 size바이트로 맞춘 본문
+	private static byte[] padded(int size) {
+		byte[] body = new byte[size];
+		Arrays.fill(body, (byte)' ');
+		byte[] json = "{\"count\":1}".getBytes(StandardCharsets.US_ASCII);
+		System.arraycopy(json, 0, body, 0, json.length);
+		return body;
+	}
+
+	private static HttpInputMessage message(byte[] body, long contentLength) {
+		MockHttpInputMessage message = new MockHttpInputMessage(body);
+		message.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+		if (contentLength >= 0) {
+			message.getHeaders().setContentLength(contentLength);
+		}
+		return message;
 	}
 
 	private static Values read(String body) {
