@@ -155,6 +155,34 @@ class OciDeploymentContractTest {
 	}
 
 	@Test
+	@DisplayName("nginx는 이미지 업로드 두 경로만 본문을 21m까지, 나머지는 2m까지 받고 X-Real-IP를 접속 주소로 덮어쓴다")
+	void limitsRequestBodiesByPathAndOverwritesRealIp() throws IOException {
+		String site = read("docker/nginx/conf.d/default.conf");
+		String apiLocation = site.substring(site.indexOf("    location / {", site.indexOf("listen 443 ssl;")));
+
+		assertThat(apiLocation)
+			.contains("proxy_set_header X-Real-IP $remote_addr;")
+			.containsPattern("(?m)^        client_max_body_size 2m;$")
+			.containsPattern("location ~ \\^/api/v1/\\(accommodations\\|reviews\\)/\\[\\^/\\]\\+/images\\$ \\{\\s+"
+				+ "client_max_body_size 21m;\\s+proxy_pass http://app;\\s+}");
+		assertThat(read("docker/nginx/nginx.conf")).doesNotContain("client_max_body_size");
+	}
+
+	@Test
+	@DisplayName("nginx 접근 로그는 요청 줄 대신 결제 키 조회 경로의 키를 가린 URI를 남긴다")
+	void masksPaymentKeysInNginxAccessLog() throws IOException {
+		String nginx = read("docker/nginx/nginx.conf");
+		String logFormat = nginx.substring(nginx.indexOf("log_format"),
+			nginx.indexOf(";", nginx.indexOf("log_format")));
+
+		assertThat(logFormat)
+			.contains("\"$request_method $masked_request_uri $server_protocol\"")
+			.doesNotContain("$request\"", "$request_uri", "$uri");
+		assertThat(nginx).contains("map $request_uri $masked_request_uri {",
+			"\"~^(/api/v1/payments/)(?!(?:confirm|orders)(?:[/?]|$))[^/?]+(.*)$\" \"$1{paymentKey}$2\";");
+	}
+
+	@Test
 	@DisplayName("앱 이미지는 compose 헬스 검사가 부르는 명령을 직접 설치한다")
 	void installsHealthCheckCommandInAppImage() throws IOException {
 		String app = serviceBlock(read("docker-compose.oci.yml"), "app");
