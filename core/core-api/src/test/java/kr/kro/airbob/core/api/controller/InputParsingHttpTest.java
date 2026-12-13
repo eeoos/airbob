@@ -133,6 +133,17 @@ class InputParsingHttpTest extends ContextTest {
 		then(memberService).should().createMember(any());
 	}
 
+	@Test
+	@DisplayName("형식이 틀린 Cookie 헤더의 값을 Tomcat 로그에 남기지 않는다")
+	void doesNotLogMalformedCookieValues(CapturedOutput output) throws Exception {
+		RawResponse response = send("GET /api/v1/common-codes/AMENITY_TYPE", "",
+			"Cookie: SESSION_ID=" + SECRET + "\"tail");
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(output).doesNotContain(SECRET);
+		then(commonCodeService).should().getCodes("AMENITY_TYPE");
+	}
+
 	private void assertError(RawResponse response, int status, String code) {
 		assertThat(response.status()).as(response.body()).isEqualTo(status);
 		assertThat(response.contentType()).as(response.body()).startsWith("application/json");

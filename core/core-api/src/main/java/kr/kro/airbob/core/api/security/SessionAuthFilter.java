@@ -3,6 +3,7 @@ package kr.kro.airbob.core.api.security;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
@@ -44,6 +45,11 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		// "/api/v1/search/recommendations"     // 인기 여행지 추천
 	};
 
+	// 로그에서 가릴 결제 키 조회 경로(/api/v1/payments/{paymentKey})의 키 조각
+	// 고정 경로 confirm·orders는 그대로
+	private static final Pattern PAYMENT_KEY_PATH = Pattern.compile(
+		"^(/api/v1/payments/)(?!(?:confirm|orders)(?:/|$))[^/]+");
+
 	public SessionAuthFilter(SessionAuthenticationService sessionAuthenticationService, ObjectMapper objectMapper) {
 		this.sessionAuthenticationService = sessionAuthenticationService;
 		this.objectMapper = objectMapper;
@@ -73,7 +79,7 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		// 인증 검사 로직
 		// 공개 경로도 아니고, 공개 GET 경로도 아닌데 memberId(인증)가 없으면 401
 		if (!isPublicPath && !isPublicGet && memberId == null) {
-			log.warn("[SessionAuthFilter] 필수 인증 실패 (401): {} {}", method, path);
+			log.warn("[SessionAuthFilter] 필수 인증 실패 (401): {} {}", method, maskPaymentKey(path));
 			sendUnauthorizedError(response);
 			return;
 		}
@@ -81,14 +87,18 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		try {
 			if (memberId != null) {
 				UserContext.set(new UserInfo(memberId, resolveClientIp(request), resolveSourceSystem(request)));
-				log.info("[SessionAuthFilter] 인증된 요청 (User: {}): {} {}", memberId, method, path);
+				log.info("[SessionAuthFilter] 인증된 요청 (User: {}): {} {}", memberId, method, maskPaymentKey(path));
 			} else {
-				log.info("[SessionAuthFilter] 비인증 요청 (Public): {} {}", method, path);
+				log.info("[SessionAuthFilter] 비인증 요청 (Public): {} {}", method, maskPaymentKey(path));
 			}
 			filterChain.doFilter(request, response);
 		} finally {
 			UserContext.clear();
 		}
+	}
+
+	private static String maskPaymentKey(String path) {
+		return PAYMENT_KEY_PATH.matcher(path).replaceFirst("$1{paymentKey}");
 	}
 
 	private void sendUnauthorizedError(HttpServletResponse response) throws IOException {
