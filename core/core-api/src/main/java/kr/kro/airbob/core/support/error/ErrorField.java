@@ -31,6 +31,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.metadata.ConstraintDescriptor;
+import kr.kro.airbob.core.support.validation.HttpsUrl;
 import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.PropertyNamingStrategy;
@@ -55,7 +56,7 @@ public record ErrorField(String field, String reason) {
 	// 명시한 경계(Min·Max·Size)를 0 기준 제약보다 먼저
 	private static final List<Class<? extends Annotation>> CONSTRAINT_ORDER = List.of(NotNull.class,
 		NotBlank.class, NotBlankWhenPresent.class, Min.class, Max.class, Size.class, Positive.class,
-		PositiveOrZero.class, Email.class, Pattern.class, AssertTrue.class);
+		PositiveOrZero.class, Email.class, HttpsUrl.class, Pattern.class, AssertTrue.class);
 
 	private static final Comparator<FieldError> FIRST_VIOLATION = Comparator
 		.comparing(ErrorField::resolveStage)
@@ -151,6 +152,9 @@ public record ErrorField(String field, String reason) {
 		if (type == Email.class) {
 			return "이메일 형식이 아닙니다.";
 		}
+		if (type == HttpsUrl.class) {
+			return "https URL이어야 합니다.";
+		}
 		if (type == Pattern.class || type == AssertTrue.class) {
 			return resolveLiteralMessage(descriptor.getMessageTemplate());
 		}
@@ -199,7 +203,7 @@ public record ErrorField(String field, String reason) {
 			|| type == PositiveOrZero.class) {
 			return Stage.RANGE;
 		}
-		if (type == Email.class || type == Pattern.class) {
+		if (type == Email.class || type == HttpsUrl.class || type == Pattern.class) {
 			return Stage.FORMAT;
 		}
 		return Stage.OTHER;

@@ -2,9 +2,9 @@ package kr.kro.airbob.core.api.controller.v1.member.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.member.NewMember;
+import kr.kro.airbob.core.support.validation.HttpsUrl;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -26,9 +26,9 @@ public class MemberRequestDto {
 		@NotBlank
 		@Size(min = 8, max = 20)
 		private String password;
-		// https URL만(스킴 대소문자 무관, 호스트가 있고 공백 없음), 허용 호스트 범위는 아직 정하지 않음
+		// 호스트가 있는 https URL만, 허용 호스트 범위는 아직 정하지 않음
 		@Size(max = 255)
-		@Pattern(regexp = "(?i:https)://[^\\s/?#]+([/?#]\\S*)?", message = "https URL이어야 합니다.")
+		@HttpsUrl
 		private String thumbnailImageUrl;
 
 		public NewMember toNewMember() {
