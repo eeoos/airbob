@@ -210,15 +210,26 @@ class OciDeploymentContractTest {
 	}
 
 	@Test
-	@DisplayName("nginx 접근 로그는 요청 줄 대신 결제 키 조회 경로의 키를 가린 URI를 남긴다")
+	@DisplayName("nginx 접근 로그는 요청 줄 대신 결제 키 조회 경로의 키를 가린 URI를 남기고 오류 위치로 내부 이동해도 원래 메서드와 가린 요청 대상을 남긴다")
 	void masksPaymentKeysInNginxAccessLog() throws IOException {
 		String nginx = read("docker/nginx/nginx.conf");
 		String logFormat = nginx.substring(nginx.indexOf("log_format"),
 			nginx.indexOf(";", nginx.indexOf("log_format")));
 
 		assertThat(logFormat)
-			.contains("\"$request_method $masked_request_target $server_protocol\"")
+			.contains("\"$access_log_method $access_log_target $server_protocol\"")
 			.doesNotContain("$request\"", "$request_uri", "$uri");
+		// 담아 둔 값이 없으면 기록할 때의 메서드와 가린 요청 대상
+		assertThat(nginx)
+			.contains("map $request_method $access_log_method {\n        default $request_method;\n    }")
+			.contains(
+				"map $masked_request_target $access_log_target {\n        default $masked_request_target;\n    }");
+		// 443 서버는 오류 위치로 내부 이동하기 전의 값을 담고, 이동 뒤 다시 도는 단계에서는 덮어쓰지 않음
+		String site = read("docker/nginx/conf.d/default.conf");
+		assertThat(site.substring(site.indexOf("listen 443 ssl;"))).contains("    if ($uri !~ \"^/__errors/\") {\n"
+			+ "        set $access_log_method $request_method;\n"
+			+ "        set $access_log_target $masked_request_target;\n"
+			+ "    }");
 		// 값의 {masked}·{paymentKey}에도 }가 있어 블록 끝은 줄 머리의 닫는 괄호로 자름
 		String uriMap = nginx.substring(nginx.indexOf("map $uri $masked_uri {"),
 			nginx.indexOf("\n    }", nginx.indexOf("map $uri $masked_uri {")));
