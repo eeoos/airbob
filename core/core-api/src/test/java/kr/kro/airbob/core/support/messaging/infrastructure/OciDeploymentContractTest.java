@@ -181,11 +181,11 @@ class OciDeploymentContractTest {
 		JsonMapper mapper = JsonMapper.builderWithJackson2Defaults()
 			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 		// nginx 오류 상태 → 응답 상태와 ErrorType, 494(헤더 크기 초과)는 400으로 답함
+		// 405만 named location, 나머지는 내부 URI 위치
 		Map<Integer, Map.Entry<Integer, ErrorType>> errorPages = Map.of(
 			400, Map.entry(400, ErrorType.INVALID_TYPE_VALUE),
 			494, Map.entry(400, ErrorType.INVALID_INPUT_VALUE),
 			404, Map.entry(404, ErrorType.RESOURCE_NOT_FOUND),
-			405, Map.entry(405, ErrorType.METHOD_NOT_ALLOWED),
 			413, Map.entry(413, ErrorType.UPLOAD_SIZE_EXCEEDED),
 			414, Map.entry(414, ErrorType.INVALID_INPUT_VALUE),
 			501, Map.entry(501, ErrorType.INTERNAL_SERVER_ERROR),
@@ -204,7 +204,17 @@ class OciDeploymentContractTest {
 				+ mapper.writeValueAsString(ApiResponse.error(response.getValue())) + "';\n"
 				+ "    }");
 		});
-		assertThat(Pattern.compile("(?m)^    error_page ").matcher(apiServer).results()).hasSize(errorPages.size());
+		// TRACE는 경로를 읽은 뒤 거절돼 named location으로 보내면 원래 메서드와 경로가 접근 로그에 남음
+		assertThat(apiServer).containsPattern("(?m)^    error_page 405 @method_not_allowed;$")
+			.contains("    location @method_not_allowed {\n"
+				+ "        client_max_body_size 0;\n"
+				+ "        default_type application/json;\n"
+				+ "        return 405 '" + mapper.writeValueAsString(ApiResponse.error(ErrorType.METHOD_NOT_ALLOWED))
+				+ "';\n"
+				+ "    }")
+			.doesNotContain("/__errors/405.json");
+		assertThat(Pattern.compile("(?m)^    error_page ").matcher(apiServer).results())
+			.hasSize(errorPages.size() + 1);
 		// 주석이 아닌 지시어만 검사, 켜면 앱이 보낸 400·413 같은 응답까지 nginx 본문으로 바뀜
 		assertThat(site).doesNotContainPattern("(?m)^\\s*proxy_intercept_errors");
 	}
