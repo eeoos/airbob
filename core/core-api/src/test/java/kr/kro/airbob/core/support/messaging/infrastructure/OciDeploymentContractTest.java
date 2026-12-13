@@ -205,8 +205,10 @@ class OciDeploymentContractTest {
 				+ "    }");
 		});
 		// TRACE는 경로를 읽은 뒤 거절돼 named location으로 보내면 원래 메서드와 경로가 접근 로그에 남음
+		// named location은 원래 경로의 확장자를 그대로 가져가 types를 비워야 default_type(JSON)이 쓰임
 		assertThat(apiServer).containsPattern("(?m)^    error_page 405 @method_not_allowed;$")
 			.contains("    location @method_not_allowed {\n"
+				+ "        types { }\n"
 				+ "        client_max_body_size 0;\n"
 				+ "        default_type application/json;\n"
 				+ "        return 405 '" + mapper.writeValueAsString(ApiResponse.error(ErrorType.METHOD_NOT_ALLOWED))
