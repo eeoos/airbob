@@ -80,6 +80,30 @@ class SessionAuthFilterRequestInfoTest {
 			.doesNotContain(PAYMENT_KEY));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"/api/v1/%70ayments/", "/api/v1/payments;v=1/", "/api;a=b/v1/payments/"})
+	@DisplayName("퍼센트 인코딩이나 세미콜론 매개변수로 표기를 바꾼 결제 키 조회 경로도 키를 가려 로그에 남긴다")
+	void masksPaymentKeyInEquivalentPathNotations(String prefix) throws Exception {
+		filter.doFilter(authenticated("GET", prefix + PAYMENT_KEY), new MockHttpServletResponse(), chain);
+
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.asString()
+			.endsWith("GET /api/v1/payments/{paymentKey}")
+			.doesNotContain(PAYMENT_KEY);
+	}
+
+	@Test
+	@DisplayName("결제 키 조회 경로 끝에 /가 붙어도 키를 가려 로그에 남긴다")
+	void masksPaymentKeyWithTrailingSlash() throws Exception {
+		filter.doFilter(authenticated("GET", "/api/v1/payments/" + PAYMENT_KEY + "/"), new MockHttpServletResponse(),
+			chain);
+
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.asString()
+			.endsWith("GET /api/v1/payments/{paymentKey}/")
+			.doesNotContain(PAYMENT_KEY);
+	}
+
 	@Test
 	@DisplayName("결제 확인과 주문 ID 조회 같은 고정 경로는 가리지 않고 그대로 로그에 남긴다")
 	void keepsFixedPaymentPathsInRequestLogs() throws Exception {

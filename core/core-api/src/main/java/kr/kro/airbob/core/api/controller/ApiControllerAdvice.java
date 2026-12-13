@@ -22,6 +22,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import kr.kro.airbob.core.api.security.PaymentKeyLogMasking;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
@@ -129,14 +130,15 @@ public class ApiControllerAdvice {
 
 	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e) {
-		log.info("No Resource Found: {}", e.getResourcePath());
+		log.info("No Resource Found: {}", PaymentKeyLogMasking.maskPath(e.getResourcePath()));
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
 			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(NoHandlerFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoHandlerFoundException(NoHandlerFoundException e) {
-		log.info("No Handler Found: method={}, path={}", e.getHttpMethod(), e.getRequestURL());
+		log.info("No Handler Found: method={}, path={}", e.getHttpMethod(),
+			PaymentKeyLogMasking.maskPath(e.getRequestURL()));
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
 			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}

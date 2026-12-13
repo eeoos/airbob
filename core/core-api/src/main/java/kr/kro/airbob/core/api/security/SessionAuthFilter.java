@@ -1,10 +1,11 @@
 package kr.kro.airbob.core.api.security;
 
+import static kr.kro.airbob.core.api.security.PaymentKeyLogMasking.maskRequestPath;
+
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
@@ -53,11 +54,6 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 	// 이력 client_ip 열 길이(VARCHAR(45))
 	private static final int MAX_CLIENT_IP_LENGTH = 45;
 
-	// 로그에서 가릴 결제 키 조회 경로(/api/v1/payments/{paymentKey})의 키 조각
-	// 고정 경로 confirm·orders는 그대로
-	private static final Pattern PAYMENT_KEY_PATH = Pattern.compile(
-		"^(/api/v1/payments/)(?!(?:confirm|orders)(?:/|$))[^/]+");
-
 	public SessionAuthFilter(SessionAuthenticationService sessionAuthenticationService, ObjectMapper objectMapper) {
 		this.sessionAuthenticationService = sessionAuthenticationService;
 		this.objectMapper = objectMapper;
@@ -87,7 +83,7 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		// 인증 검사 로직
 		// 공개 경로도 아니고, 공개 GET 경로도 아닌데 memberId(인증)가 없으면 401
 		if (!isPublicPath && !isPublicGet && memberId == null) {
-			log.warn("[SessionAuthFilter] 필수 인증 실패 (401): {} {}", method, maskPaymentKey(path));
+			log.warn("[SessionAuthFilter] Authentication required (401): {} {}", method, maskRequestPath(request));
 			sendUnauthorizedError(response);
 			return;
 		}
@@ -95,18 +91,15 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		try {
 			if (memberId != null) {
 				UserContext.set(new UserInfo(memberId, resolveClientIp(request), SOURCE_SYSTEM));
-				log.info("[SessionAuthFilter] 인증된 요청 (User: {}): {} {}", memberId, method, maskPaymentKey(path));
+				log.info("[SessionAuthFilter] Authenticated request (member {}): {} {}", memberId, method,
+					maskRequestPath(request));
 			} else {
-				log.info("[SessionAuthFilter] 비인증 요청 (Public): {} {}", method, maskPaymentKey(path));
+				log.info("[SessionAuthFilter] Public request: {} {}", method, maskRequestPath(request));
 			}
 			filterChain.doFilter(request, response);
 		} finally {
 			UserContext.clear();
 		}
-	}
-
-	private static String maskPaymentKey(String path) {
-		return PAYMENT_KEY_PATH.matcher(path).replaceFirst("$1{paymentKey}");
 	}
 
 	private void sendUnauthorizedError(HttpServletResponse response) throws IOException {
