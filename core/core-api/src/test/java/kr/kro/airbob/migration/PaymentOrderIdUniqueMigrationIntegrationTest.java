@@ -100,7 +100,7 @@ class PaymentOrderIdUniqueMigrationIntegrationTest {
 
 	@Test
 	@DisplayName("V36.1 뒤 V37의 옛 결제 정리는 결제 행마다 테이블을 다시 훑지 않고 주문 ID 인덱스로 같은 주문의 행을 찾는다")
-	void cleanupOfV37LooksUpOrderIdIndex() throws SQLException, IOException {
+	void usesOrderIdIndexForV37Cleanup() throws SQLException, IOException {
 		flyway(CLEANUP_PLAN, "36.1").migrate();
 		try (Connection connection = connect(CLEANUP_PLAN); Statement statement = connection.createStatement()) {
 			insertReservations(statement, 3);

@@ -43,7 +43,9 @@ paths:
   so the time grows with the square of the row count. The 2026-12-12 production deploy ran V37 without it until
   GitHub cancelled the job after six hours. V37 was already on main and cannot be edited, and it never completed in
   production, so this version goes before it. A database that already applied V37 fails Flyway validation
-  on V36.1 as an out-of-order pending migration; recreate such a database.
+  on V36.1 as an out-of-order pending migration. Recreate it if it can be thrown away; to keep its data, run
+  Flyway once with `-outOfOrder=true`, which applies V36.1 and then V38, after which the default settings
+  validate again.
 - V37: adds `uk_payment_order_id`, a unique key on `payment.order_id`, with `ALGORITHM=INPLACE, LOCK=NONE`. The order ID
   is the payment's business identifier: one payment row per reservation, and the order ID is that reservation's UID,
   checked on confirmation. The order-ID payment lookup used to scan the whole table (21–30 s in production on
