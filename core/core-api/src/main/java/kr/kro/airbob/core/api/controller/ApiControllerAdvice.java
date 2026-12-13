@@ -67,14 +67,14 @@ public class ApiControllerAdvice {
 	@ExceptionHandler(MissingServletRequestPartException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestPart(MissingServletRequestPartException exception) {
 		log.info("Missing multipart request part: {}", exception.getRequestPartName());
-		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE));
+		return missingInput(exception.getRequestPartName());
 	}
 
 	@ExceptionHandler(MissingServletRequestParameterException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestParameter(
 		MissingServletRequestParameterException exception) {
 		log.info("Missing required request parameter: {}", exception.getParameterName());
-		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE));
+		return missingInput(exception.getParameterName());
 	}
 
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -104,20 +104,22 @@ public class ApiControllerAdvice {
 			.body(ApiResponse.error(error));
 	}
 
-	// 거절 값은 로그에서 제외
+	// 경로·쿼리 값을 그 형으로 읽지 못함, 응답에 매개변수 이름과 기대한 형
+	// 거절 값은 응답과 로그에서 제외
 	// 디코딩한 값의 줄바꿈이 가짜 로그 줄을 만들 수 있음
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMethodArgumentTypeMismatchException(
 		MethodArgumentTypeMismatchException e) {
+		Class<?> requiredType = e.getRequiredType() != null
+			? e.getRequiredType() : e.getParameter().getNestedParameterType();
 		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}'",
-			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A");
-
-		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
-			ErrorType.INVALID_TYPE_VALUE.getStatus());
+			e.getName(), requiredType.getSimpleName());
+		return errorResponse(ErrorType.INVALID_TYPE_VALUE,
+			List.of(ErrorField.typeMismatch(e.getName(), requiredType)));
 	}
 
 	// Tomcat의 요청 매개변수(쿼리·폼 본문) 해석 실패(잘못된 퍼센트 인코딩·UTF-8 등)
-	// 형 오류와 같은 400(C004)
+	// 형 오류와 같은 400(C004), 어느 매개변수인지 알 수 없어 error.data는 null
 	// 예외 문구에 매개변수 값(비밀번호 등)이 들어 있어 문구는 로그에서 제외
 	@ExceptionHandler(InvalidParameterException.class)
 	protected ResponseEntity<ApiResponse<?>> handleInvalidParameter(InvalidParameterException e) {
@@ -127,7 +129,7 @@ public class ApiControllerAdvice {
 	}
 
 	// 공백만 있는 숫자·UUID 경로 값은 변환 결과가 null이라 누락 예외로 도착
-	// 형 오류와 같은 400(C004)
+	// 형 오류와 같은 400(C004)과 매개변수 이름
 	// 매핑에 없는 경로 변수 이름은 코드 결함이라 그대로 500
 	@ExceptionHandler(MissingPathVariableException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingPathVariable(MissingPathVariableException e) {
@@ -135,8 +137,8 @@ public class ApiControllerAdvice {
 			return handleException(e);
 		}
 		log.info("Path variable '{}' is empty after conversion", e.getVariableName());
-		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
-			ErrorType.INVALID_TYPE_VALUE.getStatus());
+		return errorResponse(ErrorType.INVALID_TYPE_VALUE,
+			List.of(ErrorField.typeMismatch(e.getVariableName(), e.getParameter().getNestedParameterType())));
 	}
 
 	@ExceptionHandler(NoResourceFoundException.class)
@@ -159,8 +161,7 @@ public class ApiControllerAdvice {
 		MissingRequestCookieException e) {
 		log.info("handleMissingRequestCookieException: {} - Required cookie '{}' is missing.",
 			e.getMessage(), e.getCookieName());
-		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE),
-			ErrorType.INVALID_INPUT_VALUE.getStatus());
+		return missingInput(e.getCookieName());
 	}
 
 	@ExceptionHandler(MissingRequestHeaderException.class)
@@ -168,8 +169,7 @@ public class ApiControllerAdvice {
 		MissingRequestHeaderException exception) {
 		log.info("handleMissingRequestHeaderException: required header '{}' is missing",
 			exception.getHeaderName());
-		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE),
-			ErrorType.INVALID_INPUT_VALUE.getStatus());
+		return missingInput(exception.getHeaderName());
 	}
 
 	@ExceptionHandler(CoreException.class)
@@ -219,6 +219,11 @@ public class ApiControllerAdvice {
 	private ResponseEntity<ApiResponse<?>> internalServerError() {
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.INTERNAL_SERVER_ERROR),
 			ErrorType.INTERNAL_SERVER_ERROR.getStatus());
+	}
+
+	// 빠진 필수 쿼리·헤더·파트·쿠키는 400(C001)과 그 이름 한 항목
+	private static ResponseEntity<ApiResponse<?>> missingInput(String name) {
+		return errorResponse(ErrorType.INVALID_INPUT_VALUE, List.of(ErrorField.missing(name)));
 	}
 
 	private static ResponseEntity<ApiResponse<?>> errorResponse(ErrorType errorType, Object data) {

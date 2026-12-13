@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -14,6 +15,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,7 +23,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -31,13 +35,19 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import ch.qos.logback.classic.Level;
@@ -336,12 +346,59 @@ class ApiControllerAdviceMvcTest {
 			.andExpect(jsonPath("$.error.code").value("C002"));
 	}
 
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("requestsMissingRequiredInputs")
+	@DisplayName("필수 쿼리·헤더·파트·쿠키가 빠지면 400(C001)과 그 이름 한 항목을 필수 입력 사유로 응답한다")
+	void namesMissingRequiredInputs(RequestBuilder request, String name) throws Exception {
+		mockMvc.perform(request)
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":[
+				{"field":"%s","reason":"필수 입력 항목입니다."}]}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage(), name), true));
+
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage()).contains(name);
+		});
+	}
+
+	static Stream<Arguments> requestsMissingRequiredInputs() {
+		return Stream.of(
+			Arguments.of(get("/test/errors/required-query"), "accommodationId"),
+			Arguments.of(post("/test/errors/required-header"), "Idempotency-Key"),
+			Arguments.of(multipart("/test/errors/required-part"), "images"),
+			Arguments.of(get("/test/errors/required-cookie"), "SESSION_ID"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("unreadableParameters")
+	@DisplayName("경로·쿼리 값을 그 형으로 읽지 못하면 400(C004)과 매개변수 이름·기대한 형 사유로 응답한다")
+	void namesUnreadableParameters(String uri, String name, String reason) throws Exception {
+		mockMvc.perform(get(URI.create(uri)))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C004","message":"%s","data":[
+				{"field":"%s","reason":"%s"}]}}
+				""".formatted(ErrorType.INVALID_TYPE_VALUE.getMessage(), name, reason), true));
+	}
+
+	static Stream<Arguments> unreadableParameters() {
+		return Stream.of(
+			Arguments.of("/test/errors/typed/abc", "id", "정수여야 합니다."),
+			Arguments.of("/test/errors/typed/9223372036854775808", "id", "정수여야 합니다."),
+			Arguments.of("/test/errors/uuid/not-a-uuid", "id", "UUID 형식이어야 합니다."),
+			Arguments.of("/test/errors/required-query?accommodationId=1.5", "accommodationId", "정수여야 합니다."),
+			Arguments.of("/test/errors/sorted?sortType=OLDEST", "sortType", "다음 중 하나여야 합니다: LATEST, RATING_DESC"));
+	}
+
 	@Test
 	@DisplayName("경로 값의 형 오류는 400(C004)으로 응답하고 로그에는 매개변수 이름과 기대 형만 남기고 거절 값은 남기지 않는다")
 	void logsTypeMismatchWithoutRejectedValue() throws Exception {
 		mockMvc.perform(get("/test/errors/typed/{id}", "x2probe\nFORGED-LINE"))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C004"));
+			.andExpect(jsonPath("$.error.code").value("C004"))
+			.andExpect(content().string(not(containsString("x2probe"))));
 
 		assertThat(logs.list).singleElement().satisfies(event -> {
 			assertThat(event.getLevel()).isEqualTo(Level.INFO);
@@ -354,12 +411,15 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"/test/errors/typed/{id}", "/test/errors/uuid/{id}"})
-	@DisplayName("공백만 있어 변환 뒤 사라진 숫자·UUID 경로 값은 500 대신 400(C004)으로 응답한다")
-	void rejectsPathVariablesMissingAfterConversion(String path) throws Exception {
+	@CsvSource({"/test/errors/typed/{id}, 정수여야 합니다.", "/test/errors/uuid/{id}, UUID 형식이어야 합니다."})
+	@DisplayName("공백만 있어 변환 뒤 사라진 숫자·UUID 경로 값은 500 대신 400(C004)과 매개변수 이름으로 응답한다")
+	void rejectsPathVariablesMissingAfterConversion(String path, String reason) throws Exception {
 		mockMvc.perform(get(path, " "))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C004"));
+			.andExpect(jsonPath("$.error.code").value("C004"))
+			.andExpect(jsonPath("$.error.data.length()").value(1))
+			.andExpect(jsonPath("$.error.data[0].field").value("id"))
+			.andExpect(jsonPath("$.error.data[0].reason").value(reason));
 
 		assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO);
 	}
@@ -435,6 +495,31 @@ class ApiControllerAdviceMvcTest {
 			@PathVariable
 			UUID id) {}
 
+		@GetMapping("/test/errors/required-query")
+		void requiredQuery(
+			@RequestParam
+			Long accommodationId) {}
+
+		@PostMapping("/test/errors/required-header")
+		void requiredHeader(
+			@RequestHeader("Idempotency-Key")
+			String idempotencyKey) {}
+
+		@PostMapping("/test/errors/required-part")
+		void requiredPart(
+			@RequestPart("images")
+			List<MultipartFile> images) {}
+
+		@GetMapping("/test/errors/required-cookie")
+		void requiredCookie(
+			@CookieValue("SESSION_ID")
+			String session) {}
+
+		@GetMapping("/test/errors/sorted")
+		void sorted(
+			@RequestParam
+			Sort sortType) {}
+
 		@GetMapping("/test/errors/undeclared/{id}")
 		void getWithUndeclaredPathVariable(
 			@PathVariable("other")
@@ -473,6 +558,11 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	private record AmenityInfo(@NotNull Integer count) {
+	}
+
+	private enum Sort {
+		LATEST,
+		RATING_DESC
 	}
 
 	static class QueryForm {
