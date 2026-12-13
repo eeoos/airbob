@@ -176,11 +176,11 @@ class OciDeploymentContractTest {
 			nginx.indexOf(";", nginx.indexOf("log_format")));
 
 		assertThat(logFormat)
-			.contains("\"$request_method $masked_uri$is_args$args $server_protocol\"")
+			.contains("\"$request_method $masked_request_target $server_protocol\"")
 			.doesNotContain("$request\"", "$request_uri", "$uri");
-		assertThat(nginx).contains("map $uri $masked_uri {",
-			"\"~^/api(?:;[^/]*)?/v1(?:;[^/]*)?/payments(?:;[^/]*)?/(?!(?:confirm|orders)(?:[/;]|$))[^/]+(.*)$\" "
-				+ "\"/api/v1/payments/{paymentKey}$1\";");
+		assertThat(nginx).contains("map $uri $masked_uri {", "map $is_args $masked_request_target {",
+			"\"~;\" \"/{masked}\";",
+			"\"~^/api/v1/payments/(?!(?:confirm|orders)(?:/|$))[^/]+(.*)$\" \"/api/v1/payments/{paymentKey}$1\";");
 	}
 
 	@Test
