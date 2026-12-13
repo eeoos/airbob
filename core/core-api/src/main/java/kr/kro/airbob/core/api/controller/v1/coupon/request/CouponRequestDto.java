@@ -2,11 +2,16 @@ package kr.kro.airbob.core.api.controller.v1.coupon.request;
 
 import java.time.Instant;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import kr.kro.airbob.core.domain.coupon.Coupon;
 import kr.kro.airbob.core.domain.coupon.CouponPatch;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.NewCoupon;
+import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -17,38 +22,43 @@ public class CouponRequestDto {
 		@NotNull @Positive Integer totalQuantity) {
 	}
 
+	// 필드 하나만 보고 판정하는 규칙은 여기서 400(C001)
+	// 필드 사이 조건(정률 할인 값 100 이하, 기간 순서, 발급 시작이 미래, 시각 범위)은 도메인이 400(CP013)
+	// 길이는 UTF-16 코드 단위
 	public record Create(
-		String name,
-		String description,
-		DiscountType discountType,
-		Integer discountValue,
-		Integer minPaymentPrice,
-		Integer maxDiscountAmount,
-		Instant issueStartAt,
-		Instant issueEndAt,
-		Instant usableFrom,
-		Instant usableUntil,
-		Boolean isActive,
-		Integer totalQuantity) {
+		@NotBlank @NotBlankWhenPresent @Size(max = Coupon.TEXT_MAX_LENGTH) String name,
+		@Size(max = Coupon.TEXT_MAX_LENGTH) String description,
+		@NotNull DiscountType discountType,
+		@NotNull @Positive Integer discountValue,
+		@PositiveOrZero Integer minPaymentPrice,
+		@PositiveOrZero Integer maxDiscountAmount,
+		@NotNull Instant issueStartAt,
+		@NotNull Instant issueEndAt,
+		@NotNull Instant usableFrom,
+		@NotNull Instant usableUntil,
+		@NotNull Boolean isActive,
+		@NotNull @Positive Integer totalQuantity) {
 		public NewCoupon toNewCoupon() {
 			return new NewCoupon(name, description, discountType, discountValue, minPaymentPrice, maxDiscountAmount,
 				issueStartAt, issueEndAt, usableFrom, usableUntil, isActive, totalQuantity);
 		}
 	}
 
+	// 보낸 값에만 필드 단위 규칙을 적용(생략·null은 유지라 통과)
+	// 기존 값과 병합한 설정의 필드 사이 조건은 도메인이 400(CP013)
 	public record Update(
-		String name,
-		String description,
+		@NotBlankWhenPresent @Size(max = Coupon.TEXT_MAX_LENGTH) String name,
+		@Size(max = Coupon.TEXT_MAX_LENGTH) String description,
 		DiscountType discountType,
-		Integer discountValue,
-		Integer minPaymentPrice,
-		Integer maxDiscountAmount,
+		@Positive Integer discountValue,
+		@PositiveOrZero Integer minPaymentPrice,
+		@PositiveOrZero Integer maxDiscountAmount,
 		Instant issueStartAt,
 		Instant issueEndAt,
 		Instant usableFrom,
 		Instant usableUntil,
 		Boolean isActive,
-		Integer totalQuantity) {
+		@Positive Integer totalQuantity) {
 		public CouponPatch toPatch() {
 			return new CouponPatch(name, description, discountType, discountValue, minPaymentPrice, maxDiscountAmount,
 				issueStartAt, issueEndAt, usableFrom, usableUntil, isActive, totalQuantity);

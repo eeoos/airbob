@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -54,6 +55,13 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 	private static final String TIME = "YYYY-MM-DDTHH:mm:ss(소수 초 1~9자리 선택)에 Z 또는 ±HH:MM을 붙인 문자열. "
 		+ "UTC로 바꾸고 마이크로초로 반올림해 검증·저장, UTC 1000~9999년";
 	private static final String UNCHANGED = "생략하거나 null이면 유지";
+	private static final String VALID_CREATE = """
+		{"name":"겨울 여행 할인","discount_type":"FIXED_AMOUNT","discount_value":1000,
+		"issue_start_at":"2027-01-01T00:00:00Z","issue_end_at":"2027-01-31T00:00:00Z",
+		"usable_from":"2027-01-01T00:00:00Z","usable_until":"2027-02-28T00:00:00Z",
+		"is_active":true,"total_quantity":100}""";
+	// UTF-16 코드 단위로 255자(이모지 하나는 2자)
+	private static final String NAME_OF_255_UNITS = "😀".repeat(127) + "가";
 
 	@Autowired
 	private CouponService couponService;
@@ -85,6 +93,11 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 			Arguments.of("문자열 활성 여부", "{\"is_active\":\"true\"}", "is_active"));
 	}
 
+	private static String fieldErrorSituation() {
+		return "필수 9개(이름·할인 종류·할인 값·시각 4개·활성 여부·전체 수량) 누락·null, 이름 공백만·255자 초과, 설명 255자 초과, "
+			+ "할인 값·전체 수량이 1 미만, 최소 결제 금액·최대 할인액 음수, error.data에 그 필드(길이는 UTF-16 코드 단위)";
+	}
+
 	private static String unreadableSituation() {
 		return "값을 그 형으로 읽지 못함(오프셋 없거나 표기가 다른 시각, 숫자 시각, 정의되지 않았거나 숫자·소문자인 할인 종류, "
 			+ "32비트를 넘거나 JSON 정수가 아닌 숫자, 불리언이 아닌 활성 여부), error.data에 그 필드";
@@ -97,7 +110,29 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 				ErrorType.COUPON_INVALID_CONFIGURATION,
-				"필수 값 누락, 이름 공백만·255자 초과, 설명 255자 초과, 수량·할인 값이 양수가 아님, 정률 1~100 밖, 최소 결제 금액·최대 할인액 음수(정액 쿠폰 포함), 기간 순서 위반, 발급 시작이 현재 이후가 아님"));
+				"필드 사이 조건 위반: 정률 할인 값이 100 초과, 기간 순서 위반, 발급 시작이 현재 이후가 아님, 시각이 UTC 1000~9999년 밖(마이크로초 반올림 포함)"));
+		}
+
+		static Stream<Arguments> invalidFields() {
+			return Stream.of(
+				Arguments.of("공백만 있는 이름", VALID_CREATE.replace("겨울 여행 할인", "   "), "name"),
+				Arguments.of("UTF-16 256자 이름", VALID_CREATE.replace("겨울 여행 할인", "😀".repeat(128)), "name"),
+				Arguments.of("256자 설명", VALID_CREATE.replace("{", "{\"description\":\"" + "설".repeat(256) + "\","),
+					"description"),
+				Arguments.of("0인 할인 값", VALID_CREATE.replace("\"discount_value\":1000", "\"discount_value\":0"),
+					"discount_value"),
+				Arguments.of("음수 할인 값", VALID_CREATE.replace("\"discount_value\":1000", "\"discount_value\":-1"),
+					"discount_value"),
+				Arguments.of("0인 전체 수량", VALID_CREATE.replace("\"total_quantity\":100", "\"total_quantity\":0"),
+					"total_quantity"),
+				Arguments.of("음수 최소 결제 금액", VALID_CREATE.replace("{", "{\"min_payment_price\":-1,"),
+					"min_payment_price"),
+				Arguments.of("음수 최대 할인액", VALID_CREATE.replace("{", "{\"max_discount_amount\":-1,"),
+					"max_discount_amount"),
+				Arguments.of("null 활성 여부", VALID_CREATE.replace("\"is_active\":true", "\"is_active\":null"),
+					"is_active"),
+				Arguments.of("발급 시작 누락", VALID_CREATE.replace("\"issue_start_at\":\"2027-01-01T00:00:00Z\",", ""),
+					"issue_start_at"));
 		}
 
 		@Test
@@ -118,9 +153,9 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
 					requestFields(
-						fieldWithPath("name").description("쿠폰 이름. 공백만은 불가, 최대 255자"),
+						fieldWithPath("name").description("쿠폰 이름. 공백만은 불가, 최대 255자(UTF-16 코드 단위라 이모지는 2자)"),
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
-							.description("쿠폰 안내. 최대 255자, 생략·null이면 없음"),
+							.description("쿠폰 안내. 최대 255자(UTF-16 코드 단위), 생략·null이면 없음"),
 						fieldWithPath("discount_type").description("할인 종류. FIXED_AMOUNT(정액)·PERCENTAGE(정률)"),
 						fieldWithPath("discount_value").description("할인 값. 정액은 원 단위 양수, 정률은 1~100"),
 						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
@@ -160,15 +195,43 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("선택 값을 생략하면 null로, 빈 본문도 그대로 넘겨 설정 검증을 서비스에 맡긴다")
-		void passesOmittedValuesToService() throws Exception {
+		@DisplayName("빈 본문은 서비스 호출 없이 400(C001)과 필수 9개 필드 항목으로 거절한다")
+		void rejectsEmptyBodyWithEveryRequiredField() throws Exception {
+			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{}"))
+				.andExpect(jsonPath("$.error.data[*].field").value(contains("discount_type", "discount_value",
+					"is_active", "issue_end_at", "issue_start_at", "name", "total_quantity", "usable_from",
+					"usable_until"))),
+				ErrorType.INVALID_INPUT_VALUE, fieldErrorSituation());
+
+			then(couponService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("invalidFields")
+		@DisplayName("필드 하나만 보고 판정하는 조건을 어기면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
+		void rejectsInvalidField(String label, String body, String field) throws Exception {
+			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is(field))),
+				ErrorType.INVALID_INPUT_VALUE, fieldErrorSituation());
+
+			then(couponService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("이름은 UTF-16 코드 단위로 255자(이모지 127개와 한 글자)까지 받는다")
+		void acceptsNameOf255Utf16Units() throws Exception {
 			given(couponService.createCoupon(any())).willReturn(101L);
 
-			mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"))
+			mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(VALID_CREATE.replace("겨울 여행 할인", NAME_OF_255_UNITS)))
 				.andExpect(status().isCreated());
 
-			then(couponService).should().createCoupon(
-				new NewCoupon(null, null, null, null, null, null, null, null, null, null, null, null));
+			then(couponService).should().createCoupon(new NewCoupon(NAME_OF_255_UNITS, null, DiscountType.FIXED_AMOUNT,
+				1000, null, null, Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-01-31T00:00:00Z"),
+				Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-02-28T00:00:00Z"), true, 100));
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -198,7 +261,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 			willThrow(exception).given(couponService).createCoupon(any());
 
 			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{}")), expected, situation);
+				.content(VALID_CREATE)), expected, situation);
 		}
 	}
 
@@ -211,7 +274,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 					ErrorType.COUPON_INVALID_CONFIGURATION,
-					"병합한 최종 설정이 이름·할인·수량·기간 규칙에 맞지 않음, 보낸 issue_start_at이 현재 이후가 아님(보내지 않으면 확인하지 않음)"),
+					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 보낸 issue_start_at이 현재 이후가 아님(보내지 않으면 확인하지 않음), 시각이 UTC 1000~9999년 밖"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤나 발급 내역이 있는데 발급 시작·종료, 활성 여부, 전체 수량을 다른 값으로 바꿈"));
@@ -227,9 +290,9 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(), couponIdParameter(),
 					requestFields(
 						fieldWithPath("name").optional().type(JsonFieldType.STRING)
-							.description("쿠폰 이름. 보내면 공백만은 불가, 최대 255자. " + UNCHANGED),
+							.description("쿠폰 이름. 보내면 공백만은 불가, 최대 255자(UTF-16 코드 단위). " + UNCHANGED),
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
-							.description("쿠폰 안내. 최대 255자, 빈 문자열이면 안내를 비움. " + UNCHANGED),
+							.description("쿠폰 안내. 최대 255자(UTF-16 코드 단위), 빈 문자열이면 안내를 비움. " + UNCHANGED),
 						fieldWithPath("discount_type").optional().type(JsonFieldType.STRING)
 							.description("할인 종류. 발급 시작 뒤에도 바꿀 수 있음. " + UNCHANGED),
 						fieldWithPath("discount_value").optional().type(JsonFieldType.NUMBER)
@@ -255,6 +318,32 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 			then(couponService).should().updateCoupon(new CouponPatch(null, "쿠폰 안내 수정", null, null, null, null, null,
 				Instant.parse("2027-01-31T15:00:00Z"), null, null, null, 200), 101L);
+		}
+
+		static Stream<Arguments> invalidPresentFields() {
+			return Stream.of(
+				Arguments.of("{\"name\":\"   \"}", "name"),
+				Arguments.of("{\"name\":\"\"}", "name"),
+				Arguments.of("{\"name\":\"" + "😀".repeat(128) + "\"}", "name"),
+				Arguments.of("{\"description\":\"" + "설".repeat(256) + "\"}", "description"),
+				Arguments.of("{\"discount_value\":0}", "discount_value"),
+				Arguments.of("{\"total_quantity\":0}", "total_quantity"),
+				Arguments.of("{\"min_payment_price\":-1}", "min_payment_price"),
+				Arguments.of("{\"max_discount_amount\":-1}", "max_discount_amount"));
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("invalidPresentFields")
+		@DisplayName("보낸 값이 필드 하나만 보고 판정하는 조건을 어기면 병합 전에 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
+		void rejectsInvalidPresentField(String body, String field) throws Exception {
+			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is(field))),
+				ErrorType.INVALID_INPUT_VALUE,
+				"보낸 이름이 비었거나 공백만이거나 255자 초과, 설명 255자 초과, 할인 값·전체 수량이 1 미만, 최소 결제 금액·최대 할인액이 음수, 본문 null");
+
+			then(couponService).shouldHaveNoInteractions();
 		}
 
 		@Test
@@ -285,7 +374,8 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("본문이 JSON null이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsNullBody() throws Exception {
 			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("null")), ErrorType.INVALID_INPUT_VALUE, "본문 null");
+				.content("null")), ErrorType.INVALID_INPUT_VALUE,
+				"보낸 이름이 비었거나 공백만이거나 255자 초과, 설명 255자 초과, 할인 값·전체 수량이 1 미만, 최소 결제 금액·최대 할인액이 음수, 본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
