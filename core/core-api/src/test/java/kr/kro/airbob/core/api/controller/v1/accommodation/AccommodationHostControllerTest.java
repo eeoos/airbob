@@ -137,6 +137,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 			Stream<Arguments> simple = Stream.of(
 				Arguments.of("공백만 있는 이름", "{\"name\":\"   \"}"),
 				Arguments.of("전각 공백만 있는 이름", "{\"name\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
+				Arguments.of("NEL(U+0085)만 있는 이름", "{\"name\":\"\u0085\"}"),
 				Arguments.of("51자 이름", "{\"name\":\"" + "이".repeat(51) + "\"}"),
 				Arguments.of("공백만 있는 설명", "{\"description\":\" \\n \\t \"}"),
 				Arguments.of("유니코드 공백만 있는 설명", "{\"description\":\"\u00A0\u2003\"}"),

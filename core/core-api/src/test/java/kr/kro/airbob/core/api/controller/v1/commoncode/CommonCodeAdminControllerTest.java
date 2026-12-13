@@ -81,9 +81,9 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			fieldWithPath("active").description("코드 자체의 활성 여부. 그룹의 활성 여부와 별개. 입력 이름은 is_active")};
 	}
 
-	static Stream<Arguments> blankLongNames() {
-		String blank = " ".repeat(101);
-		return Stream.of(
+	// 생성은 @NotBlank도 있어 일반 공백은 @NotBlank가 먼저 잡으므로 @NotBlank가 통과시키는 유니코드 공백으로 확인
+	static Stream<Arguments> blankNames() {
+		return Stream.of("\u00A0".repeat(101), "\u0085").flatMap(blank -> Stream.of(
 			Arguments.of("그룹 생성", post(GROUPS)
 				.content("{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"" + blank + "\"}"), "group_name"),
 			Arguments.of("그룹 수정", patch(GROUP, "example_group").content("{\"group_name\":\"" + blank + "\"}"),
@@ -91,12 +91,12 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			Arguments.of("코드 생성", post(CODES, "amenity_type")
 				.content("{\"code\":\"WIFI\",\"name\":\"" + blank + "\"}"), "name"),
 			Arguments.of("코드 수정", patch(CODE, "amenity_type", "WIFI").content("{\"name\":\"" + blank + "\"}"),
-				"name"));
+				"name")));
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("blankLongNames")
-	@DisplayName("공백 101자인 이름은 길이 위반보다 공백을 먼저 알려 공백 사유 한 항목으로 400(C001) 거절한다")
+	@ParameterizedTest(name = "[{index}] {0}")
+	@MethodSource("blankNames")
+	@DisplayName("유니코드 공백(줄 바꿈 없는 공백 101자, NEL)만 있는 이름은 길이 위반보다 공백을 먼저 알려 공백 사유 한 항목으로 400(C001) 거절한다")
 	void reportsBlankNameBeforeLength(String label, MockHttpServletRequestBuilder request, String field)
 		throws Exception {
 		mockMvc.perform(request.cookie(SESSION).contentType(MediaType.APPLICATION_JSON))
