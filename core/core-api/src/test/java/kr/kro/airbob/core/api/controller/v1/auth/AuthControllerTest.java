@@ -81,7 +81,7 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(cookie().maxAge("SESSION_ID", 3600))
 				.andDo(documentHandler(
 					requestFields(
-						fieldWithPath("email").description("가입한 활성 회원의 이메일. 빈 값·공백만은 불가"),
+						fieldWithPath("email").description("가입한 활성 회원의 이메일. 빈 값·공백만은 불가, 가입과 같은 이메일 형식"),
 						fieldWithPath("password").description("회원 비밀번호. 빈 값·공백만은 불가")),
 					responseCookies(cookieWithName("SESSION_ID")
 						.description(
@@ -101,6 +101,22 @@ class AuthControllerTest extends ControllerDocsTest {
 			ResultActions actions = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(body));
 
 			documentError(actions, ErrorType.INVALID_INPUT_VALUE, "이메일이나 비밀번호가 없거나 공백뿐");
+			actions.andExpect(cookie().doesNotExist("SESSION_ID"));
+			then(authService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"invalid-email", "docs@", "@example.invalid", "docs@@example.invalid",
+			"docs example@example.invalid"})
+		@DisplayName("이메일이 가입과 같은 이메일 형식이 아니면 회원을 찾지 않고 세션 없이 400(C001)과 email 항목으로 거절한다")
+		void rejectsMalformedEmailBeforeAccountLookup(String email) throws Exception {
+			ResultActions actions = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"" + email + "\",\"password\":\"example-password\"}"));
+
+			documentError(actions.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("email")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("이메일 형식이 아닙니다."))),
+				ErrorType.INVALID_INPUT_VALUE, "이메일이 이메일 형식이 아님");
 			actions.andExpect(cookie().doesNotExist("SESSION_ID"));
 			then(authService).shouldHaveNoInteractions();
 		}
