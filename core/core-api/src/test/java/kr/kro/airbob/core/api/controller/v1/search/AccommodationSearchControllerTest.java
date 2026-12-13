@@ -150,7 +150,8 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 					parameterWithName("bottomRightLat").optional().description("지도 우하단 위도. -90~90, topLeftLat 이하"),
 					parameterWithName("bottomRightLng").optional().description("지도 우하단 경도. -180~180, 유한한 숫자"),
 					parameterWithName("page").optional()
-						.description("0부터 시작하는 페이지. 기본 0, 음수나 32비트 정수로 해석할 수 없는 값은 0, 14를 넘으면 14"),
+						.description(
+							"0부터 시작하는 페이지. 기본 0, 음수나 32비트 정수로 해석할 수 없는 값(2147483648 등)은 0, 32비트 정수로 읽은 값이 14를 넘으면 14"),
 					parameterWithName("size").optional().description("입력과 관계없이 18")),
 				successResponse(
 					fieldWithPath("stay_search_result_listing[].id").description("숙소 ID"),
