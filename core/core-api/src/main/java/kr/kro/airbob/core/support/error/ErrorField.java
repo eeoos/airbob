@@ -197,7 +197,8 @@ public record ErrorField(String field, String reason) {
 		return index < 0 ? CONSTRAINT_ORDER.size() : index;
 	}
 
-	private static String toJsonPath(String propertyPath) {
+	// 구조 테스트(RequestConstraintReasonTest)가 앱 매퍼의 JSON 이름과 대조
+	static String toJsonPath(String propertyPath) {
 		return Arrays.stream(propertyPath.split("\\."))
 			.map(ErrorField::toJsonSegment)
 			.collect(Collectors.joining("."));
