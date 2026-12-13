@@ -297,6 +297,33 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 		return Stream.of(Arguments.of("문자열 안의 0xFF", inValue), Arguments.of("닫는 괄호 뒤의 0xFF", afterValue));
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("nonUtf8Signups")
+	@DisplayName("가입 본문의 바이트가 UTF-8이 아니면(선언한 문자 집합과 무관) 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	void rejectsNonUtf8Signup(String label, MediaType contentType, byte[] body) throws Exception {
+		mockMvc.perform(request(HttpMethod.POST, SIGNUP).contentType(contentType).content(body))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
+			.andExpect(jsonPath("$.error.data").value(nullValue()));
+
+		expectNoServiceCall();
+	}
+
+	static Stream<Arguments> nonUtf8Signups() {
+		String signup = "{\"nickname\":\"%s\",\"email\":\"docs@example.invalid\",\"password\":\"example-password\"}";
+		byte[] utf16 = signup.formatted("여행자").getBytes(StandardCharsets.UTF_16BE);
+		byte[] withBom = new byte[utf16.length + 2];
+		withBom[0] = (byte)0xFE;
+		withBom[1] = (byte)0xFF;
+		System.arraycopy(utf16, 0, withBom, 2, utf16.length);
+		return Stream.of(
+			Arguments.of("BOM 있는 UTF-16", MediaType.APPLICATION_JSON, withBom),
+			Arguments.of("닉네임 안의 과잉 길이 C0 AF", MediaType.APPLICATION_JSON,
+				signup.formatted("a\u00C0\u00AFb").getBytes(StandardCharsets.ISO_8859_1)),
+			Arguments.of("ISO-8859-1로 선언하고 보낸 é", MediaType.parseMediaType("application/json;charset=ISO-8859-1"),
+				signup.formatted("caf\u00E9").getBytes(StandardCharsets.ISO_8859_1)));
+	}
+
 	private MockHttpServletRequestBuilder request(HttpMethod method, String uri) {
 		return MockMvcRequestBuilders.request(method, uri).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 			.header("Idempotency-Key", "contract-0001");

@@ -67,8 +67,9 @@ public class ApiControllerAdvice {
 	// 등록되지 않은 필드는 C001과 등록된 부모의 JSON 이름 뒤에 보낸 키 그대로 이은 field
 	// 값을 그 필드의 형으로 읽지 못함(형 불일치, 자료형 범위를 넘는 정수, 표기가 다른 시각·날짜·시간·UUID·enum,
 	// 문자열이 아닌 자리의 빈 문자열)은 C004와 그 필드의 JSON 경로
-	// 문법·구조 오류(깨진 JSON, 빈 본문, 최상위가 객체가 아님, 뒤에 붙은 내용, 같은 키, 잘못된 UTF-8, 깊이·숫자 길이 한도)는
+	// 문법·구조 오류(깨진 JSON, 빈 본문, 최상위가 객체가 아님, 뒤에 붙은 내용, 같은 키, 깊이·숫자 길이 한도)는
 	// C001과 null인 error.data
+	// UTF-8이 아닌 본문은 변환기가 해석 전에 Jackson 원인 없이 거절, 같은 C001과 null
 	// 보낸 키와 거절 값은 사용자 입력이라 로그에서 제외, 로그는 등록된 이름의 경로와 예외 종류만
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	protected ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {
@@ -260,7 +261,7 @@ public class ApiControllerAdvice {
 		return new ResponseEntity<>(ApiResponse.error(errorType, data), errorType.getStatus());
 	}
 
-	// 토큰을 읽는 단계의 실패(문법, 같은 키, UTF-8, 깊이·숫자 길이 한도)
+	// 토큰을 읽는 단계의 실패(문법, 같은 키, 깊이·숫자 길이 한도)
 	// 자료형 범위를 넘는 정수(InputCoercionException)는 토큰은 읽었으므로 제외
 	private static boolean isSyntaxError(Throwable e) {
 		return findCause(e, StreamConstraintsException.class) != null

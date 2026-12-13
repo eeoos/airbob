@@ -3,12 +3,17 @@ package kr.kro.airbob.core.api.config;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 
 import kr.kro.airbob.core.support.error.CoreException;
@@ -29,9 +34,12 @@ import tools.jackson.databind.type.LogicalType;
  * 공유 매퍼(Elasticsearch 클라이언트, 숙소 상세 캐시, 커서, 필터 응답)의 읽기는 그대로
  * 본문이 1MiB를 넘으면 해석 전에 413(C012)
  * Content-Length가 한도를 넘으면 그 값으로 판정, 없으면(chunked) 한도+1바이트까지 읽어 판정
+ * 한도 안의 본문은 바이트가 UTF-8인지 해석 전에 검사, 아니면 읽기 실패(400 C001, error.data null)
+ * UTF-8 검사는 선언한 문자 집합과 무관하고 0x00 바이트도 거절(BOM 없는 UTF-16·UTF-32의 자동 감지 차단)
+ * UTF-8 BOM(EF BB BF)은 유효한 UTF-8이라 통과, Jackson이 건너뜀
  * 이 변환기 앞에서 Spring이 빈 본문인지 보려고 첫 1바이트는 읽음(Expect: 100-continue면 100 응답 뒤 본문을 받음)
  * 변환기는 핸들러를 찾고 Content-Type으로 고른 뒤 본문 인자를 읽을 때 불림
- * 그래서 순서는 인증(401) → 관리자(403) → 405 → 415 → 413 → 본문 해석 → 필드 검증
+ * 그래서 순서는 인증(401) → 관리자(403) → 405 → 415 → 413 → UTF-8 검사·본문 해석 → 필드 검증
  */
 public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageConverter {
 
@@ -96,7 +104,8 @@ public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageC
 		return false;
 	}
 
-	// 한도 안의 본문을 메모리에 읽어 둔 입력, 한도를 넘으면 해석하지 않고 413
+	// 한도 안의 UTF-8 본문을 메모리에 읽어 둔 입력
+	// 한도를 넘으면 해석하지 않고 413, UTF-8이 아니면 해석하지 않고 읽기 실패
 	private static HttpInputMessage readWithinLimit(HttpInputMessage inputMessage) throws IOException {
 		HttpHeaders headers = inputMessage.getHeaders();
 		if (headers.getContentLength() > MAX_BODY_BYTES) {
@@ -106,7 +115,28 @@ public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageC
 		if (body.length > MAX_BODY_BYTES) {
 			throw new CoreException(ErrorType.REQUEST_BODY_TOO_LARGE);
 		}
+		if (!isUtf8(body)) {
+			throw new HttpMessageNotReadableException("Request body is not valid UTF-8", inputMessage);
+		}
 		return new BufferedInputMessage(headers, body);
+	}
+
+	// 0x00이 없고 잘못된 UTF-8 바이트(과잉 길이, 서로게이트, U+10FFFF 초과, 잘린 다중 바이트)가 없는 본문
+	private static boolean isUtf8(byte[] body) {
+		for (byte value : body) {
+			if (value == 0) {
+				return false;
+			}
+		}
+		try {
+			StandardCharsets.UTF_8.newDecoder()
+				.onMalformedInput(CodingErrorAction.REPORT)
+				.onUnmappableCharacter(CodingErrorAction.REPORT)
+				.decode(ByteBuffer.wrap(body));
+			return true;
+		} catch (CharacterCodingException exception) {
+			return false;
+		}
 	}
 
 	private record BufferedInputMessage(HttpHeaders headers, byte[] body) implements HttpInputMessage {

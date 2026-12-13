@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -12,16 +13,20 @@ import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 
 import kr.kro.airbob.core.support.error.CoreException;
@@ -169,6 +174,63 @@ class RequestBodyJsonHttpMessageConverterTest {
 		assertThat(CONVERTER.canWrite(Values.class, MediaType.APPLICATION_JSON)).isFalse();
 		assertThat(SHARED_MAPPER.readValue("{\"count\":5.9,\"names\":\"WIFI\",\"unknown\":1}", Values.class))
 			.isEqualTo(new Values(null, null, null, null, null, 5, null, null, List.of("WIFI")));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("nonUtf8Bodies")
+	@DisplayName("UTF-8이 아닌 바이트가 든 본문(다른 인코딩, 과잉 길이·서로게이트·범위 밖·잘린 다중 바이트, 0x00)은 해석 전에 읽기 실패로 거절한다")
+	void rejectsBodiesThatAreNotUtf8(String label, byte[] body) {
+		assertThatThrownBy(() -> CONVERTER.read(ResolvableType.forClass(Values.class), message(body, -1), null))
+			.isInstanceOf(HttpMessageNotReadableException.class);
+	}
+
+	static Stream<Arguments> nonUtf8Bodies() {
+		String json = "{\"name\":\"a\"}";
+		return Stream.of(
+			Arguments.of("BOM 있는 UTF-16BE", concat(bytes(0xFE, 0xFF), json.getBytes(StandardCharsets.UTF_16BE))),
+			Arguments.of("BOM 없는 UTF-16LE", json.getBytes(StandardCharsets.UTF_16LE)),
+			Arguments.of("BOM 없는 UTF-32BE", json.getBytes(Charset.forName("UTF-32BE"))),
+			Arguments.of("문자열 안의 과잉 길이 C0 AF", inName(bytes(0xC0, 0xAF))),
+			Arguments.of("서로게이트 ED A0 80", inName(bytes(0xED, 0xA0, 0x80))),
+			Arguments.of("U+10FFFF 초과 F4 90 80 80", inName(bytes(0xF4, 0x90, 0x80, 0x80))),
+			Arguments.of("끝에서 잘린 다중 바이트", concat(json.getBytes(StandardCharsets.UTF_8), bytes(0xEA, 0xB0))),
+			Arguments.of("문자열 밖의 0x00", concat(json.getBytes(StandardCharsets.UTF_8), bytes(0x00))));
+	}
+
+	@Test
+	@DisplayName("한글·이모지가 든 UTF-8 본문은 그대로 읽는다")
+	void readsUtf8Text() throws IOException {
+		assertThat(CONVERTER.read(ResolvableType.forClass(Values.class),
+			message("{\"name\":\"한글😀\"}".getBytes(StandardCharsets.UTF_8), -1), null))
+			.isEqualTo(new Values(null, null, null, null, null, null, "한글😀", null, null));
+	}
+
+	@Test
+	@DisplayName("UTF-8 BOM(EF BB BF)으로 시작하는 본문은 유효한 UTF-8이라 BOM을 건너뛰고 읽는다")
+	void readsUtf8BodyStartingWithBom() throws IOException {
+		assertThat(CONVERTER.read(ResolvableType.forClass(Values.class),
+			message(concat(bytes(0xEF, 0xBB, 0xBF), "{\"name\":\"a\"}".getBytes(StandardCharsets.UTF_8)), -1), null))
+			.isEqualTo(new Values(null, null, null, null, null, null, "a", null, null));
+	}
+
+	private static byte[] bytes(int... values) {
+		byte[] bytes = new byte[values.length];
+		for (int index = 0; index < values.length; index++) {
+			bytes[index] = (byte)values[index];
+		}
+		return bytes;
+	}
+
+	private static byte[] concat(byte[] first, byte[] second) {
+		byte[] joined = Arrays.copyOf(first, first.length + second.length);
+		System.arraycopy(second, 0, joined, first.length, second.length);
+		return joined;
+	}
+
+	// {"name":"a<바이트>b"}
+	private static byte[] inName(byte[] invalid) {
+		return concat(concat("{\"name\":\"a".getBytes(StandardCharsets.UTF_8), invalid),
+			"b\"}".getBytes(StandardCharsets.UTF_8));
 	}
 
 	@Test
