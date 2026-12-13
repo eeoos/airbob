@@ -27,12 +27,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.FieldDescriptor;
 import org.springframework.restdocs.payload.JsonFieldType;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
@@ -77,6 +79,34 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			fieldWithPath("description").optional().type(JsonFieldType.STRING).description("코드 설명. 없으면 null 또는 빈 문자열"),
 			fieldWithPath("sort_order").description("정렬 값. 오름차순, 같으면 code 오름차순, 음수 가능"),
 			fieldWithPath("active").description("코드 자체의 활성 여부. 그룹의 활성 여부와 별개. 입력 이름은 is_active")};
+	}
+
+	static Stream<Arguments> blankLongNames() {
+		String blank = " ".repeat(101);
+		return Stream.of(
+			Arguments.of("그룹 생성", post(GROUPS)
+				.content("{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"" + blank + "\"}"), "group_name"),
+			Arguments.of("그룹 수정", patch(GROUP, "example_group").content("{\"group_name\":\"" + blank + "\"}"),
+				"group_name"),
+			Arguments.of("코드 생성", post(CODES, "amenity_type")
+				.content("{\"code\":\"WIFI\",\"name\":\"" + blank + "\"}"), "name"),
+			Arguments.of("코드 수정", patch(CODE, "amenity_type", "WIFI").content("{\"name\":\"" + blank + "\"}"),
+				"name"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("blankLongNames")
+	@DisplayName("공백 101자인 이름은 길이 위반보다 공백을 먼저 알려 공백 사유 한 항목으로 400(C001) 거절한다")
+	void reportsBlankNameBeforeLength(String label, MockHttpServletRequestBuilder request, String field)
+		throws Exception {
+		mockMvc.perform(request.cookie(SESSION).contentType(MediaType.APPLICATION_JSON))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value(is("C001")))
+			.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+			.andExpect(jsonPath("$.error.data[0].field").value(is(field)))
+			.andExpect(jsonPath("$.error.data[0].reason").value(is("공백일 수 없습니다.")));
+
+		then(commonCodeAdminService).shouldHaveNoInteractions();
 	}
 
 	@Nested

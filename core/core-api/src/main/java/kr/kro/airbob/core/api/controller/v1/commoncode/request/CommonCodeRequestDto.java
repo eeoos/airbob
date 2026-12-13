@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.commoncode.CommonCodePatch;
 import kr.kro.airbob.core.domain.commoncode.NewCommonCode;
+import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -14,7 +15,7 @@ public class CommonCodeRequestDto {
 	// 신규 코드 생성. code 는 그룹 내 고유
 	public record Create(
 		@NotBlank @Size(max = 50) @Pattern(regexp = "^[A-Za-z][A-Za-z0-9_]*$", message = "영문자로 시작하고 영문자·숫자·밑줄(_)만 쓸 수 있습니다.") String code,
-		@NotBlank @Size(max = 100) @Pattern(regexp = "(?sU).*\\S.*", message = "공백일 수 없습니다.") String name,
+		@NotBlank @Size(max = 100) @NotBlankWhenPresent String name,
 		@Size(max = 255) String description,
 		Integer sortOrder,
 		Boolean isActive) {
@@ -32,7 +33,7 @@ public class CommonCodeRequestDto {
 	// 표시 속성 부분 수정(PATCH)
 	// null 필드는 변경 X
 	public record Update(
-		@Size(max = 100) @Pattern(regexp = "(?sU).*\\S.*", message = "공백일 수 없습니다.") String name,
+		@Size(max = 100) @NotBlankWhenPresent String name,
 		@Size(max = 255) String description,
 		Integer sortOrder,
 		Boolean isActive) {
