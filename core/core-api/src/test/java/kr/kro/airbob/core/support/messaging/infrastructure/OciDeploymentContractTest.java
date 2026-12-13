@@ -20,6 +20,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import kr.kro.airbob.core.support.error.ErrorType;
+import kr.kro.airbob.core.support.response.ApiResponse;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
+
 class OciDeploymentContractTest {
 
 	private static final List<String> DEPLOYMENT_SCRIPTS = List.of(
@@ -166,6 +171,39 @@ class OciDeploymentContractTest {
 			.containsPattern("location ~ \\^/api/v1/\\(accommodations\\|reviews\\)/\\[\\^/\\]\\+/images\\$ \\{\\s+"
 				+ "client_max_body_size 21m;\\s+proxy_pass http://app;\\s+}");
 		assertThat(read("docker/nginx/nginx.conf")).doesNotContain("client_max_body_size");
+	}
+
+	@Test
+	@DisplayName("nginx가 앱 전에 거절한 요청은 내부 오류 위치에서 앱 공통 봉투와 같은 JSON으로 답하고 앱 응답은 가로채지 않는다")
+	void answersNginxRejectionsWithTheApiEnvelope() throws IOException {
+		String site = read("docker/nginx/conf.d/default.conf");
+		String apiServer = site.substring(site.indexOf("listen 443 ssl;"));
+		JsonMapper mapper = JsonMapper.builderWithJackson2Defaults()
+			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
+		// nginx 오류 상태 → 응답 상태와 ErrorType, 494(헤더 크기 초과)는 400으로 답함
+		Map<Integer, Map.Entry<Integer, ErrorType>> errorPages = Map.of(
+			400, Map.entry(400, ErrorType.INVALID_TYPE_VALUE),
+			494, Map.entry(400, ErrorType.INVALID_INPUT_VALUE),
+			404, Map.entry(404, ErrorType.RESOURCE_NOT_FOUND),
+			413, Map.entry(413, ErrorType.UPLOAD_SIZE_EXCEEDED),
+			414, Map.entry(414, ErrorType.INVALID_INPUT_VALUE),
+			501, Map.entry(501, ErrorType.INTERNAL_SERVER_ERROR),
+			505, Map.entry(505, ErrorType.INTERNAL_SERVER_ERROR));
+
+		assertThat(errorPages).allSatisfy((nginxStatus, response) -> {
+			String uri = "/__errors/" + nginxStatus + ".json";
+			assertThat(apiServer)
+				.containsPattern("(?m)^    error_page " + nginxStatus + " " + Pattern.quote(uri) + ";$");
+			assertThat(apiServer).contains("    location = " + uri + " {\n"
+				+ "        internal;\n"
+				+ "        default_type application/json;\n"
+				+ "        return " + response.getKey() + " '"
+				+ mapper.writeValueAsString(ApiResponse.error(response.getValue())) + "';\n"
+				+ "    }");
+		});
+		assertThat(Pattern.compile("(?m)^    error_page ").matcher(apiServer).results()).hasSize(errorPages.size());
+		// 주석이 아닌 지시어만 검사, 켜면 앱이 보낸 400·413 같은 응답까지 nginx 본문으로 바뀜
+		assertThat(site).doesNotContainPattern("(?m)^\\s*proxy_intercept_errors");
 	}
 
 	@Test
