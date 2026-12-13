@@ -85,6 +85,13 @@ class InputParsingHttpTest extends ContextTest {
 		then(accommodationSearchService).shouldHaveNoInteractions();
 	}
 
+	@Test
+	@DisplayName("boundary 없는 multipart는 로그인 없이 보내도 500 대신 400(C001)으로 응답한다")
+	void rejectsMalformedMultipart() throws Exception {
+		assertError(send("POST /api/v1/auth/login", "x", "Content-Type: multipart/form-data"), 400, "C001");
+		then(authService).shouldHaveNoInteractions();
+	}
+
 	private void assertError(RawResponse response, int status, String code) {
 		assertThat(response.status()).as(response.body()).isEqualTo(status);
 		assertThat(response.contentType()).as(response.body()).startsWith("application/json");
