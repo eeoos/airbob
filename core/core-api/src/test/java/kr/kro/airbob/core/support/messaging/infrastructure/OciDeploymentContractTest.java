@@ -185,6 +185,7 @@ class OciDeploymentContractTest {
 			400, Map.entry(400, ErrorType.INVALID_TYPE_VALUE),
 			494, Map.entry(400, ErrorType.INVALID_INPUT_VALUE),
 			404, Map.entry(404, ErrorType.RESOURCE_NOT_FOUND),
+			405, Map.entry(405, ErrorType.METHOD_NOT_ALLOWED),
 			413, Map.entry(413, ErrorType.UPLOAD_SIZE_EXCEEDED),
 			414, Map.entry(414, ErrorType.INVALID_INPUT_VALUE),
 			501, Map.entry(501, ErrorType.INTERNAL_SERVER_ERROR),
@@ -194,8 +195,10 @@ class OciDeploymentContractTest {
 			String uri = "/__errors/" + nginxStatus + ".json";
 			assertThat(apiServer)
 				.containsPattern("(?m)^    error_page " + nginxStatus + " " + Pattern.quote(uri) + ";$");
+			// HTTP/2는 넘친 본문을 버리지 않아 오류 위치에서 본문 크기를 다시 보면 기본 413 HTML이 나감
 			assertThat(apiServer).contains("    location = " + uri + " {\n"
 				+ "        internal;\n"
+				+ "        client_max_body_size 0;\n"
 				+ "        default_type application/json;\n"
 				+ "        return " + response.getKey() + " '"
 				+ mapper.writeValueAsString(ApiResponse.error(response.getValue())) + "';\n"
