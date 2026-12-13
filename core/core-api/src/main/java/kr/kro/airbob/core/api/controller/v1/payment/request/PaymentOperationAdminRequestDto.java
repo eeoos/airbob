@@ -22,6 +22,6 @@ public final class PaymentOperationAdminRequestDto {
 	public record MarkNotPaid(
 		@NotNull @PositiveOrZero Long expectedVersion,
 		@NotNull PaymentOperationResolutionReason reasonCode,
-		@NotBlank @Size(min = 1, max = EVIDENCE_REFERENCE_MAX_LENGTH) @Pattern(regexp = INTERNAL_EVIDENCE_REFERENCE_PATTERN) String evidenceReference) {
+		@NotBlank @Size(min = 1, max = EVIDENCE_REFERENCE_MAX_LENGTH) @Pattern(regexp = INTERNAL_EVIDENCE_REFERENCE_PATTERN, message = "영문자·숫자와 _ - / : . , 만 쓸 수 있습니다.") String evidenceReference) {
 	}
 }

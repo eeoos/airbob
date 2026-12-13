@@ -306,8 +306,8 @@ class AccommodationCommandServiceTest {
 			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
-				assertThat(exception.getData())
-					.isEqualTo(List.of(new ErrorField("timeZoneId", "timeZoneId은(는) 필수 입력 항목입니다.")));
+				assertThat(exception.getData()).isEqualTo(List.of(
+					new ErrorField("address_info", "주소로 위치와 시간대를 확인할 수 없어 주소를 다시 입력해야 합니다.")));
 			});
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 		then(searchRefreshPublisher).shouldHaveNoInteractions();
@@ -326,8 +326,8 @@ class AccommodationCommandServiceTest {
 			.isInstanceOfSatisfying(CoreException.class, exception -> {
 				assertThat(exception.getErrorType().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
 				assertThat(exception.getErrorType().getCode().name()).isEqualTo("A009");
-				assertThat(exception.getData())
-					.isEqualTo(List.of(new ErrorField("timeZoneId", "유효한 IANA 시간대 식별자가 필요합니다.")));
+				assertThat(exception.getData()).isEqualTo(List.of(
+					new ErrorField("address_info", "주소로 위치와 시간대를 확인할 수 없어 주소를 다시 입력해야 합니다.")));
 			});
 		assertThat(accommodation.getStatus()).isEqualTo(AccommodationStatus.DRAFT);
 	}

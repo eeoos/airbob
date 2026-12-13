@@ -165,6 +165,20 @@ class ApplicationServerStartupTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("앱 전체에서도 Tomcat이 앱 전에 거절한 경로와 /error로 보낸 오류를 HTML 대신 공통 봉투로 응답한다")
+	void answersContainerErrorsWithTheEnvelope() throws IOException {
+		assertThat(rawResponse("GET /api/v1/payments/%zz HTTP/1.0\r\n\r\n"))
+			.startsWith("HTTP/1.1 400")
+			.containsPattern("(?im)^Content-Type: application/json")
+			.contains("\"code\":\"C004\"")
+			.doesNotContain("<html");
+		assertThat(rawResponse("GET /WEB-INF/web.xml HTTP/1.0\r\n\r\n"))
+			.startsWith("HTTP/1.1 404")
+			.contains("\"code\":\"R000\"")
+			.doesNotContain("timestamp");
+	}
+
+	@Test
 	@DisplayName("앱 시작 때 Flyway가 이 테스트의 빈 데이터베이스에 마이그레이션을 모두 적용한다")
 	void migratesItsEmptyDatabaseOnStartup() throws SQLException {
 		// createDatabase가 비워 만들고 다른 누구도 마이그레이션하지 않는 데이터베이스라, 남은 것이 없으면 앱 시작 때 적용한 것
@@ -182,6 +196,17 @@ class ApplicationServerStartupTest extends ContextTest {
 			"redis://" + SharedContainers.REDIS.getHost() + ":" + SharedContainers.REDIS.getMappedPort(6379));
 		assertThat(environment.getProperty("accommodation.detail-cache.redis.username")).isEmpty();
 		assertThat(environment.getProperty("accommodation.detail-cache.redis.password")).isEmpty();
+	}
+
+	// 요청을 소켓에 그대로 써 연결이 닫힐 때까지 응답을 읽음
+	// 잘못된 퍼센트 인코딩은 Java HTTP 클라이언트가 보내지 않음
+	private String rawResponse(String request) throws IOException {
+		try (Socket socket = new Socket("127.0.0.1", port)) {
+			socket.setSoTimeout(5000);
+			socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+			socket.getOutputStream().flush();
+			return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		}
 	}
 
 	// 헤더만 보내 본문 크기 한도 판정을 받음

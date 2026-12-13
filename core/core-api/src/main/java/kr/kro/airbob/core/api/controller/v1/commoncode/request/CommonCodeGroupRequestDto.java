@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupPatch;
 import kr.kro.airbob.core.domain.commoncode.NewCommonCodeGroup;
+import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -12,8 +13,8 @@ import lombok.NoArgsConstructor;
 public class CommonCodeGroupRequestDto {
 
 	public record Create(
-		@NotBlank @Size(max = 50) @Pattern(regexp = "^[A-Za-z][A-Za-z0-9_]*$") String groupCode,
-		@NotBlank @Size(max = 100) @Pattern(regexp = "(?sU).*\\S.*") String groupName,
+		@NotBlank @Size(max = 50) @Pattern(regexp = "^[A-Za-z][A-Za-z0-9_]*$", message = "영문자로 시작하고 영문자·숫자·밑줄(_)만 쓸 수 있습니다.") String groupCode,
+		@NotBlank @Size(max = 100) @NotBlankWhenPresent String groupName,
 		@Size(max = 255) String description,
 		Boolean isActive) {
 		public Create {
@@ -28,7 +29,7 @@ public class CommonCodeGroupRequestDto {
 	}
 
 	public record Update(
-		@Size(max = 100) @Pattern(regexp = "(?sU).*\\S.*") String groupName,
+		@Size(max = 100) @NotBlankWhenPresent String groupName,
 		@Size(max = 255) String description,
 		Boolean isActive) {
 		public CommonCodeGroupPatch toPatch() {

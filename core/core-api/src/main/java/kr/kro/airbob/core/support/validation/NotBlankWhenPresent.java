@@ -24,10 +24,18 @@ public @interface NotBlankWhenPresent{
 	Class<? extends Payload>[] payload() default {};
 
 	class Validator implements ConstraintValidator<NotBlankWhenPresent, CharSequence> {
+
+		private static final int NEXT_LINE = 0x0085;
+
 		@Override
 		public boolean isValid(CharSequence value, ConstraintValidatorContext context) {
-			return value == null || value.toString().codePoints()
-				.anyMatch(character -> !Character.isWhitespace(character) && !Character.isSpaceChar(character));
+			return value == null || value.toString().codePoints().anyMatch(character -> !isBlank(character));
+		}
+
+		// 자바 공백(isWhitespace), 유니코드 공백 문자(isSpaceChar), NEL(U+0085)
+		// NEL은 유니코드 White_Space지만 두 판정 모두 거짓이라 따로 포함
+		private static boolean isBlank(int character) {
+			return Character.isWhitespace(character) || Character.isSpaceChar(character) || character == NEXT_LINE;
 		}
 	}
 }

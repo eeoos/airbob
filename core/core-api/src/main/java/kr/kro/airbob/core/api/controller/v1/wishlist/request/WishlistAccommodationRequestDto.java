@@ -10,10 +10,10 @@ import lombok.NoArgsConstructor;
 public class WishlistAccommodationRequestDto {
 
 	public record Create(
-		@Positive(message = "숙소 ID는 양수여야 합니다.") @NotNull(message = "숙소 ID는 필수입니다.") Long accommodationId) {
+		@Positive @NotNull Long accommodationId) {
 	}
 
 	public record Update(
-		@NotNull(message = "메모는 필수입니다.") @Size(max = 1024, message = "메모는 1,024자 이하여야 합니다.") String memo) {
+		@NotNull @Size(max = 1024) String memo) {
 	}
 }

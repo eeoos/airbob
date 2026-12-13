@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -14,6 +15,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,7 +23,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -29,13 +33,21 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import ch.qos.logback.classic.Level;
@@ -43,12 +55,18 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
 class ApiControllerAdviceMvcTest {
@@ -64,6 +82,8 @@ class ApiControllerAdviceMvcTest {
 	void setUp() {
 		mockMvc = MockMvcBuilders.standaloneSetup(new FailureController())
 			.setControllerAdvice(new ApiControllerAdvice())
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(JsonMapper.builderWithJackson2Defaults()
+				.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build()))
 			.build();
 		adviceLogger = (Logger)LoggerFactory.getLogger(ApiControllerAdvice.class);
 		logs = new ListAppender<>();
@@ -247,28 +267,75 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	@DisplayName("입력 검증 오류는 error.data에 필드와 사유만 담고 거절 값은 응답·로그 어디에도 남기지 않는다")
+	@DisplayName("입력 검증 오류는 error.data에 JSON 이름과 사유만 담고 거절 값은 응답·로그 어디에도 남기지 않는다")
 	void returnsFieldAndReasonWithoutRejectedValueForValidation(
 		CapturedOutput output) throws Exception {
 		mockMvc.perform(post("/test/errors/validation/ordinary")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("""
-				{"displayName":"%s"}
+				{"display_name":"%s"}
 				""".formatted(HARMLESS_REJECTED_VALUE)))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.result").value("ERROR"))
 			.andExpect(jsonPath("$.error.code").value("C001"))
 			.andExpect(jsonPath("$.error.data.length()").value(1))
-			.andExpect(jsonPath("$.error.data[0].field").value("displayName"))
-			.andExpect(jsonPath("$.error.data[0].reason").isNotEmpty())
+			.andExpect(jsonPath("$.error.data[0].field").value("display_name"))
+			.andExpect(jsonPath("$.error.data[0].reason").value("32자 이상이어야 합니다."))
 			.andExpect(jsonPath("$.error.data[0].value").doesNotExist())
 			.andExpect(content().string(not(containsString(HARMLESS_REJECTED_VALUE))));
 
 		assertThat(output)
-			.contains("fields=[displayName]")
+			.contains("fields=[display_name]")
 			.contains("constraints=[Size]")
 			.doesNotContain(HARMLESS_REJECTED_VALUE);
 		assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO);
+	}
+
+	@Test
+	@DisplayName("본문 검증 오류는 중첩·목록 필드도 JSON 이름으로, 필드마다 한 항목을 이름 순으로 담고 Accept-Language가 영어여도 한국어 사유로 응답한다")
+	void writesJsonNamesAndKoreanReasonsRegardlessOfAcceptLanguage() throws Exception {
+		mockMvc.perform(post("/test/errors/validation/nested")
+			.header("Accept-Language", "en-US")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+				{"nick_name":"%s","address_info":{"postal_code":""},"amenity_infos":[{"count":null},null]}
+				""".formatted(" ".repeat(21))))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":[
+				{"field":"address_info.postal_code","reason":"공백일 수 없습니다."},
+				{"field":"amenity_infos[0].count","reason":"필수 입력 항목입니다."},
+				{"field":"amenity_infos[1]","reason":"필수 입력 항목입니다."},
+				{"field":"nick_name","reason":"공백일 수 없습니다."}]}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage()), true));
+	}
+
+	@Test
+	@DisplayName("쿼리 바인딩에 형 오류가 있으면 400(C004)과 형 오류 필드만 기대한 형 사유로 응답하고 검증 위반은 담지 않는다")
+	void answersQueryBindingFailuresWithTypeErrorsOnly() throws Exception {
+		mockMvc.perform(get("/test/errors/query").param("minPrice", HARMLESS_REJECTED_VALUE).param("maxPrice", "-1"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C004","message":"%s","data":[
+				{"field":"minPrice","reason":"정수여야 합니다."}]}}
+				""".formatted(ErrorType.INVALID_TYPE_VALUE.getMessage()), true));
+
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage()).contains("minPrice").doesNotContain(HARMLESS_REJECTED_VALUE);
+		});
+	}
+
+	@Test
+	@DisplayName("쿼리 바인딩의 검증 위반은 400(C001)과 쿼리 이름 그대로의 필드 목록으로 응답한다")
+	void answersQueryValidationFailuresWithParameterNames() throws Exception {
+		mockMvc.perform(get("/test/errors/query").param("minPrice", "5").param("maxPrice", "-1"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":[
+				{"field":"maxPrice","reason":"0 이상이어야 합니다."},
+				{"field":"validPriceRange","reason":"최대 가격은 최소 가격 이상이어야 합니다."}]}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage()), true));
 	}
 
 	@Test
@@ -279,12 +346,59 @@ class ApiControllerAdviceMvcTest {
 			.andExpect(jsonPath("$.error.code").value("C002"));
 	}
 
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("requestsMissingRequiredInputs")
+	@DisplayName("필수 쿼리·헤더·파트·쿠키가 빠지면 400(C001)과 그 이름 한 항목을 필수 입력 사유로 응답한다")
+	void namesMissingRequiredInputs(RequestBuilder request, String name) throws Exception {
+		mockMvc.perform(request)
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":[
+				{"field":"%s","reason":"필수 입력 항목입니다."}]}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage(), name), true));
+
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage()).contains(name);
+		});
+	}
+
+	static Stream<Arguments> requestsMissingRequiredInputs() {
+		return Stream.of(
+			Arguments.of(get("/test/errors/required-query"), "accommodationId"),
+			Arguments.of(post("/test/errors/required-header"), "Idempotency-Key"),
+			Arguments.of(multipart("/test/errors/required-part"), "images"),
+			Arguments.of(get("/test/errors/required-cookie"), "SESSION_ID"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("unreadableParameters")
+	@DisplayName("경로·쿼리 값을 그 형으로 읽지 못하면 400(C004)과 매개변수 이름·기대한 형 사유로 응답한다")
+	void namesUnreadableParameters(String uri, String name, String reason) throws Exception {
+		mockMvc.perform(get(URI.create(uri)))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C004","message":"%s","data":[
+				{"field":"%s","reason":"%s"}]}}
+				""".formatted(ErrorType.INVALID_TYPE_VALUE.getMessage(), name, reason), true));
+	}
+
+	static Stream<Arguments> unreadableParameters() {
+		return Stream.of(
+			Arguments.of("/test/errors/typed/abc", "id", "정수여야 합니다."),
+			Arguments.of("/test/errors/typed/9223372036854775808", "id", "정수여야 합니다."),
+			Arguments.of("/test/errors/uuid/not-a-uuid", "id", "UUID 형식이어야 합니다."),
+			Arguments.of("/test/errors/required-query?accommodationId=1.5", "accommodationId", "정수여야 합니다."),
+			Arguments.of("/test/errors/sorted?sortType=OLDEST", "sortType", "다음 중 하나여야 합니다: LATEST, RATING_DESC"));
+	}
+
 	@Test
 	@DisplayName("경로 값의 형 오류는 400(C004)으로 응답하고 로그에는 매개변수 이름과 기대 형만 남기고 거절 값은 남기지 않는다")
 	void logsTypeMismatchWithoutRejectedValue() throws Exception {
 		mockMvc.perform(get("/test/errors/typed/{id}", "x2probe\nFORGED-LINE"))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C004"));
+			.andExpect(jsonPath("$.error.code").value("C004"))
+			.andExpect(content().string(not(containsString("x2probe"))));
 
 		assertThat(logs.list).singleElement().satisfies(event -> {
 			assertThat(event.getLevel()).isEqualTo(Level.INFO);
@@ -297,12 +411,15 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"/test/errors/typed/{id}", "/test/errors/uuid/{id}"})
-	@DisplayName("공백만 있어 변환 뒤 사라진 숫자·UUID 경로 값은 500 대신 400(C004)으로 응답한다")
-	void rejectsPathVariablesMissingAfterConversion(String path) throws Exception {
+	@CsvSource({"/test/errors/typed/{id}, 정수여야 합니다.", "/test/errors/uuid/{id}, UUID 형식이어야 합니다."})
+	@DisplayName("공백만 있어 변환 뒤 사라진 숫자·UUID 경로 값은 500 대신 400(C004)과 매개변수 이름으로 응답한다")
+	void rejectsPathVariablesMissingAfterConversion(String path, String reason) throws Exception {
 		mockMvc.perform(get(path, " "))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C004"));
+			.andExpect(jsonPath("$.error.code").value("C004"))
+			.andExpect(jsonPath("$.error.data.length()").value(1))
+			.andExpect(jsonPath("$.error.data[0].field").value("id"))
+			.andExpect(jsonPath("$.error.data[0].reason").value(reason));
 
 		assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO);
 	}
@@ -378,6 +495,31 @@ class ApiControllerAdviceMvcTest {
 			@PathVariable
 			UUID id) {}
 
+		@GetMapping("/test/errors/required-query")
+		void requiredQuery(
+			@RequestParam
+			Long accommodationId) {}
+
+		@PostMapping("/test/errors/required-header")
+		void requiredHeader(
+			@RequestHeader("Idempotency-Key")
+			String idempotencyKey) {}
+
+		@PostMapping("/test/errors/required-part")
+		void requiredPart(
+			@RequestPart("images")
+			List<MultipartFile> images) {}
+
+		@GetMapping("/test/errors/required-cookie")
+		void requiredCookie(
+			@CookieValue("SESSION_ID")
+			String session) {}
+
+		@GetMapping("/test/errors/sorted")
+		void sorted(
+			@RequestParam
+			Sort sortType) {}
+
 		@GetMapping("/test/errors/undeclared/{id}")
 		void getWithUndeclaredPathVariable(
 			@PathVariable("other")
@@ -388,9 +530,58 @@ class ApiControllerAdviceMvcTest {
 			@Valid
 			@RequestBody
 			HarmlessValidationRequest request) {}
+
+		@PostMapping("/test/errors/validation/nested")
+		void nestedValidation(
+			@Valid
+			@RequestBody
+			NestedValidationRequest request) {}
+
+		@GetMapping("/test/errors/query")
+		void query(
+			@Valid
+			@ModelAttribute
+			QueryForm form) {}
 	}
 
 	private record HarmlessValidationRequest(
 		@Size(min = 32) String displayName) {
+	}
+
+	private record NestedValidationRequest(
+		@NotBlank @Size(max = 20) String nickName,
+		@Valid AddressInfo addressInfo,
+		List<@NotNull @Valid AmenityInfo> amenityInfos) {
+	}
+
+	private record AddressInfo(@NotBlank String postalCode) {
+	}
+
+	private record AmenityInfo(@NotNull Integer count) {
+	}
+
+	private enum Sort {
+		LATEST,
+		RATING_DESC
+	}
+
+	static class QueryForm {
+		@Min(0)
+		private Integer minPrice;
+		@Min(0)
+		private Integer maxPrice;
+
+		public void setMinPrice(Integer minPrice) {
+			this.minPrice = minPrice;
+		}
+
+		public void setMaxPrice(Integer maxPrice) {
+			this.maxPrice = maxPrice;
+		}
+
+		@AssertTrue(message = "최대 가격은 최소 가격 이상이어야 합니다.")
+		public boolean isValidPriceRange() {
+			return minPrice == null || maxPrice == null || minPrice <= maxPrice;
+		}
 	}
 }

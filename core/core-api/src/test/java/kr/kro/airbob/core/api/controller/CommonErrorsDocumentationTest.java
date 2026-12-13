@@ -193,15 +193,22 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			assertThat(List.of(cursor.sizeParam(), cursor.cursorParam(), cursor.defaultSize(), cursor.maxSize()))
 				.as("cursorParameters() 설명과 같은 커서 설정")
 				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
-			for (String size : List.of("0", "-1", String.valueOf(cursor.maxSize() + 1), "2147483648", "abc", "")) {
+			for (String size : List.of("0", "-1", String.valueOf(cursor.maxSize() + 1))) {
 				expectCoreError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
-					ErrorType.CURSOR_PAGE_SIZE_INVALID);
+					ErrorType.INVALID_INPUT_VALUE, cursor.sizeParam());
 			}
-			errors.add(toRow(ErrorType.CURSOR_PAGE_SIZE_INVALID,
-				cursor.sizeParam() + "가 1~" + cursor.maxSize() + "의 정수가 아님"));
+			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE,
+				cursor.sizeParam() + "가 1~" + cursor.maxSize() + " 범위 밖, error.data에 " + cursor.sizeParam()));
+			for (String size : List.of("2147483648", "abc", "1.5", "")) {
+				expectCoreError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
+					ErrorType.INVALID_TYPE_VALUE, cursor.sizeParam());
+			}
+			errors.add(toRow(ErrorType.INVALID_TYPE_VALUE,
+				cursor.sizeParam() + "가 정수가 아님(빈 값 포함), error.data에 " + cursor.sizeParam()));
 			expectCoreError(api.request().cookie(SESSION).param(cursor.cursorParam(), "not-a-cursor!"),
-				ErrorType.CURSOR_DECODING_ERROR);
-			errors.add(toRow(ErrorType.CURSOR_DECODING_ERROR, cursor.cursorParam() + "를 풀 수 없음"));
+				ErrorType.CURSOR_DECODING_ERROR, cursor.cursorParam());
+			errors.add(toRow(ErrorType.CURSOR_DECODING_ERROR,
+				cursor.cursorParam() + "를 풀 수 없음, error.data에 " + cursor.cursorParam()));
 		}
 		CommonErrors.write(DocumentedErrorsExtension.getSnippetsDirectory(), api.operation(), access.sentence,
 			errors);
@@ -269,11 +276,19 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	}
 
 	/**
-	 * 상태와 코드에 더해 MVC가 처리한 예외가 그 ErrorType의 CoreException인지까지 단언
+	 * 상태와 코드에 더해 MVC가 처리한 예외가 그 ErrorType의 CoreException인지와 error.data의 매개변수 이름까지 단언
 	 * 같은 코드를 내는 다른 원인(누락된 헤더·매개변수 등 스프링 MVC 예외)으로 대신 통과하지 않게 하려는 것
 	 */
-	private void expectCoreError(MockHttpServletRequestBuilder request, ErrorType errorType) throws Exception {
-		assertThat(expectError(request, errorType).getResolvedException())
+	private void expectCoreError(MockHttpServletRequestBuilder request, ErrorType errorType, String field)
+		throws Exception {
+		MvcResult result = mockMvc.perform(request)
+			.andExpect(status().is(errorType.getStatus().value()))
+			.andExpect(jsonPath("$.result").value(is("ERROR")))
+			.andExpect(jsonPath("$.error.code").value(is(errorType.getCode().name())))
+			.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+			.andExpect(jsonPath("$.error.data[0].field").value(is(field)))
+			.andReturn();
+		assertThat(result.getResolvedException())
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(errorType));
 	}

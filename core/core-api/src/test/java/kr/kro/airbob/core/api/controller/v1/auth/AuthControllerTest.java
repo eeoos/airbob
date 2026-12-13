@@ -106,13 +106,13 @@ class AuthControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("검증 오류는 비밀번호 값을 돌려주지 않고 사유를 제약 이름으로 가린다")
-		void masksPasswordInValidationErrors() throws Exception {
+		@DisplayName("비밀번호 검증 오류도 값을 돌려주지 않고 다른 필드와 같은 한국어 고정 사유로 답한다")
+		void answersPasswordErrorsWithFixedReason() throws Exception {
 			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"docs@example.invalid\",\"password\":\"   \"}"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.data[0].field").value(is("password")))
-				.andExpect(jsonPath("$.error.data[0].reason").value(is("NotBlank")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("공백일 수 없습니다.")))
 				.andExpect(jsonPath("$.error.data[0].value").doesNotExist());
 		}
 

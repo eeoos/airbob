@@ -26,6 +26,7 @@ import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.PropertyNamingStrategies;
@@ -59,42 +60,52 @@ class CursorArgumentResolverMvcTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"/cursor", "/review-cursor", "/campaign-cursor"})
-	@DisplayName("숫자가 아닌 페이지 크기는 400으로 응답한다")
-	void rejectsNonNumericPageSize(String path) throws Exception {
+	@CsvSource(value = {
+		"/cursor, abc", "/cursor, 1.5", "/cursor, ''", "/cursor, 2147483648",
+		"/review-cursor, abc", "/campaign-cursor, abc"
+	})
+	@DisplayName("정수가 아닌 페이지 크기는 400(C004)과 size 매개변수, 허용 범위를 담은 사유로 응답한다")
+	void rejectsNonNumericPageSize(String path, String size) throws Exception {
 		mockMvc.perform(get(path)
-			.param("size", "abc")
+			.param("size", size)
 			.accept(MediaType.APPLICATION_JSON))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.result").value("ERROR"))
-			.andExpect(jsonPath("$.error.code").value("C006"));
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C004","message":"%s","data":[
+				{"field":"size","reason":"1 이상 50 이하의 정수여야 합니다."}]}}
+				""".formatted(ErrorType.INVALID_TYPE_VALUE.getMessage()), true));
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"/cursor", "/review-cursor", "/campaign-cursor"})
-	@DisplayName("손상된 커서는 400으로 응답한다")
+	@DisplayName("손상된 커서는 400(C010)과 cursor 매개변수 한 항목으로 응답한다")
 	void rejectsMalformedCursor(String path) throws Exception {
 		mockMvc.perform(get(path)
 			.param("cursor", "%%%")
 			.accept(MediaType.APPLICATION_JSON))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.result").value("ERROR"))
-			.andExpect(jsonPath("$.error.code").value("C010"));
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C010","message":"%s","data":[
+				{"field":"cursor","reason":"이전 응답의 next_cursor 값이어야 합니다."}]}}
+				""".formatted(ErrorType.CURSOR_DECODING_ERROR.getMessage()), true));
 	}
 
 	@ParameterizedTest
 	@CsvSource({
-		"/cursor, 0", "/cursor, 51",
+		"/cursor, 0", "/cursor, 51", "/cursor, -1",
 		"/review-cursor, 0", "/review-cursor, 51",
 		"/campaign-cursor, 0", "/campaign-cursor, 51"
 	})
-	@DisplayName("허용 범위를 벗어난 페이지 크기는 400으로 응답한다")
+	@DisplayName("허용 범위를 벗어난 페이지 크기는 400(C001)과 size 매개변수, 허용 범위를 담은 사유로 응답한다")
 	void rejectsOutOfRangePageSize(String path, String size) throws Exception {
 		mockMvc.perform(get(path)
 			.param("size", size)
 			.accept(MediaType.APPLICATION_JSON))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C006"));
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":[
+				{"field":"size","reason":"1 이상 50 이하여야 합니다."}]}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage()), true));
 	}
 
 	@ParameterizedTest

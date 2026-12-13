@@ -102,6 +102,7 @@ include::{snippets}/accommodation-host/register-accommodation/error-codes.adoc[]
 * ``address_info``와 ``occupancy_policy_info``는 객체 전체를 바꾼다. 보내면 그 안의 필수 항목을 모두 채운다. 주소의 선택 항목(`state`, `district`, `detail`)을 생략하거나 ``null``로 보내면 비워지므로, 유지할 값도 함께 보낸다.
 * 주소를 보내면 서버가 좌표와 시간대를 계산한다. 예시 주소는 가상 주소이므로 실제 숙소 주소로 바꿔 보낸다.
 * ``amenity_infos``는 목록 전체를 바꾼다. ``[]``는 모두 삭제하고, 같은 코드는 대소문자를 맞춰 개수를 합치며, 개수 0인 항목은 저장하지 않는다.
+* 바뀐 뒤의 체크아웃 시간이 체크인 시간보다 늦으면 400(`C001`)이고 ``error.data``에 ``check_out_time`` 항목을 담는다. 같은 편의시설 개수의 합이 2147483647을 넘으면 ``amenity_infos`` 항목이다.
 * 미래 재고를 점유한 예약이 있으면 체크인·체크아웃 시간과 시간대를 바꿀 수 없다(400, `C001`).
 
 성공 응답의 ``data``는 ``null``이다. 바뀐 값은 <<accommodation-host-get-host-accommodation-detail>>에서 확인한다.
@@ -140,7 +141,9 @@ include::{snippets}/accommodation-host/update-accommodation/error-codes.adoc[]
 * 이름, 설명, 주소와 좌표, 1원 이상의 기본 요금, 숙소 유형, 시간대, 수용 인원 정책, 체크인·체크아웃 시간
 * 이미지 최소 1장
 
-빠진 정보는 400(`A009`)이고 ``error.data[0]``의 `field`·``reason``으로 어떤 항목인지 알려 준다. 이미지가 없으면 400(`A006`)이다.
+빠진 정보는 400(`A009`)이고 ``error.data``에 빠진 항목을 모두 담는다. ``field``는 수정 요청의 JSON 이름(``name``, ``description``, ``address_info``, ``base_price``, ``type``, ``occupancy_policy_info``, ``check_in_time``, ``check_out_time``)이고 목록은 ``field`` 오름차순이다.
+주소가 없거나 필수 항목이 빠졌거나 주소로 좌표·시간대를 확인할 수 없으면 ``address_info`` 한 항목이다. 체크인·체크아웃 시간은 빠진 쪽을 따로 담고, 체크아웃 시간이 체크인 시간보다 늦으면 ``check_out_time`` 항목이다.
+빠진 정보가 없을 때 이미지가 없으면 400(`A006`)이다.
 이미 게시된 숙소도 조건을 다시 검사한 뒤 200을 응답한다.
 
 .요청

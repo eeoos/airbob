@@ -2,6 +2,9 @@ package kr.kro.airbob.core.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.mock;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -28,11 +32,13 @@ import org.springframework.boot.webmvc.autoconfigure.error.ErrorMvcAutoConfigura
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.core.api.config.ContainerErrorReportCustomizer;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
 import kr.kro.airbob.core.domain.member.MemberService;
@@ -48,7 +54,10 @@ import tools.jackson.databind.ObjectMapper;
  * MockMvc는 Tomcat의 매개변수·multipart·쿠키 해석과 /error 전달을 거치지 않아 실제 서버로 확인
  * 잘못된 퍼센트 인코딩은 Java HTTP 클라이언트가 보내지 않아 소켓에 요청을 직접 씀
  */
-@SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "spring.output.ansi.enabled=never")
+// Tomcat은 처리기마다 같은 종류의 첫 해석 오류만 INFO로 남기고 다음부터 DEBUG로 낮춤
+// 처리기를 다시 쓰지 않게(processor-cache=0) 해 테스트 순서와 무관하게 첫 오류의 INFO 기록 경로를 탐
+@SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+	"spring.output.ansi.enabled=never", "server.tomcat.processor-cache=0"})
 @ActiveProfiles("test")
 @MockedServices
 @ExtendWith(OutputCaptureExtension.class)
@@ -134,6 +143,15 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("요청 대상에 허용 밖 문자가 있는 요청 줄 해석 오류는 요청 대상을 Tomcat 로그에 남기지 않는다")
+	void doesNotLogMalformedRequestTargets(CapturedOutput output) throws Exception {
+		RawResponse response = send("GET /api/v1/payments/" + SECRET + "{", "");
+
+		assertError(response, 400, "C004");
+		assertThat(output).doesNotContain(SECRET);
+	}
+
+	@Test
 	@DisplayName("형식이 틀린 Cookie 헤더의 값을 Tomcat 로그에 남기지 않는다")
 	void doesNotLogMalformedCookieValues(CapturedOutput output) throws Exception {
 		RawResponse response = send("GET /api/v1/common-codes/AMENITY_TYPE", "",
@@ -142,6 +160,80 @@ class InputParsingHttpTest extends ContextTest {
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(output).doesNotContain(SECRET);
 		then(commonCodeService).should().getCodes("AMENITY_TYPE");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"/api/v1/payments/%zz", "/api/v1/payments/%00", "/api/v1/payments/a%2Fb",
+		"/api/v1/payments/%", "/api/v1/pay{ments"})
+	@DisplayName("앱에 닿기 전 Tomcat이 거절한 경로 인코딩·요청 줄 오류도 HTML 대신 공통 봉투의 400(C004)으로 응답한다")
+	void answersMalformedPathWithEnvelope(String path) throws Exception {
+		RawResponse response = send("GET " + path, "");
+
+		assertError(response, 400, "C004");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+		assertThat(response.body()).doesNotContainIgnoringCase("tomcat").doesNotContain("<").doesNotContain("URI");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"헤더", "요청 줄"})
+	@DisplayName("요청 줄과 헤더를 합친 크기가 한도(8KB)를 넘으면 HTML 대신 공통 봉투의 400(C001)으로 응답한다")
+	void answersOversizedHeadersWithEnvelope(String part) throws Exception {
+		String padding = "a".repeat(9000);
+		RawResponse response = part.equals("헤더")
+			? send("GET /api/v1/common-codes/AMENITY_TYPE", "", "X-Padding: " + padding)
+			: send("GET /api/v1/common-codes/" + padding, "");
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+		then(commonCodeService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@CsvSource({"HTTP/2.5, 505", "HTTP/1.1, 501"})
+	@DisplayName("Tomcat이 요청 줄·전송 방식에서 거절한 5xx도 상태를 그대로 두고 공통 봉투의 C003으로 응답한다")
+	void answersContainerServerErrorsWithEnvelope(String version, int status) throws Exception {
+		String transferEncoding = status == 501 ? "Transfer-Encoding: gzip\r\n" : "";
+		RawResponse response = sendRaw("POST /api/v1/auth/login " + version + "\r\nHost: 127.0.0.1\r\n"
+			+ transferEncoding + "Connection: close\r\n\r\n");
+
+		assertError(response, status, "C003");
+		then(authService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("Tomcat이 막은 TRACE의 /error 응답은 Allow 헤더를 남긴 공통 봉투의 405(C002)다")
+	void answersTraceWithEnvelope() throws Exception {
+		RawResponse response = send("TRACE /api/v1/common-codes/AMENITY_TYPE", "");
+
+		assertError(response, 405, "C002");
+		assertThat(response.headers()).containsPattern("(?im)^Allow: .*GET");
+		then(commonCodeService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	@DisplayName("필터에서 새어 나온 예외의 /error 응답은 공통 봉투의 500(C003)이고 예외 문구·경로를 담지 않는다")
+	void answersFilterFailuresWithEnvelope() throws Exception {
+		// 세션 값은 읽히고 회원별 활성 키 확인이 실패하면 세션 필터 밖으로 예외가 나감(SessionReader)
+		ValueOperations<String, Object> sessionValues = mock(ValueOperations.class);
+		given(redis.opsForValue()).willReturn(sessionValues);
+		given(sessionValues.get(anyString())).willReturn(1L);
+		willThrow(new IllegalStateException(SECRET)).given(redis).hasKey(anyString());
+
+		RawResponse response = send("GET /api/v1/members/wishlists", "", "Cookie: SESSION_ID=x2-session");
+
+		assertError(response, 500, "C003");
+		assertThat(response.body()).doesNotContain(SECRET).doesNotContain("wishlists").doesNotContain("Exception");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"/WEB-INF/web.xml", "/error"})
+	@DisplayName("컨테이너가 404로 막은 경로와 오류 전달 없이 부른 /error는 공통 봉투의 404(R000)다")
+	void answersContainerNotFoundWithEnvelope(String path) throws Exception {
+		RawResponse response = send("GET " + path, "");
+
+		assertError(response, 404, "R000");
+		assertThat(response.body()).doesNotContain("WEB-INF").doesNotContain("timestamp");
 	}
 
 	private void assertError(RawResponse response, int status, String code) {
@@ -154,36 +246,40 @@ class InputParsingHttpTest extends ContextTest {
 
 	// HTTP/1.0으로 보내 청크 인코딩 없이 연결이 닫힐 때까지 응답을 읽음
 	private RawResponse send(String requestLine, String body, String... headers) throws IOException {
-		byte[] content = body.getBytes(StandardCharsets.UTF_8);
 		StringBuilder head = new StringBuilder(requestLine).append(" HTTP/1.0\r\n")
 			.append("Host: 127.0.0.1:").append(port).append("\r\n")
-			.append("Content-Length: ").append(content.length).append("\r\n");
+			.append("Content-Length: ").append(body.getBytes(StandardCharsets.UTF_8).length).append("\r\n");
 		for (String header : headers) {
 			head.append(header).append("\r\n");
 		}
 		head.append("\r\n");
+		return sendRaw(head + body);
+	}
+
+	// 요청 줄과 헤더를 그대로 써 연결이 닫힐 때까지 응답을 읽음
+	private RawResponse sendRaw(String request) throws IOException {
 		try (Socket socket = new Socket("127.0.0.1", port)) {
 			socket.setSoTimeout(5000);
 			OutputStream out = socket.getOutputStream();
-			out.write(head.toString().getBytes(StandardCharsets.UTF_8));
-			out.write(content);
+			out.write(request.getBytes(StandardCharsets.UTF_8));
 			out.flush();
 			return RawResponse.from(new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
 		}
 	}
 
-	private record RawResponse(int status, String contentType, String body) {
+	private record RawResponse(int status, String headers, String contentType, String body) {
 
 		static RawResponse from(String response) {
 			int headerEnd = response.indexOf("\r\n\r\n");
-			String[] headerLines = response.substring(0, headerEnd).split("\r\n");
+			String headers = response.substring(0, headerEnd);
+			String[] headerLines = headers.split("\r\n");
 			String contentType = "";
 			for (String line : headerLines) {
 				if (line.regionMatches(true, 0, "Content-Type:", 0, "Content-Type:".length())) {
 					contentType = line.substring("Content-Type:".length()).trim();
 				}
 			}
-			return new RawResponse(Integer.parseInt(headerLines[0].split(" ")[1]), contentType,
+			return new RawResponse(Integer.parseInt(headerLines[0].split(" ")[1]), headers, contentType,
 				response.substring(headerEnd + 4));
 		}
 	}
@@ -191,6 +287,6 @@ class InputParsingHttpTest extends ContextTest {
 	@Configuration(proxyBeanMethods = false)
 	@ImportAutoConfiguration({TomcatServletWebServerAutoConfiguration.class, DispatcherServletAutoConfiguration.class,
 		MultipartAutoConfiguration.class, ErrorMvcAutoConfiguration.class})
-	@Import(ControllerTestApplication.class)
+	@Import({ControllerTestApplication.class, ApiErrorController.class, ContainerErrorReportCustomizer.class})
 	static class Application {}
 }

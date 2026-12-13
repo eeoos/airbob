@@ -23,11 +23,11 @@ public class AccommodationRequestDto {
 
 	@Builder
 	public record Update(
-		@Size(min = 1, max = 50, message = "이름은 1~50자여야 합니다.") @NotBlankWhenPresent(message = "이름은 공백만으로 구성할 수 없습니다.") String name,
+		@Size(min = 1, max = 50) @NotBlankWhenPresent String name,
 
-		@Size(min = 1, max = 5000, message = "설명은 1~5000자여야 합니다.") @NotBlankWhenPresent(message = "설명은 공백만으로 구성할 수 없습니다.") String description,
+		@Size(min = 1, max = 5000) @NotBlankWhenPresent String description,
 
-		@Positive(message = "기본 가격은 1 이상이어야 합니다.") Long basePrice,
+		@Positive Long basePrice,
 
 		@Pattern(regexp = "KRW", message = "현재 지원하는 통화는 KRW입니다.") String currency,
 

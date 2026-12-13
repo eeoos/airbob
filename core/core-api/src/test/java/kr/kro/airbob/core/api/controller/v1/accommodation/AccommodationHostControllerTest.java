@@ -137,6 +137,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 			Stream<Arguments> simple = Stream.of(
 				Arguments.of("공백만 있는 이름", "{\"name\":\"   \"}"),
 				Arguments.of("전각 공백만 있는 이름", "{\"name\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
+				Arguments.of("NEL(U+0085)만 있는 이름", "{\"name\":\"\u0085\"}"),
 				Arguments.of("51자 이름", "{\"name\":\"" + "이".repeat(51) + "\"}"),
 				Arguments.of("공백만 있는 설명", "{\"description\":\" \\n \\t \"}"),
 				Arguments.of("유니코드 공백만 있는 설명", "{\"description\":\"\u00A0\u2003\"}"),
@@ -346,17 +347,20 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("게시에 필요한 정보가 없으면 400(A009)과 빠진 항목 이름·이유를 error.data로 응답한다")
+		@DisplayName("게시에 필요한 정보가 없으면 400(A009)과 빠진 항목 모두의 JSON 이름·이유를 error.data로 응답한다")
 		void rejectsMissingPublishingField() throws Exception {
 			willThrow(new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED,
-				List.of(new ErrorField("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다."))))
+				List.of(new ErrorField("address_info", "우편번호·국가·도시·도로명을 모두 입력해야 합니다."),
+					new ErrorField("check_in_time", "필수 입력 항목입니다."))))
 				.given(accommodationCommandService).publishAccommodation(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(PUBLISH, 101).cookie(SESSION))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("addressInfo")))
-				.andExpect(jsonPath("$.error.data[0].reason").value(is("주소 정보(세부 항목 포함)가 누락되었습니다."))),
+				.andExpect(jsonPath("$.error.data.length()").value(is(2)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("address_info")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("우편번호·국가·도시·도로명을 모두 입력해야 합니다.")))
+				.andExpect(jsonPath("$.error.data[1].field").value(is("check_in_time"))),
 				ErrorType.PUBLISHING_VALIDATION_FAILED,
-				"이름·설명·주소와 좌표·1원 이상 요금·유형·시간대·인원 정책·체크인/체크아웃 시간 중 빠지거나 맞지 않는 것이 있음, error.data[0]의 field·reason으로 확인");
+				"이름·설명·주소(좌표·시간대 포함)·1원 이상 요금·유형·인원 정책·체크인·체크아웃 시간 중 빠지거나 맞지 않는 것이 있음, error.data에 그 항목 모두(수정 요청의 JSON 이름)");
 		}
 
 		@ParameterizedTest(name = "{2}")

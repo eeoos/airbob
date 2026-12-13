@@ -4,10 +4,13 @@ import java.time.Clock;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.AbstractMap;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
@@ -27,6 +30,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AccommodationValidator {
 
+	private static final String ADDRESS_INCOMPLETE_REASON = "우편번호·국가·도시·도로명을 모두 입력해야 합니다.";
+	private static final String LOCATION_UNRESOLVED_REASON = "주소로 위치와 시간대를 확인할 수 없어 주소를 다시 입력해야 합니다.";
+	private static final String CHECK_OUT_AFTER_CHECK_IN_REASON = "체크인 시간보다 늦을 수 없습니다.";
+	private static final String AMENITY_COUNT_OVERFLOW_REASON = "같은 편의시설 개수의 합이 " + Integer.MAX_VALUE
+		+ " 이하여야 합니다.";
+
 	private final CommonCodeReader commonCodeReader;
 	private final AccommodationReservationReader reservationReader;
 	private final AccommodationImageRepository accommodationImageRepository;
@@ -43,7 +52,10 @@ public class AccommodationValidator {
 		}
 	}
 
-	/** 바뀐 뒤의 체크아웃 시간이 체크인 시간보다 늦지 않은지. */
+	/**
+	 * 바뀐 뒤의 체크아웃 시간이 체크인 시간보다 늦지 않은지
+	 * 늦으면 400(C001)과 check_out_time 항목
+	 */
 	public void validateTurnoverTimes(Accommodation accommodation, AccommodationPatch patch) {
 		if (patch.checkInTime() == null && patch.checkOutTime() == null) {
 			return;
@@ -53,13 +65,15 @@ public class AccommodationValidator {
 		LocalTime checkOutTime = patch.checkOutTime() != null
 			? patch.checkOutTime() : accommodation.getCheckOutTime();
 		if (checkInTime != null && checkOutTime != null && checkOutTime.isAfter(checkInTime)) {
-			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE,
+				List.of(new ErrorField("check_out_time", CHECK_OUT_AFTER_CHECK_IN_REASON)));
 		}
 	}
 
 	/**
 	 * 편의시설 코드별 개수
 	 * 0개 항목은 빼고 코드를 대문자로 맞춰 개수를 합산, 목록이 null이면 null(유지)
+	 * 합이 정수 범위를 넘으면 400(C001)과 amenity_infos 항목
 	 * 알 수 없는 코드면 ACCOMMODATION_INVALID_AMENITY
 	 */
 	public Map<String, Integer> countAmenities(List<NewAmenity> amenities) {
@@ -107,56 +121,48 @@ public class AccommodationValidator {
 		}
 	}
 
-	/** 게시에 필요한 항목(이름, 설명, 주소·좌표, 가격, 유형, 시간대, 인원 정책, 체크인·체크아웃, 이미지 1개 이상)이 모두 있는지. */
+	/**
+	 * 게시에 필요한 항목(이름, 설명, 주소·좌표·시간대, 가격, 유형, 인원 정책, 체크인·체크아웃, 이미지 1개 이상)이 모두 있는지
+	 * 빠진 항목은 모두 모아 400(A009), field는 수정 요청의 JSON 이름, 목록은 field 오름차순
+	 * 주소에서 계산되는 좌표·시간대 문제는 address_info 한 항목
+	 * 빠진 항목이 없을 때만 이미지 수를 보고 400(A006)
+	 */
 	public void validateForPublishing(Accommodation accommodation) {
+		List<ErrorField> missing = new ArrayList<>();
 		if (accommodation.getName() == null || accommodation.getName().isBlank()) {
-			throw createPublishingFieldError("name");
+			missing.add(ErrorField.ofMissing("name"));
 		}
 		if (accommodation.getDescription() == null || accommodation.getDescription().isBlank()) {
-			throw createPublishingFieldError("description");
+			missing.add(ErrorField.ofMissing("description"));
 		}
-
-		Address address = accommodation.getAddress();
-		if (address == null
-			|| address.getCountry() == null
-			|| address.getCity() == null
-			|| address.getStreet() == null
-			|| address.getPostalCode() == null
-			|| address.getLatitude() == null
-			|| address.getLongitude() == null) {
-			throw createPublishingFieldError("addressInfo", "주소 정보(세부 항목 포함)가 누락되었습니다.");
-		}
-
-		if (accommodation.getBasePrice() == null || accommodation.getBasePrice() < 1) {
-			throw createPublishingFieldError("basePrice", "기본 가격은 1원 이상이어야 합니다.");
+		findAddressProblem(accommodation)
+			.ifPresent(reason -> missing.add(new ErrorField("address_info", reason)));
+		if (accommodation.getBasePrice() == null) {
+			missing.add(ErrorField.ofMissing("base_price"));
+		} else if (accommodation.getBasePrice() < 1) {
+			missing.add(ErrorField.ofAtLeast("base_price", 1));
 		}
 		if (accommodation.getType() == null) {
-			throw createPublishingFieldError("type");
+			missing.add(ErrorField.ofMissing("type"));
 		}
-
-		String timeZoneId = accommodation.getTimeZoneId();
-		if (timeZoneId == null || timeZoneId.isBlank()) {
-			throw createPublishingFieldError("timeZoneId");
-		}
-		if (!ZoneId.getAvailableZoneIds().contains(timeZoneId)) {
-			throw createPublishingFieldError("timeZoneId", "유효한 IANA 시간대 식별자가 필요합니다.");
-		}
-
 		OccupancyPolicy policy = accommodation.getOccupancyPolicy();
 		if (policy == null || policy.getMaxOccupancy() == null
 			|| policy.getInfantOccupancy() == null
 			|| policy.getPetOccupancy() == null) {
-			throw createPublishingFieldError(
-				"occupancyPolicyInfo", "수용 인원 정책(세부 항목 포함)이 누락되었습니다.");
+			missing.add(ErrorField.ofMissing("occupancy_policy_info"));
 		}
-
-		if (accommodation.getCheckInTime() == null || accommodation.getCheckOutTime() == null) {
-			throw createPublishingFieldError(
-				"checkInTime/checkOutTime", "체크인/체크아웃 시간은 필수입니다.");
+		if (accommodation.getCheckInTime() == null) {
+			missing.add(ErrorField.ofMissing("check_in_time"));
 		}
-		if (accommodation.getCheckOutTime().isAfter(accommodation.getCheckInTime())) {
-			throw createPublishingFieldError(
-				"checkInTime/checkOutTime", "체크아웃 시간은 체크인 시간보다 늦을 수 없습니다.");
+		if (accommodation.getCheckOutTime() == null) {
+			missing.add(ErrorField.ofMissing("check_out_time"));
+		} else if (accommodation.getCheckInTime() != null
+			&& accommodation.getCheckOutTime().isAfter(accommodation.getCheckInTime())) {
+			missing.add(new ErrorField("check_out_time", CHECK_OUT_AFTER_CHECK_IN_REASON));
+		}
+		if (!missing.isEmpty()) {
+			missing.sort(Comparator.comparing(ErrorField::field));
+			throw new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED, List.copyOf(missing));
 		}
 
 		long imageCount = accommodationImageRepository.countByAccommodationId(accommodation.getId());
@@ -166,20 +172,32 @@ public class AccommodationValidator {
 		}
 	}
 
-	private static CoreException createPublishingFieldError(String field) {
-		return createPublishingFieldError(field, field + "은(는) 필수 입력 항목입니다.");
-	}
-
-	// 게시 필드 누락(A009)은 어느 필드인지와 사유를 입력 검증 오류와 같은 목록 모양의 data로 넘김
-	private static CoreException createPublishingFieldError(String field, String reason) {
-		return new CoreException(ErrorType.PUBLISHING_VALIDATION_FAILED, List.of(new ErrorField(field, reason)));
+	// 주소 필수 부분이 빠졌는지, 있으면 주소에서 계산한 좌표·시간대(IANA 지역 식별자)가 있는지
+	private static Optional<String> findAddressProblem(Accommodation accommodation) {
+		Address address = accommodation.getAddress();
+		if (address == null
+			|| address.getCountry() == null
+			|| address.getCity() == null
+			|| address.getStreet() == null
+			|| address.getPostalCode() == null) {
+			return Optional.of(ADDRESS_INCOMPLETE_REASON);
+		}
+		String timeZoneId = accommodation.getTimeZoneId();
+		if (address.getLatitude() == null
+			|| address.getLongitude() == null
+			|| timeZoneId == null
+			|| !ZoneId.getAvailableZoneIds().contains(timeZoneId)) {
+			return Optional.of(LOCATION_UNRESOLVED_REASON);
+		}
+		return Optional.empty();
 	}
 
 	private int sumAmenityCounts(int first, int second) {
 		try {
 			return Math.addExact(first, second);
 		} catch (ArithmeticException exception) {
-			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE,
+				List.of(new ErrorField("amenity_infos", AMENITY_COUNT_OVERFLOW_REASON)));
 		}
 	}
 }
