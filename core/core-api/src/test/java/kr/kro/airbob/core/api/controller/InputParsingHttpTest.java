@@ -92,6 +92,13 @@ class InputParsingHttpTest extends ContextTest {
 		then(authService).shouldHaveNoInteractions();
 	}
 
+	@Test
+	@DisplayName("깨진 폼 본문의 PATCH도 인증 전에 해석하지 않아 세션이 없으면 401(M004)로 응답한다")
+	void doesNotParseFormBodiesBeforeAuthentication() throws Exception {
+		assertError(send("PATCH /api/v1/reviews/abc", "a=%zz", "Content-Type: application/x-www-form-urlencoded"), 401,
+			"M004");
+	}
+
 	private void assertError(RawResponse response, int status, String code) {
 		assertThat(response.status()).as(response.body()).isEqualTo(status);
 		assertThat(response.contentType()).as(response.body()).startsWith("application/json");
