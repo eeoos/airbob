@@ -182,14 +182,19 @@ class OciDeploymentContractTest {
 			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 		// nginx 오류 상태 → 응답 상태와 ErrorType, 494(헤더 크기 초과)는 400으로 답함
 		// 405만 named location, 나머지는 내부 URI 위치
-		Map<Integer, Map.Entry<Integer, ErrorType>> errorPages = Map.of(
-			400, Map.entry(400, ErrorType.INVALID_TYPE_VALUE),
-			494, Map.entry(400, ErrorType.INVALID_INPUT_VALUE),
-			404, Map.entry(404, ErrorType.RESOURCE_NOT_FOUND),
-			413, Map.entry(413, ErrorType.UPLOAD_SIZE_EXCEEDED),
-			414, Map.entry(414, ErrorType.INVALID_INPUT_VALUE),
-			501, Map.entry(501, ErrorType.INTERNAL_SERVER_ERROR),
-			505, Map.entry(505, ErrorType.INTERNAL_SERVER_ERROR));
+		// nginx가 스스로 만든 5xx(앱이 내려간 502, 읽기 시간 초과 504 등)도 C003, 앱이 보낸 5xx는 그대로 통과
+		Map<Integer, Map.Entry<Integer, ErrorType>> errorPages = Map.ofEntries(
+			Map.entry(400, Map.entry(400, ErrorType.INVALID_TYPE_VALUE)),
+			Map.entry(494, Map.entry(400, ErrorType.INVALID_INPUT_VALUE)),
+			Map.entry(404, Map.entry(404, ErrorType.RESOURCE_NOT_FOUND)),
+			Map.entry(413, Map.entry(413, ErrorType.UPLOAD_SIZE_EXCEEDED)),
+			Map.entry(414, Map.entry(414, ErrorType.INVALID_INPUT_VALUE)),
+			Map.entry(500, Map.entry(500, ErrorType.INTERNAL_SERVER_ERROR)),
+			Map.entry(501, Map.entry(501, ErrorType.INTERNAL_SERVER_ERROR)),
+			Map.entry(502, Map.entry(502, ErrorType.INTERNAL_SERVER_ERROR)),
+			Map.entry(503, Map.entry(503, ErrorType.INTERNAL_SERVER_ERROR)),
+			Map.entry(504, Map.entry(504, ErrorType.INTERNAL_SERVER_ERROR)),
+			Map.entry(505, Map.entry(505, ErrorType.INTERNAL_SERVER_ERROR)));
 
 		assertThat(errorPages).allSatisfy((nginxStatus, response) -> {
 			String uri = "/__errors/" + nginxStatus + ".json";
