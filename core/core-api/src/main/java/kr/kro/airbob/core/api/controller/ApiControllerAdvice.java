@@ -81,11 +81,13 @@ public class ApiControllerAdvice {
 			.body(ApiResponse.error(error));
 	}
 
+	// 거절 값은 로그에서 제외
+	// 디코딩한 값의 줄바꿈이 가짜 로그 줄을 만들 수 있음
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMethodArgumentTypeMismatchException(
 		MethodArgumentTypeMismatchException e) {
-		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}' but value was '{}'",
-			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A", e.getValue());
+		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}'",
+			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A");
 
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
 			ErrorType.INVALID_TYPE_VALUE.getStatus());

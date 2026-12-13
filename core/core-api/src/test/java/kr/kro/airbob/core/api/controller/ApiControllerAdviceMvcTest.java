@@ -25,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -250,6 +251,23 @@ class ApiControllerAdviceMvcTest {
 			.andExpect(status().isNotAcceptable());
 	}
 
+	@Test
+	@DisplayName("경로 값의 형 오류는 400(C004)으로 응답하고 로그에는 매개변수 이름과 기대 형만 남기고 거절 값은 남기지 않는다")
+	void logsTypeMismatchWithoutRejectedValue() throws Exception {
+		mockMvc.perform(get("/test/errors/typed/{id}", "x2probe\nFORGED-LINE"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value("C004"));
+
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage())
+				.contains("'id'")
+				.contains("'Long'")
+				.doesNotContain("x2probe")
+				.doesNotContain("FORGED-LINE");
+		});
+	}
+
 	@RestController
 	private static final class FailureController {
 		@GetMapping("/test/errors/success")
@@ -302,6 +320,11 @@ class ApiControllerAdviceMvcTest {
 		void reservationConflict() {
 			throw new CoreException(ErrorType.RESERVATION_CONFLICT);
 		}
+
+		@GetMapping("/test/errors/typed/{id}")
+		void typed(
+			@PathVariable
+			Long id) {}
 
 		@PostMapping("/test/errors/validation/ordinary")
 		void ordinaryValidation(
