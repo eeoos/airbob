@@ -2,7 +2,7 @@
 
 요청 경로는 `/api/v1`로 시작한다. 요청·응답 JSON 필드는 `snake_case`이며, URL의 쿼리와 경로 변수 이름은 [API 문서](https://api.airbob.cloud/docs/index.html)에 적힌 이름 그대로 사용한다. 예를 들어 검색의 `minPrice`, 리뷰의 `sortType`, 예약 목록의 `filterType`은 JSON 필드 이름 규칙으로 바꾸지 않는다.
 
-JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. 본문이 필요 없는 API에는 임의의 JSON을 추가하지 않는다. 응답 형식은 `application/json`이며, `Accept`를 지정한다면 이 형식을 허용해야 한다.
+JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. 본문이 필요 없는 API에는 임의의 JSON을 추가하지 않는다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다. 예외로, 요청 본문이 웹서버 한도(이미지 업로드 두 경로 21MiB, 그 밖의 API 2MiB)를 넘으면 앱에 닿기 전에 웹서버가 JSON이 아닌 HTML 413으로 거절한다.
 
 ## 인증과 권한
 
@@ -138,7 +138,7 @@ JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다
 
 동일 오류 상태에서도 코드는 여러 개일 수 있다. 각 API 명세의 오류 예시에서 주요 코드를 확인한다. 결제 요청의 네트워크 오류나 202를 결제 실패로 단정하지 않는다.
 
-405는 명세에 없는 메서드로 호출했을 때의 공통 오류다. 로그인 필수 경로는 인증 검사가 먼저 적용되어 유효한 세션이 없으면 401을 받을 수 있다. 관리자 경로(`/api/v1/admin/**`)는 활성 ADMIN이 아니면 405나 413(큰 본문)보다 403/M006이 먼저다. 허용된 프런트엔드 출처에서는 응답의 `Location`과 `Retry-After` 헤더를 JavaScript로 읽을 수 있다. `Retry-After`는 이를 명시한 오류에만 제공하며 모든 503 응답에 포함되는 것은 아니다.
+405는 명세에 없는 메서드로 호출했을 때의 공통 오류다. 로그인 필수 경로는 인증 검사가 먼저 적용되어 유효한 세션이 없으면 401을 받을 수 있다. 관리자 경로(`/api/v1/admin/**`)는 활성 ADMIN이 아니면 405나 413(큰 본문)보다 403/M006이 먼저다. 이 순서는 앱에 닿은 요청에 대한 것이고, 본문이 웹서버 한도(2MiB)를 넘으면 권한과 관계없이 웹서버가 먼저 HTML 413으로 거절한다. 허용된 프런트엔드 출처에서는 응답의 `Location`과 `Retry-After` 헤더를 JavaScript로 읽을 수 있다. `Retry-After`는 이를 명시한 오류에만 제공하며 모든 503 응답에 포함되는 것은 아니다.
 
 ## 커서 조회
 

@@ -41,9 +41,7 @@ public class S3ImageUploader {
 	public String upload(MultipartFile multipartFile, String dirName) throws IOException {
 		requireWriteEnabled();
 
-		String originalFilename = multipartFile.getOriginalFilename();
-		String ext = originalFilename.substring(originalFilename.lastIndexOf(".") + 1);
-		String s3FileName = dirName + "/" + UUID.randomUUID() + "." + ext;
+		String s3FileName = dirName + "/" + UUID.randomUUID() + "." + resolveExtension(multipartFile.getContentType());
 
 		try {
 			s3StorageClient.upload(s3FileName, multipartFile.getInputStream(), multipartFile.getContentType(),
@@ -71,6 +69,18 @@ public class S3ImageUploader {
 		} catch (Exception e) {
 			log.error("s3 파일 삭제 실패: {}", fileUrl, e);
 		}
+	}
+
+	// 저장 확장자는 서비스가 검증한 Content-Type(JPEG·PNG)에서 결정
+	// 원래 파일 이름은 길이·문자 제한이 없어 키와 image_url(255자)에 넣지 않음
+	private static String resolveExtension(String contentType) {
+		if ("image/jpeg".equals(contentType)) {
+			return "jpg";
+		}
+		if ("image/png".equals(contentType)) {
+			return "png";
+		}
+		throw new IllegalArgumentException("Unsupported image content type");
 	}
 
 	private void requireWriteEnabled() {

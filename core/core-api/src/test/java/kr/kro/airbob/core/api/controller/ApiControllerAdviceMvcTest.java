@@ -11,23 +11,32 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -65,6 +74,32 @@ class ApiControllerAdviceMvcTest {
 	@AfterEach
 	void stopCapturingLogs() {
 		adviceLogger.detachAppender(logs);
+	}
+
+	@Test
+	@DisplayName("없는 자원 404 로그는 결제 키 같은 값이 섞일 수 있는 경로를 남기지 않는다")
+	void omitsPathInNoResourceLog() {
+		String paymentKey = "tk_x2_secret_payment_key";
+
+		ResponseEntity<ApiResponse<?>> response = new ApiControllerAdvice().handleNoResourceFoundException(
+			new NoResourceFoundException(HttpMethod.GET, "/api/v1/payments%3Bv=1/" + paymentKey + "/",
+				"api/v1/payments;v=1/" + paymentKey));
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.isEqualTo("No Resource Found");
+	}
+
+	@Test
+	@DisplayName("매핑이 없는 요청의 404 로그도 경로를 남기지 않는다")
+	void omitsPathInNoHandlerLogThroughMvc() throws Exception {
+		String paymentKey = "tk_x2_secret_payment_key";
+
+		mockMvc.perform(get(URI.create("/api/v1/%70ayments/" + paymentKey + "/")))
+			.andExpect(status().isNotFound());
+
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.isEqualTo("No Handler Found: method=GET");
 	}
 
 	@Test
@@ -245,9 +280,39 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	void unsupportedResponseMediaTypeReturns406() throws Exception {
-		mockMvc.perform(get("/test/errors/success").accept(MediaType.TEXT_PLAIN))
-			.andExpect(status().isNotAcceptable());
+	@DisplayName("경로 값의 형 오류는 400(C004)으로 응답하고 로그에는 매개변수 이름과 기대 형만 남기고 거절 값은 남기지 않는다")
+	void logsTypeMismatchWithoutRejectedValue() throws Exception {
+		mockMvc.perform(get("/test/errors/typed/{id}", "x2probe\nFORGED-LINE"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value("C004"));
+
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage())
+				.contains("'id'")
+				.contains("'Long'")
+				.doesNotContain("x2probe")
+				.doesNotContain("FORGED-LINE");
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"/test/errors/typed/{id}", "/test/errors/uuid/{id}"})
+	@DisplayName("공백만 있어 변환 뒤 사라진 숫자·UUID 경로 값은 500 대신 400(C004)으로 응답한다")
+	void rejectsPathVariablesMissingAfterConversion(String path) throws Exception {
+		mockMvc.perform(get(path, " "))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value("C004"));
+
+		assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO);
+	}
+
+	@Test
+	@DisplayName("매핑에 없는 경로 변수 이름은 매핑 결함이라 500(C003)으로 응답한다")
+	void keepsUndeclaredPathVariablesAsServerErrors() throws Exception {
+		mockMvc.perform(get("/test/errors/undeclared/1"))
+			.andExpect(status().isInternalServerError())
+			.andExpect(jsonPath("$.error.code").value("C003"));
 	}
 
 	@RestController
@@ -302,6 +367,21 @@ class ApiControllerAdviceMvcTest {
 		void reservationConflict() {
 			throw new CoreException(ErrorType.RESERVATION_CONFLICT);
 		}
+
+		@GetMapping("/test/errors/typed/{id}")
+		void getByLongId(
+			@PathVariable
+			Long id) {}
+
+		@GetMapping("/test/errors/uuid/{id}")
+		void getByUuid(
+			@PathVariable
+			UUID id) {}
+
+		@GetMapping("/test/errors/undeclared/{id}")
+		void getWithUndeclaredPathVariable(
+			@PathVariable("other")
+			Long other) {}
 
 		@PostMapping("/test/errors/validation/ordinary")
 		void ordinaryValidation(

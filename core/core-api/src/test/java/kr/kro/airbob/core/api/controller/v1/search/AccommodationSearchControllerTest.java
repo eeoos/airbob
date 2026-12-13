@@ -37,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.restdocs.payload.JsonFieldType;
@@ -251,6 +252,48 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 			"음수 가격·인원, 최소 가격 > 최대 가격, 날짜 한쪽만 있음·체크아웃이 체크인 이후가 아님, 지도 좌표 일부만 있음·범위 밖·유한하지 않음·위쪽 위도 < 아래쪽 위도, 숫자·날짜 해석 실패");
 
 		then(accommodationSearchService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest(name = "Accept-Language {0}: {1}~{2}")
+	@CsvSource({"en-US, 1/2/27, 1/3/27", "de-DE, 02.01.27, 03.01.27"})
+	@DisplayName("검색 날짜는 요청 지역과 관계없이 YYYY-MM-DD만 받고 지역의 짧은 날짜 형식은 400(C001)으로 거절한다")
+	void rejectsLocalizedShortDates(String languageTag, String checkIn, String checkOut) throws Exception {
+		given(accommodationSearchService.getSearchResults(any(), any(), any())).willReturn(emptyPage());
+
+		mockMvc.perform(get(SEARCH).header("Accept-Language", languageTag).param("checkIn", checkIn)
+			.param("checkOut", checkOut))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value(is("C001")));
+
+		then(accommodationSearchService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"amenityTypes[300]", "accommodationTypes[300]", "amenityTypes[0]"})
+	@DisplayName("목록 조건의 인덱스 표기 쿼리 이름은 500 없이 무시하고 선언한 쿼리 이름만 검색 조건으로 받는다")
+	void ignoresIndexedListQueryNames(String name) throws Exception {
+		given(accommodationSearchService.getSearchResults(any(), any(), any())).willReturn(emptyPage());
+
+		mockMvc.perform(get(SEARCH).param(name, "WIFI")).andExpect(status().isOk());
+
+		then(accommodationSearchService).should().getSearchResults(noCondition(), PageRequest.of(0, PAGE_SIZE), null);
+	}
+
+	@Test
+	@DisplayName("검색 조건은 쿼리로만 받고 같은 이름의 HTTP 헤더는 검색 조건으로 쓰지 않는다")
+	void ignoresSearchConditionsInHeaders() throws Exception {
+		given(accommodationSearchService.getSearchResults(any(), any(), any())).willReturn(emptyPage());
+
+		mockMvc.perform(get(SEARCH).header("destination", "Seoul").header("minPrice", "100")
+			.header("adultOccupancy", "2").header("amenityTypes", "WIFI").header("topLeftLat", "38")
+			.header("topLeftLng", "126").header("bottomRightLat", "37").header("bottomRightLng", "128"))
+			.andExpect(status().isOk());
+
+		then(accommodationSearchService).should().getSearchResults(noCondition(), PageRequest.of(0, PAGE_SIZE), null);
+	}
+
+	private static AccommodationSearchCondition noCondition() {
+		return new AccommodationSearchCondition(null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	@Test

@@ -12,9 +12,13 @@ import static org.mockito.Mockito.never;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockMultipartFile;
@@ -45,6 +49,41 @@ class S3ImageUploaderTest {
 		assertThat(url).isEqualTo(CLOUDFRONT + "/" + key.getValue());
 	}
 
+	@ParameterizedTest(name = "{0} 이름의 {1} → .{2}")
+	@MethodSource("fileNamesAndContentTypes")
+	@DisplayName("저장 키의 확장자는 원래 파일 이름과 관계없이 검증한 Content-Type에서 정한다")
+	void takesTheKeyExtensionFromTheContentType(String fileName, String contentType, String extension)
+		throws Exception {
+		MockMultipartFile file = new MockMultipartFile("images", fileName, contentType, new byte[] {1, 2, 3});
+
+		String url = uploader.upload(file, "reviews/7");
+
+		ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+		then(s3StorageClient).should().upload(key.capture(), any(InputStream.class), eq(contentType), eq(3L));
+		assertThat(key.getValue()).matches("reviews/7/[0-9a-f-]{36}\\." + extension);
+		assertThat(url).isEqualTo(CLOUDFRONT + "/" + key.getValue());
+	}
+
+	static Stream<Arguments> fileNamesAndContentTypes() {
+		return Stream.of(
+			Arguments.of("photo.jpeg", "image/jpeg", "jpg"),
+			Arguments.of("photo.PNG", "image/jpeg", "jpg"),
+			Arguments.of("a." + "x".repeat(200), "image/png", "png"),
+			Arguments.of("x.png?a=b", "image/png", "png"),
+			Arguments.of("no-extension", "image/png", "png"),
+			Arguments.of(null, "image/jpeg", "jpg"));
+	}
+
+	@Test
+	@DisplayName("검증하지 않은 Content-Type이면 저장하지 않고 IllegalArgumentException으로 거절한다")
+	void rejectsUnvalidatedContentTypes() {
+		MockMultipartFile file = new MockMultipartFile("images", "photo.gif", "image/gif", new byte[] {1});
+
+		assertThatThrownBy(() -> uploader.upload(file, "reviews/7"))
+			.isInstanceOf(IllegalArgumentException.class);
+		then(s3StorageClient).shouldHaveNoInteractions();
+	}
+
 	@Test
 	void deleteTurnsACloudFrontUrlIntoItsKey() {
 		uploader.delete(CLOUDFRONT + "/reviews/7/abc.png");
@@ -71,7 +110,7 @@ class S3ImageUploaderTest {
 	void reportsTheKeyOfAnUnreadableUploadWithoutLogging() throws Exception {
 		MultipartFile file = mock(MultipartFile.class);
 		IOException readFailure = new IOException("stream closed");
-		given(file.getOriginalFilename()).willReturn("room.png");
+		given(file.getContentType()).willReturn("image/png");
 		given(file.getInputStream()).willThrow(readFailure);
 		Logger uploaderLogger = (Logger)LoggerFactory.getLogger(S3ImageUploader.class);
 		ListAppender<ILoggingEvent> logs = new ListAppender<>();

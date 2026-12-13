@@ -2,12 +2,14 @@ package kr.kro.airbob.core.api.controller;
 
 import java.util.List;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -68,6 +71,14 @@ public class ApiControllerAdvice {
 		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(error));
 	}
 
+	// 크기 한도 초과(위 처리기)가 아닌 multipart 해석 실패(boundary 없음, 깨진 본문)
+	// 핸들러를 찾기 전 DispatcherServlet이 해석해 로그인 없이 어느 경로로도 올 수 있는 입력 오류
+	@ExceptionHandler(MultipartException.class)
+	protected ResponseEntity<ApiResponse<?>> handleMalformedMultipart() {
+		log.info("Malformed multipart request");
+		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE));
+	}
+
 	@ExceptionHandler(HttpMediaTypeNotSupportedException.class)
 	protected ResponseEntity<ApiResponse<?>> handleUnsupportedMediaType() {
 		ErrorType error = ErrorType.UNSUPPORTED_MEDIA_TYPE;
@@ -81,26 +92,52 @@ public class ApiControllerAdvice {
 			.body(ApiResponse.error(error));
 	}
 
+	// 거절 값은 로그에서 제외
+	// 디코딩한 값의 줄바꿈이 가짜 로그 줄을 만들 수 있음
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMethodArgumentTypeMismatchException(
 		MethodArgumentTypeMismatchException e) {
-		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}' but value was '{}'",
-			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A", e.getValue());
+		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}'",
+			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A");
 
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
+			ErrorType.INVALID_TYPE_VALUE.getStatus());
+	}
+
+	// Tomcat의 요청 매개변수(쿼리·폼 본문) 해석 실패(잘못된 퍼센트 인코딩·UTF-8 등)
+	// 형 오류와 같은 400(C004)
+	// 예외 문구에 매개변수 값(비밀번호 등)이 들어 있어 문구는 로그에서 제외
+	@ExceptionHandler(InvalidParameterException.class)
+	protected ResponseEntity<ApiResponse<?>> handleInvalidParameter(InvalidParameterException e) {
+		log.info("Request parameters could not be parsed: errorCode={}", e.getErrorCode());
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
+			ErrorType.INVALID_TYPE_VALUE.getStatus());
+	}
+
+	// 공백만 있는 숫자·UUID 경로 값은 변환 결과가 null이라 누락 예외로 도착
+	// 형 오류와 같은 400(C004)
+	// 매핑에 없는 경로 변수 이름은 코드 결함이라 그대로 500
+	@ExceptionHandler(MissingPathVariableException.class)
+	protected ResponseEntity<ApiResponse<?>> handleMissingPathVariable(MissingPathVariableException e) {
+		if (!e.isMissingAfterConversion()) {
+			return handleException(e);
+		}
+		log.info("Path variable '{}' is empty after conversion", e.getVariableName());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
 			ErrorType.INVALID_TYPE_VALUE.getStatus());
 	}
 
 	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e) {
-		log.info("No Resource Found: {}", e.getResourcePath());
+		// 경로에 결제 키 같은 값이 섞일 수 있어 경로는 남기지 않음, 같은 요청은 nginx 접근 로그에 가린 경로로 남음
+		log.info("No Resource Found");
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
 			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(NoHandlerFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoHandlerFoundException(NoHandlerFoundException e) {
-		log.info("No Handler Found: method={}, path={}", e.getHttpMethod(), e.getRequestURL());
+		log.info("No Handler Found: method={}", e.getHttpMethod());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
 			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
