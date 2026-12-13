@@ -22,8 +22,6 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import jakarta.servlet.http.HttpServletRequest;
-import kr.kro.airbob.core.api.security.PaymentKeyLogMasking;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
@@ -130,19 +128,16 @@ public class ApiControllerAdvice {
 	}
 
 	@ExceptionHandler(NoResourceFoundException.class)
-	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e,
-		HttpServletRequest request) {
-		// 예외의 자원 경로는 디코딩 전 값이라 세션 필터와 같은 요청 경로 판정으로 결제 키를 가림
-		log.info("No Resource Found: {}", PaymentKeyLogMasking.maskRequestPath(request));
+	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e) {
+		// 경로에 결제 키 같은 값이 섞일 수 있어 경로는 남기지 않음, 같은 요청은 nginx 접근 로그에 가린 경로로 남음
+		log.info("No Resource Found");
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
 			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(NoHandlerFoundException.class)
-	public ResponseEntity<ApiResponse<?>> handleNoHandlerFoundException(NoHandlerFoundException e,
-		HttpServletRequest request) {
-		log.info("No Handler Found: method={}, path={}", e.getHttpMethod(),
-			PaymentKeyLogMasking.maskRequestPath(request));
+	public ResponseEntity<ApiResponse<?>> handleNoHandlerFoundException(NoHandlerFoundException e) {
+		log.info("No Handler Found: method={}", e.getHttpMethod());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
 			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
