@@ -34,9 +34,10 @@ public class ApiErrorController implements ErrorController {
 		};
 	}
 
+	// 경로 설정은 Boot의 BasicErrorController·오류 페이지 등록과 같은 spring.web.error.path
 	// 오류 전달 없이 /error를 직접 부르면 없는 자원과 같은 404
 	// 경로와 예외 문구는 결제 키 같은 값을 담을 수 있어 로그에서 제외
-	@RequestMapping("${server.error.path:${error.path:/error}}")
+	@RequestMapping("${spring.web.error.path:${error.path:/error}}")
 	public ResponseEntity<ApiResponse<?>> handleError(HttpServletRequest request) {
 		Object statusAttribute = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
 		int status = statusAttribute instanceof Integer code ? code : 404;
