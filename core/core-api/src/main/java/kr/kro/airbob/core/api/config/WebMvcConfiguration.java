@@ -6,10 +6,12 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
+import org.springframework.http.MediaType;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.ContentNegotiationConfigurer;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -34,6 +36,14 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 	public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
 		resolvers.addAll(cursorParamArgumentResolvers);
 		resolvers.add(currentMemberIdArgumentResolver);
+	}
+
+	// Accept 헤더를 보지 않고 응답은 늘 JSON
+	// 핸들러가 변경을 반영한 뒤 응답을 쓰는 단계에서 406, 오류 응답이면 500이 나던 경로 차단
+	// 정적 리소스(/docs/index.html)는 파일 확장자로 형식을 정해 영향 없음
+	@Override
+	public void configureContentNegotiation(ContentNegotiationConfigurer configurer) {
+		configurer.ignoreAcceptHeader(true).defaultContentType(MediaType.APPLICATION_JSON);
 	}
 
 	// 요청별 쿼리 수 측정(actuator·문서·정적 리소스 제외)

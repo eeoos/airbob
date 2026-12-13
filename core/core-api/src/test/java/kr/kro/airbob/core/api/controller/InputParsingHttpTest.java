@@ -1,7 +1,9 @@
 package kr.kro.airbob.core.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -32,8 +34,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.auth.AuthService;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
+import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.review.ReviewService;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -58,6 +64,10 @@ class InputParsingHttpTest extends ContextTest {
 	ObjectMapper mapper;
 	@Autowired
 	AuthService authService;
+	@Autowired
+	MemberService memberService;
+	@Autowired
+	CommonCodeService commonCodeService;
 	@Autowired
 	ReviewService reviewService;
 	@Autowired
@@ -97,6 +107,30 @@ class InputParsingHttpTest extends ContextTest {
 	void doesNotParseFormBodiesBeforeAuthentication() throws Exception {
 		assertError(send("PATCH /api/v1/reviews/abc", "a=%zz", "Content-Type: application/x-www-form-urlencoded"), 401,
 			"M004");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"text/html", "application/xml", "not a media type"})
+	@DisplayName("Accept와 관계없이 서비스 오류도 원래 상태와 코드의 JSON으로 응답한다")
+	void writesErrorsAsJsonRegardlessOfAccept(String accept) throws Exception {
+		willThrow(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND))
+			.given(commonCodeService).getCodes("NO_SUCH_GROUP");
+
+		assertError(send("GET /api/v1/common-codes/NO_SUCH_GROUP", "", "Accept: " + accept), 404, "CC001");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"text/html", "application/xml"})
+	@DisplayName("Accept가 JSON을 허용하지 않아도 변경 요청은 406 없이 JSON 성공 응답을 받는다")
+	void writesSuccessAsJsonRegardlessOfAccept(String accept) throws Exception {
+		RawResponse response = send("POST /api/v1/members", """
+			{"nickname":"입력확인","email":"x2-accept@example.invalid","password":"password-1234"}
+			""", "Content-Type: application/json", "Accept: " + accept);
+
+		assertThat(response.status()).isEqualTo(201);
+		assertThat(response.contentType()).startsWith("application/json");
+		assertThat(mapper.readTree(response.body()).at("/result").asString()).isEqualTo("SUCCESS");
+		then(memberService).should().createMember(any());
 	}
 
 	private void assertError(RawResponse response, int status, String code) {

@@ -249,12 +249,6 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	void unsupportedResponseMediaTypeReturns406() throws Exception {
-		mockMvc.perform(get("/test/errors/success").accept(MediaType.TEXT_PLAIN))
-			.andExpect(status().isNotAcceptable());
-	}
-
-	@Test
 	@DisplayName("경로 값의 형 오류는 400(C004)으로 응답하고 로그에는 매개변수 이름과 기대 형만 남기고 거절 값은 남기지 않는다")
 	void logsTypeMismatchWithoutRejectedValue() throws Exception {
 		mockMvc.perform(get("/test/errors/typed/{id}", "x2probe\nFORGED-LINE"))
