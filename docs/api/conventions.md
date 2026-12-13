@@ -2,7 +2,7 @@
 
 요청 경로는 `/api/v1`로 시작한다. 요청·응답 JSON 필드는 `snake_case`이며, URL의 쿼리와 경로 변수 이름은 [API 문서](https://api.airbob.cloud/docs/index.html)에 적힌 이름 그대로 사용한다. 예를 들어 검색의 `minPrice`, 리뷰의 `sortType`, 예약 목록의 `filterType`은 JSON 필드 이름 규칙으로 바꾸지 않는다.
 
-JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. 본문이 필요 없는 API에는 임의의 JSON을 추가하지 않는다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다.
+JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. 본문이 필요 없는 API에는 임의의 JSON을 추가하지 않는다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다. 예외로, 요청 본문이 웹서버 한도(이미지 업로드 두 경로 21MiB, 그 밖의 API 2MiB)를 넘으면 앱에 닿기 전에 웹서버가 JSON이 아닌 HTML 413으로 거절한다.
 
 ## 인증과 권한
 
