@@ -7,13 +7,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -33,16 +36,25 @@ import lombok.extern.slf4j.Slf4j;
 @RestControllerAdvice
 public class ApiControllerAdvice {
 
+	// 쿼리 바인딩(검색 조건)에 형 오류가 있으면 가장 앞 단계인 형 오류만 C004로
+	// 형 오류가 없으면 검증 위반 전체를 C001로, 본문 필드는 JSON 이름·쿼리 필드는 쿼리 이름
 	@ExceptionHandler(BindException.class)
 	protected ResponseEntity<ApiResponse<?>> handleBindException(BindException e) {
 		BindingResult bindingResult = e.getBindingResult();
-		log.info("handleBindException (Validation Failed): fields={}, constraints={}",
-			validationFields(bindingResult), validationConstraints(bindingResult));
-		final List<ErrorField> fieldErrors = bindingResult.getFieldErrors().stream()
-			.map(ErrorField::from)
+		List<FieldError> bindingFailures = bindingResult.getFieldErrors().stream()
+			.filter(FieldError::isBindingFailure)
 			.toList();
-		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE, fieldErrors),
-			ErrorType.INVALID_INPUT_VALUE.getStatus());
+		if (!bindingFailures.isEmpty()) {
+			List<ErrorField> errors = ErrorField.fromParameters(bindingFailures);
+			log.info("handleBindException (Binding Failed): fields={}", fieldNames(errors));
+			return errorResponse(ErrorType.INVALID_TYPE_VALUE, errors);
+		}
+		List<ErrorField> errors = isRequestBody(e)
+			? ErrorField.fromJsonBody(bindingResult.getFieldErrors())
+			: ErrorField.fromParameters(bindingResult.getFieldErrors());
+		log.info("handleBindException (Validation Failed): fields={}, constraints={}",
+			fieldNames(errors), validationConstraints(bindingResult));
+		return errorResponse(ErrorType.INVALID_INPUT_VALUE, errors);
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
@@ -209,12 +221,17 @@ public class ApiControllerAdvice {
 			ErrorType.INTERNAL_SERVER_ERROR.getStatus());
 	}
 
-	private static List<String> validationFields(BindingResult bindingResult) {
-		return bindingResult.getFieldErrors().stream()
-			.map(org.springframework.validation.FieldError::getField)
-			.distinct()
-			.sorted()
-			.toList();
+	private static ResponseEntity<ApiResponse<?>> errorResponse(ErrorType errorType, Object data) {
+		return new ResponseEntity<>(ApiResponse.error(errorType, data), errorType.getStatus());
+	}
+
+	private static boolean isRequestBody(BindException e) {
+		return e instanceof MethodArgumentNotValidException exception
+			&& exception.getParameter().hasParameterAnnotation(RequestBody.class);
+	}
+
+	private static List<String> fieldNames(List<ErrorField> errors) {
+		return errors.stream().map(ErrorField::field).toList();
 	}
 
 	private static List<String> validationConstraints(BindingResult bindingResult) {

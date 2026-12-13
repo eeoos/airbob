@@ -24,21 +24,21 @@ public class AccommodationSearchRequestDto {
 
 		private String destination;
 
-		@Min(value = 0, message = "최소 가격은 0 이상이어야 합니다")
+		@Min(0)
 		private Integer minPrice;
-		@Min(value = 0, message = "최대 가격은 0 이상이어야 합니다")
+		@Min(0)
 		private Integer maxPrice;
 
 		private LocalDate checkIn;
 		private LocalDate checkOut;
 
-		@PositiveOrZero(message = "성인 인원은 0명 이상이어야 합니다.")
+		@PositiveOrZero
 		private Integer adultOccupancy;
-		@PositiveOrZero(message = "아동 인원은 0명 이상이어야 합니다.")
+		@PositiveOrZero
 		private Integer childOccupancy;
-		@PositiveOrZero(message = "유아 인원은 0명 이상이어야 합니다.")
+		@PositiveOrZero
 		private Integer infantOccupancy;
-		@PositiveOrZero(message = "반려동물 인원은 0명 이상이어야 합니다.")
+		@PositiveOrZero
 		private Integer petOccupancy;
 
 		private List<String> amenityTypes;

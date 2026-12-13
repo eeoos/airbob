@@ -12,16 +12,16 @@ public class AddressRequestDto {
 
 	@Builder
 	public record AddressInfo(
-		@NotBlank(message = "우편번호는 필수입니다.") @Size(min = 1, max = 12, message = "우편번호는 최대 12자입니다.") String postalCode,
+		@NotBlank @Size(min = 1, max = 12) String postalCode,
 
-		@NotBlank(message = "국가는 필수입니다.") @Size(min = 1, max = 255) String country,
+		@NotBlank @Size(min = 1, max = 255) String country,
 
 		@Size(max = 255) String state,
-		@NotBlank(message = "도시는 필수입니다.") @Size(min = 1, max = 255) String city,
+		@NotBlank @Size(min = 1, max = 255) String city,
 
 		@Size(max = 255) String district,
 
-		@NotBlank(message = "도로명 주소는 필수입니다.") @Size(min = 1, max = 255) String street,
+		@NotBlank @Size(min = 1, max = 255) String street,
 
 		@Size(max = 255) String detail
 

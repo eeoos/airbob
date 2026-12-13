@@ -29,9 +29,11 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,12 +45,18 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
 class ApiControllerAdviceMvcTest {
@@ -64,6 +72,8 @@ class ApiControllerAdviceMvcTest {
 	void setUp() {
 		mockMvc = MockMvcBuilders.standaloneSetup(new FailureController())
 			.setControllerAdvice(new ApiControllerAdvice())
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(JsonMapper.builderWithJackson2Defaults()
+				.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build()))
 			.build();
 		adviceLogger = (Logger)LoggerFactory.getLogger(ApiControllerAdvice.class);
 		logs = new ListAppender<>();
@@ -247,28 +257,75 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	@DisplayName("입력 검증 오류는 error.data에 필드와 사유만 담고 거절 값은 응답·로그 어디에도 남기지 않는다")
+	@DisplayName("입력 검증 오류는 error.data에 JSON 이름과 사유만 담고 거절 값은 응답·로그 어디에도 남기지 않는다")
 	void returnsFieldAndReasonWithoutRejectedValueForValidation(
 		CapturedOutput output) throws Exception {
 		mockMvc.perform(post("/test/errors/validation/ordinary")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("""
-				{"displayName":"%s"}
+				{"display_name":"%s"}
 				""".formatted(HARMLESS_REJECTED_VALUE)))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.result").value("ERROR"))
 			.andExpect(jsonPath("$.error.code").value("C001"))
 			.andExpect(jsonPath("$.error.data.length()").value(1))
-			.andExpect(jsonPath("$.error.data[0].field").value("displayName"))
-			.andExpect(jsonPath("$.error.data[0].reason").isNotEmpty())
+			.andExpect(jsonPath("$.error.data[0].field").value("display_name"))
+			.andExpect(jsonPath("$.error.data[0].reason").value("32자 이상이어야 합니다."))
 			.andExpect(jsonPath("$.error.data[0].value").doesNotExist())
 			.andExpect(content().string(not(containsString(HARMLESS_REJECTED_VALUE))));
 
 		assertThat(output)
-			.contains("fields=[displayName]")
+			.contains("fields=[display_name]")
 			.contains("constraints=[Size]")
 			.doesNotContain(HARMLESS_REJECTED_VALUE);
 		assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO);
+	}
+
+	@Test
+	@DisplayName("본문 검증 오류는 중첩·목록 필드도 JSON 이름으로, 필드마다 한 항목을 이름 순으로 담고 Accept-Language가 영어여도 한국어 사유로 응답한다")
+	void writesJsonNamesAndKoreanReasonsRegardlessOfAcceptLanguage() throws Exception {
+		mockMvc.perform(post("/test/errors/validation/nested")
+			.header("Accept-Language", "en-US")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+				{"nick_name":"%s","address_info":{"postal_code":""},"amenity_infos":[{"count":null},null]}
+				""".formatted(" ".repeat(21))))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":[
+				{"field":"address_info.postal_code","reason":"공백일 수 없습니다."},
+				{"field":"amenity_infos[0].count","reason":"필수 입력 항목입니다."},
+				{"field":"amenity_infos[1]","reason":"필수 입력 항목입니다."},
+				{"field":"nick_name","reason":"공백일 수 없습니다."}]}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage()), true));
+	}
+
+	@Test
+	@DisplayName("쿼리 바인딩에 형 오류가 있으면 400(C004)과 형 오류 필드만 기대한 형 사유로 응답하고 검증 위반은 담지 않는다")
+	void answersQueryBindingFailuresWithTypeErrorsOnly() throws Exception {
+		mockMvc.perform(get("/test/errors/query").param("minPrice", HARMLESS_REJECTED_VALUE).param("maxPrice", "-1"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C004","message":"%s","data":[
+				{"field":"minPrice","reason":"정수여야 합니다."}]}}
+				""".formatted(ErrorType.INVALID_TYPE_VALUE.getMessage()), true));
+
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage()).contains("minPrice").doesNotContain(HARMLESS_REJECTED_VALUE);
+		});
+	}
+
+	@Test
+	@DisplayName("쿼리 바인딩의 검증 위반은 400(C001)과 쿼리 이름 그대로의 필드 목록으로 응답한다")
+	void answersQueryValidationFailuresWithParameterNames() throws Exception {
+		mockMvc.perform(get("/test/errors/query").param("minPrice", "5").param("maxPrice", "-1"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":[
+				{"field":"maxPrice","reason":"0 이상이어야 합니다."},
+				{"field":"validPriceRange","reason":"최대 가격은 최소 가격 이상이어야 합니다."}]}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage()), true));
 	}
 
 	@Test
@@ -388,9 +445,53 @@ class ApiControllerAdviceMvcTest {
 			@Valid
 			@RequestBody
 			HarmlessValidationRequest request) {}
+
+		@PostMapping("/test/errors/validation/nested")
+		void nestedValidation(
+			@Valid
+			@RequestBody
+			NestedValidationRequest request) {}
+
+		@GetMapping("/test/errors/query")
+		void query(
+			@Valid
+			@ModelAttribute
+			QueryForm form) {}
 	}
 
 	private record HarmlessValidationRequest(
 		@Size(min = 32) String displayName) {
+	}
+
+	private record NestedValidationRequest(
+		@NotBlank @Size(max = 20) String nickName,
+		@Valid AddressInfo addressInfo,
+		List<@NotNull @Valid AmenityInfo> amenityInfos) {
+	}
+
+	private record AddressInfo(@NotBlank String postalCode) {
+	}
+
+	private record AmenityInfo(@NotNull Integer count) {
+	}
+
+	static class QueryForm {
+		@Min(0)
+		private Integer minPrice;
+		@Min(0)
+		private Integer maxPrice;
+
+		public void setMinPrice(Integer minPrice) {
+			this.minPrice = minPrice;
+		}
+
+		public void setMaxPrice(Integer maxPrice) {
+			this.maxPrice = maxPrice;
+		}
+
+		@AssertTrue(message = "최대 가격은 최소 가격 이상이어야 합니다.")
+		public boolean isValidPriceRange() {
+			return minPrice == null || maxPrice == null || minPrice <= maxPrice;
+		}
 	}
 }

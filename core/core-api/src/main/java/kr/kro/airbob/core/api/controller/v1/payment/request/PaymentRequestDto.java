@@ -26,9 +26,9 @@ public class PaymentRequestDto {
 	}
 
 	public record Cancel(
-		@NotBlank(message = "취소 사유는 필수입니다.") @Size(min = 1, max = PaymentOperation.CANCELLATION_REASON_MAX_LENGTH, message = "취소 사유는 200자 이하여야 합니다.") String cancelReason,
+		@NotBlank @Size(min = 1, max = PaymentOperation.CANCELLATION_REASON_MAX_LENGTH) String cancelReason,
 
-		@Positive(message = "취소 금액은 0보다 커야 합니다.") Long cancelAmount // 취소 금액, null이면 전액 취소
+		@Positive Long cancelAmount // 취소 금액, null이면 전액 취소
 	) {
 		public PaymentCancellation toCancellation() {
 			return new PaymentCancellation(cancelReason, cancelAmount);

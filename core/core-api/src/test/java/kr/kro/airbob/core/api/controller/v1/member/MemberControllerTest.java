@@ -103,7 +103,7 @@ class MemberControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest
 		@MethodSource("invalidSignups")
-		@DisplayName("필수 값이 없거나 길이·형식이 맞지 않으면 400(C001)으로 거절하고 거절 값은 돌려주지 않으며 비밀번호 사유는 제약 이름으로 가린다")
+		@DisplayName("필수 값이 없거나 길이·형식이 맞지 않으면 400(C001)으로 거절하고 거절 값 없이 JSON 이름과 한국어 사유를 돌려준다")
 		void rejectsInvalidSignup(Map<String, Object> signup) throws Exception {
 			ResultActions actions = mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
 				.content(objectMapper.writeValueAsString(signup)));
@@ -115,9 +115,8 @@ class MemberControllerTest extends ControllerDocsTest {
 			assertThat(errors).isNotEmpty();
 			for (JsonNode error : errors) {
 				assertThat(error.has("value")).isFalse();
-				if (error.path("field").asString().equals("password")) {
-					assertThat(error.path("reason").asString()).matches("[A-Za-z]+");
-				}
+				assertThat(error.path("field").asString()).isIn("nickname", "email", "password", "thumbnail_image_url");
+				assertThat(error.path("reason").asString()).containsPattern("\\p{IsHangul}");
 			}
 			then(memberService).shouldHaveNoInteractions();
 		}

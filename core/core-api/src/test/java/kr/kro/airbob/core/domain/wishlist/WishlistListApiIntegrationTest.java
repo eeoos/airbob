@@ -22,8 +22,9 @@ import tools.jackson.databind.JsonNode;
 @DisplayName("위시리스트 목록 API 명세 시나리오(HTTP·MySQL)")
 class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 
-	private static final String NAME_REQUIRED = "위시리스트 이름을 입력해 주세요.";
-	private static final String NAME_TOO_LONG = "위시리스트 이름은 255자 이하여야 합니다.";
+	private static final String NAME_MISSING = "필수 입력 항목입니다.";
+	private static final String NAME_BLANK = "공백일 수 없습니다.";
+	private static final String NAME_TOO_LONG = "255자 이하여야 합니다.";
 
 	@Nested
 	@DisplayName("공통 요청 처리")
@@ -199,13 +200,21 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 		}
 
 		@ParameterizedTest
-		@ValueSource(strings = {"{}", "{\"name\":null}", "{\"name\":\"\"}", "{\"name\":\"   \"}"})
-		@DisplayName("이름이 빠지거나 비었거나 255자 이하의 공백뿐이면 이름을 입력하라는 이유 하나만 준다")
-		void reportsOneReasonForMissingName(String body) {
+		@MethodSource("missingOrBlankNames")
+		@DisplayName("이름이 빠지면 필수 입력 이유, 비었거나 255자 이하의 공백뿐이면 공백 이유 하나만 준다")
+		void reportsOneReasonForMissingName(String body, String reason) {
 			Response response = post(OWNER, WISHLISTS, body);
 
 			assertThat(response.code()).isEqualTo("C001");
-			assertThat(response.reasons()).containsExactly(NAME_REQUIRED);
+			assertThat(response.reasons()).containsExactly(reason);
+		}
+
+		static Stream<Arguments> missingOrBlankNames() {
+			return Stream.of(
+				Arguments.of("{}", NAME_MISSING),
+				Arguments.of("{\"name\":null}", NAME_MISSING),
+				Arguments.of("{\"name\":\"\"}", NAME_BLANK),
+				Arguments.of("{\"name\":\"   \"}", NAME_BLANK));
 		}
 
 		@Test
@@ -259,8 +268,8 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 
 		static Stream<Arguments> invalidNames() {
 			return Stream.of(
-				Arguments.of("{\"name\":\"\"}", NAME_REQUIRED),
-				Arguments.of("{\"name\":\"\u3000\"}", NAME_REQUIRED),
+				Arguments.of("{\"name\":\"\"}", NAME_BLANK),
+				Arguments.of("{\"name\":\"\u3000\"}", NAME_BLANK),
 				Arguments.of("{\"name\":\"" + "😀".repeat(128) + "\"}", NAME_TOO_LONG));
 		}
 

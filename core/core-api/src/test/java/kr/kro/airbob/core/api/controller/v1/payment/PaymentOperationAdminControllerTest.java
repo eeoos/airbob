@@ -366,12 +366,12 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				.content(MARK_NOT_PAID_BODY.replace("incident/ABC-123", secret)))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("evidenceReference")))
-				.andExpect(jsonPath("$.error.data[0].reason").value(is("Pattern")))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("evidence_reference")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("영문자·숫자와 _ - / : . , 만 쓸 수 있습니다.")))
 				.andExpect(jsonPath("$.error.data[0].value").doesNotExist())
 				.andExpect(content().string(not(containsString(secret))));
 
-			assertThat(output).contains("fields=[evidenceReference]").contains("constraints=[Pattern]")
+			assertThat(output).contains("fields=[evidence_reference]").contains("constraints=[Pattern]")
 				.doesNotContain(secret);
 			then(commandService).shouldHaveNoInteractions();
 		}

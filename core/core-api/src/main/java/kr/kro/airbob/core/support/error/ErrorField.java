@@ -1,42 +1,276 @@
 package kr.kro.airbob.core.support.error;
 
+import java.lang.annotation.Annotation;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.util.ClassUtils;
 import org.springframework.validation.FieldError;
+
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.metadata.ConstraintDescriptor;
+import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.PropertyNamingStrategy;
 
 /**
  * 응답 error.data 목록의 필드 오류 한 칸
- * 입력 검증(C001)은 처리기가 BindingResult에서 만들고, 게시 검증(A009)은 던지는 쪽이 CoreException의 data로 넘김
- * 거절 값은 담지 않음
+ * 사유는 이 클래스가 제약 종류마다 정한 한국어 고정 문구, 허용 범위는 제약 속성 값
+ * 요청 언어·서버 로케일과 무관하고 자바 이름·제약 이름·거절 값을 담지 않음
+ * 규칙을 문구로 만들 수 없는 Pattern·AssertTrue만 DTO에 적은 문구를 씀
  */
 public record ErrorField(String field, String reason) {
 
-	private static final List<String> SENSITIVE_FIELD_MARKERS = List.of(
-		"evidencereference",
-		"paymentkey",
-		"password",
-		"token",
-		"secret",
-		"credential",
-		"authorization",
-		"privatekey",
-		"apikey");
+	static final String MISSING_REASON = "필수 입력 항목입니다.";
+	static final String BLANK_REASON = "공백일 수 없습니다.";
+	static final String GENERIC_REASON = "유효하지 않은 값입니다.";
+
+	// 앱 전체의 JSON 이름 규칙(spring.jackson.property-naming-strategy)과 같은 전략
+	private static final PropertyNamingStrategy JSON_NAMING = PropertyNamingStrategies.SNAKE_CASE;
+
+	// 같은 단계의 위반이 여럿일 때 고르는 순서
+	// 명시한 경계(Min·Max·Size)를 0 기준 제약보다 먼저
+	private static final List<Class<? extends Annotation>> CONSTRAINT_ORDER = List.of(NotNull.class,
+		NotBlank.class, NotBlankWhenPresent.class, Min.class, Max.class, Size.class, Positive.class,
+		PositiveOrZero.class, Email.class, Pattern.class, AssertTrue.class);
+
+	private static final Comparator<FieldError> FIRST_VIOLATION = Comparator
+		.comparing(ErrorField::stageOf)
+		.thenComparingInt(ErrorField::constraintOrderOf)
+		.thenComparing(error -> reasonOf(error));
 
 	/**
-	 * 스프링 검증 오류의 필드와 사유
-	 * 타입 변환 실패의 메시지는 거절 값과 자바 타입을 담아 오류 코드(typeMismatch)를 사유로 씀
-	 * 민감한 필드는 검증 메시지가 값을 담을 수 있어 제약 이름(NotBlank 등)을 사유로 씀
+	 * JSON 본문(@RequestBody) 검증 오류 목록
+	 * field는 자바 속성 경로를 조각마다 JSON 이름으로 바꾼 값(addressInfo.postalCode → address_info.postal_code)
+	 * 필드마다 첫 위반 하나, field 오름차순
 	 */
-	public static ErrorField from(FieldError error) {
-		if (error.isBindingFailure() || isSensitive(error.getField())) {
-			return new ErrorField(error.getField(), error.getCode() == null ? "Validation" : error.getCode());
-		}
-		return new ErrorField(error.getField(), error.getDefaultMessage());
+	public static List<ErrorField> fromJsonBody(List<FieldError> errors) {
+		return from(errors, ErrorField::toJsonPath);
 	}
 
-	private static boolean isSensitive(String field) {
-		String normalizedField = field.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
-		return SENSITIVE_FIELD_MARKERS.stream().anyMatch(normalizedField::contains);
+	/**
+	 * 쿼리 바인딩(@ModelAttribute) 오류 목록
+	 * field는 바인딩한 이름 그대로, 필드마다 첫 위반 하나, field 오름차순
+	 */
+	public static List<ErrorField> fromParameters(List<FieldError> errors) {
+		return from(errors, UnaryOperator.identity());
+	}
+
+	/** 빠진 필수 쿼리·헤더·파트·쿠키·필드 */
+	public static ErrorField missing(String field) {
+		return new ErrorField(field, MISSING_REASON);
+	}
+
+	/** 그 형으로 읽지 못한 값, 사유는 기대한 형 */
+	public static ErrorField typeMismatch(String field, Class<?> requiredType) {
+		return new ErrorField(field, typeReasonOf(requiredType));
+	}
+
+	/** 하한만 있는 정수 범위 위반 */
+	public static ErrorField atLeast(String field, long min) {
+		return new ErrorField(field, atLeastReason(min));
+	}
+
+	/** 정수 범위 위반 */
+	public static ErrorField outOfRange(String field, long min, long max) {
+		return new ErrorField(field, min + " 이상 " + max + " 이하여야 합니다.");
+	}
+
+	/** 범위가 정해진 정수 자리에 정수가 아닌 값 */
+	public static ErrorField notIntegerBetween(String field, long min, long max) {
+		return new ErrorField(field, min + " 이상 " + max + " 이하의 정수여야 합니다.");
+	}
+
+	/**
+	 * 제약 하나의 사유
+	 * 문구를 정하지 않은 제약은 일반 문구
+	 */
+	static String reasonOf(ConstraintDescriptor<?> descriptor, Object invalidValue) {
+		Class<? extends Annotation> type = descriptor.getAnnotation().annotationType();
+		Map<String, Object> attributes = descriptor.getAttributes();
+		if (type == NotNull.class) {
+			return MISSING_REASON;
+		}
+		if (type == NotBlank.class) {
+			return invalidValue == null ? MISSING_REASON : BLANK_REASON;
+		}
+		if (type == NotBlankWhenPresent.class) {
+			return BLANK_REASON;
+		}
+		if (type == Size.class) {
+			return sizeReason((int)attributes.get("min"), (int)attributes.get("max"), unitOf(invalidValue));
+		}
+		if (type == Min.class) {
+			return atLeastReason((long)attributes.get("value"));
+		}
+		if (type == Max.class) {
+			return attributes.get("value") + " 이하여야 합니다.";
+		}
+		if (type == Positive.class) {
+			return "0보다 커야 합니다.";
+		}
+		if (type == PositiveOrZero.class) {
+			return atLeastReason(0);
+		}
+		if (type == Email.class) {
+			return "이메일 형식이 아닙니다.";
+		}
+		if (type == Pattern.class || type == AssertTrue.class) {
+			return literalMessageOf(descriptor.getMessageTemplate());
+		}
+		return GENERIC_REASON;
+	}
+
+	private static List<ErrorField> from(List<FieldError> errors, UnaryOperator<String> naming) {
+		return errors.stream()
+			.collect(Collectors.toMap(error -> naming.apply(error.getField()), error -> error,
+				(first, second) -> FIRST_VIOLATION.compare(first, second) <= 0 ? first : second))
+			.entrySet().stream()
+			.sorted(Map.Entry.comparingByKey())
+			.map(entry -> new ErrorField(entry.getKey(), reasonOf(entry.getValue())))
+			.toList();
+	}
+
+	private static String reasonOf(FieldError error) {
+		if (error.isBindingFailure()) {
+			return error.contains(TypeMismatchException.class)
+				? typeReasonOf(error.unwrap(TypeMismatchException.class).getRequiredType()) : GENERIC_REASON;
+		}
+		if (!error.contains(ConstraintViolation.class)) {
+			return GENERIC_REASON;
+		}
+		ConstraintViolation<?> violation = error.unwrap(ConstraintViolation.class);
+		return reasonOf(violation.getConstraintDescriptor(), violation.getInvalidValue());
+	}
+
+	// 한 필드의 위반을 고르는 단계: 누락 → 형 → 공백 → 길이·범위 → 형식 → 그 밖
+	private static Stage stageOf(FieldError error) {
+		if (error.isBindingFailure()) {
+			return Stage.TYPE;
+		}
+		if (!error.contains(ConstraintViolation.class)) {
+			return Stage.OTHER;
+		}
+		ConstraintViolation<?> violation = error.unwrap(ConstraintViolation.class);
+		Class<? extends Annotation> type = violation.getConstraintDescriptor().getAnnotation().annotationType();
+		if (type == NotNull.class || (type == NotBlank.class && violation.getInvalidValue() == null)) {
+			return Stage.MISSING;
+		}
+		if (type == NotBlank.class || type == NotBlankWhenPresent.class) {
+			return Stage.BLANK;
+		}
+		if (type == Size.class || type == Min.class || type == Max.class || type == Positive.class
+			|| type == PositiveOrZero.class) {
+			return Stage.RANGE;
+		}
+		if (type == Email.class || type == Pattern.class) {
+			return Stage.FORMAT;
+		}
+		return Stage.OTHER;
+	}
+
+	private static int constraintOrderOf(FieldError error) {
+		if (!error.contains(ConstraintViolation.class)) {
+			return CONSTRAINT_ORDER.size();
+		}
+		int index = CONSTRAINT_ORDER.indexOf(
+			error.unwrap(ConstraintViolation.class).getConstraintDescriptor().getAnnotation().annotationType());
+		return index < 0 ? CONSTRAINT_ORDER.size() : index;
+	}
+
+	private static String toJsonPath(String propertyPath) {
+		return Arrays.stream(propertyPath.split("\\."))
+			.map(ErrorField::toJsonSegment)
+			.collect(Collectors.joining("."));
+	}
+
+	// 목록 첨자([0])는 그대로 두고 이름만 변환
+	// 이름 규칙 객체는 이름만 쓰므로 설정·멤버 인자 없이 호출
+	private static String toJsonSegment(String segment) {
+		int index = segment.indexOf('[');
+		String name = index < 0 ? segment : segment.substring(0, index);
+		String suffix = index < 0 ? "" : segment.substring(index);
+		return JSON_NAMING.nameForField(null, null, name) + suffix;
+	}
+
+	private static String typeReasonOf(Class<?> requiredType) {
+		if (requiredType == null) {
+			return GENERIC_REASON;
+		}
+		Class<?> type = ClassUtils.resolvePrimitiveIfNecessary(requiredType);
+		if (type == Integer.class || type == Long.class || type == Short.class || type == Byte.class
+			|| type == BigInteger.class) {
+			return "정수여야 합니다.";
+		}
+		if (type == Double.class || type == Float.class || type == BigDecimal.class) {
+			return "숫자여야 합니다.";
+		}
+		if (type == LocalDate.class) {
+			return "날짜(YYYY-MM-DD)여야 합니다.";
+		}
+		if (type == UUID.class) {
+			return "UUID 형식이어야 합니다.";
+		}
+		if (type == Boolean.class) {
+			return "true 또는 false여야 합니다.";
+		}
+		if (type.isEnum()) {
+			return "다음 중 하나여야 합니다: " + Arrays.stream(type.getEnumConstants())
+				.map(constant -> ((Enum<?>)constant).name())
+				.collect(Collectors.joining(", "));
+		}
+		return GENERIC_REASON;
+	}
+
+	private static String atLeastReason(long min) {
+		return min + " 이상이어야 합니다.";
+	}
+
+	private static String sizeReason(int min, int max, String unit) {
+		if (max == Integer.MAX_VALUE) {
+			return min + unit + " 이상이어야 합니다.";
+		}
+		if (min <= 0) {
+			return max + unit + " 이하여야 합니다.";
+		}
+		return min + unit + " 이상 " + max + unit + " 이하여야 합니다.";
+	}
+
+	// 문자열은 길이(자), 목록·배열은 크기(개)
+	private static String unitOf(Object value) {
+		return value == null || value instanceof CharSequence ? "자" : "개";
+	}
+
+	// 값이나 속성을 끼워 넣는 문구({...}, ${...})는 쓰지 않음
+	private static String literalMessageOf(String template) {
+		return template == null || template.isBlank() || template.contains("{") ? GENERIC_REASON : template;
+	}
+
+	private enum Stage {
+		MISSING,
+		TYPE,
+		BLANK,
+		RANGE,
+		FORMAT,
+		OTHER
 	}
 }

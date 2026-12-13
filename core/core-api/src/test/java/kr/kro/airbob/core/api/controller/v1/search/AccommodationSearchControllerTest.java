@@ -68,8 +68,6 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 	static Stream<Arguments> invalidFilters() {
 		return Stream.of(
 			Arguments.of("음수 최소 가격", "minPrice=-1"),
-			Arguments.of("숫자가 아닌 최소 가격", "minPrice=not-a-number"),
-			Arguments.of("32비트를 넘는 최소 가격", "minPrice=2147483648"),
 			Arguments.of("최대 가격보다 큰 최소 가격", "minPrice=100&maxPrice=99"),
 			Arguments.of("음수 성인 수", "adultOccupancy=-1"),
 			Arguments.of("음수 아동 수", "childOccupancy=-1"),
@@ -78,12 +76,18 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 			Arguments.of("체크인만 있음", "checkIn=2027-01-10"),
 			Arguments.of("체크아웃만 있음", "checkOut=2027-01-12"),
 			Arguments.of("체크인과 같은 체크아웃", "checkIn=2027-01-12&checkOut=2027-01-12"),
-			Arguments.of("없는 날짜", "checkIn=2027-02-30&checkOut=2027-03-01"),
 			Arguments.of("지도 좌표 일부만 있음", "topLeftLat=38"),
-			Arguments.of("숫자가 아닌 지도 좌표", "topLeftLat=not-a-number"),
 			Arguments.of("범위를 넘는 위도", "topLeftLat=91&topLeftLng=126&bottomRightLat=37&bottomRightLng=128"),
 			Arguments.of("유한하지 않은 경도", "topLeftLat=38&topLeftLng=NaN&bottomRightLat=37&bottomRightLng=128"),
 			Arguments.of("아래쪽보다 낮은 위쪽 위도", "topLeftLat=36&topLeftLng=126&bottomRightLat=37&bottomRightLng=128"));
+	}
+
+	static Stream<Arguments> unreadableFilters() {
+		return Stream.of(
+			Arguments.of("숫자가 아닌 최소 가격", "minPrice=not-a-number", "minPrice", "정수여야 합니다."),
+			Arguments.of("32비트를 넘는 최소 가격", "minPrice=2147483648", "minPrice", "정수여야 합니다."),
+			Arguments.of("없는 날짜", "checkIn=2027-02-30&checkOut=2027-03-01", "checkIn", "날짜(YYYY-MM-DD)여야 합니다."),
+			Arguments.of("숫자가 아닌 지도 좌표", "topLeftLat=not-a-number", "topLeftLat", "숫자여야 합니다."));
 	}
 
 	@Test
@@ -249,21 +253,34 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 	@DisplayName("가격·인원·날짜·지도 좌표가 맞지 않으면 검색 없이 400(C001)으로 거절한다")
 	void rejectsInvalidFilters(String label, String query) throws Exception {
 		documentError(mockMvc.perform(get(SEARCH + "?" + query)), ErrorType.INVALID_INPUT_VALUE,
-			"음수 가격·인원, 최소 가격 > 최대 가격, 날짜 한쪽만 있음·체크아웃이 체크인 이후가 아님, 지도 좌표 일부만 있음·범위 밖·유한하지 않음·위쪽 위도 < 아래쪽 위도, 숫자·날짜 해석 실패");
+			"음수 가격·인원, 최소 가격 > 최대 가격, 날짜 한쪽만 있음·체크아웃이 체크인 이후가 아님, 지도 좌표 일부만 있음·범위 밖·유한하지 않음·위쪽 위도 < 아래쪽 위도");
+
+		then(accommodationSearchService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("unreadableFilters")
+	@DisplayName("가격·인원·날짜·지도 좌표를 그 형으로 읽지 못하면 검색 없이 400(C004)과 쿼리 이름·기대한 형으로 거절한다")
+	void rejectsUnreadableFilters(String label, String query, String field, String reason) throws Exception {
+		documentError(mockMvc.perform(get(SEARCH + "?" + query))
+			.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+			.andExpect(jsonPath("$.error.data[0].field").value(is(field)))
+			.andExpect(jsonPath("$.error.data[0].reason").value(is(reason))), ErrorType.INVALID_TYPE_VALUE,
+			"숫자·날짜 해석 실패(32비트를 넘는 가격·인원, 없는 날짜 포함), error.data에 그 쿼리 이름");
 
 		then(accommodationSearchService).shouldHaveNoInteractions();
 	}
 
 	@ParameterizedTest(name = "Accept-Language {0}: {1}~{2}")
 	@CsvSource({"en-US, 1/2/27, 1/3/27", "de-DE, 02.01.27, 03.01.27"})
-	@DisplayName("검색 날짜는 요청 지역과 관계없이 YYYY-MM-DD만 받고 지역의 짧은 날짜 형식은 400(C001)으로 거절한다")
+	@DisplayName("검색 날짜는 요청 지역과 관계없이 YYYY-MM-DD만 받고 지역의 짧은 날짜 형식은 400(C004)으로 거절한다")
 	void rejectsLocalizedShortDates(String languageTag, String checkIn, String checkOut) throws Exception {
 		given(accommodationSearchService.getSearchResults(any(), any(), any())).willReturn(emptyPage());
 
 		mockMvc.perform(get(SEARCH).header("Accept-Language", languageTag).param("checkIn", checkIn)
 			.param("checkOut", checkOut))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value(is("C001")));
+			.andExpect(jsonPath("$.error.code").value(is("C004")));
 
 		then(accommodationSearchService).shouldHaveNoInteractions();
 	}
@@ -297,12 +314,14 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 	}
 
 	@Test
-	@DisplayName("숫자로 바꿀 수 없는 필터는 거절 값과 변환 메시지 없이 오류 코드를 사유로 응답한다")
+	@DisplayName("숫자로 바꿀 수 없는 필터는 거절 값과 변환 메시지 없이 기대한 형을 사유로 응답하고 함께 어긴 검증은 담지 않는다")
 	void rejectsUnconvertibleFilterWithoutEchoingIt() throws Exception {
-		mockMvc.perform(get(SEARCH).param("minPrice", "not-a-number"))
+		mockMvc.perform(get(SEARCH).param("minPrice", "not-a-number").param("maxPrice", "-1"))
 			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value(is("C004")))
+			.andExpect(jsonPath("$.error.data.length()").value(is(1)))
 			.andExpect(jsonPath("$.error.data[0].field").value(is("minPrice")))
-			.andExpect(jsonPath("$.error.data[0].reason").value(is("typeMismatch")))
+			.andExpect(jsonPath("$.error.data[0].reason").value(is("정수여야 합니다.")))
 			.andExpect(content().string(not(containsString("not-a-number"))));
 	}
 
