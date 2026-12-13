@@ -31,6 +31,12 @@ import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.InputCoercionException;
+import tools.jackson.core.exc.StreamConstraintsException;
+import tools.jackson.core.exc.StreamReadException;
+import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 @Slf4j
 @RestControllerAdvice
@@ -57,9 +63,33 @@ public class ApiControllerAdvice {
 		return respondWithError(ErrorType.INVALID_INPUT_VALUE, errors);
 	}
 
+	// JSON 본문을 읽지 못함, Jackson이 멈춘 첫 실패 하나만 답함
+	// 등록되지 않은 필드는 C001과 등록된 부모의 JSON 이름 뒤에 보낸 키 그대로 이은 field
+	// 값을 그 필드의 형으로 읽지 못함(형 불일치, 자료형 범위를 넘는 정수, 표기가 다른 시각·날짜·시간·UUID·enum,
+	// 문자열이 아닌 자리의 빈 문자열)은 C004와 그 필드의 JSON 경로
+	// 문법·구조 오류(깨진 JSON, 빈 본문, 최상위가 객체가 아님, 뒤에 붙은 내용, 같은 키, 잘못된 UTF-8, 깊이·숫자 길이 한도)는
+	// C001과 null인 error.data
+	// 보낸 키와 거절 값은 사용자 입력이라 로그에서 제외, 로그는 등록된 이름의 경로와 예외 종류만
 	@ExceptionHandler(HttpMessageNotReadableException.class)
-	protected ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException() {
-		log.info("handleHttpMessageNotReadableException: malformed request body");
+	protected ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {
+		UnrecognizedPropertyException unknown = findCause(e, UnrecognizedPropertyException.class);
+		if (unknown != null) {
+			List<JacksonException.Reference> path = unknown.getPath();
+			String parent = toJsonPath(path.subList(0, Math.max(path.size() - 1, 0)));
+			log.info("Unknown JSON body property under '{}'", parent);
+			String field = parent.isEmpty() ? unknown.getPropertyName() : parent + "." + unknown.getPropertyName();
+			return respondWithError(ErrorType.INVALID_INPUT_VALUE, List.of(ErrorField.ofUnknownField(field)));
+		}
+		JacksonException jackson = findCause(e, JacksonException.class);
+		Class<?> requiredType = jackson == null || isSyntaxError(e) ? null : findRequiredType(e);
+		if (requiredType != null && !jackson.getPath().isEmpty()) {
+			String field = toJsonPath(jackson.getPath());
+			log.info("Unreadable JSON body value: field={}, type={}", field, requiredType.getSimpleName());
+			return respondWithError(ErrorType.INVALID_TYPE_VALUE,
+				List.of(ErrorField.ofUnreadableBodyValue(field, requiredType)));
+		}
+		log.info("Malformed JSON request body: {}",
+			jackson == null ? "no JSON cause" : jackson.getClass().getSimpleName());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE),
 			ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
@@ -228,6 +258,48 @@ public class ApiControllerAdvice {
 
 	private static ResponseEntity<ApiResponse<?>> respondWithError(ErrorType errorType, Object data) {
 		return new ResponseEntity<>(ApiResponse.error(errorType, data), errorType.getStatus());
+	}
+
+	// 토큰을 읽는 단계의 실패(문법, 같은 키, UTF-8, 깊이·숫자 길이 한도)
+	// 자료형 범위를 넘는 정수(InputCoercionException)는 토큰은 읽었으므로 제외
+	private static boolean isSyntaxError(Throwable e) {
+		return findCause(e, StreamConstraintsException.class) != null
+			|| (findCause(e, StreamReadException.class) != null && findCause(e, InputCoercionException.class) == null);
+	}
+
+	// 값을 읽으려던 필드의 형, 형 불일치나 자료형 범위 초과가 아니면 null
+	private static Class<?> findRequiredType(Throwable e) {
+		MismatchedInputException mismatch = findCause(e, MismatchedInputException.class);
+		if (mismatch != null) {
+			return mismatch.getTargetType();
+		}
+		InputCoercionException coercion = findCause(e, InputCoercionException.class);
+		return coercion == null ? null : coercion.getTargetType();
+	}
+
+	// Jackson 경로의 JSON 경로 표기(address_info.postal_code, amenity_infos[0].count)
+	private static String toJsonPath(List<JacksonException.Reference> path) {
+		StringBuilder jsonPath = new StringBuilder();
+		for (JacksonException.Reference reference : path) {
+			if (reference.getPropertyName() != null) {
+				if (!jsonPath.isEmpty()) {
+					jsonPath.append('.');
+				}
+				jsonPath.append(reference.getPropertyName());
+			} else if (reference.getIndex() >= 0) {
+				jsonPath.append('[').append(reference.getIndex()).append(']');
+			}
+		}
+		return jsonPath.toString();
+	}
+
+	private static <T extends Throwable> T findCause(Throwable throwable, Class<T> type) {
+		for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
+			if (type.isInstance(cause)) {
+				return type.cast(cause);
+			}
+		}
+		return null;
 	}
 
 	private static boolean isRequestBody(BindException e) {

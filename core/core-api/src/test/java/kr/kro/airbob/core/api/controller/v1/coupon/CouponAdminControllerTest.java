@@ -51,7 +51,8 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 	private static final String COUPON = COUPONS + "/{couponId}";
 	private static final String QUANTITY = COUPON + "/quantity";
 	private static final String PREPARE = COUPON + "/stock/prepare";
-	private static final String TIME = "오프셋이 있는 ISO 8601(Z, +09:00 등). UTC로 바꾸고 마이크로초로 반올림해 검증·저장, UTC 1000~9999년";
+	private static final String TIME = "YYYY-MM-DDTHH:mm:ss(소수 초 1~9자리 선택)에 Z 또는 ±HH:MM을 붙인 문자열. "
+		+ "UTC로 바꾸고 마이크로초로 반올림해 검증·저장, UTC 1000~9999년";
 	private static final String UNCHANGED = "생략하거나 null이면 유지";
 
 	@Autowired
@@ -68,14 +69,25 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		return pathParameters(parameterWithName("couponId").description("캠페인 ID. 생성 응답의 data.id나 캠페인 목록의 id"));
 	}
 
-	static Stream<Arguments> unparsableTimesAndTypes() {
+	static Stream<Arguments> unreadableValues() {
 		return Stream.of(
-			Arguments.of("오프셋 없는 시각", "{\"issue_end_at\":\"2027-01-01T00:30:00\"}"),
-			Arguments.of("날짜만 있는 시각", "{\"issue_end_at\":\"2027-01-01\"}"),
-			Arguments.of("없는 할인 종류", "{\"discount_type\":\"UNKNOWN\"}"),
-			Arguments.of("32비트를 넘는 수량", "{\"total_quantity\":2147483648}"),
-			Arguments.of("숫자가 아닌 할인 값", "{\"discount_value\":\"abc\"}"),
-			Arguments.of("null 본문", "null"));
+			Arguments.of("오프셋 없는 시각", "{\"issue_end_at\":\"2027-01-01T00:30:00\"}", "issue_end_at"),
+			Arguments.of("날짜만 있는 시각", "{\"issue_end_at\":\"2027-01-01\"}", "issue_end_at"),
+			Arguments.of("콜론 없는 오프셋", "{\"issue_end_at\":\"2027-01-01T00:30:00+0900\"}", "issue_end_at"),
+			Arguments.of("epoch 초 시각", "{\"issue_start_at\":1893456000}", "issue_start_at"),
+			Arguments.of("1e300 시각", "{\"usable_from\":1e300}", "usable_from"),
+			Arguments.of("없는 할인 종류", "{\"discount_type\":\"UNKNOWN\"}", "discount_type"),
+			Arguments.of("숫자 할인 종류", "{\"discount_type\":0}", "discount_type"),
+			Arguments.of("소문자 할인 종류", "{\"discount_type\":\"percentage\"}", "discount_type"),
+			Arguments.of("32비트를 넘는 수량", "{\"total_quantity\":2147483648}", "total_quantity"),
+			Arguments.of("숫자가 아닌 할인 값", "{\"discount_value\":\"abc\"}", "discount_value"),
+			Arguments.of("소수 할인 값", "{\"discount_value\":10.5}", "discount_value"),
+			Arguments.of("문자열 활성 여부", "{\"is_active\":\"true\"}", "is_active"));
+	}
+
+	private static String unreadableSituation() {
+		return "값을 그 형으로 읽지 못함(오프셋 없거나 표기가 다른 시각, 숫자 시각, 정의되지 않았거나 숫자·소문자인 할인 종류, "
+			+ "32비트를 넘거나 JSON 정수가 아닌 숫자, 불리언이 아닌 활성 여부), error.data에 그 필드";
 	}
 
 	@Nested
@@ -148,22 +160,6 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("할인 종류에 숫자를 보내면 선언 순서의 값으로, 시각에 숫자를 보내면 epoch 초로 넘긴다")
-		void coercesNumericEnumAndEpochSeconds() throws Exception {
-			given(couponService.createCoupon(any())).willReturn(101L);
-
-			mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
-				{"name":"겨울 여행 할인","discount_type":0,"discount_value":10,"issue_start_at":1893456000,
-				"issue_end_at":"2030-01-31T00:00:00Z","usable_from":"2030-01-01T00:00:00Z",
-				"usable_until":"2030-02-28T00:00:00Z","is_active":true,"total_quantity":100}"""))
-				.andExpect(status().isCreated());
-
-			then(couponService).should().createCoupon(new NewCoupon("겨울 여행 할인", null, DiscountType.PERCENTAGE, 10,
-				null, null, Instant.parse("2030-01-01T00:00:00Z"), Instant.parse("2030-01-31T00:00:00Z"),
-				Instant.parse("2030-01-01T00:00:00Z"), Instant.parse("2030-02-28T00:00:00Z"), true, 100));
-		}
-
-		@Test
 		@DisplayName("선택 값을 생략하면 null로, 빈 본문도 그대로 넘겨 설정 검증을 서비스에 맡긴다")
 		void passesOmittedValuesToService() throws Exception {
 			given(couponService.createCoupon(any())).willReturn(101L);
@@ -176,12 +172,21 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@MethodSource("kr.kro.airbob.core.api.controller.v1.coupon.CouponAdminControllerTest#unparsableTimesAndTypes")
-		@DisplayName("시각·할인 종류·숫자를 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
-		void rejectsUnparsableBody(String label, String body) throws Exception {
+		@MethodSource("kr.kro.airbob.core.api.controller.v1.coupon.CouponAdminControllerTest#unreadableValues")
+		@DisplayName("시각·할인 종류·숫자·활성 여부를 그 형으로 읽지 못하면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableValue(String label, String body, String field) throws Exception {
 			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"오프셋 없는 시각, 없는 할인 종류, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
+				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
+				ErrorType.INVALID_TYPE_VALUE, unreadableSituation());
+
+			then(couponService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("본문이 JSON null이면 서비스 호출 없이 400(C001)으로 거절한다")
+		void rejectsNullBody() throws Exception {
+			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("null")), ErrorType.INVALID_INPUT_VALUE, "본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -266,12 +271,21 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@MethodSource("kr.kro.airbob.core.api.controller.v1.coupon.CouponAdminControllerTest#unparsableTimesAndTypes")
-		@DisplayName("시각·할인 종류·숫자를 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
-		void rejectsUnparsableBody(String label, String body) throws Exception {
+		@MethodSource("kr.kro.airbob.core.api.controller.v1.coupon.CouponAdminControllerTest#unreadableValues")
+		@DisplayName("시각·할인 종류·숫자·활성 여부를 그 형으로 읽지 못하면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableValue(String label, String body, String field) throws Exception {
 			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"오프셋 없는 시각, 없는 할인 종류, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
+				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
+				ErrorType.INVALID_TYPE_VALUE, unreadableSituation());
+
+			then(couponService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("본문이 JSON null이면 서비스 호출 없이 400(C001)으로 거절한다")
+		void rejectsNullBody() throws Exception {
+			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("null")), ErrorType.INVALID_INPUT_VALUE, "본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -306,8 +320,6 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of("null 수량", "{\"total_quantity\":null}"),
 				Arguments.of("0개", "{\"total_quantity\":0}"),
 				Arguments.of("음수", "{\"total_quantity\":-1}"),
-				Arguments.of("32비트를 넘는 수량", "{\"total_quantity\":2147483648}"),
-				Arguments.of("숫자가 아닌 수량", "{\"total_quantity\":\"abc\"}"),
 				Arguments.of("null 본문", "null"));
 		}
 
@@ -338,22 +350,24 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"1.9", "\"1\""})
-		@DisplayName("소수 수량은 소수점 아래를 버리고, 정수 문자열 수량은 그 정수로 넘긴다")
-		void coercesFractionalAndStringQuantity(String quantity) throws Exception {
-			mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+		@ValueSource(strings = {"1.9", "1.0", "1e2", "\"1\"", "\"abc\"", "\"\"", "2147483648", "true"})
+		@DisplayName("수량이 32비트 JSON 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 total_quantity 항목으로 거절한다")
+		void rejectsNonIntegerQuantity(String quantity) throws Exception {
+			documentError(mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"total_quantity\":" + quantity + "}"))
-				.andExpect(status().isOk());
+				.andExpect(jsonPath("$.error.data[0].field").value(is("total_quantity"))),
+				ErrorType.INVALID_TYPE_VALUE,
+				"수량이 32비트를 넘거나 JSON 정수가 아님(소수·지수·문자열·빈 문자열), error.data에 total_quantity");
 
-			then(couponService).should().changeQuantity(101L, 1);
+			then(couponService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidQuantities")
-		@DisplayName("수량이 없거나 양수가 아니거나 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
+		@DisplayName("수량이 없거나 양수가 아니면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidQuantity(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorType.INVALID_INPUT_VALUE, "수량 누락·null·0 이하, 32비트를 넘거나 숫자가 아닌 값, 본문 null");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "수량 누락·null·0 이하, 본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
 		}

@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -61,6 +62,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import jakarta.servlet.http.Cookie;
+import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.api.security.SessionCookie;
@@ -74,6 +76,8 @@ import kr.kro.airbob.test.api.CommonErrors;
 import kr.kro.airbob.test.api.DocumentedErrorsExtension;
 import kr.kro.airbob.test.api.ErrorRow;
 import kr.kro.airbob.test.api.RestDocsUtils;
+import tools.jackson.databind.introspect.BeanPropertyDefinition;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 모든 /api/v1 API에 같은 규칙으로 걸리는 공통 오류의 일괄 검사
@@ -173,11 +177,26 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			then(memberService).shouldHaveNoMoreInteractions();
 		}
 		if (hasParameter(api, RequestBody.class)) {
-			for (String body : List.of("", "{")) {
-				expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body),
+			BeanPropertyDefinition property = findFirstBodyProperty(api);
+			String name = property.getName();
+			for (String body : List.of("", "   ", "{", "[]", "\"x\"", "{} {}", "{}x", "{/* c */}",
+				"{\"" + name + "\":null,\"" + name + "\":null}")) {
+				expectNoFieldError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body),
 					ErrorType.INVALID_INPUT_VALUE, HttpMessageNotReadableException.class);
 			}
-			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE, "본문이 비었거나 JSON 형식이 아님"));
+			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE,
+				"본문이 비었거나 JSON 문법에 맞지 않음(최상위가 객체가 아님, 값 뒤에 붙은 내용, 한 객체의 같은 키, 주석 등 표준 밖 문법 포함), error.data는 null"));
+			for (String key : List.of("x2_unknown_field", "member_id", "memberId")) {
+				expectBodyFieldError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"" + key + "\":1}"), ErrorType.INVALID_INPUT_VALUE, key);
+			}
+			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE,
+				"등록되지 않은 필드(member_id 같은 회원 ID 필드 포함), error.data의 field에 보낸 키 그대로"));
+			String wrongValue = Boolean.class.equals(property.getPrimaryType().getRawClass()) ? "\"true\"" : "true";
+			expectBodyFieldError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"" + name + "\":" + wrongValue + "}"), ErrorType.INVALID_TYPE_VALUE, name);
+			errors.add(toRow(ErrorType.INVALID_TYPE_VALUE,
+				"값을 그 필드의 형으로 읽지 못함(JSON 형이 다름, 정수 자리의 소수·문자열, 자료형 범위를 넘는 정수, 표기가 다른 날짜·시각·UUID·enum, 문자열이 아닌 자리의 빈 문자열), error.data에 그 필드"));
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
 				ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
 			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 ``text/plain``으로 보냄"));
@@ -291,6 +310,53 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		assertThat(result.getResolvedException())
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(errorType));
+	}
+
+	/**
+	 * 문법·구조 오류처럼 어느 필드인지 알 수 없는 본문 오류의 null인 error.data까지 단언
+	 */
+	private void expectNoFieldError(MockHttpServletRequestBuilder request, ErrorType errorType,
+		Class<? extends Exception> cause) throws Exception {
+		MvcResult result = mockMvc.perform(request)
+			.andExpect(status().is(errorType.getStatus().value()))
+			.andExpect(jsonPath("$.error.code").value(is(errorType.getCode().name())))
+			.andExpect(jsonPath("$.error.data").value(nullValue()))
+			.andReturn();
+		assertThat(result.getResolvedException()).isInstanceOf(cause);
+	}
+
+	/**
+	 * 본문 읽기 실패가 error.data에 필드 한 항목을 담는지 단언
+	 */
+	private void expectBodyFieldError(MockHttpServletRequestBuilder request, ErrorType errorType, String field)
+		throws Exception {
+		MvcResult result = mockMvc.perform(request)
+			.andExpect(status().is(errorType.getStatus().value()))
+			.andExpect(jsonPath("$.error.code").value(is(errorType.getCode().name())))
+			.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+			.andExpect(jsonPath("$.error.data[0].field").value(is(field)))
+			.andReturn();
+		assertThat(result.getResolvedException()).isInstanceOf(HttpMessageNotReadableException.class);
+	}
+
+	/**
+	 * 요청 본문 읽기 매퍼가 아는 본문 타입의 첫 속성(JSON 이름과 자바 형)
+	 * 같은 키와 형이 다른 값의 사례를 API마다 등록된 이름으로 만들려는 것
+	 */
+	private BeanPropertyDefinition findFirstBodyProperty(Api api) {
+		JsonMapper mapper = handlerAdapter.getMessageConverters().stream()
+			.filter(RequestBodyJsonHttpMessageConverter.class::isInstance)
+			.map(converter -> ((RequestBodyJsonHttpMessageConverter)converter).getMapper())
+			.findFirst()
+			.orElseThrow(() -> new IllegalStateException("No request body JSON converter"));
+		Class<?> bodyType = Stream.of(api.handler().getMethodParameters())
+			.filter(parameter -> parameter.hasParameterAnnotation(RequestBody.class))
+			.findFirst()
+			.orElseThrow()
+			.getParameterType();
+		return mapper._deserializationContext()
+			.introspectBeanDescriptionForCreation(mapper.constructType(bodyType))
+			.findProperties().getFirst();
 	}
 
 	private static ErrorRow toRow(ErrorType errorType, String situation) {

@@ -148,11 +148,21 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 					"{\"accommodation_id\":101,\"check_in_date\":\"2027-01-10\",\"check_out_date\":\"2027-01-12\",\"guest_count\":2,\"coupon_id\":0}"),
 				Arguments.of("체크인일 누락",
 					"{\"accommodation_id\":101,\"check_out_date\":\"2027-01-12\",\"guest_count\":2}"),
-				Arguments.of("없는 날짜",
-					"{\"accommodation_id\":101,\"check_in_date\":\"2027-02-30\",\"check_out_date\":\"2027-03-02\",\"guest_count\":2}"),
-				Arguments.of("숫자가 아닌 숙소 ID",
-					"{\"accommodation_id\":\"abc\",\"check_in_date\":\"2027-01-10\",\"check_out_date\":\"2027-01-12\",\"guest_count\":2}"),
 				Arguments.of("null 본문", "null"));
+		}
+
+		static Stream<Arguments> unreadableQuotes() {
+			String base = "{\"accommodation_id\":101,\"check_in_date\":\"2027-01-10\",\"check_out_date\":\"2027-01-12\",\"guest_count\":2}";
+			return Stream.of(
+				Arguments.of("없는 날짜", base.replace("2027-01-10", "2027-02-30"), "check_in_date"),
+				Arguments.of("자릿수가 다른 날짜", base.replace("2027-01-10", "2027-1-5"), "check_in_date"),
+				Arguments.of("시각이 붙은 날짜", base.replace("2027-01-10", "2027-01-10T10:00:00"), "check_in_date"),
+				Arguments.of("숫자 날짜", base.replace("\"2027-01-12\"", "20270112"), "check_out_date"),
+				Arguments.of("배열 날짜", base.replace("\"2027-01-12\"", "[2027,1,12]"), "check_out_date"),
+				Arguments.of("숫자가 아닌 숙소 ID", base.replace("101", "\"abc\""), "accommodation_id"),
+				Arguments.of("소수 숙소 ID", base.replace("101", "101.9"), "accommodation_id"),
+				Arguments.of("소수 인원", base.replace("\"guest_count\":2", "\"guest_count\":2.9"), "guest_count"),
+				Arguments.of("문자열 인원", base.replace("\"guest_count\":2", "\"guest_count\":\"2\""), "guest_count"));
 		}
 
 		static Stream<Arguments> serviceErrors() {
@@ -190,7 +200,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 						fieldWithPath("check_in_date").description("숙소 현지 체크인 날짜(YYYY-MM-DD)"),
 						fieldWithPath("check_out_date").description("숙소 현지 체크아웃 날짜. 체크인일보다 뒤, 이 날짜의 밤은 숙박하지 않음"),
 						fieldWithPath("guest_count")
-							.description("예약 인원. 1 이상, 숙소의 최대 수용 인원 이하. 지금은 소수를 보내면 소수점 아래를 버림"),
+							.description("예약 인원. 1 이상의 JSON 정수, 숙소의 최대 수용 인원 이하"),
 						fieldWithPath("coupon_id").optional().type(JsonFieldType.NUMBER)
 							.description("보유 쿠폰의 캠페인 ID(내 쿠폰 목록의 coupon_id). 1 이상, 쓰지 않으면 생략·null")),
 					successResponse(
@@ -230,30 +240,25 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.discount_amount").value(is(0)));
 		}
 
-		@Test
-		@DisplayName("소수 인원은 소수점 아래를 버려 넘긴다")
-		void truncatesFractionalGuestCount() throws Exception {
-			given(reservationQuoteService.createQuote(new NewReservationQuote(101L, CHECK_IN, CHECK_OUT, 2, null),
-				MEMBER_ID))
-				.willReturn(
-					new ReservationQuoteDetail(UUID.fromString(QUOTE_UID), 101L, "서울 하우스", CHECK_IN, CHECK_OUT, 2,
-						100000L, 2L, 200000L, 0L, 200000L, "KRW", true, NOW));
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("unreadableQuotes")
+		@DisplayName("날짜·숫자를 그 형으로 읽지 못하면 소수점 아래를 버리는 식으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableQuote(String label, String body, String field) throws Exception {
+			documentError(mockMvc.perform(post(QUOTES).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
+				ErrorType.INVALID_TYPE_VALUE,
+				"날짜가 YYYY-MM-DD 문자열의 실제 날짜가 아님(숫자·배열·시각이 붙은 값 포함), 숙소 ID·인원·쿠폰 ID가 JSON 정수가 아님(소수·문자열), error.data에 그 필드");
 
-			mockMvc.perform(post(QUOTES).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(
-				"{\"accommodation_id\":101,\"check_in_date\":\"2027-01-10\",\"check_out_date\":\"2027-01-12\",\"guest_count\":2.9}"))
-				.andExpect(status().isCreated());
-
-			then(reservationQuoteService).should()
-				.createQuote(new NewReservationQuote(101L, CHECK_IN, CHECK_OUT, 2, null), MEMBER_ID);
+			then(reservationQuoteService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidQuotes")
-		@DisplayName("필수 값이 없거나 1 미만이거나 해석할 수 없으면 서비스 호출 없이 400(C001)으로 거절한다")
+		@DisplayName("필수 값이 없거나 1 미만이면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidQuote(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(QUOTES).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"숙소 ID·날짜·인원 누락, 숙소 ID·인원·쿠폰 ID가 1 미만, 없는 날짜, 숫자·날짜 해석 실패, 요청 본문이 JSON null");
+				"숙소 ID·날짜·인원 누락, 숙소 ID·인원·쿠폰 ID가 1 미만, 요청 본문이 JSON null");
 
 			then(reservationQuoteService).shouldHaveNoInteractions();
 		}
@@ -277,7 +282,6 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> invalidCheckouts() {
 			return Stream.of(
 				Arguments.of("견적 UID 누락", "{}"),
-				Arguments.of("UUID가 아닌 견적 UID", "{\"quote_uid\":\"not-a-uuid\"}"),
 				Arguments.of("256자 요청 사항",
 					"{\"quote_uid\":\"" + QUOTE_UID + "\",\"request_message\":\"" + "가".repeat(256) + "\"}"),
 				Arguments.of("옛 직접 생성 본문",
@@ -455,11 +459,24 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidCheckouts")
-		@DisplayName("견적 UID가 없거나 해석할 수 없거나 요청 사항이 길면 서비스 호출 없이 400(C001)으로 거절한다")
+		@DisplayName("견적 UID가 없거나 등록되지 않은 필드가 있거나 요청 사항이 길면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidCheckout(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"견적 UID 누락·UUID 아님(옛 직접 생성 본문 포함), 요청 사항 255자 초과, 요청 본문이 JSON null");
+				"견적 UID 누락, 등록되지 않은 필드(옛 직접 생성 본문 포함), 요청 사항 255자 초과, 요청 본문이 JSON null");
+
+			then(reservationCheckoutService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {"not-a-uuid", "1-1-1-1-1", "00000000000000000000000000000001",
+			"Ej5FZ+ibEtOkVkJmFBdAAA==", ""})
+		@DisplayName("견적 UID가 8-4-4-4-12 꼴 UUID가 아니면 다른 UUID로 바꿔 찾지 않고 서비스 호출 없이 400(C004)과 quote_uid 항목으로 거절한다")
+		void rejectsUnreadableQuoteUid(String quoteUid) throws Exception {
+			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"quote_uid\":\"" + quoteUid + "\"}"))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("quote_uid"))), ErrorType.INVALID_TYPE_VALUE,
+				"견적 UID가 8-4-4-4-12 꼴 UUID 문자열이 아님(짧은 표기·하이픈 없음·Base64·빈 문자열), error.data에 quote_uid");
 
 			then(reservationCheckoutService).shouldHaveNoInteractions();
 		}
@@ -664,7 +681,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 							.description(
 								"취소 사유. 1~200자, 누락되거나 공백만 있으면 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함)"),
 						fieldWithPath("cancel_amount").optional().type(JsonFieldType.NUMBER).description(
-							"취소 금액. 생략·null이면 전액. 보내면 1 이상이고, 새 취소에서는 현재 결제 잔액 전액이어야 함(부분 취소 미지원). 진행 중·완료된 취소의 재요청에서는 기존 작업의 금액과 같아야 하고 다르면 409(P006), 생략하면 사유만 비교. 0원 예약은 생략·null. 지금은 빈 문자열을 생략과 같이, 소수는 소수점 아래를 버려 받음")),
+							"취소 금액. 생략·null이면 전액. 보내면 1 이상이고, 새 취소에서는 현재 결제 잔액 전액이어야 함(부분 취소 미지원). 진행 중·완료된 취소의 재요청에서는 기존 작업의 금액과 같아야 하고 다르면 409(P006), 생략하면 사유만 비교. 0원 예약은 생략·null. JSON 정수만 받고 소수·문자열·빈 문자열은 400(C004)")),
 					responseHeaders(headerWithName("Location").optional()
 						.description("비동기 취소 작업의 상태 조회 URL. 0원 예약처럼 작업 없이 끝나면 없음")),
 					emptySuccessResponse()));
@@ -685,27 +702,34 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true));
 		}
 
-		static Stream<Arguments> coercedAmounts() {
-			return Stream.of(Arguments.of("190000", 190000L), Arguments.of("190000.9", 190000L),
-				Arguments.of("\"\"", null));
-		}
-
-		@ParameterizedTest(name = "{0}")
-		@MethodSource("coercedAmounts")
-		@DisplayName("유료 취소에 보낸 금액은 그대로, 소수는 소수점 아래를 버리고, 빈 문자열은 생략과 같이 null로 넘긴다")
-		void passesAmountAsCoerced(String amount, Long expected) throws Exception {
+		@Test
+		@DisplayName("유료 취소에 보낸 금액은 그대로 넘기고 작업 상태 URL을 Location 헤더로 응답한다")
+		void passesAmountAsGiven() throws Exception {
 			UUID operationUid = UUID.fromString("00000000-0000-0000-0000-000000000040");
 			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
-				new PaymentCancellation("여행 일정 변경", expected), MEMBER_ID))
+				new PaymentCancellation("여행 일정 변경", 190000L), MEMBER_ID))
 				.willReturn(new PaymentOperationReceipt(operationUid, PaymentOperationStatus.QUEUED, false));
 
 			mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"cancel_reason\":\"여행 일정 변경\",\"cancel_amount\":" + amount + "}"))
+				.content("{\"cancel_reason\":\"여행 일정 변경\",\"cancel_amount\":190000}"))
 				.andExpect(status().isAccepted())
 				.andExpect(header().string("Location", "/api/v1/payment-operations/" + operationUid));
 
 			then(paymentCancellationCommandService).should()
-				.requestCancellation(RESERVATION_UID, new PaymentCancellation("여행 일정 변경", expected), MEMBER_ID);
+				.requestCancellation(RESERVATION_UID, new PaymentCancellation("여행 일정 변경", 190000L), MEMBER_ID);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {"190000.9", "190000.0", "1.9e5", "\"190000\"", "\"\"", "\"  \"", "9223372036854775808"})
+		@DisplayName("취소 금액이 64비트 JSON 정수가 아니면 소수점 아래를 버리거나 빈 문자열을 생략(전액 취소)으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 cancel_amount 항목으로 거절한다")
+		void rejectsNonIntegerAmount(String amount) throws Exception {
+			documentError(mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"cancel_reason\":\"여행 일정 변경\",\"cancel_amount\":" + amount + "}"))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("cancel_amount"))), ErrorType.INVALID_TYPE_VALUE,
+				"취소 금액이 64비트를 넘거나 JSON 정수가 아님(소수·지수·문자열·빈 문자열), error.data에 cancel_amount");
+
+			then(paymentCancellationCommandService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "[{index}] {0}")

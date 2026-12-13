@@ -83,11 +83,22 @@ class PaymentControllerTest extends ControllerDocsTest {
 				Arguments.of("금액 누락", CONFIRM_BODY.replace("\"amount\":190000,", "")),
 				Arguments.of("금액 0", CONFIRM_BODY.replace("190000", "0")),
 				Arguments.of("음수 금액", CONFIRM_BODY.replace("190000", "-1")),
-				Arguments.of("32비트 정수를 넘는 금액", CONFIRM_BODY.replace("190000", "2147483648")),
 				Arguments.of("시도 ID 누락",
 					CONFIRM_BODY.replace(",\"payment_attempt_id\":\"" + PAYMENT_ATTEMPT_ID + "\"", "")),
-				Arguments.of("UUID가 아닌 시도 ID", CONFIRM_BODY.replace(PAYMENT_ATTEMPT_ID, "invalid")),
 				Arguments.of("null 본문", "null"));
+		}
+
+		static Stream<Arguments> unreadableConfirmations() {
+			return Stream.of(
+				Arguments.of("소수 금액", CONFIRM_BODY.replace("190000", "190000.9"), "amount"),
+				Arguments.of("지수 금액", CONFIRM_BODY.replace("190000", "1.9e5"), "amount"),
+				Arguments.of("문자열 금액", CONFIRM_BODY.replace("190000", "\"190000\""), "amount"),
+				Arguments.of("32비트 정수를 넘는 금액", CONFIRM_BODY.replace("190000", "2147483648"), "amount"),
+				Arguments.of("숫자 결제 키", CONFIRM_BODY.replace("\"" + PAYMENT_KEY + "\"", "12345"), "payment_key"),
+				Arguments.of("UUID가 아닌 시도 ID", CONFIRM_BODY.replace(PAYMENT_ATTEMPT_ID, "invalid"),
+					"payment_attempt_id"),
+				Arguments.of("Base64 시도 ID", CONFIRM_BODY.replace(PAYMENT_ATTEMPT_ID, "Ej5FZ+ibEtOkVkJmFBdAAA=="),
+					"payment_attempt_id"));
 		}
 
 		static Stream<Arguments> serviceErrors() {
@@ -126,8 +137,9 @@ class PaymentControllerTest extends ControllerDocsTest {
 						fieldWithPath("order_id").description(
 							"결제 시도 발급 응답의 order_id(예약 UID) 문자열 그대로. UUID로 해석할 수 없으면 400(C001), 해석한 UUID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약이면 404(R001), 본인 예약의 UID 문자열이나 금액과 다르면 400(C001)"),
 						fieldWithPath("amount").description(
-							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647, 예약과 다르면 400(C001). 지금은 소수를 보내면 소수점 아래를 버림"),
-						fieldWithPath("payment_attempt_id").description("결제 시도 발급 응답의 payment_attempt_id")),
+							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647의 JSON 정수(소수·지수·문자열은 400(C004)), 예약과 다르면 400(C001)"),
+						fieldWithPath("payment_attempt_id")
+							.description("결제 시도 발급 응답의 payment_attempt_id. 8-4-4-4-12 꼴의 UUID 문자열(대소문자 무관)")),
 					successResponse(
 						fieldWithPath("operation_id").description("승인 작업 UUID. 예약 UID와 별개"),
 						fieldWithPath("status").description(
@@ -147,18 +159,16 @@ class PaymentControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.status_url").value(is("/api/v1/payment-operations/" + OPERATION_UID)));
 		}
 
-		@Test
-		@DisplayName("소수 금액은 소수점 아래를 버려 넘긴다")
-		void truncatesFractionalAmount() throws Exception {
-			given(paymentOperationCommandService.requestConfirmation(any(), anyLong()))
-				.willReturn(new PaymentOperationReceipt(OPERATION_UID, PaymentOperationStatus.QUEUED, false));
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("unreadableConfirmations")
+		@DisplayName("값을 그 형으로 읽지 못하면 소수점 아래를 버리는 식으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableValue(String label, String body, String field) throws Exception {
+			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
+				ErrorType.INVALID_TYPE_VALUE,
+				"금액이 32비트를 넘거나 JSON 정수가 아님(소수·지수·문자열), 결제 키가 문자열이 아님, 시도 ID가 8-4-4-4-12 꼴 UUID가 아님, error.data에 그 필드");
 
-			mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(CONFIRM_BODY.replace("190000", "190000.9")))
-				.andExpect(status().isAccepted());
-
-			then(paymentOperationCommandService).should().requestConfirmation(
-				new PaymentConfirmation(PAYMENT_KEY, ORDER_ID, 190000, UUID.fromString(PAYMENT_ATTEMPT_ID)), MEMBER_ID);
+			then(paymentOperationCommandService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -167,7 +177,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		void rejectsInvalidConfirmation(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"필드 누락, 공백만 있는 결제 키·주문 ID(String.isBlank() 기준), 201자 이상 결제 키, 금액이 1~2147483647 밖, 시도 ID가 UUID가 아님, 요청 본문이 JSON null");
+				"필드 누락, 공백만 있는 결제 키·주문 ID(String.isBlank() 기준), 201자 이상 결제 키, 금액이 1 미만, 요청 본문이 JSON null");
 
 			then(paymentOperationCommandService).shouldHaveNoInteractions();
 		}

@@ -30,7 +30,7 @@ public class CursorDecoder {
 			T cursorData = objectMapper.readerFor(cursorType)
 				.with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
 				.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-				// MVC 요청 호환용 단일 값 목록 허용(application.yaml)은 커서 형식에 적용하지 않음
+				// 공유 매퍼의 단일 값 목록 허용(application.yaml)은 커서 형식에 적용하지 않음
 				.without(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
 				.readValue(decoded);
 			if (cursorData == null) {

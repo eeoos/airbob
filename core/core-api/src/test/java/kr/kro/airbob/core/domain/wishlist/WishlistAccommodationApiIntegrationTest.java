@@ -320,7 +320,7 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 		}
 
 		@Test
-		@DisplayName("accommodation_id가 64비트 정수 범위를 넘으면 400(C001)이다")
+		@DisplayName("accommodation_id가 64비트 정수 범위를 넘으면 잘라 받지 않고 400(C004)과 accommodation_id 항목으로 거절한다")
 		void rejectsAccommodationIdBeyondLongRange() {
 			long wishlistId = createWishlist(OWNER, "여행");
 
@@ -328,7 +328,9 @@ class WishlistAccommodationApiIntegrationTest extends WishlistApiScenarioSupport
 				"{\"accommodation_id\":9223372036854775808}");
 
 			assertThat(response.status()).isEqualTo(400);
-			assertThat(response.code()).isEqualTo("C001");
+			assertThat(response.code()).isEqualTo("C004");
+			assertThat(response.body().at("/error/data/0/field").asString()).isEqualTo("accommodation_id");
+			assertThat(linkCount(wishlistId)).isZero();
 		}
 
 		@Test
