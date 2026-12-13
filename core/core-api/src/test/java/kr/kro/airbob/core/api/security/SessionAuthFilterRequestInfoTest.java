@@ -94,6 +94,31 @@ class SessionAuthFilterRequestInfoTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {"/api/v1/payment-operations/11111111-1111-4111-8111-111111111111",
+		"/api/v1/admin/payment-operations/manual-review",
+		"/api/v1/reservations/22222222-2222-4222-8222-222222222222/payment-attempts"})
+	@DisplayName("결제 키를 경로에 두지 않는 결제 작업·결제 시도 경로는 가리지 않고 그대로 로그에 남긴다")
+	void keepsPaymentOperationAndAttemptPathsInRequestLogs(String path) throws Exception {
+		filter.doFilter(authenticated("GET", path), new MockHttpServletResponse(), chain);
+
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.asString()
+			.endsWith("GET " + path);
+	}
+
+	@Test
+	@DisplayName("고정 결제 경로에 섞인 유니코드 줄 구분자도 이스케이프한다")
+	void escapesLineSeparatorInFixedPaymentPath() throws Exception {
+		filter.doFilter(authenticated("GET", "/api/v1/payments/orders/o-1\u2028FORGED"), new MockHttpServletResponse(),
+			chain);
+
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.asString()
+			.endsWith("GET /api/v1/payments/orders/o-1\\u2028FORGED")
+			.doesNotContainPattern("\\R");
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = {"%0A", "%E2%80%A8", "%E2%80%A9"})
 	@DisplayName("디코딩으로 살아난 줄바꿈과 유니코드 줄·문단 구분자는 이스케이프해 요청 로그 한 건이 한 줄을 유지한다")
 	void escapesDecodedLineBreaksInRequestLogs(String lineBreak) throws Exception {
