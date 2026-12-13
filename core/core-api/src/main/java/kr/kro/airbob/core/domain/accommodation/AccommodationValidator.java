@@ -130,32 +130,32 @@ public class AccommodationValidator {
 	public void validateForPublishing(Accommodation accommodation) {
 		List<ErrorField> missing = new ArrayList<>();
 		if (accommodation.getName() == null || accommodation.getName().isBlank()) {
-			missing.add(ErrorField.missing("name"));
+			missing.add(ErrorField.ofMissing("name"));
 		}
 		if (accommodation.getDescription() == null || accommodation.getDescription().isBlank()) {
-			missing.add(ErrorField.missing("description"));
+			missing.add(ErrorField.ofMissing("description"));
 		}
 		findAddressProblem(accommodation)
 			.ifPresent(reason -> missing.add(new ErrorField("address_info", reason)));
 		if (accommodation.getBasePrice() == null) {
-			missing.add(ErrorField.missing("base_price"));
+			missing.add(ErrorField.ofMissing("base_price"));
 		} else if (accommodation.getBasePrice() < 1) {
-			missing.add(ErrorField.atLeast("base_price", 1));
+			missing.add(ErrorField.ofAtLeast("base_price", 1));
 		}
 		if (accommodation.getType() == null) {
-			missing.add(ErrorField.missing("type"));
+			missing.add(ErrorField.ofMissing("type"));
 		}
 		OccupancyPolicy policy = accommodation.getOccupancyPolicy();
 		if (policy == null || policy.getMaxOccupancy() == null
 			|| policy.getInfantOccupancy() == null
 			|| policy.getPetOccupancy() == null) {
-			missing.add(ErrorField.missing("occupancy_policy_info"));
+			missing.add(ErrorField.ofMissing("occupancy_policy_info"));
 		}
 		if (accommodation.getCheckInTime() == null) {
-			missing.add(ErrorField.missing("check_in_time"));
+			missing.add(ErrorField.ofMissing("check_in_time"));
 		}
 		if (accommodation.getCheckOutTime() == null) {
-			missing.add(ErrorField.missing("check_out_time"));
+			missing.add(ErrorField.ofMissing("check_out_time"));
 		} else if (accommodation.getCheckInTime() != null
 			&& accommodation.getCheckOutTime().isAfter(accommodation.getCheckInTime())) {
 			missing.add(new ErrorField("check_out_time", CHECK_OUT_AFTER_CHECK_IN_REASON));

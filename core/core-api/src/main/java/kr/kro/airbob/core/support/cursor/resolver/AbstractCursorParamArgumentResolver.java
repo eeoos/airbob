@@ -76,12 +76,12 @@ public abstract class AbstractCursorParamArgumentResolver<C extends CursorPayloa
 				: annotation.defaultSize();
 		} catch (NumberFormatException exception) {
 			throw new CoreException(ErrorType.INVALID_TYPE_VALUE,
-				List.of(ErrorField.notIntegerBetween(annotation.sizeParam(), MIN_SIZE, annotation.maxSize())));
+				List.of(ErrorField.ofNotIntegerBetween(annotation.sizeParam(), MIN_SIZE, annotation.maxSize())));
 		}
 
 		if (size < MIN_SIZE || size > annotation.maxSize()) {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE,
-				List.of(ErrorField.outOfRange(annotation.sizeParam(), MIN_SIZE, annotation.maxSize())));
+				List.of(ErrorField.ofOutOfRange(annotation.sizeParam(), MIN_SIZE, annotation.maxSize())));
 		}
 
 		return size;

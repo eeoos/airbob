@@ -46,15 +46,15 @@ public class ApiControllerAdvice {
 			.toList();
 		if (!bindingFailures.isEmpty()) {
 			List<ErrorField> errors = ErrorField.fromParameters(bindingFailures);
-			log.info("handleBindException (Binding Failed): fields={}", fieldNames(errors));
-			return errorResponse(ErrorType.INVALID_TYPE_VALUE, errors);
+			log.info("handleBindException (Binding Failed): fields={}", collectFieldNames(errors));
+			return respondWithError(ErrorType.INVALID_TYPE_VALUE, errors);
 		}
 		List<ErrorField> errors = isRequestBody(e)
 			? ErrorField.fromJsonBody(bindingResult.getFieldErrors())
 			: ErrorField.fromParameters(bindingResult.getFieldErrors());
 		log.info("handleBindException (Validation Failed): fields={}, constraints={}",
-			fieldNames(errors), validationConstraints(bindingResult));
-		return errorResponse(ErrorType.INVALID_INPUT_VALUE, errors);
+			collectFieldNames(errors), validationConstraints(bindingResult));
+		return respondWithError(ErrorType.INVALID_INPUT_VALUE, errors);
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
@@ -67,14 +67,14 @@ public class ApiControllerAdvice {
 	@ExceptionHandler(MissingServletRequestPartException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestPart(MissingServletRequestPartException exception) {
 		log.info("Missing multipart request part: {}", exception.getRequestPartName());
-		return missingInput(exception.getRequestPartName());
+		return respondMissingInput(exception.getRequestPartName());
 	}
 
 	@ExceptionHandler(MissingServletRequestParameterException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestParameter(
 		MissingServletRequestParameterException exception) {
 		log.info("Missing required request parameter: {}", exception.getParameterName());
-		return missingInput(exception.getParameterName());
+		return respondMissingInput(exception.getParameterName());
 	}
 
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -114,8 +114,8 @@ public class ApiControllerAdvice {
 			? e.getRequiredType() : e.getParameter().getNestedParameterType();
 		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}'",
 			e.getName(), requiredType.getSimpleName());
-		return errorResponse(ErrorType.INVALID_TYPE_VALUE,
-			List.of(ErrorField.typeMismatch(e.getName(), requiredType)));
+		return respondWithError(ErrorType.INVALID_TYPE_VALUE,
+			List.of(ErrorField.ofTypeMismatch(e.getName(), requiredType)));
 	}
 
 	// Tomcat의 요청 매개변수(쿼리·폼 본문) 해석 실패(잘못된 퍼센트 인코딩·UTF-8 등)
@@ -137,8 +137,8 @@ public class ApiControllerAdvice {
 			return handleException(e);
 		}
 		log.info("Path variable '{}' is empty after conversion", e.getVariableName());
-		return errorResponse(ErrorType.INVALID_TYPE_VALUE,
-			List.of(ErrorField.typeMismatch(e.getVariableName(), e.getParameter().getNestedParameterType())));
+		return respondWithError(ErrorType.INVALID_TYPE_VALUE,
+			List.of(ErrorField.ofTypeMismatch(e.getVariableName(), e.getParameter().getNestedParameterType())));
 	}
 
 	@ExceptionHandler(NoResourceFoundException.class)
@@ -161,7 +161,7 @@ public class ApiControllerAdvice {
 		MissingRequestCookieException e) {
 		log.info("handleMissingRequestCookieException: {} - Required cookie '{}' is missing.",
 			e.getMessage(), e.getCookieName());
-		return missingInput(e.getCookieName());
+		return respondMissingInput(e.getCookieName());
 	}
 
 	@ExceptionHandler(MissingRequestHeaderException.class)
@@ -169,7 +169,7 @@ public class ApiControllerAdvice {
 		MissingRequestHeaderException exception) {
 		log.info("handleMissingRequestHeaderException: required header '{}' is missing",
 			exception.getHeaderName());
-		return missingInput(exception.getHeaderName());
+		return respondMissingInput(exception.getHeaderName());
 	}
 
 	@ExceptionHandler(CoreException.class)
@@ -222,11 +222,11 @@ public class ApiControllerAdvice {
 	}
 
 	// 빠진 필수 쿼리·헤더·파트·쿠키는 400(C001)과 그 이름 한 항목
-	private static ResponseEntity<ApiResponse<?>> missingInput(String name) {
-		return errorResponse(ErrorType.INVALID_INPUT_VALUE, List.of(ErrorField.missing(name)));
+	private static ResponseEntity<ApiResponse<?>> respondMissingInput(String name) {
+		return respondWithError(ErrorType.INVALID_INPUT_VALUE, List.of(ErrorField.ofMissing(name)));
 	}
 
-	private static ResponseEntity<ApiResponse<?>> errorResponse(ErrorType errorType, Object data) {
+	private static ResponseEntity<ApiResponse<?>> respondWithError(ErrorType errorType, Object data) {
 		return new ResponseEntity<>(ApiResponse.error(errorType, data), errorType.getStatus());
 	}
 
@@ -235,7 +235,7 @@ public class ApiControllerAdvice {
 			&& exception.getParameter().hasParameterAnnotation(RequestBody.class);
 	}
 
-	private static List<String> fieldNames(List<ErrorField> errors) {
+	private static List<String> collectFieldNames(List<ErrorField> errors) {
 		return errors.stream().map(ErrorField::field).toList();
 	}
 

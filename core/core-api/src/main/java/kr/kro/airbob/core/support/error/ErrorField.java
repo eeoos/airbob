@@ -54,9 +54,9 @@ public record ErrorField(String field, String reason) {
 		PositiveOrZero.class, Email.class, Pattern.class, AssertTrue.class);
 
 	private static final Comparator<FieldError> FIRST_VIOLATION = Comparator
-		.comparing(ErrorField::stageOf)
-		.thenComparingInt(ErrorField::constraintOrderOf)
-		.thenComparing(error -> reasonOf(error));
+		.comparing(ErrorField::resolveStage)
+		.thenComparingInt(ErrorField::resolveConstraintOrder)
+		.thenComparing(error -> resolveReason(error));
 
 	/**
 	 * JSON 본문(@RequestBody) 검증 오류 목록
@@ -64,7 +64,7 @@ public record ErrorField(String field, String reason) {
 	 * 필드마다 첫 위반 하나, field 오름차순
 	 */
 	public static List<ErrorField> fromJsonBody(List<FieldError> errors) {
-		return from(errors, ErrorField::toJsonPath);
+		return collectFirstViolations(errors, ErrorField::toJsonPath);
 	}
 
 	/**
@@ -72,31 +72,31 @@ public record ErrorField(String field, String reason) {
 	 * field는 바인딩한 이름 그대로, 필드마다 첫 위반 하나, field 오름차순
 	 */
 	public static List<ErrorField> fromParameters(List<FieldError> errors) {
-		return from(errors, UnaryOperator.identity());
+		return collectFirstViolations(errors, UnaryOperator.identity());
 	}
 
 	/** 빠진 필수 쿼리·헤더·파트·쿠키·필드 */
-	public static ErrorField missing(String field) {
+	public static ErrorField ofMissing(String field) {
 		return new ErrorField(field, MISSING_REASON);
 	}
 
 	/** 그 형으로 읽지 못한 값, 사유는 기대한 형 */
-	public static ErrorField typeMismatch(String field, Class<?> requiredType) {
-		return new ErrorField(field, typeReasonOf(requiredType));
+	public static ErrorField ofTypeMismatch(String field, Class<?> requiredType) {
+		return new ErrorField(field, describeType(requiredType));
 	}
 
 	/** 하한만 있는 정수 범위 위반 */
-	public static ErrorField atLeast(String field, long min) {
-		return new ErrorField(field, atLeastReason(min));
+	public static ErrorField ofAtLeast(String field, long min) {
+		return new ErrorField(field, describeAtLeast(min));
 	}
 
 	/** 정수 범위 위반 */
-	public static ErrorField outOfRange(String field, long min, long max) {
+	public static ErrorField ofOutOfRange(String field, long min, long max) {
 		return new ErrorField(field, min + " 이상 " + max + " 이하여야 합니다.");
 	}
 
 	/** 범위가 정해진 정수 자리에 정수가 아닌 값 */
-	public static ErrorField notIntegerBetween(String field, long min, long max) {
+	public static ErrorField ofNotIntegerBetween(String field, long min, long max) {
 		return new ErrorField(field, min + " 이상 " + max + " 이하의 정수여야 합니다.");
 	}
 
@@ -104,7 +104,7 @@ public record ErrorField(String field, String reason) {
 	 * 제약 하나의 사유
 	 * 문구를 정하지 않은 제약은 일반 문구
 	 */
-	static String reasonOf(ConstraintDescriptor<?> descriptor, Object invalidValue) {
+	static String resolveReason(ConstraintDescriptor<?> descriptor, Object invalidValue) {
 		Class<? extends Annotation> type = descriptor.getAnnotation().annotationType();
 		Map<String, Object> attributes = descriptor.getAttributes();
 		if (type == NotNull.class) {
@@ -117,10 +117,10 @@ public record ErrorField(String field, String reason) {
 			return BLANK_REASON;
 		}
 		if (type == Size.class) {
-			return sizeReason((int)attributes.get("min"), (int)attributes.get("max"), unitOf(invalidValue));
+			return describeSize((int)attributes.get("min"), (int)attributes.get("max"), resolveSizeUnit(invalidValue));
 		}
 		if (type == Min.class) {
-			return atLeastReason((long)attributes.get("value"));
+			return describeAtLeast((long)attributes.get("value"));
 		}
 		if (type == Max.class) {
 			return attributes.get("value") + " 이하여야 합니다.";
@@ -129,41 +129,41 @@ public record ErrorField(String field, String reason) {
 			return "0보다 커야 합니다.";
 		}
 		if (type == PositiveOrZero.class) {
-			return atLeastReason(0);
+			return describeAtLeast(0);
 		}
 		if (type == Email.class) {
 			return "이메일 형식이 아닙니다.";
 		}
 		if (type == Pattern.class || type == AssertTrue.class) {
-			return literalMessageOf(descriptor.getMessageTemplate());
+			return resolveLiteralMessage(descriptor.getMessageTemplate());
 		}
 		return GENERIC_REASON;
 	}
 
-	private static List<ErrorField> from(List<FieldError> errors, UnaryOperator<String> naming) {
+	private static List<ErrorField> collectFirstViolations(List<FieldError> errors, UnaryOperator<String> naming) {
 		return errors.stream()
 			.collect(Collectors.toMap(error -> naming.apply(error.getField()), error -> error,
 				(first, second) -> FIRST_VIOLATION.compare(first, second) <= 0 ? first : second))
 			.entrySet().stream()
 			.sorted(Map.Entry.comparingByKey())
-			.map(entry -> new ErrorField(entry.getKey(), reasonOf(entry.getValue())))
+			.map(entry -> new ErrorField(entry.getKey(), resolveReason(entry.getValue())))
 			.toList();
 	}
 
-	private static String reasonOf(FieldError error) {
+	private static String resolveReason(FieldError error) {
 		if (error.isBindingFailure()) {
 			return error.contains(TypeMismatchException.class)
-				? typeReasonOf(error.unwrap(TypeMismatchException.class).getRequiredType()) : GENERIC_REASON;
+				? describeType(error.unwrap(TypeMismatchException.class).getRequiredType()) : GENERIC_REASON;
 		}
 		if (!error.contains(ConstraintViolation.class)) {
 			return GENERIC_REASON;
 		}
 		ConstraintViolation<?> violation = error.unwrap(ConstraintViolation.class);
-		return reasonOf(violation.getConstraintDescriptor(), violation.getInvalidValue());
+		return resolveReason(violation.getConstraintDescriptor(), violation.getInvalidValue());
 	}
 
 	// 한 필드의 위반을 고르는 단계: 누락 → 형 → 공백 → 길이·범위 → 형식 → 그 밖
-	private static Stage stageOf(FieldError error) {
+	private static Stage resolveStage(FieldError error) {
 		if (error.isBindingFailure()) {
 			return Stage.TYPE;
 		}
@@ -188,7 +188,7 @@ public record ErrorField(String field, String reason) {
 		return Stage.OTHER;
 	}
 
-	private static int constraintOrderOf(FieldError error) {
+	private static int resolveConstraintOrder(FieldError error) {
 		if (!error.contains(ConstraintViolation.class)) {
 			return CONSTRAINT_ORDER.size();
 		}
@@ -212,7 +212,7 @@ public record ErrorField(String field, String reason) {
 		return JSON_NAMING.nameForField(null, null, name) + suffix;
 	}
 
-	private static String typeReasonOf(Class<?> requiredType) {
+	private static String describeType(Class<?> requiredType) {
 		if (requiredType == null) {
 			return GENERIC_REASON;
 		}
@@ -241,11 +241,11 @@ public record ErrorField(String field, String reason) {
 		return GENERIC_REASON;
 	}
 
-	private static String atLeastReason(long min) {
+	private static String describeAtLeast(long min) {
 		return min + " 이상이어야 합니다.";
 	}
 
-	private static String sizeReason(int min, int max, String unit) {
+	private static String describeSize(int min, int max, String unit) {
 		if (max == Integer.MAX_VALUE) {
 			return min + unit + " 이상이어야 합니다.";
 		}
@@ -256,12 +256,12 @@ public record ErrorField(String field, String reason) {
 	}
 
 	// 문자열은 길이(자), 목록·배열은 크기(개)
-	private static String unitOf(Object value) {
+	private static String resolveSizeUnit(Object value) {
 		return value == null || value instanceof CharSequence ? "자" : "개";
 	}
 
 	// 값이나 속성을 끼워 넣는 문구({...}, ${...})는 쓰지 않음
-	private static String literalMessageOf(String template) {
+	private static String resolveLiteralMessage(String template) {
 		return template == null || template.isBlank() || template.contains("{") ? GENERIC_REASON : template;
 	}
 

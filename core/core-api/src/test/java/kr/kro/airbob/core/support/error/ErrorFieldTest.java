@@ -193,15 +193,15 @@ class ErrorFieldTest {
 	@Test
 	@DisplayName("매개변수 오류는 이름과 누락·형·허용 범위 사유로 만든다")
 	void writesParameterErrors() {
-		assertThat(ErrorField.missing("Idempotency-Key"))
+		assertThat(ErrorField.ofMissing("Idempotency-Key"))
 			.isEqualTo(new ErrorField("Idempotency-Key", "필수 입력 항목입니다."));
-		assertThat(ErrorField.typeMismatch("accommodationId", Long.class))
+		assertThat(ErrorField.ofTypeMismatch("accommodationId", Long.class))
 			.isEqualTo(new ErrorField("accommodationId", "정수여야 합니다."));
-		assertThat(ErrorField.typeMismatch("id", long.class)).isEqualTo(new ErrorField("id", "정수여야 합니다."));
-		assertThat(ErrorField.outOfRange("size", 1, 50)).isEqualTo(new ErrorField("size", "1 이상 50 이하여야 합니다."));
-		assertThat(ErrorField.notIntegerBetween("size", 1, 50))
+		assertThat(ErrorField.ofTypeMismatch("id", long.class)).isEqualTo(new ErrorField("id", "정수여야 합니다."));
+		assertThat(ErrorField.ofOutOfRange("size", 1, 50)).isEqualTo(new ErrorField("size", "1 이상 50 이하여야 합니다."));
+		assertThat(ErrorField.ofNotIntegerBetween("size", 1, 50))
 			.isEqualTo(new ErrorField("size", "1 이상 50 이하의 정수여야 합니다."));
-		assertThat(ErrorField.atLeast("base_price", 1)).isEqualTo(new ErrorField("base_price", "1 이상이어야 합니다."));
+		assertThat(ErrorField.ofAtLeast("base_price", 1)).isEqualTo(new ErrorField("base_price", "1 이상이어야 합니다."));
 	}
 
 	private static List<FieldError> validate(Object target) {

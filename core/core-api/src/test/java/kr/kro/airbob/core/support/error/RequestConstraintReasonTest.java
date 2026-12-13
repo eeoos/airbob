@@ -49,7 +49,7 @@ class RequestConstraintReasonTest {
 
 		assertThat(constraints).as("요청 DTO 제약을 찾지 못하면 검사가 빈 채로 통과").hasSizeGreaterThan(50);
 		assertThat(constraints).allSatisfy(constraint -> {
-			String reason = ErrorField.reasonOf(constraint.descriptor(), null);
+			String reason = ErrorField.resolveReason(constraint.descriptor(), null);
 			assertThat(reason).as(constraint.toString()).isNotEqualTo(ErrorField.GENERIC_REASON);
 			assertThat(HANGUL.matcher(reason).find()).as(constraint + " 한국어 사유").isTrue();
 		});

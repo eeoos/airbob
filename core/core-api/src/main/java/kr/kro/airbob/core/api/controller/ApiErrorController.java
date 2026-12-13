@@ -24,7 +24,7 @@ public class ApiErrorController implements ErrorController {
 	 * 컨테이너 단계 상태의 공통 코드
 	 * 400 C001, 404 R000, 405 C002, 413 I009, 415 C011, 5xx C003, 그 밖의 4xx C001
 	 */
-	public static ErrorType errorTypeOf(int status) {
+	public static ErrorType resolveErrorType(int status) {
 		return switch (status) {
 			case 404 -> ErrorType.RESOURCE_NOT_FOUND;
 			case 405 -> ErrorType.METHOD_NOT_ALLOWED;
@@ -40,7 +40,7 @@ public class ApiErrorController implements ErrorController {
 	public ResponseEntity<ApiResponse<?>> handleError(HttpServletRequest request) {
 		Object statusAttribute = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
 		int status = statusAttribute instanceof Integer code ? code : 404;
-		ErrorType errorType = errorTypeOf(status);
+		ErrorType errorType = resolveErrorType(status);
 		if (status >= 500) {
 			Object exception = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION);
 			log.error("Error dispatch: status={}, code={}, exception={}", status, errorType.getCode(),

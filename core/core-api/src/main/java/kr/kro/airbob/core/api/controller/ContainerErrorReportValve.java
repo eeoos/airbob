@@ -49,7 +49,7 @@ public class ContainerErrorReportValve extends ErrorReportValve {
 		if (!ioAllowed.get()) {
 			return;
 		}
-		ErrorType errorType = errorTypeOf(status, throwable);
+		ErrorType errorType = resolveErrorType(status, throwable);
 		log.info("Container error report: status={}, code={}", status, errorType.getCode());
 		try {
 			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -68,9 +68,9 @@ public class ContainerErrorReportValve extends ErrorReportValve {
 	// 그 밖의 400(경로 인코딩·정규화, 요청 줄·헤더 이름의 허용 밖 문자, Host 누락·중복, 헤더 수 초과,
 	// 잘못된 Content-Length)은 요청을 읽지 못한 C004
 	// 헤더 크기 초과는 Tomcat이 같은 JVM 로케일로 만든 예외 문구와 비교해 판별
-	private static ErrorType errorTypeOf(int status, Throwable throwable) {
+	private static ErrorType resolveErrorType(int status, Throwable throwable) {
 		if (status != 400) {
-			return ApiErrorController.errorTypeOf(status);
+			return ApiErrorController.resolveErrorType(status);
 		}
 		return throwable instanceof IllegalArgumentException
 			&& HEADER_TOO_LARGE_MESSAGE.equals(throwable.getMessage())
