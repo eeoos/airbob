@@ -114,7 +114,11 @@ class RequestConstraintReasonTest {
 	@Test
 	@DisplayName("요청 DTO에는 클래스 단위 제약이 없다(클래스 단위 위반은 필드 오류가 아니라 error.data에 담기지 않음)")
 	void requestTypesHaveNoClassLevelConstraints() {
-		assertThat(requestTypes()).allSatisfy(type -> assertThat(
+		Set<Class<?>> types = new LinkedHashSet<>(requestTypes());
+		types.addAll(bodyTypes());
+
+		assertThat(types).as("요청 DTO를 찾지 못하면 검사가 빈 채로 통과").hasSizeGreaterThan(30);
+		assertThat(types).allSatisfy(type -> assertThat(
 			VALIDATOR_FACTORY.getValidator().getConstraintsForClass(type).getConstraintDescriptors())
 			.as(type.getName()).isEmpty());
 	}
@@ -141,7 +145,10 @@ class RequestConstraintReasonTest {
 			containerElementConstraints(element.getConstrainedContainerElementTypes())));
 	}
 
-	/** 컨트롤러 request 패키지의 클래스(요청 DTO와 그 중첩 레코드) */
+	/**
+	 * 컨트롤러 request 패키지와 그 하위 패키지의 클래스(요청 DTO와 그 중첩 레코드)
+	 * NamingRulesTest의 요청 DTO 범위(controller..request..)와 같은 범위
+	 */
 	private static List<Class<?>> requestTypes() {
 		ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false) {
 			@Override
@@ -149,8 +156,8 @@ class RequestConstraintReasonTest {
 				return definition.getMetadata().isIndependent();
 			}
 		};
-		scanner.addIncludeFilter((reader, factory) -> ClassUtils.getPackageName(
-			reader.getClassMetadata().getClassName()).endsWith(".request"));
+		scanner.addIncludeFilter((reader, factory) -> (ClassUtils.getPackageName(
+			reader.getClassMetadata().getClassName()) + ".").contains(".request."));
 		return scanner.findCandidateComponents(CONTROLLER_PACKAGE).stream()
 			.<Class<?>>map(definition -> ClassUtils.resolveClassName(definition.getBeanClassName(), null))
 			.toList();
