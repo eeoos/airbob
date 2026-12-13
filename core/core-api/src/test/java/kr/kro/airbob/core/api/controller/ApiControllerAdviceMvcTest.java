@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,6 +29,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,17 +78,31 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	@DisplayName("없는 경로의 404 로그는 결제 키 조회 경로의 키를 가린다")
-	void masksPaymentKeyInNotFoundLog() {
+	@DisplayName("없는 자원 404 로그는 퍼센트 인코딩한 결제 키 조회 경로도 디코딩 뒤 판정해 키를 가린다")
+	void masksPaymentKeyInNoResourceLog() {
 		String paymentKey = "tk_x2_secret_payment_key";
 
 		ResponseEntity<ApiResponse<?>> response = new ApiControllerAdvice().handleNoResourceFoundException(
-			new NoResourceFoundException(HttpMethod.GET, "/api/v1/payments/" + paymentKey + "/",
-				"api/v1/payments/" + paymentKey));
+			new NoResourceFoundException(HttpMethod.GET, "/api/v1/%70ayments/" + paymentKey + "/",
+				"api/v1/%70ayments/" + paymentKey),
+			new MockHttpServletRequest("GET", "/api/v1/%70ayments/" + paymentKey + "/"));
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
-			.isEqualTo("No Resource Found: api/v1/payments/{paymentKey}");
+			.isEqualTo("No Resource Found: /api/v1/payments/{paymentKey}/");
+	}
+
+	@Test
+	@DisplayName("매핑이 없는 요청의 404 로그도 퍼센트 인코딩과 끝 /가 섞인 결제 키 조회 경로의 키를 가린다")
+	void masksPaymentKeyInNoHandlerLogThroughMvc() throws Exception {
+		String paymentKey = "tk_x2_secret_payment_key";
+
+		mockMvc.perform(get(URI.create("/api/v1/%70ayments/" + paymentKey + "/")))
+			.andExpect(status().isNotFound());
+
+		assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage)
+			.anySatisfy(message -> assertThat(message).contains("/api/v1/payments/{paymentKey}/"))
+			.allSatisfy(message -> assertThat(message).doesNotContain(paymentKey));
 	}
 
 	@Test

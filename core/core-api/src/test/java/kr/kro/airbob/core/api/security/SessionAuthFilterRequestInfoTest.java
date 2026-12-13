@@ -93,6 +93,18 @@ class SessionAuthFilterRequestInfoTest {
 	}
 
 	@Test
+	@DisplayName("디코딩으로 살아난 줄바꿈은 이스케이프해 요청 로그 한 건이 한 줄을 유지한다")
+	void escapesDecodedLineBreaksInRequestLogs() throws Exception {
+		filter.doFilter(authenticated("GET", "/api/v1/accommodations/1%0AFORGED-LINE"), new MockHttpServletResponse(),
+			chain);
+
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.asString()
+			.endsWith("GET /api/v1/accommodations/1\\u000aFORGED-LINE")
+			.doesNotContain("\n");
+	}
+
+	@Test
 	@DisplayName("결제 키 조회 경로 끝에 /가 붙어도 키를 가려 로그에 남긴다")
 	void masksPaymentKeyWithTrailingSlash() throws Exception {
 		filter.doFilter(authenticated("GET", "/api/v1/payments/" + PAYMENT_KEY + "/"), new MockHttpServletResponse(),
