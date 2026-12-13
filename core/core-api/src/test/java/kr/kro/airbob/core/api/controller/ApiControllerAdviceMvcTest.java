@@ -356,17 +356,17 @@ class ApiControllerAdviceMvcTest {
 		}
 
 		@GetMapping("/test/errors/typed/{id}")
-		void typed(
+		void getByLongId(
 			@PathVariable
 			Long id) {}
 
 		@GetMapping("/test/errors/uuid/{id}")
-		void uuid(
+		void getByUuid(
 			@PathVariable
 			UUID id) {}
 
 		@GetMapping("/test/errors/undeclared/{id}")
-		void undeclared(
+		void getWithUndeclaredPathVariable(
 			@PathVariable("other")
 			Long other) {}
 
