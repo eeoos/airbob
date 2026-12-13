@@ -47,6 +47,10 @@ spring:
       max-request-size: 20MB
 
   mvc:
+    # 쿼리 LocalDate(검색 checkIn·checkOut)의 형식은 YYYY-MM-DD 하나
+    # 지정하지 않으면 요청 Accept-Language 지역의 짧은 형식(en-US의 1/2/27 등)도 허용
+    format:
+      date: iso
     # PUT·PATCH·DELETE 폼 본문을 인증 필터보다 먼저 해석하는 Boot FormContentFilter 끔
     # 폼 본문을 받는 API가 없고, 깨진 폼 본문이 인증 전에 500을 내던 경로
     formcontent:
