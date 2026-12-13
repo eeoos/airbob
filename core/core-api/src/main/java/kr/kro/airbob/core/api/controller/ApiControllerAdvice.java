@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller;
 
 import java.util.List;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
@@ -90,6 +91,16 @@ public class ApiControllerAdvice {
 		log.info("handleMethodArgumentTypeMismatchException: Parameter '{}' requires type '{}'",
 			e.getName(), e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "N/A");
 
+		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
+			ErrorType.INVALID_TYPE_VALUE.getStatus());
+	}
+
+	// Tomcat의 요청 매개변수(쿼리·폼 본문) 해석 실패(잘못된 퍼센트 인코딩·UTF-8 등)
+	// 형 오류와 같은 400(C004)
+	// 예외 문구에 매개변수 값(비밀번호 등)이 들어 있어 문구는 로그에서 제외
+	@ExceptionHandler(InvalidParameterException.class)
+	protected ResponseEntity<ApiResponse<?>> handleInvalidParameter(InvalidParameterException e) {
+		log.info("Request parameters could not be parsed: errorCode={}", e.getErrorCode());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
 			ErrorType.INVALID_TYPE_VALUE.getStatus());
 	}
