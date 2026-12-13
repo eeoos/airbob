@@ -22,6 +22,8 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -192,6 +194,32 @@ class ApplicationServerStartupTest extends ContextTest {
 		}
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', value = {
+		"세션 없음|false|POST|application/json|401|M004",
+		"관리자, 지원하지 않는 PUT|true|PUT|application/json|405|C002",
+		"관리자, text/plain 본문|true|POST|text/plain|415|C011"})
+	@DisplayName("1MiB를 넘는 본문을 관리자 경로에 보내도 401(세션 없음)·405(지원하지 않는 메서드)·415(JSON이 아닌 Content-Type)가 413보다 먼저이고 캠페인을 만들지 않는다")
+	void answersEarlierFailuresBeforeJsonBodySizeCheck(String label, boolean admin, String method,
+		String contentType, int status, String code) throws Exception {
+		jdbc.update("""
+			INSERT IGNORE INTO member (id, nickname, status, role, updated_at)
+			VALUES (40, '순서 확인 관리자', 'ACTIVE', 'ADMIN', NOW(6))
+			""");
+		String adminSession = UUID.randomUUID().toString();
+		sessions.saveSession(adminSession, 40L);
+		try {
+			// 본문 크기는 본문 인자를 읽을 때 판정하므로 본문까지 모두 보냄
+			assertThat(send(method, "/api/v1/admin/coupons", admin ? adminSession : null, contentType,
+				loginBody(JSON_BODY_LIMIT + 1), false))
+				.startsWith("HTTP/1.1 " + status)
+				.contains("\"code\":\"" + code + "\"");
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Integer.class)).isZero();
+		} finally {
+			sessions.deleteSession(adminSession);
+		}
+	}
+
 	@Test
 	@DisplayName("JSON 본문은 1MiB(1,048,576바이트)까지 읽고 1바이트라도 넘으면 Content-Length로 보내든 chunked로 보내든 413(C012)으로 답한다")
 	void limitsJsonBodiesToOneMebibyte() throws IOException {
@@ -264,13 +292,18 @@ class ApplicationServerStartupTest extends ContextTest {
 	// 본문을 Content-Length 또는 chunked(64KiB 조각)로 모두 보낸 뒤 연결이 닫힐 때까지 응답을 읽음
 	// 세션 ID가 null이면 쿠키 없이 보냄
 	private String postJson(String path, String sessionId, byte[] body, boolean chunked) throws IOException {
+		return send("POST", path, sessionId, "application/json", body, chunked);
+	}
+
+	private String send(String method, String path, String sessionId, String contentType, byte[] body,
+		boolean chunked) throws IOException {
 		try (Socket socket = new Socket("127.0.0.1", port)) {
 			socket.setSoTimeout(10000);
 			OutputStream output = socket.getOutputStream();
-			output.write(("POST " + path + " HTTP/1.1\r\n"
+			output.write((method + " " + path + " HTTP/1.1\r\n"
 				+ "Host: 127.0.0.1:" + port + "\r\n"
 				+ (sessionId == null ? "" : "Cookie: SESSION_ID=" + sessionId + "\r\n")
-				+ "Content-Type: application/json\r\n"
+				+ "Content-Type: " + contentType + "\r\n"
 				+ (chunked ? "Transfer-Encoding: chunked\r\n" : "Content-Length: " + body.length + "\r\n")
 				+ "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
 			if (!chunked) {
