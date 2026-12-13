@@ -5,11 +5,14 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
 import java.time.Clock;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -24,15 +27,18 @@ import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
+import kr.kro.airbob.core.support.context.UserContext;
+import kr.kro.airbob.core.support.context.UserInfo;
 import tools.jackson.databind.json.JsonMapper;
 
-@DisplayName("세션 인증 필터의 요청 로그 테스트")
+@DisplayName("세션 인증 필터의 이력 요청 정보와 요청 로그 테스트")
 class SessionAuthFilterRequestInfoTest {
 
 	private static final String PAYMENT_KEY = "tk_x2_secret_payment_key";
 	private static final String REMOTE_ADDRESS = "192.0.2.10";
 
-	private final FilterChain chain = (request, response) -> {};
+	private final AtomicReference<UserInfo> userInfo = new AtomicReference<>();
+	private final FilterChain chain = (request, response) -> userInfo.set(UserContext.get());
 	private SessionAuthFilter filter;
 	private Logger filterLogger;
 	private ListAppender<ILoggingEvent> logs;
@@ -84,6 +90,65 @@ class SessionAuthFilterRequestInfoTest {
 		assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage).satisfiesExactly(
 			message -> assertThat(message).endsWith("POST /api/v1/payments/confirm"),
 			message -> assertThat(message).endsWith("GET /api/v1/payments/orders/order-uid"));
+	}
+
+	@Test
+	@DisplayName("이력의 클라이언트 IP는 nginx가 접속 주소로 덮어쓰는 X-Real-IP에서만 읽고 X-Forwarded-For는 보지 않는다")
+	void readsClientIpOnlyFromRealIpHeader() throws Exception {
+		MockHttpServletRequest request = authenticated("PATCH", "/api/v1/accommodations/1");
+		request.addHeader("X-Real-IP", "203.0.113.7");
+		request.addHeader("X-Forwarded-For", "198.51.100.1, 203.0.113.7");
+
+		filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+		assertThat(userInfo.get().clientIp()).isEqualTo("203.0.113.7");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "not-an-ip", "198.51.100.1, 203.0.113.7", "2001:db8::1 ",
+		"2001:db8:0:0:0:0:0:1%very-long-interface-name-0"})
+	@DisplayName("X-Real-IP가 IP 하나가 아니거나 45자를 넘으면 접속 주소를 기록한다")
+	void fallsBackToRemoteAddressForInvalidRealIp(String realIp) throws Exception {
+		MockHttpServletRequest request = authenticated("PATCH", "/api/v1/accommodations/1");
+		request.addHeader("X-Real-IP", realIp);
+
+		filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+		assertThat(userInfo.get().clientIp()).isEqualTo(REMOTE_ADDRESS);
+	}
+
+	@Test
+	@DisplayName("IPv6 주소의 X-Real-IP도 그대로 기록한다")
+	void acceptsIpv6RealIp() throws Exception {
+		MockHttpServletRequest request = authenticated("PATCH", "/api/v1/accommodations/1");
+		request.addHeader("X-Real-IP", "2001:db8::1");
+
+		filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+		assertThat(userInfo.get().clientIp()).isEqualTo("2001:db8::1");
+	}
+
+	@Test
+	@DisplayName("X-Real-IP 없이 X-Forwarded-For가 쉼표뿐이어도 예외 없이 접속 주소를 기록한다")
+	void ignoresCommaOnlyForwardedFor() throws Exception {
+		MockHttpServletRequest request = authenticated("PATCH", "/api/v1/accommodations/1");
+		request.addHeader("X-Forwarded-For", ",");
+
+		filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+		assertThat(userInfo.get().clientIp()).isEqualTo(REMOTE_ADDRESS);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"BATCH", "PAYMENT_OPERATION", "SOURCE_SYSTEM_LONGER_THAN_THIRTY_CHARS"})
+	@DisplayName("X-Source-System 헤더로 시스템 출처나 긴 값을 보내도 이력 출처는 API로 기록한다")
+	void recordsApiSourceRegardlessOfHeader(String sourceSystem) throws Exception {
+		MockHttpServletRequest request = authenticated("PATCH", "/api/v1/accommodations/1");
+		request.addHeader("X-Source-System", sourceSystem);
+
+		filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+		assertThat(userInfo.get().sourceSystem()).isEqualTo("API");
 	}
 
 	private static MockHttpServletRequest authenticated(String method, String path) {

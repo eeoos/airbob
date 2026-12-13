@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.security;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -45,6 +46,13 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		// "/api/v1/search/recommendations"     // 인기 여행지 추천
 	};
 
+	// 이력 기록용 요청 출처
+	// X-Source-System 헤더는 시스템 출처(BATCH·PAYMENT_OPERATION) 위조와 열 길이(30자) 초과 위험이 있어 미사용
+	// 출처를 보내는 클라이언트가 없어 허용 목록은 API 하나
+	private static final String SOURCE_SYSTEM = "API";
+	// 이력 client_ip 열 길이(VARCHAR(45))
+	private static final int MAX_CLIENT_IP_LENGTH = 45;
+
 	// 로그에서 가릴 결제 키 조회 경로(/api/v1/payments/{paymentKey})의 키 조각
 	// 고정 경로 confirm·orders는 그대로
 	private static final Pattern PAYMENT_KEY_PATH = Pattern.compile(
@@ -86,7 +94,7 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 
 		try {
 			if (memberId != null) {
-				UserContext.set(new UserInfo(memberId, resolveClientIp(request), resolveSourceSystem(request)));
+				UserContext.set(new UserInfo(memberId, resolveClientIp(request), SOURCE_SYSTEM));
 				log.info("[SessionAuthFilter] 인증된 요청 (User: {}): {} {}", memberId, method, maskPaymentKey(path));
 			} else {
 				log.info("[SessionAuthFilter] 비인증 요청 (Public): {} {}", method, maskPaymentKey(path));
@@ -112,18 +120,24 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		response.getWriter().write(jsonResponse);
 	}
 
-	// 이력 기록용: 프록시 뒤 실제 클라이언트 IP (X-Forwarded-For 첫 홉) 우선, 없으면 remoteAddr
-	private String resolveClientIp(HttpServletRequest request) {
-		String forwarded = request.getHeader("X-Forwarded-For");
-		if (forwarded != null && !forwarded.isBlank()) {
-			return forwarded.split(",")[0].trim();
+	// 이력 기록용 클라이언트 IP
+	// nginx가 접속 주소로 덮어쓰는 X-Real-IP만 사용(X-Forwarded-For는 클라이언트가 첫 값을 정할 수 있어 미사용)
+	// IP 하나가 아니거나 이력 열 길이(45자)를 넘으면 접속 주소
+	private static String resolveClientIp(HttpServletRequest request) {
+		String realIp = request.getHeader("X-Real-IP");
+		if (realIp != null && realIp.length() <= MAX_CLIENT_IP_LENGTH && isIpLiteral(realIp)) {
+			return realIp;
 		}
 		return request.getRemoteAddr();
 	}
 
-	// 이력 기록용: 요청 출처 시스템. 클라이언트가 헤더로 알려주면 사용, 없으면 API 기본
-	private String resolveSourceSystem(HttpServletRequest request) {
-		String source = request.getHeader("X-Source-System");
-		return (source != null && !source.isBlank()) ? source : "API";
+	// 이름 조회 없이 IPv4·IPv6 표기만 판정
+	private static boolean isIpLiteral(String value) {
+		try {
+			InetAddress.ofLiteral(value);
+			return true;
+		} catch (IllegalArgumentException e) {
+			return false;
+		}
 	}
 }
