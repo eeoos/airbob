@@ -13,7 +13,6 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,7 +54,10 @@ import tools.jackson.databind.ObjectMapper;
  * MockMvc는 Tomcat의 매개변수·multipart·쿠키 해석과 /error 전달을 거치지 않아 실제 서버로 확인
  * 잘못된 퍼센트 인코딩은 Java HTTP 클라이언트가 보내지 않아 소켓에 요청을 직접 씀
  */
-@SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "spring.output.ansi.enabled=never")
+// Tomcat은 처리기마다 같은 종류의 첫 해석 오류만 INFO로 남기고 다음부터 DEBUG로 낮춤
+// 처리기를 다시 쓰지 않게(processor-cache=0) 해 테스트 순서와 무관하게 첫 오류의 INFO 기록 경로를 탐
+@SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+	"spring.output.ansi.enabled=never", "server.tomcat.processor-cache=0"})
 @ActiveProfiles("test")
 @MockedServices
 @ExtendWith(OutputCaptureExtension.class)
@@ -64,18 +66,6 @@ import tools.jackson.databind.ObjectMapper;
 class InputParsingHttpTest extends ContextTest {
 
 	private static final String SECRET = "x2-secret-value";
-	private static final String USER_DATA_LOG_MODE = "org.apache.juli.logging.UserDataHelper.CONFIG";
-
-	// Tomcat은 처리기마다 같은 종류의 첫 해석 오류만 INFO로 남기고 다음부터 DEBUG로 낮춤
-	// 테스트 순서와 무관하게 INFO 기록 경로를 타도록 이 클래스의 Tomcat이 만드는 처리기는 모든 해석 오류를 INFO로 기록
-	static {
-		System.setProperty(USER_DATA_LOG_MODE, "INFO_ALL");
-	}
-
-	@AfterAll
-	static void restoreUserDataLogMode() {
-		System.clearProperty(USER_DATA_LOG_MODE);
-	}
 
 	@LocalServerPort
 	int port;
