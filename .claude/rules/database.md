@@ -38,6 +38,14 @@ paths:
   with an explicit `ALGORITHM=INSTANT`, so the migration fails instead of rebuilding the table if MySQL cannot drop
   them instantly. Entities stopped mapping them in #300, so a binary from #300 on still passes `ddl-auto: validate`
   after V36 (the OCI deploy stops the app before Flyway, so no binary runs during the migration itself).
+- V36.1: adds `idx_payment_order_id`, a plain index on `payment.order_id`, so V37's self-join cleanup finds rows of
+  the same order ID through the index. Without it MySQL rescans a range of smaller IDs for every payment row,
+  so the time grows with the square of the row count. The 2026-12-12 production deploy ran V37 without it until
+  GitHub cancelled the job after six hours. V37 was already on main and cannot be edited, and it never completed in
+  production, so this version goes before it. A database that already applied V37 fails Flyway validation
+  on V36.1 as an out-of-order pending migration. Recreate it if it can be thrown away; to keep its data, run
+  Flyway once with `-outOfOrder=true`, which applies V36.1 and then V38, after which the default settings
+  validate again.
 - V37: adds `uk_payment_order_id`, a unique key on `payment.order_id`, with `ALGORITHM=INPLACE, LOCK=NONE`. The order ID
   is the payment's business identifier: one payment row per reservation, and the order ID is that reservation's UID,
   checked on confirmation. The order-ID payment lookup used to scan the whole table (21–30 s in production on
@@ -45,3 +53,4 @@ paths:
   smaller ID (current code cannot create such rows; legacy data is reloaded after the refactoring). No foreign key
   references `payment`; `payment_transaction.payment_id` is a logical reference, so ledger rows of deleted legacy
   payments stay. Older binaries keep running after V37 because they never write a duplicate order ID.
+- V38: drops V36.1's `idx_payment_order_id`; `uk_payment_order_id` covers the same column.

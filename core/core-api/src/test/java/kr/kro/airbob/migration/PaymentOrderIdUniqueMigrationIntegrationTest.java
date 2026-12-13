@@ -3,6 +3,9 @@ package kr.kro.airbob.migration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -23,7 +26,8 @@ import kr.kro.airbob.testsupport.SharedContainers;
  * 결제 주문 ID 유일 키 마이그레이션 확인
  * V37은 결제 한 건의 업무 식별자인 payment.order_id에 유일 키를 걸어 주문 ID 결제 조회가 전체 스캔하지 않게 함
  * 같은 주문 ID의 옛 결제 행은 가장 작은 ID 하나만 남기고 정리한 뒤 키를 검
- * 끝 버전을 V37로 고정해 뒤 마이그레이션이 payment를 바꿔도 이 확인은 유지
+ * V36.1은 그 정리가 주문 ID 인덱스를 타도록 미리 일반 인덱스를 걸고, V38은 유일 키와 겹치는 그 인덱스를 지움
+ * 끝 버전을 V38로 고정해 뒤 마이그레이션이 payment를 바꿔도 이 확인은 유지
  */
 @Tag("context")
 class PaymentOrderIdUniqueMigrationIntegrationTest {
@@ -35,9 +39,11 @@ class PaymentOrderIdUniqueMigrationIntegrationTest {
 		"airbobdb_payment_order_id_unique");
 	private static final SharedContainers.Database DUPLICATED = SharedContainers.createDatabase(
 		"airbobdb_payment_order_id_duplicated");
+	private static final SharedContainers.Database CLEANUP_PLAN = SharedContainers.createDatabase(
+		"airbobdb_payment_order_id_cleanup_plan");
 
 	@Test
-	@DisplayName("V37은 결제 행을 그대로 두고 주문 ID에 유일 키를 걸어, 주문 ID 조회가 그 키를 타고 같은 주문 ID 저장은 거절된다")
+	@DisplayName("V36.1~V38은 결제 행을 그대로 두고 주문 ID에 유일 키 하나만 남겨, 주문 ID 조회가 그 키를 타고 같은 주문 ID 저장은 거절된다")
 	void addsUniqueKeyOnOrderId() throws SQLException {
 		flyway(DATABASE, "36").migrate();
 		List<String> paymentsBefore;
@@ -48,7 +54,7 @@ class PaymentOrderIdUniqueMigrationIntegrationTest {
 			paymentsBefore = rows(statement, "SELECT * FROM payment ORDER BY id");
 		}
 
-		assertThat(flyway(DATABASE, "37").migrate().migrationsExecuted).isEqualTo(1);
+		assertThat(flyway(DATABASE, "38").migrate().migrationsExecuted).isEqualTo(3);
 
 		try (Connection connection = connect(DATABASE); Statement statement = connection.createStatement()) {
 			assertThat(rows(statement, "SELECT * FROM payment ORDER BY id")).isEqualTo(paymentsBefore);
@@ -79,7 +85,7 @@ class PaymentOrderIdUniqueMigrationIntegrationTest {
 			insertPayment(statement, 4, SECOND_ORDER_ID, "payment-key-4");
 		}
 
-		assertThat(flyway(DUPLICATED, "37").migrate().migrationsExecuted).isEqualTo(1);
+		assertThat(flyway(DUPLICATED, "38").migrate().migrationsExecuted).isEqualTo(3);
 
 		try (Connection connection = connect(DUPLICATED); Statement statement = connection.createStatement()) {
 			assertThat(rows(statement, "SELECT id, order_id, payment_key FROM payment ORDER BY id")).containsExactly(
@@ -89,6 +95,33 @@ class PaymentOrderIdUniqueMigrationIntegrationTest {
 				SELECT INDEX_NAME, NON_UNIQUE FROM information_schema.STATISTICS
 				WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payment' AND COLUMN_NAME = 'order_id'
 				""")).containsExactly("INDEX_NAME=uk_payment_order_id;NON_UNIQUE=0;");
+		}
+	}
+
+	@Test
+	@DisplayName("V36.1 뒤 V37의 옛 결제 정리는 결제 행마다 테이블을 다시 훑지 않고 주문 ID 인덱스로 같은 주문의 행을 찾는다")
+	void usesOrderIdIndexForV37Cleanup() throws SQLException, IOException {
+		flyway(CLEANUP_PLAN, "36.1").migrate();
+		try (Connection connection = connect(CLEANUP_PLAN); Statement statement = connection.createStatement()) {
+			insertReservations(statement, 3);
+			insertPayment(statement, 1, FIRST_ORDER_ID, "payment-key-1");
+			insertPayment(statement, 2, FIRST_ORDER_ID, "payment-key-2");
+			insertPayment(statement, 3, SECOND_ORDER_ID, "payment-key-3");
+
+			assertThat(rows(statement, "EXPLAIN " + v37Cleanup()))
+				.hasSize(2)
+				.noneMatch(plan -> plan.contains("Range checked for each record"))
+				.anyMatch(plan -> plan.contains("type=ref;") && plan.contains("key=idx_payment_order_id;"));
+		}
+	}
+
+	// V37 파일의 옛 결제 정리 DELETE 문장
+	private String v37Cleanup() throws IOException {
+		try (InputStream migration = getClass().getResourceAsStream(
+			"/db/migration/V37__add_payment_order_id_unique_key.sql")) {
+			String sql = new String(migration.readAllBytes(), StandardCharsets.UTF_8);
+			int start = sql.indexOf("DELETE duplicated");
+			return sql.substring(start, sql.indexOf(';', start));
 		}
 	}
 
