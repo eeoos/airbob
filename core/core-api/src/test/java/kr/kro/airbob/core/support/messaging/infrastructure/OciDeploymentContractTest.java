@@ -178,9 +178,18 @@ class OciDeploymentContractTest {
 		assertThat(logFormat)
 			.contains("\"$request_method $masked_request_target $server_protocol\"")
 			.doesNotContain("$request\"", "$request_uri", "$uri");
-		assertThat(nginx).contains("map $uri $masked_uri {", "map $is_args $masked_request_target {",
+		// 값의 {masked}·{paymentKey}에도 }가 있어 블록 끝은 줄 머리의 닫는 괄호로 자름
+		String uriMap = nginx.substring(nginx.indexOf("map $uri $masked_uri {"),
+			nginx.indexOf("\n    }", nginx.indexOf("map $uri $masked_uri {")));
+		// 적힌 순서대로 처음 맞는 항목을 쓰므로 세미콜론 → 고정 경로 → 결제 키 → payment 포함 순서
+		assertThat(uriMap).containsSubsequence(
 			"\"~;\" \"/{masked}\";",
-			"\"~^/api/v1/payments/(?!(?:confirm|orders)(?:/|$))[^/]+(.*)$\" \"/api/v1/payments/{paymentKey}$1\";");
+			"\"~^/api/v1/payments/(?:confirm|orders/[^/]+)$\" $uri;",
+			"\"~^/api/v1/payments/[^/]+(/?)$\" \"/api/v1/payments/{paymentKey}$1\";",
+			"\"~*payment\" \"/{masked}\";");
+		String targetMap = nginx.substring(nginx.indexOf("map $is_args $masked_request_target {"),
+			nginx.indexOf("\n    }", nginx.indexOf("map $is_args $masked_request_target {")));
+		assertThat(targetMap).containsSubsequence("\"\"      $masked_uri;", "default $masked_uri?$args;");
 	}
 
 	@Test

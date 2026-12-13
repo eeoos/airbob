@@ -81,27 +81,30 @@ class SessionAuthFilterRequestInfoTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"/api/v1/%70ayments/", "/api/v1/payments;v=1/", "/api;a=b/v1/payments/"})
-	@DisplayName("퍼센트 인코딩이나 세미콜론 매개변수로 표기를 바꾼 결제 키 조회 경로도 키를 가려 로그에 남긴다")
-	void masksPaymentKeyInEquivalentPathNotations(String prefix) throws Exception {
-		filter.doFilter(authenticated("GET", prefix + PAYMENT_KEY), new MockHttpServletResponse(), chain);
+	@ValueSource(strings = {"/api/v1/%70ayments/", "/api/v1/payments;v=1/", "/api;a=b/v1/payments/",
+		"/api/v1/payments%3Bv=1/", "/api/v1/PAYMENTS/", "/api/v1/payments/x/"})
+	@DisplayName("표준 표기가 아닌 결제 경로는 키 위치를 판정하지 않고 경로 전체를 가려 로그에 남긴다")
+	void masksWholePathOfNonCanonicalPaymentPaths(String prefix) throws Exception {
+		filter.doFilter(authenticated("GET", prefix + PAYMENT_KEY + "/"), new MockHttpServletResponse(), chain);
 
 		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
 			.asString()
-			.endsWith("GET /api/v1/payments/{paymentKey}")
+			.endsWith("GET /{masked}")
 			.doesNotContain(PAYMENT_KEY);
 	}
 
-	@Test
-	@DisplayName("디코딩으로 살아난 줄바꿈은 이스케이프해 요청 로그 한 건이 한 줄을 유지한다")
-	void escapesDecodedLineBreaksInRequestLogs() throws Exception {
-		filter.doFilter(authenticated("GET", "/api/v1/accommodations/1%0AFORGED-LINE"), new MockHttpServletResponse(),
-			chain);
+	@ParameterizedTest
+	@ValueSource(strings = {"%0A", "%E2%80%A8", "%E2%80%A9"})
+	@DisplayName("디코딩으로 살아난 줄바꿈과 유니코드 줄·문단 구분자는 이스케이프해 요청 로그 한 건이 한 줄을 유지한다")
+	void escapesDecodedLineBreaksInRequestLogs(String lineBreak) throws Exception {
+		MockHttpServletRequest request = authenticated("GET", "/api/v1/accommodations/1" + lineBreak + "FORGED-LINE");
+		request.setCharacterEncoding("UTF-8");
+		filter.doFilter(request, new MockHttpServletResponse(), chain);
 
 		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
 			.asString()
-			.endsWith("GET /api/v1/accommodations/1\\u000aFORGED-LINE")
-			.doesNotContain("\n");
+			.containsPattern("GET /api/v1/accommodations/1\\\\u(000a|2028|2029)FORGED-LINE$")
+			.doesNotContainPattern("\\R");
 	}
 
 	@Test
