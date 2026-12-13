@@ -16,12 +16,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.MutablePropertyValues;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.DataBinder;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.MapBindingResult;
 import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 
 import jakarta.validation.Valid;
@@ -42,6 +44,8 @@ import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 
 @DisplayName("입력 검증 필드 오류 변환")
 class ErrorFieldTest {
+
+	private static final String REJECTED_SECRET = "secret-validation-value";
 
 	private static final ValidatorFactory VALIDATOR_FACTORY = Validation.buildDefaultValidatorFactory();
 	private static final SpringValidatorAdapter VALIDATOR = new SpringValidatorAdapter(
@@ -188,6 +192,36 @@ class ErrorFieldTest {
 			new ErrorField("sort", "다음 중 하나여야 합니다: LATEST, RATING_DESC"));
 		assertThat(errors).extracting(ErrorField::reason).noneMatch(reason -> reason.contains("1.5")
 			|| reason.contains("abc") || reason.contains("not-a-uuid") || reason.contains("OLDEST"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"password", "paymentKey", "evidenceReference", "displayName"})
+	@DisplayName("제약 위반 정보가 없는 필드 오류는 거절 값이 든 기본 문구 대신 일반 사유로 답한다")
+	void ignoresDefaultMessagesOfFieldErrorsWithoutViolation(String field) {
+		MapBindingResult bindingResult = new MapBindingResult(Map.of(field, REJECTED_SECRET), "request");
+		bindingResult.rejectValue(field, "Pattern", "must not be " + REJECTED_SECRET);
+
+		List<ErrorField> errors = ErrorField.fromJsonBody(bindingResult.getFieldErrors());
+
+		assertThat(errors).singleElement().satisfies(error -> {
+			assertThat(error.reason()).isEqualTo("유효하지 않은 값입니다.");
+			assertThat(error.reason()).doesNotContain(REJECTED_SECRET).doesNotContain("must not be");
+		});
+	}
+
+	@Test
+	@DisplayName("원인 예외 없이 만든 바인딩 실패는 거절 값과 변환 문구 대신 일반 사유로 답한다")
+	void ignoresDefaultMessagesOfBindingFailuresWithoutCause() {
+		FieldError bindingFailure = new FieldError("request", "minPrice", REJECTED_SECRET, true,
+			new String[] {"typeMismatch.request.minPrice", "typeMismatch"}, null,
+			"Failed to convert property value of type 'java.lang.String' to required type 'java.lang.Integer'"
+				+ " for property 'minPrice'; For input string: \"" + REJECTED_SECRET + "\"");
+
+		List<ErrorField> errors = ErrorField.fromParameters(List.of(bindingFailure));
+
+		assertThat(errors).containsExactly(new ErrorField("minPrice", "유효하지 않은 값입니다."));
+		assertThat(errors.getFirst().reason()).doesNotContain(REJECTED_SECRET).doesNotContain("typeMismatch")
+			.doesNotContain("Integer");
 	}
 
 	@Test
