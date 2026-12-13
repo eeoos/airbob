@@ -17,6 +17,7 @@ import jakarta.validation.Payload;
  * 값이 있으면 호스트가 있는 https URL
  * null은 검사하지 않음(생략·null 허용 필드)
  * 사용자 정보(user@)와 허용 호스트 범위는 보지 않음
+ * 호스트는 ASCII만 인식(java.net.URI), 국제화 도메인은 Punycode(xn--) 표기만 통과, 경로의 비ASCII 글자는 통과
  */
 @Documented
 @Constraint(validatedBy = HttpsUrl.Validator.class)

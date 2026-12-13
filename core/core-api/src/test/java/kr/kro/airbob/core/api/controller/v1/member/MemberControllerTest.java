@@ -86,7 +86,7 @@ class MemberControllerTest extends ControllerDocsTest {
 						fieldWithPath("password").description("비밀번호. 8~20자, 공백만은 불가"),
 						fieldWithPath("thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description(
-								"회원 썸네일 URL. 호스트가 있는 https URL만(포트는 1~65535, 공백·제어 문자 불가), 최대 255자, 생략하거나 null 가능(빈 문자열은 불가)")),
+								"회원 썸네일 URL. 호스트가 있는 https URL만(포트는 1~65535, 공백·제어 문자 불가, 국제화 도메인은 Punycode(xn--) 표기), 최대 255자, 생략하거나 null 가능(빈 문자열은 불가)")),
 					emptySuccessResponse()));
 
 			then(memberService).should().createMember(new NewMember("docs@example.invalid", "example-password", "여행자",

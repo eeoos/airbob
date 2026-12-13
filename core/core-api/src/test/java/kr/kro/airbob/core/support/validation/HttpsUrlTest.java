@@ -28,6 +28,19 @@ class HttpsUrlTest {
 	}
 
 	@ParameterizedTest(name = "[{index}] {0}")
+	@ValueSource(strings = {"https://xn--bj0bj06e.xn--3e0b707e/a.png", "https://example.invalid/한글"})
+	@DisplayName("국제화 도메인은 Punycode(xn--) 표기면 받고 경로의 한글은 받는다")
+	void acceptsPunycodeHostAndNonAsciiPath(String value) {
+		assertThat(validator.isValid(value, null)).isTrue();
+	}
+
+	@Test
+	@DisplayName("국제화 도메인을 유니코드 표기(한글.한국)로 보내면 호스트를 인식하지 못해 거절한다")
+	void rejectsUnicodeHost() {
+		assertThat(validator.isValid("https://한글.한국/a.png", null)).isFalse();
+	}
+
+	@ParameterizedTest(name = "[{index}] {0}")
 	@ValueSource(strings = {"", "http://example.invalid/a.png", "ftp://example.invalid", "javascript:alert(1)",
 		"https:example.invalid", "//example.invalid/a.png", "example.invalid/a.png", "https://", "https:///a.png",
 		"https://:443/a.png", "https://@/a.png", "https://example.invalid:abc", "https://example.invalid:0",
