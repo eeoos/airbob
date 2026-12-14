@@ -1,17 +1,18 @@
 name: Claude review
-# Quoted: in a plain YAML value, " #" starts a comment and would cut the name. The request run ID finds this
-# run even when the event links no PR or several.
+# 따옴표로 감쌈: 일반 YAML 값에서 " #"은 주석 시작이라 이름이 잘림
+# 이벤트에 PR이 없거나 여럿이어도 요청 실행 ID로 이 실행을 찾음
 run-name: "Claude review PR #${{ github.event.workflow_run.pull_requests[0].number }} at ${{ github.event.workflow_run.head_sha }} (request ${{ github.event.workflow_run.id }})"
 
-# Second AI review of a pull request (the first, Codex, runs locally before push). claude-review-request.yml
-# runs on the PR and holds nothing; when it completes, this workflow runs. workflow_run always uses this
-# file and the scripts from the default branch, so the workflow, scripts/ci/claude_review.py, its lock file,
-# and the review criteria are main's, never the PR's. The PR is read only as Git objects and API data and
-# is never checked out or executed. scripts/ci/claude_review.py sends one Claude Messages API request with
-# no tools and posts the result as a new PR comment. It is informational and not part of CI result. It
-# lives outside ci.yml because posting needs pull-requests: write, which CD's contents: read call of ci.yml
-# cannot grant. claude-code-action is not used: the monthly API credit does not cover runs that the action
-# starts. Criteria: docs/development/code-review.md. Verdicts: docs/development/ai-review-log.md.
+# PR의 두 번째 AI 리뷰(첫 리뷰는 push 전에 로컬에서 도는 Codex)
+# claude-review-request.yml은 PR에서 돌고 아무것도 갖지 않음, 그 실행이 끝나면 이 워크플로가 실행
+# workflow_run은 늘 기본 브랜치의 이 파일과 스크립트를 쓰므로 워크플로, scripts/ci/claude_review.py, 그 잠금 파일,
+# 리뷰 기준은 PR이 아닌 main의 것
+# PR은 Git 객체와 API 데이터로만 읽고 체크아웃하거나 실행하지 않음
+# scripts/ci/claude_review.py는 도구 없이 Claude Messages API 요청을 한 번 보내고 결과를 새 PR 댓글로 게시
+# 참고용이라 CI result에 들어가지 않음
+# 게시에 필요한 pull-requests: write를 CD의 contents: read 호출로는 ci.yml에 줄 수 없어 ci.yml 밖에 둠
+# claude-code-action은 그 액션이 시작한 실행을 월 API 크레딧이 지원하지 않아 미사용
+# 기준: docs/development/code-review.md, 판정 기록: docs/development/ai-review-log.md
 on:
   workflow_run:
     workflows: [ Claude review request ]
@@ -21,8 +22,8 @@ permissions:
   contents: read
   pull-requests: write
 
-# One review at a time per PR. A run that will not review (no successful request, or not exactly one linked
-# PR) gets a group of its own, so it cannot replace a review that waits in the PR's group.
+# PR당 리뷰는 한 번에 하나
+# 리뷰하지 않을 실행(성공한 요청이 없거나 연결된 PR이 정확히 하나가 아님)은 자기만의 그룹이라 PR 그룹에서 기다리는 리뷰를 밀어내지 않음
 concurrency:
   group: claude-review-${{ github.event.workflow_run.conclusion == 'success' && !github.event.workflow_run.pull_requests[1] && github.event.workflow_run.pull_requests[0].number || github.run_id }}
   cancel-in-progress: false
@@ -30,9 +31,8 @@ concurrency:
 jobs:
   review:
     name: Review the pull request
-    # Only a successful request from a same-repository PR; the PR number and commits come from GitHub's
-    # workflow_run event, not from anything the PR run produced. The event must link exactly one PR, so the
-    # base and the comment target are not taken from the wrong PR; with none or several the job is skipped.
+    # 같은 저장소 PR의 성공한 요청만, PR 번호와 커밋은 PR 실행이 만든 것이 아니라 GitHub의 workflow_run 이벤트에서
+    # 이벤트가 PR을 정확히 하나 연결해야 다른 PR의 base와 댓글 대상을 쓰지 않음, 없거나 여럿이면 잡 건너뜀
     if: >-
       github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'pull_request'
@@ -40,18 +40,18 @@ jobs:
       && github.event.workflow_run.pull_requests[0].number
       && !github.event.workflow_run.pull_requests[1]
     runs-on: ubuntu-latest
-    # Measured runs took four to seven and a half minutes; one that used all 64,000 output tokens took about ten
-    # (#313), so a run that uses all MAX_TOKENS (128,000) can take about twenty.
+    # 실측 4분~7분 30초, 출력 64,000토큰을 다 쓴 실행은 약 10분(#313)
+    # MAX_TOKENS(128,000)를 다 쓰는 실행은 약 20분까지 가능
     timeout-minutes: 40
-    # id-token: write lets the script exchange this run's GitHub OIDC token for a short-lived Claude API
-    # token (workload identity federation), so there is no API key secret.
+    # id-token: write로 스크립트가 이 실행의 GitHub OIDC 토큰을 단기 Claude API 토큰으로 교환(워크로드 아이덴티티 페더레이션)
+    # 그래서 API 키 시크릿 없음
     permissions:
       contents: read
       pull-requests: write
       id-token: write
     steps:
-      # The default branch with full history. The PR commits are fetched as objects only; the working tree,
-      # and everything this job runs, stays main's.
+      # 전체 이력이 있는 기본 브랜치, PR 커밋은 객체로만 가져옴
+      # 작업 트리와 이 잡이 실행하는 모든 것은 main의 것
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
@@ -61,8 +61,8 @@ jobs:
           BASE_SHA: ${{ github.event.workflow_run.pull_requests[0].base.sha }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: git fetch --no-tags --quiet origin "$BASE_SHA" "$HEAD_SHA"
-      # Every package is pinned by version and hash (uv pip compile --universal --generate-hashes), like the
-      # SHA-pinned actions: this job holds an OIDC request token and a pull-requests: write token.
+      # 모든 패키지를 버전과 해시로 고정(uv pip compile --universal --generate-hashes), SHA로 고정한 액션과 같은 이유
+      # 이 잡은 OIDC 요청 토큰과 pull-requests: write 토큰을 가짐
       - name: Install the Anthropic SDK
         run: |
           python3 -m venv "$RUNNER_TEMP/claude-review-venv"
@@ -71,10 +71,10 @@ jobs:
       - name: Review with Claude
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          # Workload identity federation. These IDs are identifiers, not secrets. The rule accepts only the
-          # subject repo:eeoos/airbob:ref:refs/heads/main with the claims event_name workflow_run and
-          # workflow_ref eeoos/airbob/.github/workflows/claude-review.yml@refs/heads/main, so only this file on
-          # main can get a token. Do not add ANTHROPIC_API_KEY: it would take precedence.
+          # 워크로드 아이덴티티 페더레이션, 이 ID들은 비밀이 아닌 식별자
+          # 규칙은 주체 repo:eeoos/airbob:ref:refs/heads/main과 클레임 event_name workflow_run,
+          # workflow_ref eeoos/airbob/.github/workflows/claude-review.yml@refs/heads/main만 받아 main의 이 파일만 토큰을 받음
+          # ANTHROPIC_API_KEY는 넣지 말 것: 넣으면 그것이 먼저 쓰임
           ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
           ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
           ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}

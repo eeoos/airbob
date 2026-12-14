@@ -14,7 +14,7 @@ from test_contracts import TempRepo
 
 RULE = '---\npaths:\n  - "scripts/**/*"\n---\n\n# CI rule\n'
 OTHER_RULE = '---\npaths:\n  - "core/**/*"\n---\n\n# Core rule\n'
-# The real path, not the module's constant, so that a typo in the constant fails the tests.
+# 상수의 오타로 테스트가 실패하도록 모듈 상수가 아닌 실제 경로
 CONVENTION = 'docs/development/coding-convention.md'
 
 
@@ -48,7 +48,7 @@ class RequestTests(unittest.TestCase):
         system, text, omitted = claude_review.build_request(self.reader, self.base, head, 'PR 제목', 'PR 설명',
                                                             criteria=self.base)
 
-        # The trusted criteria and rules are in the system prompt; the PR is only in the user message.
+        # 신뢰하는 기준과 규칙은 시스템 프롬프트에, PR은 사용자 메시지에만
         self.assertTrue(system.startswith(claude_review.SYSTEM))
         self.assertIn('# 리뷰 기준 (docs/development/code-review.md)\n\n# 리뷰 기준', system)
         self.assertIn('# 프로젝트 규칙 (CLAUDE.md)', system)
@@ -59,7 +59,7 @@ class RequestTests(unittest.TestCase):
         self.assertIn('제목: PR 제목\n\nPR 설명', text)
         self.assertIn('change scripts', text)
         self.assertIn('-a = 1\n+a = 2', text)
-        # The changed file is sent in full with a fence longer than any it contains; the deleted one is not.
+        # 바뀐 파일은 담긴 어떤 펜스보다 긴 펜스로 전체를 보내고 삭제한 파일은 보내지 않음
         self.assertIn('## scripts/kept.py\n\n````\na = 2\nfence = "```"\n````', text)
         self.assertNotIn('## scripts/old.py', text)
         self.assertEqual(omitted, [])
@@ -67,7 +67,7 @@ class RequestTests(unittest.TestCase):
     def test_large_or_binary_files_are_left_to_the_diff(self):
         self.repo.write('scripts/big.py', 'x' * (claude_review.FILE_LIMIT + 1))
         (self.repo.root / 'scripts/data.bin').write_bytes(b'\xff\xfe\x00binary')
-        # ASCII as UTF-16 decodes as UTF-8 but carries NUL bytes, so only the NUL check catches it.
+        # UTF-16으로 쓴 ASCII는 UTF-8로 디코딩되지만 NUL 바이트를 담아 NUL 검사만 잡아냄
         (self.repo.root / 'scripts/utf16.txt').write_bytes('AB'.encode('utf-16-le'))
         head = self.repo.commit('add files')
 
@@ -90,7 +90,7 @@ class RequestTests(unittest.TestCase):
         self.repo.write(CONVENTION, '# 코딩 컨벤션\n\n커밋 제목은 자유롭게 쓴다\n')
         rule = self.repo.commit('change only the rule')
         system, text, _ = claude_review.build_request(self.reader, checker, rule, criteria=base)
-        # The rule text comes from the criteria commit; the PR's own edit of it is only material to review.
+        # 규칙 원문은 기준 커밋에서 읽고 PR이 고친 원문은 리뷰할 자료일 뿐
         self.assertIn(heading, system)
         self.assertNotIn('자유롭게', system)
         self.assertIn('+커밋 제목은 자유롭게 쓴다', text)
@@ -113,7 +113,7 @@ class RequestTests(unittest.TestCase):
                 self.assertEqual(claude_review.touches_convention([path]), sent)
 
     def test_criteria_and_rules_come_from_the_criteria_commit(self):
-        # Neither the PR head nor a base branch the PR stacks on can weaken what the PR is reviewed against.
+        # PR head도, PR이 쌓인 base 브랜치도 PR이 리뷰받는 기준을 약하게 만들 수 없음
         self.repo.write(CONVENTION, '# 원래 규칙\n')
         criteria = self.repo.commit('the default branch with the convention')
         self.repo.write(claude_review.GUIDE, '# 약해진 기준\n')
@@ -160,7 +160,7 @@ class RequestTests(unittest.TestCase):
         system, text, omitted = claude_review.build_request(self.reader, self.base, head, criteria=self.base)
         self.assertEqual(omitted, [])
 
-        # A smaller budget leaves the file to the diff but still reviews the change within the limit.
+        # 예산이 작으면 파일은 diff로만 남기되 한도 안에서 변경은 리뷰
         limit = len(system) + len(text) - 3000
         with mock.patch.object(claude_review, 'REQUEST_LIMIT', limit):
             system, text, omitted = claude_review.build_request(self.reader, self.base, head, criteria=self.base)
@@ -169,7 +169,7 @@ class RequestTests(unittest.TestCase):
         self.assertIn('+b = 2', text)
 
     def test_deleted_files_take_no_room_in_the_budget(self):
-        # Deleted paths are neither sent nor listed, so many of them must not push a fitting request out.
+        # 삭제한 경로는 보내지도 나열하지도 않으므로 그런 경로가 많아도 한도에 맞는 요청을 밀어내면 안 됨
         for index in range(300):
             self.repo.write(f'scripts/deleted/{"long-name-" * 5}{index}.py', '')
         base = self.repo.commit('many empty files')
@@ -178,7 +178,7 @@ class RequestTests(unittest.TestCase):
         head = self.repo.commit('delete them')
         system, text, _ = claude_review.build_request(self.reader, base, head, criteria=base)
 
-        # The reserve is exact: a request that fits the limit to the character is reviewed, one more is not.
+        # 예비분은 정확: 한도에 글자 하나까지 맞는 요청은 리뷰하고 하나 더 많으면 생략
         size = len(system) + len(text)
         with mock.patch.object(claude_review, 'REQUEST_LIMIT', size):
             self.assertEqual(claude_review.build_request(self.reader, base, head, criteria=base)[1], text)
@@ -240,7 +240,7 @@ class ResponseTests(unittest.TestCase):
 
     def test_cost_uses_the_list_prices(self):
         usage = message(input_tokens=100_000, output_tokens=10_000, cache_read_input_tokens=50_000).usage
-        # 100,000 × $4 + 10,000 × $20 + 50,000 × $0.2 per million tokens
+        # 백만 토큰당 100,000 × $4 + 10,000 × $20 + 50,000 × $0.2
         self.assertEqual(claude_review.usage_details(usage),
                          '토큰: claude-opus-5-5 입력 100,000 / 출력 10,000 · 추정 비용 $0.61')
 
@@ -292,7 +292,7 @@ class IdentityTests(unittest.TestCase):
         request = mock.Mock(return_value={'title': '제목', 'body': None})
         self.assertEqual(claude_review.pull_request_text(request, 'eeoos/airbob', '223'), ('제목', ''))
         request.assert_called_once_with('GET', 'https://api.github.com/repos/eeoos/airbob/pulls/223')
-        # A local dry run has no token and no API call.
+        # 로컬 dry run에는 토큰도 API 호출도 없음
         self.assertEqual(claude_review.pull_request_text(None, 'eeoos/airbob', '223'), ('', ''))
 
 
