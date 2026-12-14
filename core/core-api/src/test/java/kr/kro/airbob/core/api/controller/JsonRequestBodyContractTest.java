@@ -299,7 +299,7 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("nonUtf8Signups")
-	@DisplayName("가입 본문의 바이트가 UTF-8이 아니면(선언한 문자 집합과 무관) 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	@DisplayName("가입 본문의 바이트가 UTF-8이 아니면(charset 없음·UTF-8 선언 모두) 서비스 호출 없이 400(C001)이고 error.data는 null이다")
 	void rejectsNonUtf8Signup(String label, MediaType contentType, byte[] body) throws Exception {
 		mockMvc.perform(request(HttpMethod.POST, SIGNUP).contentType(contentType).content(body))
 			.andExpect(status().isBadRequest())
@@ -320,7 +320,7 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 			Arguments.of("BOM 있는 UTF-16", MediaType.APPLICATION_JSON, withBom),
 			Arguments.of("닉네임 안의 과잉 길이 C0 AF", MediaType.APPLICATION_JSON,
 				signup.formatted("a\u00C0\u00AFb").getBytes(StandardCharsets.ISO_8859_1)),
-			Arguments.of("ISO-8859-1로 선언하고 보낸 é", MediaType.parseMediaType("application/json;charset=ISO-8859-1"),
+			Arguments.of("UTF-8로 선언하고 ISO-8859-1로 보낸 é", MediaType.parseMediaType("application/json;charset=UTF-8"),
 				signup.formatted("caf\u00E9").getBytes(StandardCharsets.ISO_8859_1)));
 	}
 

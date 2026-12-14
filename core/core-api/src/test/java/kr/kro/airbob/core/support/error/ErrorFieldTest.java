@@ -239,13 +239,14 @@ class ErrorFieldTest {
 	}
 
 	@Test
-	@DisplayName("로그용 표기는 등록되지 않은 매개변수의 보낸 이름을 표식으로 바꾸고 등록된 이름은 그대로 둔다")
+	@DisplayName("로그용 표기는 등록되지 않은 매개변수·파트의 보낸 이름을 표식으로 바꾸고 등록된 이름은 그대로 둔다")
 	void hidesUnregisteredParameterNamesInLogs() {
 		String log = ErrorField.toLogText(List.of(ErrorField.ofUnknownParameter("x2\nFORGED-LINE"),
-			ErrorField.ofRepeatedParameter("size")));
+			ErrorField.ofUnknownPart("part\nFORGED-PART"), ErrorField.ofRepeatedParameter("size"),
+			ErrorField.ofNotFile("images")));
 
-		assertThat(log).doesNotContain("FORGED-LINE").doesNotContain("\n")
-			.contains("(unregistered)").contains("field=size");
+		assertThat(log).doesNotContain("FORGED-LINE").doesNotContain("FORGED-PART").doesNotContain("\n")
+			.contains("(unregistered)").contains("field=size").contains("field=images");
 		assertThat(ErrorField.toLogText("plain")).isEqualTo("plain");
 	}
 

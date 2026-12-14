@@ -150,7 +150,7 @@ class ApplicationServerStartupTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("20MB를 넘는 multipart를 관리자 경로에 보내면 일반 회원은 413 대신 403, 관리자는 413을 받는다")
+	@DisplayName("20MB를 넘는 multipart를 관리자 경로에 보내면 일반 회원은 403, 관리자는 JSON 본문 API라 multipart를 해석하지 않고 413 대신 415를 받는다")
 	void rejectsMemberOnAdminPathBeforeMultipartSizeCheck() throws Exception {
 		jdbc.update("""
 			INSERT INTO member (id, nickname, status, role, updated_at)
@@ -162,7 +162,7 @@ class ApplicationServerStartupTest extends ContextTest {
 		sessions.saveSession(adminSession, 21L);
 		try {
 			assertThat(oversizedMultipartStatusLine(memberSession)).startsWith("HTTP/1.1 403");
-			assertThat(oversizedMultipartStatusLine(adminSession)).startsWith("HTTP/1.1 413");
+			assertThat(oversizedMultipartStatusLine(adminSession)).startsWith("HTTP/1.1 415");
 		} finally {
 			sessions.deleteSession(memberSession);
 			sessions.deleteSession(adminSession);

@@ -100,4 +100,23 @@ class RequestValueFormatTest {
 		assertThat(RequestValueFormat.isPaymentKey("결제키")).isFalse();
 		assertThat(RequestValueFormat.isPaymentKey("a b")).isFalse();
 	}
+
+	@Test
+	@DisplayName("Idempotency-Key는 영문자·숫자·.·_·:·-만 쓴 8~128자다")
+	void checksIdempotencyKeys() {
+		assertThat(RequestValueFormat.isIdempotencyKey("checkout")).isTrue();
+		assertThat(RequestValueFormat.isIdempotencyKey("k".repeat(128))).isTrue();
+		assertThat(RequestValueFormat.isIdempotencyKey("Aa0._:-Zz9")).isTrue();
+		assertThat(RequestValueFormat.isIdempotencyKey(null)).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("")).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("abcdefg")).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("k".repeat(129))).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("checkout/0001")).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("checkout 0001")).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("checkout+0001")).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("checkout,0001")).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("checkout\t0001")).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("체크아웃-0001")).isFalse();
+		assertThat(RequestValueFormat.isIdempotencyKey("ｃｈｅｃｋｏｕｔ")).isFalse();
+	}
 }
