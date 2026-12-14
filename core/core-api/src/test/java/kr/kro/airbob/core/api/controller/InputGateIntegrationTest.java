@@ -31,7 +31,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 입력 관문이 거절한 요청이 저장된 데이터를 바꾸지 않는지 실제 MySQL·Redis로 확인(IN0-07, IN0-14)
+ * 입력 관문이 거절한 요청이 저장된 데이터를 바꾸지 않는지 실제 MySQL·Redis로 확인(IN0-07, IN0-13, IN0-14)
  * 형식 오류 거절과 데이터 불변은 서비스까지 실행되는 앱 전체에서만 함께 보이므로 이 층
  * 세션 필터 대신 UserContext로 요청 회원을 정하고 컨트롤러·관문·예외 처리·서비스·쿼리를 함께 실행
  */
@@ -139,6 +139,43 @@ class InputGateIntegrationTest extends ContainerContextTest {
 
 		assertError(response, 405, "C002");
 		assertThat(jdbc.queryForList("SELECT name FROM wishlist", String.class)).containsExactly("여름 여행");
+	}
+
+	@Test
+	@DisplayName("본문 없는 숙소 생성에 회원 ID만 든 본문을 보내면 회원 ID를 무시하지 않고 400(C001)이며 초안을 만들지 않는다")
+	void doesNotCreateDraftWhenBodyIsSentToBodylessCreation() throws Exception {
+		assertError(call(post("/api/v1/accommodations", "{\"hostId\":2}")), 400, "C001");
+		assertError(call(post("/api/v1/accommodations", "{\"name\":\"우리 집\"}")), 400, "C001");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accommodation", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("최근 본 숙소 목록 조회에 본문을 보내 거절되면 게시 중단한 숙소의 기록을 정리하지 않는다")
+	void keepsHistoryWhenRecentlyViewedReadHasBody() throws Exception {
+		redis.opsForZSet().add(HISTORY_KEY, String.valueOf(ACCOMMODATION), 1_000L);
+		jdbc.update("UPDATE accommodation SET status = 'UNPUBLISHED' WHERE id = ?", ACCOMMODATION);
+
+		MockHttpServletResponse rejected = call(get("/api/v1/members/recently-viewed")
+			.contentType(MediaType.APPLICATION_JSON).content("{}"));
+		jdbc.update("UPDATE accommodation SET status = 'PUBLISHED' WHERE id = ?", ACCOMMODATION);
+		MockHttpServletResponse read = call(get("/api/v1/members/recently-viewed"));
+
+		assertError(rejected, 400, "C001");
+		assertThat(read.getStatus()).isEqualTo(200);
+		assertThat(body(read).at("/data/accommodations/0/accommodation_id").asLong()).isEqualTo(ACCOMMODATION);
+	}
+
+	@Test
+	@DisplayName("본문 없는 위시리스트 삭제·최근 본 숙소 기록에 본문을 보내면 400(C001)이고 목록·기록을 바꾸지 않는다")
+	void keepsDataWhenBodyIsSentToBodylessMutation() throws Exception {
+		assertError(call(MockMvcRequestBuilders.request(HttpMethod.DELETE, URI.create("/api/v1/members/wishlists/"
+			+ WISHLIST)).contentType(MediaType.TEXT_PLAIN).content("x")), 400, "C001");
+		assertError(call(post("/api/v1/members/recently-viewed/" + ACCOMMODATION, "{\"memberId\":2}")), 400, "C001");
+
+		assertThat(jdbc.queryForObject("SELECT status FROM wishlist WHERE id = ?", String.class, WISHLIST))
+			.isEqualTo("ACTIVE");
+		assertThat(redis.opsForZSet().size(HISTORY_KEY)).isZero();
 	}
 
 	private MockHttpServletResponse call(MockHttpServletRequestBuilder request) throws Exception {

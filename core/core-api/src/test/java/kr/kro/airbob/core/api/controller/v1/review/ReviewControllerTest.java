@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.ParameterDescriptor;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -401,6 +402,37 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsMissingImagePart() throws Exception {
 			documentError(mockMvc.perform(multipart(IMAGES, 201).cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
 				"images 파트가 없음");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		static Stream<Arguments> unregisteredParts() {
+			return Stream.of(
+				Arguments.of("파일 파트 file", new MockPart("file", "a.png", "PNG".getBytes(StandardCharsets.UTF_8)),
+					"file"),
+				Arguments.of("텍스트 파트 memberId", new MockPart("memberId", "2".getBytes(StandardCharsets.UTF_8)),
+					"memberId"));
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("unregisteredParts")
+		@DisplayName("images 밖 이름의 파트가 있으면 서비스 호출 없이 400(C001)과 그 이름으로 거절한다")
+		void rejectsUnregisteredPart(String label, MockPart part, String field) throws Exception {
+			documentError(mockMvc.perform(multipart(IMAGES, 201).file(image("room.png")).part(part).cookie(SESSION))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is(field))), ErrorType.INVALID_INPUT_VALUE,
+				"images 밖 이름의 파트(회원 ID 포함)가 있거나 images 파트가 파일이 아닌 텍스트 값, error.data에 그 이름");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("images 파트가 파일이 아닌 텍스트 값이면 서비스 호출 없이 400(C001)과 images로 거절한다")
+		void rejectsTextImagesPart() throws Exception {
+			documentError(mockMvc.perform(multipart(IMAGES, 201)
+				.part(new MockPart("images", "abc".getBytes(StandardCharsets.UTF_8))).cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("images"))), ErrorType.INVALID_INPUT_VALUE,
+				"images 밖 이름의 파트(회원 ID 포함)가 있거나 images 파트가 파일이 아닌 텍스트 값, error.data에 그 이름");
 
 			then(reviewImageService).shouldHaveNoInteractions();
 		}

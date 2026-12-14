@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -44,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.PathParametersSnippet;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
@@ -292,8 +294,6 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.concat(Stream.of(
-				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
-					"Idempotency-Key가 8~128자의 영문자·숫자·.·_·:·- 조합이 아님"),
 				error(new CoreException(ErrorType.RESERVATION_QUOTE_NOT_FOUND), ErrorType.RESERVATION_QUOTE_NOT_FOUND,
 					"견적이 없거나 다른 회원의 것, 보관 기간이 지나 삭제됨. 새 견적이 필요"),
 				error(new CoreException(ErrorType.RESERVATION_QUOTE_STALE), ErrorType.RESERVATION_QUOTE_STALE,
@@ -334,7 +334,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(content().string(not(containsString(IDEMPOTENCY_KEY))))
 				.andDo(documentHandler(sessionCookie(),
 					requestHeaders(headerWithName("Idempotency-Key").description(
-						"회원별 요청 식별자. 8~128자의 영문자·숫자·.·_·:·- 조합, 같은 요청을 다시 보낼 때는 같은 키와 같은 본문을 보냄")),
+						"회원별 요청 식별자. 8~128자의 영문자·숫자·.·_·:·- 조합(대소문자 구분), 헤더는 한 번만 보냄. 같은 요청을 다시 보낼 때는 같은 키와 같은 본문을 보냄")),
 					requestFields(
 						fieldWithPath("quote_uid").description("견적 생성 응답의 quote_uid"),
 						fieldWithPath("request_message").optional().type(JsonFieldType.STRING)
@@ -449,11 +449,29 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.checkout(new ReservationCheckout(UUID.fromString(QUOTE_UID), null), MEMBER_ID, IDEMPOTENCY_KEY);
 		}
 
-		@Test
-		@DisplayName("Idempotency-Key 헤더가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
-		void rejectsMissingIdempotencyKey() throws Exception {
-			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(CHECKOUT_BODY)), ErrorType.INVALID_INPUT_VALUE, "Idempotency-Key 헤더가 없음");
+		static Stream<Arguments> invalidIdempotencyKeys() {
+			return Stream.of(
+				Arguments.of("없음", List.of()),
+				Arguments.of("빈 값", List.of("")),
+				Arguments.of("7자", List.of("abcdefg")),
+				Arguments.of("129자", List.of("k".repeat(129))),
+				Arguments.of("허용 밖 문자", List.of("checkout/0001")),
+				Arguments.of("두 번", List.of(IDEMPOTENCY_KEY, IDEMPOTENCY_KEY)));
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("invalidIdempotencyKeys")
+		@DisplayName("Idempotency-Key가 없거나 두 번 오거나 8~128자의 영문자·숫자·.·_·:·- 조합이 아니면 본문 검증 전에 서비스 호출 없이 400(C001)과 Idempotency-Key 항목으로 거절한다")
+		void rejectsInvalidIdempotencyKey(String label, List<String> keys) throws Exception {
+			MockHttpServletRequestBuilder request = post(RESERVATIONS).cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{}");
+			keys.forEach(key -> request.header("Idempotency-Key", key));
+
+			documentError(mockMvc.perform(request)
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("Idempotency-Key"))),
+				ErrorType.INVALID_INPUT_VALUE,
+				"Idempotency-Key 헤더가 없거나 두 번 왔거나 8~128자의 영문자·숫자·.·_·:·- 조합이 아님(빈 값 포함), error.data에 Idempotency-Key. 본문 검증보다 먼저");
 
 			then(reservationCheckoutService).shouldHaveNoInteractions();
 		}

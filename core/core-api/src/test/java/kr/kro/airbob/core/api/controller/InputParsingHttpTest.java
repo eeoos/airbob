@@ -3,16 +3,21 @@ package kr.kro.airbob.core.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.mock;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -42,11 +47,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.config.ContainerErrorReportCustomizer;
 import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
+import kr.kro.airbob.core.domain.accommodation.AccommodationImageService;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
 import kr.kro.airbob.core.domain.member.MemberService;
+import kr.kro.airbob.core.domain.reservation.ReservationCheckoutService;
+import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewService;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
+import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import tools.jackson.databind.JsonNode;
@@ -70,6 +79,12 @@ class InputParsingHttpTest extends ContextTest {
 
 	private static final String SECRET = "x2-secret-value";
 	private static final String SESSION_ID = "x2-input-session";
+	private static final String BOUNDARY = "x2-input-boundary";
+	private static final byte[] CRLF = "\r\n".getBytes(StandardCharsets.ISO_8859_1);
+	private static final byte[] HEADER_END = "\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1);
+	private static final String SIGNUP_BODY = """
+		{"nickname":"café 여행","email":"x2-charset@example.invalid","password":"password-1234"}
+		""";
 
 	@LocalServerPort
 	int port;
@@ -85,16 +100,24 @@ class InputParsingHttpTest extends ContextTest {
 	ReviewService reviewService;
 	@Autowired
 	AccommodationSearchService accommodationSearchService;
+	@Autowired
+	AccommodationImageService accommodationImageService;
+	@Autowired
+	ReviewImageService reviewImageService;
+	@Autowired
+	WishlistService wishlistService;
+	@Autowired
+	ReservationCheckoutService reservationCheckoutService;
 	@MockitoBean
 	RedisTemplate<String, Object> redis;
 
 	@Test
-	@DisplayName("폼 본문의 잘못된 퍼센트 인코딩은 400(C004)으로 응답하고 매개변수 값을 로그에 남기지 않는다")
-	void rejectsMalformedFormEncodingWithoutLoggingValues(CapturedOutput output) throws Exception {
+	@DisplayName("JSON 본문 API에 잘못된 퍼센트 인코딩의 폼 본문을 보내면 본문을 해석하지 않고 415(C011)이며 매개변수 값을 로그에 남기지 않는다")
+	void rejectsFormBodyOnJsonApiWithoutLoggingValues(CapturedOutput output) throws Exception {
 		RawResponse response = send("POST /api/v1/auth/login", "email=x%40example.invalid&password=" + SECRET + "%zz",
 			"Content-Type: application/x-www-form-urlencoded");
 
-		assertError(response, 400, "C004");
+		assertError(response, 415, "C011");
 		assertThat(output).doesNotContain(SECRET);
 		then(authService).shouldHaveNoInteractions();
 	}
@@ -109,21 +132,186 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("boundary 없는 multipart는 로그인 없이 보내도 500 대신 400(C001)으로 응답한다")
-	void rejectsMalformedMultipart() throws Exception {
-		assertError(send("POST /api/v1/auth/login", "x", "Content-Type: multipart/form-data"), 400, "C001");
+	@DisplayName("JSON 본문 API에 보낸 boundary 없는 multipart는 로그인 없이 보내도 해석하지 않고 415(C011)로 응답한다")
+	void rejectsMultipartOnJsonApi() throws Exception {
+		assertError(send("POST /api/v1/auth/login", "x", "Content-Type: multipart/form-data"), 415, "C011");
 		then(authService).shouldHaveNoInteractions();
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"PUT /api/v1/search/accommodations", "GET /api/v1/accommodations/abc/availability",
-		"GET /api/v1/accommodations/1/availability?=x"})
-	@DisplayName("깨진 multipart는 핸들러를 찾기 전에 해석해 지원하지 않는 메서드(405)와 경로·쿼리 형식 오류(C004)보다 먼저 400(C001)이고 error.data는 null이다")
-	void rejectsMalformedMultipartBeforeMethodAndPath(String requestLine) throws Exception {
-		RawResponse response = send(requestLine, "x", "Content-Type: multipart/form-data");
+	@ValueSource(strings = {"multipart/form-data", "multipart/form-data; boundary=" + BOUNDARY})
+	@DisplayName("이미지 업로드의 깨진 multipart(boundary 없음, 중간에 끊김)는 500 대신 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	void rejectsMalformedUploadMultipart(String contentType) throws Exception {
+		signIn();
+
+		RawResponse response = send("POST /api/v1/accommodations/1/images",
+			"--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"images\"; filename=\"a.png\"\r\n",
+			"Content-Type: " + contentType, "Cookie: SESSION_ID=" + SESSION_ID);
 
 		assertError(response, 400, "C001");
 		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+		then(accommodationImageService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"PUT /api/v1/search/accommodations|405|C002|",
+		"GET /api/v1/accommodations/abc/availability|400|C004|accommodationId",
+		"GET /api/v1/accommodations/1/availability?=x|400|C004|",
+		"PUT /api/v1/accommodations/1/images|405|C002|",
+		"POST /api/v1/accommodations/abc/images|400|C004|accommodationId",
+		"POST /api/v1/reviews/1/images?x2_unknown=1|400|C001|x2_unknown"})
+	@DisplayName("깨진 multipart는 핸들러를 정한 뒤 늦게 해석해 지원하지 않는 메서드(405)와 경로·쿼리 형식 오류가 먼저다")
+	void answersMethodPathAndQueryBeforeMalformedMultipart(String requestLine, int status, String code, String field)
+		throws Exception {
+		signIn();
+
+		RawResponse response = send(requestLine, "x", "Content-Type: multipart/form-data",
+			"Cookie: SESSION_ID=" + SESSION_ID);
+
+		assertError(response, status, code);
+		JsonNode data = mapper.readTree(response.body()).at("/error/data");
+		if (field == null) {
+			assertThat(data.isNull()).isTrue();
+		} else {
+			assertThat(data.at("/0/field").asString()).isEqualTo(field);
+		}
+		then(accommodationImageService).shouldHaveNoInteractions();
+		then(reviewImageService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"PUT /api/v1/accommodations/1/images|405|C002",
+		"POST /api/v1/accommodations/abc/images|400|C004",
+		"POST /api/v1/accommodations/1/images?x2_unknown=1|400|C001",
+		"POST /api/v1/accommodations/1/images|413|I009"})
+	@DisplayName("요청 전체 한도(20MiB)를 넘는다고 선언한 multipart도 지원하지 않는 메서드(405)와 경로·쿼리 형식 오류가 413(I009)보다 먼저다")
+	void answersMethodPathAndQueryBeforeUploadSizeLimit(String requestLine, int status, String code)
+		throws Exception {
+		signIn();
+
+		// 헤더만 보내고 본문은 보내지 않음, 앱이 본문을 읽지 않고 답하는지 확인
+		RawResponse response = sendRaw(requestLine + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n"
+			+ "Content-Type: multipart/form-data; boundary=" + BOUNDARY + "\r\n"
+			+ "Content-Length: " + (21 * 1024 * 1024) + "\r\nCookie: SESSION_ID=" + SESSION_ID + "\r\n\r\n");
+
+		assertError(response, status, code);
+		then(accommodationImageService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"file|a.png|images", "memberId||images"})
+	@DisplayName("이미지 업로드의 images 밖 이름의 파트는 실제 multipart 해석에서도 서비스 호출 없이 400(C001)과 그 이름이다")
+	void rejectsUnregisteredPartsOfRealMultipart(String name, String fileName, String registered) throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST /api/v1/accommodations/1/images", part(registered, "a.png"),
+			part(name, fileName));
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data/0/field").asString()).isEqualTo(name);
+		then(accommodationImageService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("이미지 업로드의 images 파트가 파일이 아닌 텍스트 값이면 서비스 호출 없이 400(C001)과 images다")
+	void rejectsTextImagesPart() throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST /api/v1/reviews/1/images", part("images", null));
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data/0/field").asString()).isEqualTo("images");
+		then(reviewImageService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("images 파일 파트만 보낸 업로드는 지연 해석한 파일을 서비스에 넘겨 201이다")
+	void passesImagePartsOfRealMultipart() throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST /api/v1/accommodations/1/images", part("images", "a.png"),
+			part("images", "b.png"));
+
+		assertThat(response.status()).as(response.body()).isEqualTo(201);
+		then(accommodationImageService).should().uploadImages(eq(1L), argThat(files -> files.size() == 2), eq(10L));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"multipart/form-data; boundary=" + BOUNDARY, "application/x-www-form-urlencoded"})
+	@DisplayName("본문 없는 API의 multipart·폼 본문 값은 쿼리 검사를 비켜 가지 못하고 서비스 호출 없이 400(C001)이다")
+	void rejectsBodyValuesOnBodylessApi(String contentType) throws Exception {
+		signIn();
+		String body = contentType.startsWith("multipart/")
+			? "--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"accommodationId\"\r\n\r\n0\r\n--"
+				+ BOUNDARY + "--\r\n"
+			: "accommodationId=0";
+
+		RawResponse response = send("GET /api/v1/members/wishlists/membership", body, "Content-Type: " + contentType,
+			"Cookie: SESSION_ID=" + SESSION_ID);
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+		then(wishlistService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("본문 없는 API에 Content-Length 없이 chunked로 보낸 본문도 1바이트 이상이면 400(C001)이다")
+	void rejectsChunkedBodiesOnBodylessApi() throws Exception {
+		RawResponse response = sendRaw("GET /api/v1/common-codes/AMENITY_TYPE HTTP/1.1\r\nHost: 127.0.0.1:" + port
+			+ "\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+			+ "2\r\n{}\r\n0\r\n\r\n");
+
+		assertError(response, 400, "C001");
+		then(commonCodeService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"Transfer-Encoding: chunked\r\nContent-Type: application/json\r\n", "Content-Length: 0\r\n"
+		+ "Content-Type: text/plain\r\n", ""})
+	@DisplayName("본문 없는 API는 chunked 0바이트, Content-Length: 0, 길이 헤더 없음을 모두 본문 없음으로 받는다")
+	void passesEmptyBodiesOnBodylessApi(String headers) throws Exception {
+		String body = headers.startsWith("Transfer-Encoding") ? "0\r\n\r\n" : "";
+
+		RawResponse response = sendRaw("GET /api/v1/common-codes/AMENITY_TYPE HTTP/1.1\r\nHost: 127.0.0.1:" + port
+			+ "\r\n" + headers + "Connection: close\r\n\r\n" + body);
+
+		assertThat(response.status()).as(response.body()).isEqualTo(200);
+		then(commonCodeService).should().getCodes("AMENITY_TYPE");
+	}
+
+	@Test
+	@DisplayName("UTF-8이 아닌 charset을 선언한 JSON 본문은 다른 글자로 다시 읽지 않고 415(C011)로 거절한다")
+	void rejectsNonUtf8Charset() throws Exception {
+		RawResponse response = send("POST /api/v1/members", SIGNUP_BODY,
+			"Content-Type: application/json; charset=ISO-8859-1");
+
+		assertError(response, 415, "C011");
+		then(memberService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"application/json", "application/json; charset=UTF-8", "application/json;charset=utf-8"})
+	@DisplayName("charset이 없거나 UTF-8인 JSON 본문의 UTF-8 바이트는 바뀌지 않고 서비스에 넘어간다")
+	void keepsUtf8BytesOfJsonBody(String contentType) throws Exception {
+		RawResponse response = send("POST /api/v1/members", SIGNUP_BODY, "Content-Type: " + contentType);
+
+		assertThat(response.status()).as(response.body()).isEqualTo(201);
+		then(memberService).should().createMember(argThat(member -> member.nickname().equals("café 여행")));
+	}
+
+	@Test
+	@DisplayName("Idempotency-Key 헤더가 두 번 오면 실제 요청에서도 본문을 읽기 전에 400(C001)과 Idempotency-Key다")
+	void rejectsRepeatedIdempotencyKey() throws Exception {
+		signIn();
+
+		RawResponse response = send("POST /api/v1/reservations",
+			"{\"quote_uid\":\"00000000-0000-0000-0000-000000000001\"}",
+			"Content-Type: application/json", "Idempotency-Key: checkout-0001", "Idempotency-Key: checkout-0002",
+			"Cookie: SESSION_ID=" + SESSION_ID);
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data/0/field").asString()).isEqualTo("Idempotency-Key");
+		then(reservationCheckoutService).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -376,31 +564,113 @@ class InputParsingHttpTest extends ContextTest {
 		return sendRaw(head + body);
 	}
 
-	// 요청 줄과 헤더를 그대로 써 연결이 닫힐 때까지 응답을 읽음
+	// 이미지 업로드 multipart 본문을 만들어 세션 쿠키와 함께 보냄
+	private RawResponse sendMultipart(String requestLine, String... parts) throws IOException {
+		return send(requestLine, String.join("", parts) + "--" + BOUNDARY + "--\r\n",
+			"Content-Type: multipart/form-data; boundary=" + BOUNDARY, "Cookie: SESSION_ID=" + SESSION_ID);
+	}
+
+	// multipart 파트 하나, 파일 이름이 없으면 텍스트 파트
+	private static String part(String name, String fileName) {
+		return "--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + name + "\""
+			+ (fileName == null ? "" : "; filename=\"" + fileName + "\"\r\nContent-Type: image/png") + "\r\n\r\n"
+			+ (fileName == null ? "abc" : "PNG") + "\r\n";
+	}
+
+	// 요청 줄과 헤더를 그대로 써 응답 하나를 읽음
+	// 응답 길이(Content-Length·chunked)를 알면 연결이 닫히기를 기다리지 않음, 보내지 않은 본문을 Tomcat이 기다려도 응답만 확인
 	private RawResponse sendRaw(String request) throws IOException {
 		try (Socket socket = new Socket("127.0.0.1", port)) {
 			socket.setSoTimeout(5000);
 			OutputStream out = socket.getOutputStream();
 			out.write(request.getBytes(StandardCharsets.UTF_8));
 			out.flush();
-			return RawResponse.from(new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+			InputStream in = socket.getInputStream();
+			ByteArrayOutputStream received = new ByteArrayOutputStream();
+			byte[] buffer = new byte[8192];
+			for (int read = in.read(buffer); read != -1; read = in.read(buffer)) {
+				received.write(buffer, 0, read);
+				RawResponse response = RawResponse.fromComplete(received.toByteArray());
+				if (response != null) {
+					return response;
+				}
+			}
+			return RawResponse.fromClosed(received.toByteArray());
 		}
 	}
 
 	private record RawResponse(int status, String headers, String contentType, String body) {
 
-		static RawResponse from(String response) {
-			int headerEnd = response.indexOf("\r\n\r\n");
-			String headers = response.substring(0, headerEnd);
-			String[] headerLines = headers.split("\r\n");
-			String contentType = "";
-			for (String line : headerLines) {
-				if (line.regionMatches(true, 0, "Content-Type:", 0, "Content-Type:".length())) {
-					contentType = line.substring("Content-Type:".length()).trim();
+		// 길이를 알 수 있고 다 받은 응답, 아니면 null
+		static RawResponse fromComplete(byte[] response) {
+			int headerEnd = indexOf(response, HEADER_END, 0);
+			if (headerEnd == -1) {
+				return null;
+			}
+			String headers = new String(response, 0, headerEnd, StandardCharsets.ISO_8859_1);
+			int bodyStart = headerEnd + HEADER_END.length;
+			String length = header(headers, "Content-Length");
+			if (!length.isEmpty()) {
+				int end = bodyStart + Integer.parseInt(length);
+				return response.length < end ? null : of(headers, Arrays.copyOfRange(response, bodyStart, end));
+			}
+			if (header(headers, "Transfer-Encoding").equalsIgnoreCase("chunked")) {
+				byte[] body = readChunks(response, bodyStart);
+				return body == null ? null : of(headers, body);
+			}
+			return null;
+		}
+
+		// 연결이 닫힐 때까지 받은 응답(길이 없는 HTTP/1.0 응답)
+		static RawResponse fromClosed(byte[] response) {
+			int headerEnd = indexOf(response, HEADER_END, 0);
+			return of(new String(response, 0, headerEnd, StandardCharsets.ISO_8859_1),
+				Arrays.copyOfRange(response, headerEnd + HEADER_END.length, response.length));
+		}
+
+		private static RawResponse of(String headers, byte[] body) {
+			return new RawResponse(Integer.parseInt(headers.split("\r\n")[0].split(" ")[1]), headers,
+				header(headers, "Content-Type"), new String(body, StandardCharsets.UTF_8));
+		}
+
+		private static String header(String headers, String name) {
+			for (String line : headers.split("\r\n")) {
+				if (line.regionMatches(true, 0, name + ":", 0, name.length() + 1)) {
+					return line.substring(name.length() + 1).trim();
 				}
 			}
-			return new RawResponse(Integer.parseInt(headerLines[0].split(" ")[1]), headers, contentType,
-				response.substring(headerEnd + 4));
+			return "";
+		}
+
+		// chunked 본문의 조각을 이어 붙인 바이트, 마지막 조각까지 오지 않았으면 null
+		private static byte[] readChunks(byte[] response, int position) {
+			ByteArrayOutputStream content = new ByteArrayOutputStream();
+			while (true) {
+				int lineEnd = indexOf(response, CRLF, position);
+				if (lineEnd == -1) {
+					return null;
+				}
+				int size = Integer.parseInt(new String(response, position, lineEnd - position,
+					StandardCharsets.ISO_8859_1).trim(), 16);
+				int dataStart = lineEnd + CRLF.length;
+				if (size == 0) {
+					return content.toByteArray();
+				}
+				if (response.length < dataStart + size + CRLF.length) {
+					return null;
+				}
+				content.write(response, dataStart, size);
+				position = dataStart + size + CRLF.length;
+			}
+		}
+
+		private static int indexOf(byte[] source, byte[] target, int from) {
+			for (int index = from; index <= source.length - target.length; index++) {
+				if (Arrays.equals(source, index, index + target.length, target, 0, target.length)) {
+					return index;
+				}
+			}
+			return -1;
 		}
 	}
 

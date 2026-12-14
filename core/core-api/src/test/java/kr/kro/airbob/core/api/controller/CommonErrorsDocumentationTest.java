@@ -209,9 +209,28 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			expectNoFieldError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(oversized),
 				ErrorType.REQUEST_BODY_TOO_LARGE, CoreException.class);
 			errors.add(toRow(ErrorType.REQUEST_BODY_TOO_LARGE, "본문이 1MiB(1,048,576바이트)를 넘음"));
-			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
-				ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
-			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 ``text/plain``으로 보냄"));
+			for (String contentType : List.of(MediaType.TEXT_PLAIN_VALUE, "application/vnd.airbob+json",
+				"application/json; charset=ISO-8859-1", MediaType.APPLICATION_FORM_URLENCODED_VALUE)) {
+				expectError(api.request().cookie(SESSION).contentType(contentType).content("{}"),
+					ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
+			}
+			expectError(api.request().cookie(SESSION).content("{}"), ErrorType.UNSUPPORTED_MEDIA_TYPE,
+				HttpMediaTypeNotSupportedException.class);
+			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE,
+				"Content-Type이 ``application/json``(charset 없음 또는 UTF-8)이 아님(없음, ``text/plain``, ``+json``, 다른 charset, 폼 포함)"));
+		} else if (!hasMultipartArgument(api)) {
+			for (MockHttpServletRequestBuilder request : List.of(
+				api.request().contentType(MediaType.APPLICATION_JSON).content("{}"),
+				api.request().contentType(MediaType.TEXT_PLAIN).content("x"),
+				api.request().content("{\"member_id\":2}"))) {
+				clearInvocations(guardedServices());
+				expectNoFieldError(request.cookie(SESSION), ErrorType.INVALID_INPUT_VALUE, CoreException.class);
+				for (Object service : guardedServices()) {
+					then(service).shouldHaveNoInteractions();
+				}
+			}
+			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE,
+				"본문이 없는 API에 1바이트 이상의 본문을 보냄(빈 ``{}``, 회원 ID만 든 본문 포함, Content-Type과 무관), error.data는 null"));
 		}
 		if (hasMultipartArgument(api)) {
 			expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"),

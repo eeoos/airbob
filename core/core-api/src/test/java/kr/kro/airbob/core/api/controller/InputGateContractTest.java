@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mockingDetails;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -38,10 +39,12 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -63,17 +66,19 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 입력 관문(경로·쿼리·405) 계약의 표 검사
- * 모든 /api/v1 핸들러를 돌며 경로 변수·쿼리 매개변수마다 같은 거절을 실제 MVC 요청(서비스는 목)으로 확인
+ * 입력 관문(405·경로·쿼리·헤더·미디어 타입·본문 없는 API의 본문·파트 이름) 계약의 표 검사
+ * 모든 /api/v1 핸들러를 돌며 경로 변수·쿼리 매개변수·헤더·본문 종류마다 같은 거절을 실제 MVC 요청(서비스는 목)으로 확인
  * 형식 판정은 서비스 전에 끝나 DB 없이 확인할 수 있고 같은 규칙을 모든 API에 걸어야 해서 이 층
  * 거절한 요청이 서비스까지 가지 않았는지도 확인
  * 검색(GET /search/accommodations)의 쿼리 규칙은 PR7, 커서 cursor의 빈 값·중복·형식은 PR6이라 제외
+ * MockMvc의 multipart 요청은 실제 본문이 없어 multipart 해석(크기·깨짐)과 chunked 본문은 InputParsingHttpTest
  */
 @DisplayName("입력 관문 계약 테스트")
 class InputGateContractTest extends ControllerDocsTest {
 
 	private static final String UUID_VALUE = "00000000-0000-0000-0000-000000000001";
 	private static final String SEARCH = "/api/v1/search/accommodations";
+	private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
 	private static final List<String> MALFORMED_IDS = List.of("abc", "%20", "0x65", "%2365", "%2B1", "%EF%BC%91",
 		"%D9%A1", "1.5", "1%200", "1e2", "9223372036854775808", "-9223372036854775809");
@@ -462,6 +467,206 @@ class InputGateContractTest extends ControllerDocsTest {
 			}));
 	}
 
+	@TestFactory
+	@DisplayName("헤더 단계가 415·413·본문 해석·필드 검증보다 먼저이고, 경로·쿼리는 본문 없는 API의 본문보다, 415는 413·본문 해석보다 먼저다")
+	Stream<DynamicTest> answersHeaderAndBodyStagesInOrder() {
+		String oversized = "{}" + " ".repeat(RequestBodyJsonHttpMessageConverter.MAX_BODY_BYTES);
+		String reservations = "/api/v1/reservations";
+		return Stream.of(
+			new StageCase("Idempotency-Key 헤더가 415보다 먼저", HttpMethod.POST, reservations, null,
+				MediaType.TEXT_PLAIN_VALUE, "{", ErrorType.INVALID_INPUT_VALUE, IDEMPOTENCY_KEY),
+			new StageCase("Idempotency-Key 헤더가 413보다 먼저", HttpMethod.POST, reservations, null,
+				MediaType.APPLICATION_JSON_VALUE, oversized, ErrorType.INVALID_INPUT_VALUE, IDEMPOTENCY_KEY),
+			new StageCase("Idempotency-Key 헤더가 본문 해석보다 먼저", HttpMethod.POST, reservations, "short",
+				MediaType.APPLICATION_JSON_VALUE, "{", ErrorType.INVALID_INPUT_VALUE, IDEMPOTENCY_KEY),
+			new StageCase("Idempotency-Key 헤더가 필드 검증보다 먼저", HttpMethod.POST, reservations, "short",
+				MediaType.APPLICATION_JSON_VALUE, "{}", ErrorType.INVALID_INPUT_VALUE, IDEMPOTENCY_KEY),
+			new StageCase("경로가 본문 없는 API의 본문보다 먼저", HttpMethod.DELETE, "/api/v1/members/wishlists/abc", null,
+				MediaType.APPLICATION_JSON_VALUE, "{}", ErrorType.INVALID_TYPE_VALUE, "wishlistId"),
+			new StageCase("쿼리가 본문 없는 API의 본문보다 먼저", HttpMethod.GET,
+				"/api/v1/members/wishlists/membership?accommodationId=1&x2_unknown=1", null,
+				MediaType.APPLICATION_JSON_VALUE, "{}", ErrorType.INVALID_INPUT_VALUE, "x2_unknown"),
+			new StageCase("415가 413보다 먼저", HttpMethod.POST, "/api/v1/members/wishlists", null,
+				MediaType.TEXT_PLAIN_VALUE, oversized, ErrorType.UNSUPPORTED_MEDIA_TYPE, null),
+			new StageCase("415가 본문 해석보다 먼저", HttpMethod.POST, "/api/v1/members/wishlists", null,
+				"application/vnd.test+json", "{", ErrorType.UNSUPPORTED_MEDIA_TYPE, null))
+			.map(target -> dynamicTest("단계 " + target.label(), () -> {
+				AbstractMockHttpServletRequestBuilder<?> request = MockMvcRequestBuilders
+					.request(target.method(), URI.create(target.path())).cookie(SESSION)
+					.contentType(target.contentType()).content(target.body());
+				if (target.idempotencyKey() != null) {
+					request.header(IDEMPOTENCY_KEY, target.idempotencyKey());
+				}
+				if (target.field() != null) {
+					expectRejected(request, target.errorType(), target.field());
+				} else {
+					MockHttpServletResponse response = perform(request);
+					expectError(response, target.errorType(), target.label());
+					assertThat(readBody(response).at("/error/data").isNull()).as(target.label()).isTrue();
+					expectNoServiceCall();
+				}
+			}));
+	}
+
+	@TestFactory
+	@DisplayName("JSON 본문 API는 Content-Type이 application/json(charset 없음 또는 UTF-8)이 아니면(없음, +json, 다른 charset, 폼, multipart 포함) 본문을 읽지 않고 415(C011)다")
+	Stream<DynamicTest> rejectsNonJsonContentTypesOnJsonBodyApis() {
+		List<String> contentTypes = Arrays.asList(null, MediaType.TEXT_PLAIN_VALUE, "application/vnd.test+json",
+			"application/json; charset=ISO-8859-1", "application/json; charset=EUC-KR",
+			"application/json; charset=UTF-16",
+			MediaType.APPLICATION_FORM_URLENCODED_VALUE, "multipart/form-data; boundary=x", "application/*",
+			"application/json; charset=x-unknown");
+		return findApis().stream()
+			.filter(Api::jsonBody)
+			.flatMap(api -> contentTypes.stream().map(contentType -> dynamicTest(
+				"JSON 415 " + api.operation() + " " + contentType, () -> {
+					MockHttpServletResponse response = perform(api.requestWithBody(contentType, "{}"));
+					expectError(response, ErrorType.UNSUPPORTED_MEDIA_TYPE, api.operation() + " " + contentType);
+					assertThat(readBody(response).at("/error/data").isNull()).isTrue();
+					expectNoServiceCall();
+				})));
+	}
+
+	@TestFactory
+	@DisplayName("JSON 본문 API는 application/json의 charset 없음·UTF-8(대소문자·따옴표 무관)을 받아 본문을 읽는다")
+	Stream<DynamicTest> acceptsUtf8JsonContentTypes() {
+		List<String> contentTypes = List.of(MediaType.APPLICATION_JSON_VALUE, "application/json;charset=UTF-8",
+			"application/json; charset=utf-8", "Application/JSON; charset=\"UTF-8\"");
+		return findApis().stream()
+			.filter(Api::jsonBody)
+			.flatMap(api -> contentTypes.stream().map(contentType -> dynamicTest(
+				"JSON 통과 " + api.operation() + " " + contentType, () -> {
+					// 빈 객체는 본문 해석 뒤의 단계(필드 검증 등)에서 거절되므로 415가 아니고 본문을 읽었다는 것만 확인
+					// 필드 검증을 지나 서비스에 닿으면 404로 끝나게 함(목의 null 반환으로 응답 변환이 실패하지 않도록)
+					stubGuardedServicesToFail();
+					MockHttpServletResponse response = perform(api.requestWithBody(contentType, "{}"));
+					assertThat(response.getStatus()).as(api.operation() + " " + contentType + " "
+						+ response.getContentAsString()).isNotEqualTo(415).isLessThan(500);
+				})));
+	}
+
+	@TestFactory
+	@DisplayName("본문 없는 API에 1바이트 이상의 본문을 보내면 Content-Type과 관계없이 처리하지 않고 400(C001)이며 error.data는 null이다")
+	Stream<DynamicTest> rejectsBodiesOnBodylessApis() {
+		Map<String, String> bodies = new LinkedHashMap<>();
+		bodies.put(MediaType.APPLICATION_JSON_VALUE, "{}");
+		bodies.put(MediaType.APPLICATION_JSON_VALUE + " ", "{\"hostId\":2}");
+		bodies.put(MediaType.TEXT_PLAIN_VALUE, "x");
+		bodies.put(MediaType.APPLICATION_FORM_URLENCODED_VALUE, "accommodationId=1");
+		bodies.put("", " ");
+		return findApis().stream()
+			.filter(api -> !api.jsonBody() && !api.multipart())
+			.map(api -> dynamicTest("본문 없는 API의 본문 " + api.operation(), () -> {
+				for (Map.Entry<String, String> body : bodies.entrySet()) {
+					String contentType = body.getKey().isBlank() ? null : body.getKey().trim();
+					MockHttpServletResponse response = perform(api.requestWithBody(contentType, body.getValue()));
+					String description = api.operation() + " " + contentType + " " + body.getValue();
+					expectError(response, ErrorType.INVALID_INPUT_VALUE, description);
+					assertThat(readBody(response).at("/error/data").isNull()).as(description).isTrue();
+					expectNoServiceCall();
+				}
+			}));
+	}
+
+	@TestFactory
+	@DisplayName("본문 없는 API는 본문 길이가 0이면 Content-Type이 무엇이든(없음 포함) 본문이 없는 요청과 같은 결과다")
+	Stream<DynamicTest> passesEmptyBodiesOnBodylessApis() {
+		List<String> contentTypes = List.of(MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_PLAIN_VALUE,
+			"multipart/form-data; boundary=x", "not a media type");
+		return findApis().stream()
+			.filter(api -> !api.jsonBody() && !api.multipart())
+			.map(api -> dynamicTest("본문 없는 API의 빈 본문 " + api.operation(), () -> {
+				// 서비스까지 가면 업무 오류(404 R000)로 끝나게 해 본문이 없는 요청과 결과를 비교
+				stubGuardedServicesToFail();
+				MockHttpServletResponse expected = perform(api.request(Map.of(), api.validQuery()));
+				List<AbstractMockHttpServletRequestBuilder<?>> requests = new ArrayList<>();
+				requests.add(api.requestWithBody(null, ""));
+				contentTypes.forEach(contentType -> requests.add(api.requestWithBody(contentType, "")));
+				for (AbstractMockHttpServletRequestBuilder<?> request : requests) {
+					MockHttpServletResponse response = perform(request);
+					assertThat(response.getStatus()).as(api.operation() + " " + response.getContentAsString())
+						.isEqualTo(expected.getStatus());
+					assertThat(readBody(response).at("/error")).isEqualTo(readBody(expected).at("/error"));
+				}
+			}));
+	}
+
+	@TestFactory
+	@DisplayName("Idempotency-Key가 없거나 두 번 오거나 8~128자의 영문자·숫자·.·_·:·- 조합이 아니면(빈 값 포함) 본문을 읽기 전에 400(C001)과 그 이름, 값 없는 사유다")
+	Stream<DynamicTest> rejectsInvalidIdempotencyKeys() {
+		Map<String, List<String>> cases = new LinkedHashMap<>();
+		cases.put("없음", List.of());
+		cases.put("빈 값", List.of(""));
+		cases.put("7자", List.of("abcdefg"));
+		cases.put("129자", List.of("k".repeat(129)));
+		cases.put("슬래시", List.of("checkout/0001"));
+		cases.put("공백", List.of("checkout 0001"));
+		cases.put("더하기", List.of("checkout+0001"));
+		cases.put("쉼표", List.of("checkout-0001,checkout-0002"));
+		cases.put("한글", List.of("체크아웃-00000001"));
+		cases.put("서로 다른 두 값", List.of("checkout-0001", "checkout-0002"));
+		cases.put("같은 두 값", List.of("checkout-0001", "checkout-0001"));
+		return findApis().stream()
+			.filter(api -> api.headers().contains(IDEMPOTENCY_KEY))
+			.flatMap(api -> cases.entrySet().stream().map(target -> dynamicTest(
+				"Idempotency-Key " + target.getKey() + " " + api.operation(), () -> {
+					AbstractMockHttpServletRequestBuilder<?> request = api.requestWithBody(
+						MediaType.APPLICATION_JSON_VALUE, "{\"quote_uid\":\"" + UUID_VALUE + "\"}");
+					MockHttpServletResponse response = perform(withoutDefaultHeader(request, target.getValue()));
+					expectError(response, ErrorType.INVALID_INPUT_VALUE, target.getKey());
+					JsonNode data = readBody(response).at("/error/data");
+					assertThat(data.size()).as(target.getKey()).isEqualTo(1);
+					assertThat(data.get(0).at("/field").asString()).isEqualTo(IDEMPOTENCY_KEY);
+					assertThat(data.get(0).at("/reason").asString()).isNotBlank();
+					String body = response.getContentAsString(StandardCharsets.UTF_8);
+					target.getValue().stream().filter(value -> !value.isEmpty())
+						.forEach(value -> assertThat(body).as(target.getKey()).doesNotContain(value));
+					expectNoServiceCall();
+				})));
+	}
+
+	@TestFactory
+	@DisplayName("Idempotency-Key는 8자·128자와 허용 문자 전부(대소문자 구분)를 받아 그 값 그대로 서비스에 넘긴다")
+	Stream<DynamicTest> passesValidIdempotencyKeys() {
+		return findApis().stream()
+			.filter(api -> api.headers().contains(IDEMPOTENCY_KEY))
+			.flatMap(api -> Stream.of("checkout", "k".repeat(128), "Aa0._:-Zz9", "CHECKOUT-0001")
+				.map(key -> dynamicTest("Idempotency-Key 통과 " + key.length() + "자 " + api.operation(), () -> {
+					AbstractMockHttpServletRequestBuilder<?> request = api.requestWithBody(
+						MediaType.APPLICATION_JSON_VALUE, "{\"quote_uid\":\"" + UUID_VALUE + "\"}");
+					expectPassed(withoutDefaultHeader(request, List.of(key)), isEqual(key));
+				})));
+	}
+
+	@TestFactory
+	@DisplayName("이미지 업로드는 images 밖 이름의 파일·텍스트 파트(회원 ID 포함)와 텍스트 값인 images 파트를 서비스 호출 없이 400(C001)과 그 이름으로 모두 거절한다")
+	Stream<DynamicTest> rejectsUnregisteredParts() {
+		return findApis().stream()
+			.filter(Api::multipart)
+			.flatMap(api -> Stream.of(
+				dynamicTest("파일 파트 이름 " + api.operation(), () -> expectPartsRejected(
+					api.multipartRequest().file(png("images")).file(png("file")), "file")),
+				dynamicTest("텍스트 파트 이름 " + api.operation(), () -> expectPartsRejected(
+					api.multipartRequest().file(png("images")).part(new MockPart("memberId", "2".getBytes())),
+					"memberId")),
+				dynamicTest("텍스트 images " + api.operation(), () -> expectPartsRejected(
+					api.multipartRequest().part(new MockPart("images", "abc".getBytes())), "images")),
+				dynamicTest("여러 이름 " + api.operation(), () -> expectPartsRejected(
+					api.multipartRequest().file(png("images")).file(png("photos"))
+						.part(new MockPart("hostId", "2".getBytes())),
+					"hostId", "photos"))));
+	}
+
+	@TestFactory
+	@DisplayName("이미지 업로드는 images 파일 파트만 있으면 파트 수와 관계없이 모든 파일을 서비스에 넘긴다")
+	Stream<DynamicTest> passesImageParts() {
+		return findApis().stream()
+			.filter(Api::multipart)
+			.map(api -> dynamicTest("images 파트 " + api.operation(), () -> expectPassed(
+				api.multipartRequest().file(png("images")).file(png("images")),
+				argument -> argument instanceof List<?> files && files.size() == 2)));
+	}
+
 	/**
 	 * 경로 변수 하나만 틀린 값으로 바꾼 요청마다 그 오류와 이름
 	 */
@@ -490,6 +695,36 @@ class InputGateContractTest extends ControllerDocsTest {
 						expectRejected(api.request(Map.of(), query), errorType, parameter.name());
 					}
 				})));
+	}
+
+	/**
+	 * 파트 이름 위반이 400(C001)이고 error.data에 그 이름들이 field 오름차순으로 한 항목씩 담겼는지 확인
+	 */
+	private void expectPartsRejected(AbstractMockHttpServletRequestBuilder<?> request, String... fields)
+		throws Exception {
+		MockHttpServletResponse response = perform(request);
+		String description = describe(request) + " " + response.getContentAsString();
+		expectError(response, ErrorType.INVALID_INPUT_VALUE, description);
+		JsonNode data = readBody(response).at("/error/data");
+		assertThat(data.isArray()).as(description).isTrue();
+		List<String> names = new ArrayList<>();
+		data.forEach(item -> names.add(item.at("/field").asString()));
+		assertThat(names).as(description).containsExactly(fields);
+		expectNoServiceCall();
+	}
+
+	// 기본으로 채운 Idempotency-Key를 지우고 사례의 값만 남긴 요청(값이 없으면 헤더 없음)
+	private static AbstractMockHttpServletRequestBuilder<?> withoutDefaultHeader(
+		AbstractMockHttpServletRequestBuilder<?> request, List<String> values) {
+		return request.with(built -> {
+			built.removeHeader(IDEMPOTENCY_KEY);
+			values.forEach(value -> built.addHeader(IDEMPOTENCY_KEY, value));
+			return built;
+		});
+	}
+
+	private static MockMultipartFile png(String name) {
+		return new MockMultipartFile(name, "a.png", MediaType.IMAGE_PNG_VALUE, new byte[] {1});
 	}
 
 	private void expectRejected(AbstractMockHttpServletRequestBuilder<?> request, ErrorType errorType, String field)
@@ -719,6 +954,11 @@ class InputGateContractTest extends ControllerDocsTest {
 		ErrorType errorType, String field) {
 	}
 
+	// field가 null이면 error.data도 null인 오류
+	private record StageCase(String label, HttpMethod method, String path, String idempotencyKey, String contentType,
+		String body, ErrorType errorType, String field) {
+	}
+
 	private record Api(String operation, HttpMethod method, String pattern, HandlerMethod handler,
 		Map<String, PathKind> pathVariables, Map<String, QueryParameter> queryParameters, List<String> headers,
 		boolean jsonBody, boolean multipart) {
@@ -805,12 +1045,7 @@ class InputGateContractTest extends ControllerDocsTest {
 		 * 값은 이미 인코딩한 원문 그대로 URI에 넣음
 		 */
 		AbstractMockHttpServletRequestBuilder<?> request(Map<String, String> overrides, String query) {
-			String path = Arrays.stream(pattern.split("/", -1))
-				.map(segment -> segment.startsWith("{") && segment.endsWith("}")
-					? overrides.getOrDefault(segment.substring(1, segment.length() - 1),
-						validValue(pathVariables.get(segment.substring(1, segment.length() - 1))))
-					: segment)
-				.collect(Collectors.joining("/"));
+			String path = fillPath(overrides);
 			URI uri = URI.create(query.isEmpty() ? path : path + "?" + query);
 			AbstractMockHttpServletRequestBuilder<?> request;
 			if (multipart) {
@@ -824,6 +1059,51 @@ class InputGateContractTest extends ControllerDocsTest {
 			}
 			headers.forEach(header -> request.header(header, "documentation-0001"));
 			return request.cookie(SESSION);
+		}
+
+		/**
+		 * 등록된 쿼리를 모두 형식에 맞는 값으로 채운 쿼리 문자열
+		 */
+		String validQuery() {
+			return queryParameters.values().stream()
+				.map(parameter -> parameter.name() + "=" + parameter.validValue())
+				.collect(Collectors.joining("&"));
+		}
+
+		/**
+		 * 경로 변수·등록된 쿼리·필수 헤더를 형식에 맞게 채우고 본문을 그대로 붙인 요청
+		 * contentType이 null이면 Content-Type 헤더 없음
+		 */
+		AbstractMockHttpServletRequestBuilder<?> requestWithBody(String contentType, String body) {
+			String query = validQuery();
+			AbstractMockHttpServletRequestBuilder<?> request = MockMvcRequestBuilders.request(method,
+				URI.create(query.isEmpty() ? fillPath(Map.of()) : fillPath(Map.of()) + "?" + query));
+			if (contentType != null) {
+				request.contentType(contentType);
+			}
+			request.content(body);
+			headers.forEach(header -> request.header(header, "documentation-0001"));
+			return request.cookie(SESSION);
+		}
+
+		/**
+		 * 경로 변수를 형식에 맞게 채운 파트 없는 multipart 요청, 파트는 테스트가 붙임
+		 */
+		MockMultipartHttpServletRequestBuilder multipartRequest() {
+			MockMultipartHttpServletRequestBuilder request = MockMvcRequestBuilders.multipart(method,
+				URI.create(fillPath(Map.of())));
+			request.cookie(SESSION);
+			return request;
+		}
+
+		// 경로 변수를 바꿀 값(없으면 형식에 맞는 값)으로 채운 경로, 값은 이미 인코딩한 원문 그대로
+		private String fillPath(Map<String, String> overrides) {
+			return Arrays.stream(pattern.split("/", -1))
+				.map(segment -> segment.startsWith("{") && segment.endsWith("}")
+					? overrides.getOrDefault(segment.substring(1, segment.length() - 1),
+						validValue(pathVariables.get(segment.substring(1, segment.length() - 1))))
+					: segment)
+				.collect(Collectors.joining("/"));
 		}
 	}
 }

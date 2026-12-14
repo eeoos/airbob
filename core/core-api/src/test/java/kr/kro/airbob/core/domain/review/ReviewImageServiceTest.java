@@ -123,17 +123,29 @@ class ReviewImageServiceTest {
 	}
 
 	@Test
-	@DisplayName("뒤쪽 파일이 유효하지 않으면 앞쪽 파일도 저장소에 업로드하지 않는다")
-	void validatesEveryFileBeforeUploadingAnyFile() throws IOException {
-		Review review = review(10L, 4, accommodation(), member());
-		given(reviewRepository.findByIdAndAuthorId(10L, 2L)).willReturn(Optional.of(review));
+	@DisplayName("뒤쪽 파일이 유효하지 않으면 리뷰를 조회하지 않고 앞쪽 파일도 저장소에 업로드하지 않는다")
+	void validatesEveryFileBeforeLookupAndUpload() {
 		var valid = new MockMultipartFile("images", "review.png", "image/png", new byte[] {1});
 		var invalid = new MockMultipartFile("images", "invalid.txt", "text/plain", new byte[] {1});
 		assertThatThrownBy(() -> reviewImageService.uploadReviewImages(10L, List.of(valid, invalid), 2L))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_IMAGE_FORMAT));
+		then(reviewRepository).shouldHaveNoInteractions();
 		then(s3ImageUploader).shouldHaveNoInteractions();
 		then(reviewImageRepository).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("10MiB를 넘는 파일은 리뷰 조회와 업로드 전에 413(I009)으로 거절한다")
+	void rejectsOversizedFileAsUploadSizeExceeded() {
+		var large = new MockMultipartFile("images", "large.png", "image/png",
+			new byte[ReviewImageService.MAX_IMAGE_SIZE + 1]);
+
+		assertThatThrownBy(() -> reviewImageService.uploadReviewImages(10L, List.of(large), 2L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UPLOAD_SIZE_EXCEEDED));
+		then(reviewRepository).shouldHaveNoInteractions();
+		then(s3ImageUploader).shouldHaveNoInteractions();
 	}
 
 	private Accommodation accommodation() {
