@@ -8,7 +8,10 @@
 # 이 검사만 보고. 포매팅 설정(루트 build.gradle, 버전 카탈로그, config/formatter)이 바뀌면 모든 모듈에서 실행
 # 실패하면 stdout에 decision "block" JSON을 내고 종료 코드 0. 종료 코드 2는 stdout이 비고 stderr에
 # "No such file"이나 "can't open"이 들어 있으면 훅 스크립트가 없는 것으로 처리되어 막지 못함
-# 같은 코드 상태는 세션마다 한 번만 검사. 고칠 수 없는 실패(예: Docker 꺼짐)가 끝내기를 영원히 막지 않게 함
+# 직전 검사와 같은 코드 상태면 다시 검사하지 않음(체크아웃마다 직전 결과 하나만 기록). 고칠 수 없는 실패
+# (예: Docker 꺼짐)가 끝내기를 영원히 막지 않게 함
+# Gradle은 끝내기마다 체크아웃 하나에서만 실행. 훅의 시간 제한을 체크아웃마다 온전히 쓰고, 뒤쪽 검사의 시간
+# 초과로 앞쪽 실패를 잃지 않게 함. 남은 체크아웃은 이유에 적어 막고 다음 끝내기에서 검사
 
 input=$(cat)
 session=$(jq -r '.session_id // empty' <<<"$input")
@@ -23,18 +26,20 @@ app=core/core-api
 sources=(core clients support storage tests)
 format_config=(build.gradle gradle/libs.versions.toml config/formatter)
 
-# 체크아웃 하나 검사(하위 셸에서 실행). 막아야 하면 실패 내용을 stdout으로 출력
+# 체크아웃 하나 검사(하위 셸에서 실행). 막아야 하면 이유를 stdout으로 출력
+# Gradle을 실행했으면 결과와 관계없이 1 반환. 세 번째 인자가 있으면 Gradle을 실행하지 않고 미룸
 check_checkout() {
-  local root=$1 marker=$2
+  local root=$1 marker=$2 defer=$3
   cd "$root" || return 0
 
   changed=$({ git diff --name-only HEAD -- "${sources[@]}"; git ls-files --others --exclude-standard -- "${sources[@]}"; } | grep '/src/' | sort -u)
   format_changed=$({ git diff --name-only HEAD -- "${format_config[@]}"; git ls-files --others --exclude-standard -- "${format_config[@]}"; } | sort -u)
   [ -z "$changed" ] && [ -z "$format_changed" ] && { rm -f "$marker"; return 0; }
 
-  # 지문은 추적 중인 파일의 diff와 추적하지 않는 파일의 경로·내용 해시. 기록은 "<지문> pass|fail"
+  # 지문은 HEAD 트리, 추적 중인 파일의 diff, 추적하지 않는 파일의 경로·내용 해시. 기록은 "<지문> pass|fail"
+  # HEAD 트리가 없으면 브랜치 전환·리베이스로 구현이 바뀌어도 커밋하지 않은 변경이 같을 때 이전 기록을 재사용
   state=build/tmp/claude-stop-hook.$session.last
-  fingerprint=$({ git diff HEAD -- "${sources[@]}" "${format_config[@]}"; git ls-files --others --exclude-standard -z -- "${sources[@]}" "${format_config[@]}" | xargs -0 shasum; } 2>/dev/null | shasum | cut -d' ' -f1)
+  fingerprint=$({ git rev-parse 'HEAD^{tree}'; git diff HEAD --"${sources[@]}" "${format_config[@]}"; git ls-files --others --exclude-standard -z -- "${sources[@]}" "${format_config[@]}" | xargs -0 shasum; } 2>/dev/null | shasum | cut -d' ' -f1)
   case "$(cat "$state" 2>/dev/null)" in
     "$fingerprint pass") rm -f "$marker"; return 0 ;;
     "$fingerprint fail") return 0 ;;
@@ -78,6 +83,11 @@ check_checkout() {
   tasks=("${checks[@]}" "${tasks[@]}")
   [ ${#tasks[@]} -eq 0 ] && { rm -f "$marker"; return 0; }
 
+  if [ -n "$defer" ]; then
+    echo "Not checked yet: $root (another checkout ran Gradle in this stop). Stop again to check it."
+    return 0
+  fi
+
   # 실행 전에 fail로 기록. 시간 초과로 끊겨도 같은 상태로 다시 막지 않음
   mkdir -p "$(dirname "$state")" && echo "$fingerprint fail" > "$state"
 
@@ -85,19 +95,21 @@ check_checkout() {
   if out=$(./gradlew --continue "${tasks[@]}" 2>&1); then
     echo "$fingerprint pass" > "$state"
     rm -f "$marker"
-    return 0
+    return 1
   fi
   echo "spotlessCheck or tests failed for the changed areas in $root (./gradlew --continue ${tasks[*]}):"
   echo "$out" | grep -vE '^Picked up JAVA_TOOL_OPTIONS|UP-TO-DATE$' | tail -60
+  return 1
 }
 
 # 세션 작업 폴더(cwd)는 편집한 체크아웃과 다를 수 있으므로 이 저장소의 모든 체크아웃에서 표시 파일을 찾음
 cd "${CLAUDE_PROJECT_DIR:?}" || exit 0
 reasons=""
+ran_gradle=""
 while IFS= read -r root; do
   marker="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)/claude-test-pending-$session"
   [ -e "$marker" ] || continue
-  reason=$(check_checkout "$root" "$marker")
+  reason=$(check_checkout "$root" "$marker" "$ran_gradle") || ran_gradle=1
   [ -n "$reason" ] && reasons+="$reason"$'\n\n'
 done < <(git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
 

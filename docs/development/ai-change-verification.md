@@ -24,7 +24,7 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 | 단계 | 장치 | 종류 | 실패하면 |
 |---|---|---|---|
 | 편집 직후 | `.claude/hooks/compile-on-edit.sh`: 편집한 Java 파일을 Spotless로 포매팅하고, 그 파일이 속한 모듈의 소스셋을 컴파일한다. 파일이 속한 체크아웃(워크트리 포함)에서 돈다 | 테스트 | 에이전트에 컴파일 오류를 돌려준다 |
-| 응답 종료 전 | `.claude/hooks/test-before-stop.sh`: 편집 도구로 파일을 고친 세션만, 그 세션이 고친 체크아웃(워크트리 포함)마다 커밋하지 않은 변경이 있는 영역의 테스트와 ArchUnit, 바뀐 모듈의 `spotlessCheck`(포매팅 설정이 바뀌면 모든 모듈)를 실행한다. 같은 코드 상태는 세션마다 한 번 검사한다([설정 위치](agent-settings.md#worktree에서)) | 테스트 | 에이전트가 작업을 끝내지 못한다 |
+| 응답 종료 전 | `.claude/hooks/test-before-stop.sh`: 편집 도구로 파일을 고친 세션만, 그 세션이 고친 체크아웃(워크트리 포함)마다 커밋하지 않은 변경이 있는 영역의 테스트와 ArchUnit, 바뀐 모듈의 `spotlessCheck`(포매팅 설정이 바뀌면 모든 모듈)를 실행한다. 직전 검사와 같은 코드 상태는 다시 검사하지 않는다([설정 위치](agent-settings.md#worktree에서)) | 테스트 | 에이전트가 작업을 끝내지 못한다 |
 | push 전 | Codex 리뷰(`.claude/skills/pr-ai-review`): 작성자와 계열이 다른 모델이 브랜치 diff를 [리뷰 기준](code-review.md)에 따라 리뷰한다 | 리뷰 | 작성자가 지적을 검증해 고치거나 사유를 남긴다 |
 | PR CI | `scripts/ci/contracts.py`: 적용된 Flyway 마이그레이션의 수정·삭제 | 계약 검사 | CI 실패 |
 | PR CI | `scripts/ci/commit_messages.py`: PR의 머지가 아닌 커밋의 제목 형식([코딩 컨벤션](coding-convention.md#커밋-메시지)) | 계약 검사 | CI 실패 |
