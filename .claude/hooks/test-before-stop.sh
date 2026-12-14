@@ -101,7 +101,9 @@ check_checkout() {
   mkdir -p "$(dirname "$state")" && echo "$fingerprint fail" > "$state"
 
   # --continue로 spotlessCheck가 실패해도 테스트까지 실행해 한 번에 보고
-  if out=$(./gradlew --continue "${tasks[@]}" 2>&1); then
+  # 표준 입력은 아래 루프의 체크아웃 목록이라 닫음
+  # Gradle이 읽으면 뒤쪽 체크아웃을 검사하지 못함
+  if out=$(./gradlew --continue "${tasks[@]}" 2>&1 < /dev/null); then
     echo "$fingerprint pass" > "$state"
     rm -f "$marker"
     return 1

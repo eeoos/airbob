@@ -13,8 +13,10 @@ HOOKS = Path(__file__).resolve().parents[2] / '.claude' / 'hooks'
 SOURCE = 'core/core-api/src/main/java/kr/kro/airbob/core/domain/x/A.java'
 TEST = 'core/core-api/src/test/java/kr/kro/airbob/core/domain/x/ATest.java'
 # 편집 훅의 포매팅·컴파일(spotlessApply)은 항상 성공
-# Stop 훅의 검사는 호출 위치를 기록하고, 체크아웃 루트의 gradle-exit 파일이 종료 코드(없으면 0)
-FAKE_GRADLEW = ('#!/bin/bash\n[ "$2" = spotlessApply ] && exit 0\necho "$PWD" >> "$GRADLE_LOG"\n'
+# Stop 훅의 검사는 표준 입력을 모두 읽고 호출 위치를 기록
+# 훅이 입력을 닫지 않으면 체크아웃 목록이 소비되어 두 체크아웃 테스트가 실패
+# 체크아웃 루트의 gradle-exit 파일이 종료 코드(없으면 0)
+FAKE_GRADLEW = ('#!/bin/bash\n[ "$2" = spotlessApply ] && exit 0\ncat > /dev/null\necho "$PWD" >> "$GRADLE_LOG"\n'
                 'exit "$(cat gradle-exit 2>/dev/null || echo 0)"\n')
 
 
