@@ -10,6 +10,9 @@ paths:
 
 # Deployment, CI/CD, and the retired AWS performance lab
 
+Comments in these files follow the comment rule of `docs/development/coding-convention.md` (the comment row of its
+design table), as Java comments do.
+
 ## CI/CD
 
 - PR CI and main CD reuse `ci.yml`. Keep the required `CI result` job unconditional and reject
