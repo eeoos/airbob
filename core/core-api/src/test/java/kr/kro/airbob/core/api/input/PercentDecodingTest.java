@@ -40,6 +40,13 @@ class PercentDecodingTest {
 		assertThat(PercentDecoding.decodeQuery("name=%ED%95%9C")).containsEntry("name", List.of("한"));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"=x", "a=1&=x", "=", "a=1&=&b=2"})
+	@DisplayName("이름이 빈 쿼리 조각은 Tomcat처럼 쿼리 문자열을 읽지 못한 것으로 거절한다")
+	void rejectsQueryPiecesWithoutName(String query) {
+		assertThatThrownBy(() -> PercentDecoding.decodeQuery(query)).isInstanceOf(IllegalArgumentException.class);
+	}
+
 	@Test
 	@DisplayName("경로 조각의 +는 그대로 두고 퍼센트 인코딩만 푼다")
 	void keepsPlusInPathSegments() {

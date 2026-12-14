@@ -29,6 +29,7 @@ final class PercentDecoding {
 	 * 쿼리 문자열의 이름별 값 목록(보낸 순서)
 	 * &로 나눈 조각마다 첫 =의 앞이 이름, 뒤가 값이고 =가 없으면 빈 값
 	 * 빈 조각(&&, 끝의 &)은 건너뜀, +는 공백(Tomcat의 쿼리 해석과 같음)
+	 * 이름이 빈 조각(=x, =)은 Tomcat처럼 해석 실패(IllegalArgumentException)
 	 */
 	static Map<String, List<String>> decodeQuery(String rawQuery) {
 		Map<String, List<String>> parameters = new LinkedHashMap<>();
@@ -40,6 +41,9 @@ final class PercentDecoding {
 				continue;
 			}
 			int separator = piece.indexOf('=');
+			if (separator == 0) {
+				throw new IllegalArgumentException("Missing parameter name");
+			}
 			String name = decode(separator < 0 ? piece : piece.substring(0, separator), true);
 			String value = separator < 0 ? "" : decode(piece.substring(separator + 1), true);
 			parameters.computeIfAbsent(name, key -> new ArrayList<>()).add(value);
