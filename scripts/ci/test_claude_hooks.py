@@ -60,7 +60,11 @@ class HookTests(unittest.TestCase):
         self.log.write_text('')
         result = self.run_hook('test-before-stop.sh', {'session_id': session})
         self.assertEqual(result.returncode, 0, result.stderr)
-        reason = json.loads(result.stdout)['reason'] if result.stdout.strip() else None
+        reason = None
+        if result.stdout.strip():
+            decision = json.loads(result.stdout)
+            self.assertEqual(decision['decision'], 'block')
+            reason = decision['reason']
         return reason, [Path(line) for line in self.log.read_text().splitlines()]
 
     def run_hook(self, name, payload):
@@ -99,6 +103,13 @@ class HookTests(unittest.TestCase):
         self.assertIsNotNone(self.stop()[0])
         self.assertEqual(self.stop(), (None, []))
         self.assertTrue(self.marker(self.main).exists())
+
+    def test_each_new_state_of_a_tracked_file_is_checked_and_only_the_last_result_is_kept(self):
+        self.write(self.main, 'gradle-exit', '1')
+        for value in (2, 3, 2):
+            self.edit(self.main, SOURCE, f'class A {{ int v() {{ return {value}; }} }}\n')
+            self.assertEqual(self.stop()[1], [self.main], f'return {value}')
+        self.assertEqual(self.stop(), (None, []))
 
     def test_without_changes_to_check_the_marker_is_removed(self):
         self.edit(self.main, 'README.md', 'docs\n')
