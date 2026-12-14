@@ -252,13 +252,20 @@ class ApplicationServerStartupTest extends ContextTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"charset", "charset=", "charset=\"\""})
-	@DisplayName("앱 전체에서도 값 없는 charset을 선언한 요청이 CORS 필터와 응답 쓰기에서 500 없이 공개 GET은 200, 세션 없는 요청은 401이다")
+	@DisplayName("앱 전체에서도 값 없는 charset을 선언한 요청이 CORS 필터와 응답 쓰기에서 500 없이 공개 GET은 200, 세션 없는 요청은 401, Tomcat이 막은 TRACE는 405, /WEB-INF는 404다")
 	void answersEmptyCharsetsWithoutServerError(String charset) throws IOException {
 		assertThat(send("GET", "/api/v1/common-codes/AMENITY_TYPE", null, "text/plain; " + charset, new byte[0], false))
 			.startsWith("HTTP/1.1 200");
 		assertThat(send("GET", "/api/v1/members/wishlists", null, "text/plain; " + charset, new byte[0], false))
 			.startsWith("HTTP/1.1 401")
 			.contains("\"code\":\"M004\"");
+		assertThat(send("TRACE", "/api/v1/common-codes/AMENITY_TYPE", null, "text/plain; " + charset, new byte[0],
+			false))
+			.startsWith("HTTP/1.1 405")
+			.contains("\"code\":\"C002\"");
+		assertThat(send("GET", "/WEB-INF/web.xml", null, "text/plain; " + charset, new byte[0], false))
+			.startsWith("HTTP/1.1 404")
+			.contains("\"code\":\"R000\"");
 	}
 
 	@Test

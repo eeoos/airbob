@@ -86,6 +86,8 @@ import tools.jackson.databind.ObjectMapper;
 class InputParsingHttpTest extends ContextTest {
 
 	private static final String SECRET = "x2-secret-value";
+	// 잘못된 charset 값에 넣는 식별용 문자열, 다른 테스트의 SECRET 기록과 섞이지 않게 따로 둠
+	private static final String CHARSET_MARKER = "x2-charset-marker";
 	private static final String SESSION_ID = "x2-input-session";
 	private static final String BOUNDARY = "x2-input-boundary";
 	private static final byte[] CRLF = "\r\n".getBytes(StandardCharsets.ISO_8859_1);
@@ -542,13 +544,15 @@ class InputParsingHttpTest extends ContextTest {
 		then(authService).shouldHaveNoInteractions();
 	}
 
-	@Test
-	@DisplayName("Tomcat이 막은 TRACE의 /error 응답은 Allow 헤더를 남긴 공통 봉투의 405(C002)다")
-	void answersTraceWithEnvelope() throws Exception {
-		RawResponse response = send("TRACE /api/v1/common-codes/AMENITY_TYPE", "");
+	@ParameterizedTest(name = "[{index}] Content-Type: {0}")
+	@MethodSource("containerErrorContentTypes")
+	@DisplayName("Tomcat이 막은 TRACE의 /error 응답은 값 없는·잘못된 charset을 선언해도 Allow 헤더를 남긴 공통 봉투의 405(C002)이고 그 charset 값을 로그에 남기지 않는다")
+	void answersTraceWithEnvelope(String contentType, CapturedOutput output) throws Exception {
+		RawResponse response = send("TRACE /api/v1/common-codes/AMENITY_TYPE", "", contentTypeHeaders(contentType));
 
 		assertError(response, 405, "C002");
 		assertThat(response.headers()).containsPattern("(?im)^Allow: .*GET");
+		assertThat(output).doesNotContain(CHARSET_MARKER);
 		then(commonCodeService).shouldHaveNoInteractions();
 	}
 
@@ -568,14 +572,31 @@ class InputParsingHttpTest extends ContextTest {
 		assertThat(response.body()).doesNotContain(SECRET).doesNotContain("wishlists").doesNotContain("Exception");
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"/WEB-INF/web.xml", "/error"})
-	@DisplayName("컨테이너가 404로 막은 경로와 오류 전달 없이 부른 /error는 공통 봉투의 404(R000)다")
-	void answersContainerNotFoundWithEnvelope(String path) throws Exception {
-		RawResponse response = send("GET " + path, "");
+	@ParameterizedTest(name = "[{index}] {0} Content-Type: {1}")
+	@MethodSource("containerNotFoundRequests")
+	@DisplayName("컨테이너가 404로 막은 경로와 오류 전달 없이 부른 /error는 값 없는·잘못된 charset을 선언해도 공통 봉투의 404(R000)이고 그 charset 값을 로그에 남기지 않는다")
+	void answersContainerNotFoundWithEnvelope(String path, String contentType, CapturedOutput output)
+		throws Exception {
+		RawResponse response = send("GET " + path, "", contentTypeHeaders(contentType));
 
 		assertError(response, 404, "R000");
 		assertThat(response.body()).doesNotContain("WEB-INF").doesNotContain("timestamp");
+		assertThat(output).doesNotContain(CHARSET_MARKER);
+	}
+
+	// Content-Type 없음, 값 없는 charset 셋, 인코딩 이름이 될 수 없는 charset(식별용 문자열 포함)
+	static Stream<String> containerErrorContentTypes() {
+		return Stream.of("", "text/plain; charset", "text/plain; charset=", "text/plain; charset=\"\"",
+			"text/plain; charset=\"" + CHARSET_MARKER + " x\"");
+	}
+
+	static Stream<Arguments> containerNotFoundRequests() {
+		return Stream.of("/WEB-INF/web.xml", "/error")
+			.flatMap(path -> containerErrorContentTypes().map(contentType -> Arguments.of(path, contentType)));
+	}
+
+	private static String[] contentTypeHeaders(String contentType) {
+		return contentType.isEmpty() ? new String[0] : new String[] {"Content-Type: " + contentType};
 	}
 
 	@ParameterizedTest
