@@ -82,7 +82,7 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		boolean isPublicGetPath = path.filter(value -> matchesAny(PUBLIC_GET_PATHS, value)).isPresent();
 		boolean isPublicGet = ("GET".equals(method) || "HEAD".equals(method)) && isPublicGetPath;
 		// 공개 GET 경로에 지원하지 않는 메서드(CORS 사전 요청이 아닌 OPTIONS 포함)는 드러난 경로라 숨길 것이 없어
-		// 세션 없이 MVC의 405(C002)로(결정 J19)
+		// 세션 없이 MVC의 405(C002)로 넘김(결정 J19)
 		// 같은 경로의 로그인 필수 메서드(숙소 수정·삭제, 리뷰 작성)는 지원하는 메서드라 그대로 401
 		boolean isUnsupportedOnPublicPath = isPublicGetPath && !isPublicGet
 			&& routeCatalog.isUnsupportedMethod(request);

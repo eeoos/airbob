@@ -42,7 +42,7 @@ import kr.kro.airbob.core.support.validation.RequestValueFormat;
  * 핸들러 하나가 받는 경로 변수·쿼리 매개변수의 규칙과 원문 검사
  * 규칙은 핸들러 메서드 선언(@PathVariable, @RequestParam, @CursorParam)의 이름과 형에서 읽음
  * 경로는 Spring이 ; 매개변수를 잘라 내기 전의 원래 URI 조각으로, 쿼리는 쿼리 문자열만으로 판정(폼 본문 제외)
- * 한 단계의 위반은 모아서 형식 오류(C004)가 있으면 그 항목 모두, 없으면 규칙 위반(C001) 항목 모두를 field 오름차순으로
+ * 한 단계의 위반은 모아서 형식 오류(C004)가 있으면 그 항목 모두, 없으면 규칙 위반(C001) 항목 모두를 field 오름차순으로 담음
  * 이름마다 항목 하나
  */
 final class HandlerInputs {
@@ -88,7 +88,7 @@ final class HandlerInputs {
 			RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
 			CursorParam cursor = parameter.getParameterAnnotation(CursorParam.class);
 			if (path != null) {
-				String name = nameOf(path.name(), path.value(), parameter);
+				String name = resolveName(path.name(), path.value(), parameter);
 				if (!segmentVariables.contains(name)) {
 					throw new IllegalStateException("Path variable " + name + " is not in " + pattern);
 				}
@@ -96,7 +96,7 @@ final class HandlerInputs {
 			} else if (MultipartResolutionDelegate.isMultipartArgument(parameter)) {
 				multipart = true;
 			} else if (query != null) {
-				queryRules.put(nameOf(query.name(), query.value(), parameter), toQueryRule(parameter));
+				queryRules.put(resolveName(query.name(), query.value(), parameter), toQueryRule(parameter));
 			} else if (cursor != null) {
 				queryRules.put(cursor.sizeParam(), createIntegerRule(
 					name -> ErrorField.ofNotIntegerBetween(name, MIN_PAGE_SIZE, cursor.maxSize())));
@@ -171,7 +171,7 @@ final class HandlerInputs {
 
 	/**
 	 * 파일을 받는 핸들러의 Content-Type 검사
-	 * 매핑의 consumes 대신 여기서 판정해 경로·쿼리 형식 오류가 415보다 먼저
+	 * 매핑의 consumes 대신 여기서 판정해 경로·쿼리 형식 오류를 415보다 먼저 응답
 	 */
 	void checkMultipartContentType(HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
 		if (!multipart) {
@@ -257,7 +257,7 @@ final class HandlerInputs {
 		return new ValueRule(value -> RequestValueFormat.parseInt(value).isPresent(), formatError, false);
 	}
 
-	private static String nameOf(String name, String value, MethodParameter parameter) {
+	private static String resolveName(String name, String value, MethodParameter parameter) {
 		if (!name.isEmpty()) {
 			return name;
 		}

@@ -115,6 +115,17 @@ class InputParsingHttpTest extends ContextTest {
 		then(authService).shouldHaveNoInteractions();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"PUT /api/v1/search/accommodations", "GET /api/v1/accommodations/abc/availability",
+		"GET /api/v1/accommodations/1/availability?=x"})
+	@DisplayName("깨진 multipart는 핸들러를 찾기 전에 해석해 지원하지 않는 메서드(405)와 경로·쿼리 형식 오류(C004)보다 먼저 400(C001)이고 error.data는 null이다")
+	void rejectsMalformedMultipartBeforeMethodAndPath(String requestLine) throws Exception {
+		RawResponse response = send(requestLine, "x", "Content-Type: multipart/form-data");
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+	}
+
 	@Test
 	@DisplayName("깨진 폼 본문의 PATCH도 인증 전에 해석하지 않아 세션이 없으면 401(M004)로 응답한다")
 	void doesNotParseFormBodiesBeforeAuthentication() throws Exception {

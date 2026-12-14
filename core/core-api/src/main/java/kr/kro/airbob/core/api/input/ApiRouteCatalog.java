@@ -21,10 +21,10 @@ import org.springframework.http.server.RequestPath;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.condition.PathPatternsRequestCondition;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.web.util.pattern.PathPattern;
-import org.springframework.web.util.pattern.PathPatternParser;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -145,19 +145,30 @@ public class ApiRouteCatalog implements SmartInitializingSingleton {
 
 	private record Routes(List<Route> list, Map<Method, HandlerInputs> inputs) {
 
+		/**
+		 * MVC 매핑이 실제로 매칭에 쓰는 PathPattern으로 만든 목록(경로 매칭 설정이 바뀌어도 405 계산이 MVC와 같은 패턴)
+		 * PathPattern 조건이 없는 /api/v1 매핑(문자열 패턴 매칭)은 MVC와 다르게 판정할 수 있어 앱 시작 실패
+		 */
 		static Routes from(Map<RequestMappingInfo, HandlerMethod> handlerMethods) {
 			List<Route> routes = new ArrayList<>();
 			Map<Method, HandlerInputs> inputs = new HashMap<>();
 			handlerMethods.forEach((mapping, handler) -> {
-				for (String pattern : mapping.getPatternValues()) {
-					if (!pattern.startsWith(API_PREFIX)) {
+				if (mapping.getPatternValues().stream().noneMatch(pattern -> pattern.startsWith(API_PREFIX))) {
+					return;
+				}
+				PathPatternsRequestCondition condition = mapping.getPathPatternsCondition();
+				if (condition == null) {
+					throw new IllegalStateException("Mapping " + mapping + " is not matched with PathPattern");
+				}
+				// 메서드를 정하지 않은 매핑은 모든 메서드를 받음
+				Set<RequestMethod> methods = mapping.getMethodsCondition().getMethods();
+				for (PathPattern pattern : condition.getPatterns()) {
+					if (!pattern.getPatternString().startsWith(API_PREFIX)) {
 						continue;
 					}
-					// 메서드를 정하지 않은 매핑은 모든 메서드를 받음
-					Set<RequestMethod> methods = mapping.getMethodsCondition().getMethods();
-					routes.add(new Route(PathPatternParser.defaultInstance.parse(pattern),
+					routes.add(new Route(pattern,
 						Set.copyOf(methods.isEmpty() ? EnumSet.allOf(RequestMethod.class) : methods)));
-					inputs.put(handler.getMethod(), HandlerInputs.of(pattern, handler));
+					inputs.put(handler.getMethod(), HandlerInputs.of(pattern.getPatternString(), handler));
 				}
 			});
 			return new Routes(List.copyOf(routes), Map.copyOf(inputs));
