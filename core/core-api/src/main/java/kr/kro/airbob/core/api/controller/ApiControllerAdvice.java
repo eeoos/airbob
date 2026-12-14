@@ -1,8 +1,10 @@
 package kr.kro.airbob.core.api.controller;
 
 import java.util.List;
+import java.util.Set;
 
 import org.apache.tomcat.util.http.InvalidParameterException;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
@@ -11,7 +13,6 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -25,11 +26,14 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import jakarta.servlet.http.HttpServletRequest;
+import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.exc.InputCoercionException;
@@ -40,7 +44,10 @@ import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 @Slf4j
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class ApiControllerAdvice {
+
+	private final ApiRouteCatalog routeCatalog;
 
 	// 쿼리 바인딩(검색 조건)에 형 오류가 있으면 가장 앞 단계인 형 오류만 C004로
 	// 형 오류가 없으면 검증 위반 전체를 C001로, 본문 필드는 JSON 이름·쿼리 필드는 쿼리 이름
@@ -128,11 +135,21 @@ public class ApiControllerAdvice {
 		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(error));
 	}
 
+	// Allow는 요청 경로의 가장 구체적인 매핑 패턴의 메서드(GET이 있으면 HEAD, OPTIONS 제외)
+	// Spring이 핸들러 조회에서 던진 405는 변수 경로의 메서드까지 담으므로 다시 계산
+	// /api/v1 밖이라 경로 목록에 없으면 예외가 담은 메서드 그대로
 	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-	protected ResponseEntity<ApiResponse<?>> handleUnsupportedMethod(HttpRequestMethodNotSupportedException exception) {
+	protected ResponseEntity<ApiResponse<?>> handleUnsupportedMethod(HttpRequestMethodNotSupportedException exception,
+		HttpServletRequest request) {
 		ErrorType error = ErrorType.METHOD_NOT_ALLOWED;
-		return ResponseEntity.status(error.getStatus()).headers(exception.getHeaders())
-			.body(ApiResponse.error(error));
+		Set<HttpMethod> allow = routeCatalog.findAllowHeaderMethods(request);
+		ResponseEntity.BodyBuilder response = ResponseEntity.status(error.getStatus());
+		if (allow.isEmpty()) {
+			response.headers(exception.getHeaders());
+		} else {
+			response.allow(allow.toArray(HttpMethod[]::new));
+		}
+		return response.body(ApiResponse.error(error));
 	}
 
 	// 경로·쿼리 값을 그 형으로 읽지 못함, 응답에 매개변수 이름과 기대한 형
@@ -157,19 +174,6 @@ public class ApiControllerAdvice {
 		log.info("Request parameters could not be parsed: errorCode={}", e.getErrorCode());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.INVALID_TYPE_VALUE),
 			ErrorType.INVALID_TYPE_VALUE.getStatus());
-	}
-
-	// 공백만 있는 숫자·UUID 경로 값은 변환 결과가 null이라 누락 예외로 도착
-	// 형 오류와 같은 400(C004)과 매개변수 이름
-	// 매핑에 없는 경로 변수 이름은 코드 결함이라 그대로 500
-	@ExceptionHandler(MissingPathVariableException.class)
-	protected ResponseEntity<ApiResponse<?>> handleMissingPathVariable(MissingPathVariableException e) {
-		if (!e.isMissingAfterConversion()) {
-			return handleException(e);
-		}
-		log.info("Path variable '{}' is empty after conversion", e.getVariableName());
-		return respondWithError(ErrorType.INVALID_TYPE_VALUE,
-			List.of(ErrorField.ofTypeMismatch(e.getVariableName(), e.getParameter().getNestedParameterType())));
 	}
 
 	@ExceptionHandler(NoResourceFoundException.class)
@@ -229,9 +233,10 @@ public class ApiControllerAdvice {
 	}
 
 	// 코드와 메시지, data가 있으면 data까지(data는 응답에도 실리는 값)
+	// 등록되지 않은 쿼리 이름처럼 사용자가 보낸 이름은 표식으로 바꿔 남김
 	private static String summarize(CoreException e) {
 		final String summary = e.getErrorType().getCode() + " " + e.getMessage();
-		return e.getData() == null ? summary : summary + " " + e.getData();
+		return e.getData() == null ? summary : summary + " " + ErrorField.toLogText(e.getData());
 	}
 
 	@ExceptionHandler(PaymentOperationInvariantViolationException.class)

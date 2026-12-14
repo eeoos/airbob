@@ -97,7 +97,9 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			given(wishlistService.getMembership(MEMBER_ID, 101L, 42L)).willReturn(new WishlistMembership(true, false,
 				true));
 
-			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).param("accommodationId", "101").param("wishlistId", "42"))
+			mockMvc
+				.perform(
+					get(MEMBERSHIP).cookie(SESSION).queryParam("accommodationId", "101").queryParam("wishlistId", "42"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(is(true)))
@@ -122,7 +124,9 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		void writesMembershipAsReturned(WishlistMembership membership) throws Exception {
 			given(wishlistService.getMembership(MEMBER_ID, 101L, 42L)).willReturn(membership);
 
-			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).param("accommodationId", "101").param("wishlistId", "42"))
+			mockMvc
+				.perform(
+					get(MEMBERSHIP).cookie(SESSION).queryParam("accommodationId", "101").queryParam("wishlistId", "42"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(is(membership.inAnyWishlist())))
 				.andExpect(
@@ -136,7 +140,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 			given(wishlistService.getMembership(MEMBER_ID, 101L, null)).willReturn(new WishlistMembership(true, null,
 				false));
 
-			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).param("accommodationId", "101"))
+			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION).queryParam("accommodationId", "101"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.is_in_any_wishlist").value(is(true)))
 				.andExpect(jsonPath("$.data.target_wishlist_contains").value(nullValue()))
@@ -144,19 +148,17 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("요청의 memberId 대신 세션 회원으로 조회한다")
-		void usesSessionMemberInsteadOfRequestedMemberId() throws Exception {
-			given(wishlistService.getMembership(MEMBER_ID, 101L, 42L)).willReturn(new WishlistMembership(true, false,
-				true));
-
+		@DisplayName("쿼리의 memberId는 등록되지 않은 쿼리 이름이라 조회하지 않고 400(C001)과 그 이름으로 거절한다")
+		void rejectsRequestedMemberId() throws Exception {
 			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION)
-				.param("accommodationId", "101")
-				.param("wishlistId", "42")
-				.param("memberId", "999"))
-				.andExpect(status().isOk());
+				.queryParam("accommodationId", "101")
+				.queryParam("wishlistId", "42")
+				.queryParam("memberId", "999"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("memberId")));
 
-			then(wishlistService).should().getMembership(MEMBER_ID, 101L, 42L);
-			then(wishlistService).shouldHaveNoMoreInteractions();
+			then(wishlistService).shouldHaveNoInteractions();
 		}
 
 		@Test
@@ -173,8 +175,9 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		@DisplayName("accommodationId나 wishlistId가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId(String accommodationId, String wishlistId) throws Exception {
 			documentError(mockMvc.perform(get(MEMBERSHIP).cookie(SESSION)
-				.param("accommodationId", accommodationId)
-				.param("wishlistId", wishlistId)), ErrorType.INVALID_TYPE_VALUE, "accommodationId나 wishlistId가 숫자가 아님");
+				.queryParam("accommodationId", accommodationId)
+				.queryParam("wishlistId", wishlistId)), ErrorType.INVALID_TYPE_VALUE,
+				"accommodationId나 wishlistId가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();
 		}
@@ -388,7 +391,7 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 							"대한민국", null, "서울", "마포구", new BigDecimal("4.67"), 3, addedAt)),
 					new CursorResponse.PageInfo(true, nextCursor, 1)));
 
-			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION).param("size", "1"))
+			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION).queryParam("size", "1"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.wishlist_name").value(is("서울 여행")))
@@ -488,8 +491,8 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 					new WishlistAccommodationPage("서울 여행", List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
 			mockMvc.perform(get(LIST_ITEMS, 42).cookie(SESSION)
-				.param("cursor", encodeCursor(500L, lastCreatedAt))
-				.param("size", "50"))
+				.queryParam("cursor", encodeCursor(500L, lastCreatedAt))
+				.queryParam("size", "50"))
 				.andExpect(status().isOk());
 
 			then(wishlistService).should().getWishlistAccommodations(eq(42L),

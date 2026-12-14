@@ -69,7 +69,7 @@ class ReservationHoldCommandServiceTest {
 		givenLocked(reservation);
 
 		var response = ReservationResponseDto.HoldRelease
-			.from(service.releaseHold(reservation.getReservationUid().toString(), MEMBER_ID));
+			.from(service.releaseHold(reservation.getReservationUid(), MEMBER_ID));
 
 		assertThat(response.status()).isEqualTo(ReservationStatus.EXPIRED);
 		assertThat(response.releasedNow()).isTrue();
@@ -90,7 +90,7 @@ class ReservationHoldCommandServiceTest {
 		givenLocked(reservation);
 
 		var response = ReservationResponseDto.HoldRelease
-			.from(service.releaseHold(reservation.getReservationUid().toString(), MEMBER_ID));
+			.from(service.releaseHold(reservation.getReservationUid(), MEMBER_ID));
 
 		assertThat(response.releasedNow()).isFalse();
 		then(inventoryManager).shouldHaveNoInteractions();
@@ -105,7 +105,7 @@ class ReservationHoldCommandServiceTest {
 		givenLocked(reservation);
 
 		assertThatThrownBy(() -> ReservationResponseDto.HoldRelease
-			.from(service.releaseHold(reservation.getReservationUid().toString(), MEMBER_ID)))
+			.from(service.releaseHold(reservation.getReservationUid(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED));
@@ -121,7 +121,7 @@ class ReservationHoldCommandServiceTest {
 			.willReturn(Optional.empty());
 
 		assertThatThrownBy(
-			() -> ReservationResponseDto.HoldRelease.from(service.releaseHold(reservationUid.toString(), MEMBER_ID)))
+			() -> ReservationResponseDto.HoldRelease.from(service.releaseHold(reservationUid, MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 	}
@@ -134,7 +134,7 @@ class ReservationHoldCommandServiceTest {
 		givenLocked(reservation);
 
 		var response = ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
-			reservation.getReservationUid().toString(), MEMBER_ID));
+			reservation.getReservationUid(), MEMBER_ID));
 
 		assertThat(response.paymentAttemptId()).isNotNull();
 		assertThat(response.paymentAttemptId()).isEqualTo(reservation.getPaymentAttemptUid());
@@ -154,7 +154,7 @@ class ReservationHoldCommandServiceTest {
 		givenLocked(reservation);
 
 		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
-			reservation.getReservationUid().toString(), MEMBER_ID)))
+			reservation.getReservationUid(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE));
@@ -171,7 +171,7 @@ class ReservationHoldCommandServiceTest {
 		givenLocked(reservation);
 
 		var response = ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
-			reservation.getReservationUid().toString(), MEMBER_ID));
+			reservation.getReservationUid(), MEMBER_ID));
 
 		assertThat(response.paymentAttemptId()).isEqualTo(existingAttempt);
 		assertThat(reservation.getPaymentAttemptStartedAt()).isEqualTo(NOW.minusSeconds(30));
@@ -188,7 +188,7 @@ class ReservationHoldCommandServiceTest {
 		givenLocked(consumed);
 
 		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
-			consumed.getReservationUid().toString(), MEMBER_ID)))
+			consumed.getReservationUid(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED));
@@ -197,7 +197,7 @@ class ReservationHoldCommandServiceTest {
 			ReservationStatus.PAYMENT_PENDING, NOW.plusSeconds(900), false);
 		givenLocked(ineligible);
 		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady.from(service.beginPaymentAttempt(
-			ineligible.getReservationUid().toString(), MEMBER_ID)))
+			ineligible.getReservationUid(), MEMBER_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED));

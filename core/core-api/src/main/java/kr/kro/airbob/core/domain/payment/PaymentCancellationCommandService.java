@@ -61,10 +61,9 @@ public class PaymentCancellationCommandService {
 
 	@Transactional
 	public PaymentOperationReceipt requestCancellation(
-		String reservationUidValue,
+		UUID reservationUid,
 		PaymentCancellation request,
 		Long memberId) {
-		UUID reservationUid = parseReservationUid(reservationUidValue);
 		Reservation reservation = reservationReader.readByUidForUpdate(reservationUid);
 		if (!reservation.belongsToGuest(memberId)) {
 			throw new CoreException(ErrorType.RESERVATION_NOT_FOUND);
@@ -188,14 +187,6 @@ public class PaymentCancellationCommandService {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		if (requestedAmount != null && !requestedAmount.equals(payment.getBalanceAmount())) {
-			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
-		}
-	}
-
-	private UUID parseReservationUid(String reservationUid) {
-		try {
-			return UUID.fromString(reservationUid);
-		} catch (IllegalArgumentException exception) {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}

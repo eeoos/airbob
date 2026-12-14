@@ -29,7 +29,7 @@
 | 저장한 숙소 삭제 | `DELETE /api/v1/members/wishlists/accommodations/{id}` | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 | 상세 조회 | `GET /api/v1/members/wishlists/{wishlistId}/accommodations` | 200, `wishlist_accommodations`·`page_info`·`wishlist_name` |
 
-목록의 숙소 조회·추가는 목록 ID를 넣는 `/wishlists/{wishlistId}/accommodations`, 메모 변경·삭제는 연결 ID를 넣는 `/wishlists/accommodations/{id}`를 쓴다. 연결 경로에 목록 ID를 넣던 예전 숙소 조회·추가(`GET`·`POST /wishlists/accommodations/{wishlistId}`)는 `405/C002`로 거절한다.
+목록의 숙소 조회·추가는 목록 ID를 넣는 `/wishlists/{wishlistId}/accommodations`, 메모 변경·삭제는 연결 ID를 넣는 `/wishlists/accommodations/{id}`를 쓴다. 연결 경로에 목록 ID를 넣던 예전 숙소 조회·추가(`GET`·`POST /wishlists/accommodations/{wishlistId}`)는 `405/C002`로 거절한다. 저장 여부 조회의 고정 경로 `/wishlists/membership`에 `PATCH`·`DELETE`를 보내도 목록 ID로 읽지 않고 `405/C002`다.
 
 1. `{"name":"서울 여행"}`으로 빈 목록을 생성한다. 생성 시 활성 회원인지 확인한다. 이름은 필수이며 1~255자이고 공백만으로 구성할 수 없다. 같은 이름의 목록은 여러 개 만들 수 있다. 이름 변경에도 같은 검증을 적용한다.
 2. 생성한 목록에 `{"accommodation_id":101}`로 공개된 숙소를 추가한다. 숙소 ID는 필수 양수다. 같은 목록의 중복 추가는 동시 요청도 `409/W004`로 거절한다. 다른 목록에는 같은 숙소를 저장할 수 있다.
@@ -90,8 +90,8 @@
 | 상태·코드 | 상황 |
 |---|---|
 | 401/M004 | 세션이 없거나 만료됨 |
-| 400/C001 | 필수 숙소 조회값 누락, 이름·메모(`null`·빠짐·1,024자 초과)·추가할 숙소 ID 검증 실패, 등록되지 않은 필드(`member_id` 등 회원 ID 포함), 잘못된 JSON |
-| 400/C004 | 경로 또는 쿼리 ID를 숫자로 해석할 수 없음, 본문 `accommodation_id`가 64비트 JSON 정수가 아님 |
+| 400/C001 | 필수 숙소 조회값 누락, 0 이하인 경로·쿼리 ID, 이름·메모(`null`·빠짐·1,024자 초과)·추가할 숙소 ID 검증 실패, 등록되지 않은 필드(`member_id` 등 회원 ID 포함), 등록되지 않은 쿼리 이름(`memberId` 등 회원 ID 포함), 잘못된 JSON |
+| 400/C004 | 경로 또는 쿼리 ID가 `-?[0-9]+` 64비트 정수가 아님(빈 값·두 번 보냄 포함), 본문 `accommodation_id`가 64비트 JSON 정수가 아님 |
 | 400/C004, C001, C010 | 페이지 크기 `size`가 정수가 아님(C004)·1~50 범위 밖(C001), 커서 오류(C010). `error.data`의 `field`가 그 매개변수 |
 | 404/M001 | 목록 생성 시 활성 회원을 찾을 수 없음 |
 | 404/W001 | 이름 변경·목록 삭제·숙소 추가·상세 조회의 목록이 없거나 삭제됐거나 다른 회원의 목록(남의 목록이 있는지 드러내지 않음) |

@@ -21,8 +21,9 @@ paths:
   session cookie, which `SessionAuthFilter` reads outside handlers, may be documented without the handler
   reading it (`ApiDocumentationCoverageTest`, run by `restDocsCoverageTest` after `restDocsTest`). When the check cannot
   classify a new kind of handler parameter, teach it the parameter in `readProjectInputs`; do not skip it.
-  `CommonErrorsDocumentationTest` documents the shared session, admin, JSON body, Content-Type, and cursor
-  errors of every API.
+  `CommonErrorsDocumentationTest` documents the shared session, admin, path and query, JSON body,
+  Content-Type, and cursor errors of every API. The input gate (`InputGateInterceptor`) reads only the query
+  string, so MockMvc tests send query parameters with `queryParam` or in the URI; `param` values skip its checks.
 - Keep field descriptions, nullability (`optional()` with a `nullValue()` assertion), error tables, and the
   AsciiDoc text aligned with actual behavior. Do not infer authentication from `@CurrentMemberId` alone.
 - Update `docs/api/` guides when authentication, pagination, time semantics, or workflows change.

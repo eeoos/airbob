@@ -13,8 +13,6 @@ import kr.kro.airbob.core.domain.reservation.port.ReservationReviewReader;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
-import kr.kro.airbob.core.support.error.CoreException;
-import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /** 게스트·호스트 예약 목록과 상세 조회. */
@@ -49,9 +47,7 @@ public class ReservationQueryService {
 	}
 
 	@Transactional(readOnly = true)
-	public GuestReservationDetail getMyReservationDetail(String reservationUidStr, Long memberId) {
-		UUID reservationUid = parseReservationUid(reservationUidStr);
-
+	public GuestReservationDetail getMyReservationDetail(UUID reservationUid, Long memberId) {
 		GuestReservationDetailProjection reservation = reservationReader.readGuestDetail(reservationUid, memberId);
 
 		Instant serverTime = clock.instant();
@@ -78,17 +74,8 @@ public class ReservationQueryService {
 	}
 
 	@Transactional(readOnly = true)
-	public HostReservationDetailProjection getHostReservationDetail(String reservationUidStr, Long hostId) {
-		UUID reservationUid = parseReservationUid(reservationUidStr);
+	public HostReservationDetailProjection getHostReservationDetail(UUID reservationUid, Long hostId) {
 		return reservationReader.readHostDetail(reservationUid, hostId);
-	}
-
-	private UUID parseReservationUid(String reservationUid) {
-		try {
-			return UUID.fromString(reservationUid);
-		} catch (IllegalArgumentException | NullPointerException exception) {
-			throw new CoreException(ErrorType.RESERVATION_NOT_FOUND);
-		}
 	}
 
 	/** 리뷰 작성 API와 같은 기준: 게시·게시 중단 숙소, 숙소 호스트 본인 제외 */

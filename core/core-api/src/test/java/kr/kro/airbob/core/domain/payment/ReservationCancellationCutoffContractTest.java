@@ -76,7 +76,7 @@ class ReservationCancellationCutoffContractTest {
 
 		Throwable thrown = catchThrowable(
 			() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-				RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
+				RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID)));
 
 		assertCancellationDeadlineContract(thrown);
 		then(paymentRepository).shouldHaveNoInteractions();
@@ -95,7 +95,7 @@ class ReservationCancellationCutoffContractTest {
 
 		Throwable thrown = catchThrowable(
 			() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-				RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
+				RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID)));
 
 		assertCancellationDeadlineContract(thrown);
 		then(paymentRepository).shouldHaveNoInteractions();
@@ -114,7 +114,7 @@ class ReservationCancellationCutoffContractTest {
 
 		Throwable thrown = catchThrowable(
 			() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-				RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
+				RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID)));
 
 		assertCancellationDeadlineContract(thrown);
 		then(couponUsageManager).shouldHaveNoInteractions();
@@ -133,7 +133,7 @@ class ReservationCancellationCutoffContractTest {
 
 		Throwable thrown = catchThrowable(
 			() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-				RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID)));
+				RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID)));
 
 		assertCancellationDeadlineContract(thrown);
 		then(couponUsageManager).shouldHaveNoInteractions();
@@ -160,7 +160,7 @@ class ReservationCancellationCutoffContractTest {
 			reservation.getId(), PaymentOperationType.CANCEL)).willReturn(Optional.of(existing));
 
 		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
+			RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.operationId()).isEqualTo(existing.getOperationUid());
 		then(paymentRepository).shouldHaveNoInteractions();
@@ -185,7 +185,7 @@ class ReservationCancellationCutoffContractTest {
 			reservation.getId(), PaymentOperationType.CANCEL)).willReturn(Optional.of(applied));
 
 		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
+			RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.operationId()).isEqualTo(applied.getOperationUid());
 		assertThat(response.status()).isEqualTo(
@@ -201,7 +201,7 @@ class ReservationCancellationCutoffContractTest {
 			.willReturn(Optional.of(reservation));
 
 		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
+			RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.completedSynchronously()).isTrue();
 		then(couponUsageManager).shouldHaveNoInteractions();
@@ -221,7 +221,7 @@ class ReservationCancellationCutoffContractTest {
 			.willReturn(Optional.of(payment(reservation)));
 
 		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
+			RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.completedSynchronously()).isFalse();
 		assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLATION_PENDING);
@@ -238,7 +238,7 @@ class ReservationCancellationCutoffContractTest {
 			.willReturn(Optional.of(reservation));
 
 		var response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID.toString(), cancellationRequest().toCancellation(), GUEST_ID));
+			RESERVATION_UID, cancellationRequest().toCancellation(), GUEST_ID));
 
 		assertThat(response.completedSynchronously()).isTrue();
 		assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLED);

@@ -75,7 +75,7 @@ include::{snippets}/payment-operation/get/error-codes.adoc[]
 
 `GET /api/v1/payments/{paymentKey}`
 
-예약 게스트 본인의 저장된 결제와 성공한 취소 이력을 조회한다. 기록이 없거나 다른 회원(숙소 호스트·관리자 포함)의 결제면 404(`P001`)다.
+예약 게스트 본인의 저장된 결제와 성공한 취소 이력을 조회한다. 기록이 없거나 다른 회원(숙소 호스트·관리자 포함)의 결제면 404(`P001`)다. 결제 키는 공백 없는 ASCII(U+0021~U+007E) 1~200자만 받고, 그 밖은 조회 없이 400(`C004`)이다. ``/api/v1/payments/confirm``은 결제 확인 경로라 ``GET``은 결제 키 조회가 아니라 405(`C002`)이고 ``Allow``는 ``POST``다.
 이 응답의 ``status``는 저장된 결제 상태(``DONE``·``CANCELED`` 등)로, 결제 작업 상태와 다르다. 처리 중인 승인·취소는 <<payment-operation-get,결제 작업 상태 조회>>로 본다. 지금 취소 API는 전액 취소만 받지만 과거 부분 취소 원장도 읽는다.
 
 .요청
@@ -104,7 +104,7 @@ include::{snippets}/payment/get-payment-by-payment-key/error-codes.adoc[]
 
 `GET /api/v1/payments/orders/{orderId}`
 
-결제 키 조회와 같은 응답을 ``order_id``(예약 UID)로 조회한다. 문자열 그대로 찾으므로 형식이 틀린 주문 ID도 일치하는 기록이 없으면 404(`P001`)다. 주문 ID는 결제 시도 ID·작업 ID와 다르다.
+결제 키 조회와 같은 응답을 ``order_id``(예약 UID)로 조회한다. 주문 ID는 8-4-4-4-12 36자 UUID만 받고 대소문자는 가리지 않는다. 그 밖은 조회 없이 400(`C004`)이다. 주문 ID는 결제 시도 ID·작업 ID와 다르다.
 
 .요청
 include::{snippets}/payment/get-payment-by-order-id/http-request.adoc[]

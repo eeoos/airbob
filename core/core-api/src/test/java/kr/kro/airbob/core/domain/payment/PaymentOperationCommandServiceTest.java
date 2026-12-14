@@ -11,10 +11,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -312,6 +314,35 @@ class PaymentOperationCommandServiceTest {
 		then(reservationRepository).shouldHaveNoInteractions();
 		then(inventoryManager).shouldHaveNoInteractions();
 		then(paymentOperationRepository).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("대문자로 쓴 주문 ID도 예약 UID와 같은 UUID 값으로 비교해 결제 확인을 접수한다")
+	void acceptsUppercaseOrderIdAsTheSameReservationUid() {
+		givenReservationLocks(pendingReservation);
+		given(paymentOperationRepository.findByDeduplicationKey("CONFIRM:" + RESERVATION_UID))
+			.willReturn(Optional.empty());
+		PaymentRequestDto.Confirm uppercase = new PaymentRequestDto.Confirm(
+			"pk-one", RESERVATION_UID.toString().toUpperCase(Locale.ROOT), 100_000, PAYMENT_ATTEMPT_ID);
+
+		Accepted accepted = PaymentOperationResponseDto.Accepted
+			.from(service.requestConfirmation(uppercase.toConfirmation(), GUEST_ID));
+
+		assertThat(accepted.status()).isEqualTo(Status.PENDING);
+		then(reservationRepository).should().findByReservationUidWithLock(RESERVATION_UID);
+	}
+
+	@Test
+	@DisplayName("짧은 표기의 주문 ID는 0으로 채운 다른 UUID로 읽지 않고 조회 없이 거절한다")
+	void rejectsShortFormOrderIdWithoutLookup() {
+		PaymentRequestDto.Confirm shortForm = new PaymentRequestDto.Confirm(
+			"pk-one", "1-1-1-1-1", 100_000, PAYMENT_ATTEMPT_ID);
+
+		assertThatThrownBy(() -> service.requestConfirmation(shortForm.toConfirmation(), GUEST_ID))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
+
+		then(reservationRepository).shouldHaveNoInteractions();
 	}
 
 	private void givenReservationLocks(Reservation reservation) {

@@ -97,7 +97,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 					PaymentOperationType.CANCEL, 3, 2, Instant.parse("2027-01-01T00:01:00.123456Z"), 4L, false)),
 				true));
 
-			mockMvc.perform(get(QUEUE).cookie(SESSION).param("limit", "2"))
+			mockMvc.perform(get(QUEUE).cookie(SESSION).queryParam("limit", "2"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.items[0].operation_uid").value(is(OPERATION_UID.toString())))
@@ -151,7 +151,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		void writesLimitOutOfRange(int limit) throws Exception {
 			willThrow(new CoreException(ErrorType.INVALID_INPUT_VALUE)).given(queryService).getManualReviewQueue(limit);
 
-			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).param("limit", Integer.toString(limit))),
+			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).queryParam("limit", Integer.toString(limit))),
 				ErrorType.INVALID_INPUT_VALUE, "limit이 1~100 밖");
 		}
 
@@ -159,7 +159,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		@ValueSource(strings = {"abc", "1.5", "2147483648"})
 		@DisplayName("정수가 아닌 limit은 조회 없이 400(C004)으로 거절한다")
 		void rejectsNonIntegerLimit(String limit) throws Exception {
-			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).param("limit", limit)),
+			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).queryParam("limit", limit)),
 				ErrorType.INVALID_TYPE_VALUE, "limit이 32비트 정수가 아님");
 
 			then(queryService).shouldHaveNoInteractions();

@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -24,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -61,6 +61,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
+import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
@@ -86,7 +87,7 @@ class ApiControllerAdviceMvcTest {
 		JsonMapper sharedMapper = JsonMapper.builderWithJackson2Defaults()
 			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 		mockMvc = MockMvcBuilders.standaloneSetup(new FailureController())
-			.setControllerAdvice(new ApiControllerAdvice())
+			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
 			.setMessageConverters(RequestBodyJsonHttpMessageConverter.from(sharedMapper),
 				new JacksonJsonHttpMessageConverter(sharedMapper))
 			.build();
@@ -106,9 +107,10 @@ class ApiControllerAdviceMvcTest {
 	void omitsPathInNoResourceLog() {
 		String paymentKey = "tk_x2_secret_payment_key";
 
-		ResponseEntity<ApiResponse<?>> response = new ApiControllerAdvice().handleNoResourceFoundException(
-			new NoResourceFoundException(HttpMethod.GET, "/api/v1/payments%3Bv=1/" + paymentKey + "/",
-				"api/v1/payments;v=1/" + paymentKey));
+		ResponseEntity<ApiResponse<?>> response = new ApiControllerAdvice(ApiRouteCatalog.from(Map.of()))
+			.handleNoResourceFoundException(
+				new NoResourceFoundException(HttpMethod.GET, "/api/v1/payments%3Bv=1/" + paymentKey + "/",
+					"api/v1/payments;v=1/" + paymentKey));
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
@@ -506,20 +508,6 @@ class ApiControllerAdviceMvcTest {
 				.doesNotContain("x2probe")
 				.doesNotContain("FORGED-LINE");
 		});
-	}
-
-	@ParameterizedTest
-	@CsvSource({"/test/errors/typed/{id}, 정수여야 합니다.", "/test/errors/uuid/{id}, UUID 형식이어야 합니다."})
-	@DisplayName("공백만 있어 변환 뒤 사라진 숫자·UUID 경로 값은 500 대신 400(C004)과 매개변수 이름으로 응답한다")
-	void rejectsPathVariablesMissingAfterConversion(String path, String reason) throws Exception {
-		mockMvc.perform(get(path, " "))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C004"))
-			.andExpect(jsonPath("$.error.data.length()").value(1))
-			.andExpect(jsonPath("$.error.data[0].field").value("id"))
-			.andExpect(jsonPath("$.error.data[0].reason").value(reason));
-
-		assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO);
 	}
 
 	@Test

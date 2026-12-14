@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,6 +41,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.config.ContainerErrorReportCustomizer;
+import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
 import kr.kro.airbob.core.domain.member.MemberService;
@@ -66,6 +69,7 @@ import tools.jackson.databind.ObjectMapper;
 class InputParsingHttpTest extends ContextTest {
 
 	private static final String SECRET = "x2-secret-value";
+	private static final String SESSION_ID = "x2-input-session";
 
 	@LocalServerPort
 	int port;
@@ -109,6 +113,17 @@ class InputParsingHttpTest extends ContextTest {
 	void rejectsMalformedMultipart() throws Exception {
 		assertError(send("POST /api/v1/auth/login", "x", "Content-Type: multipart/form-data"), 400, "C001");
 		then(authService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"PUT /api/v1/search/accommodations", "GET /api/v1/accommodations/abc/availability",
+		"GET /api/v1/accommodations/1/availability?=x"})
+	@DisplayName("깨진 multipart는 핸들러를 찾기 전에 해석해 지원하지 않는 메서드(405)와 경로·쿼리 형식 오류(C004)보다 먼저 400(C001)이고 error.data는 null이다")
+	void rejectsMalformedMultipartBeforeMethodAndPath(String requestLine) throws Exception {
+		RawResponse response = send(requestLine, "x", "Content-Type: multipart/form-data");
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
 	}
 
 	@Test
@@ -234,6 +249,111 @@ class InputParsingHttpTest extends ContextTest {
 
 		assertError(response, 404, "R000");
 		assertThat(response.body()).doesNotContain("WEB-INF").doesNotContain("timestamp");
+	}
+
+	@ParameterizedTest
+	@CsvSource({"/api/v1/accommodations/1;x=2, accommodationId", "/api/v1/common-codes/AMENITY_TYPE;x=1, group",
+		"/api/v1/accommodations/1;jsessionid=x/reviews, accommodationId"})
+	@DisplayName("Tomcat이 잘라 낸 경로 변수의 ; 매개변수도 원래 URI로 판정해 400(C004)과 그 이름으로 응답한다")
+	void rejectsMatrixParametersByTheOriginalUri(String path, String field) throws Exception {
+		RawResponse response = send("GET " + path, "");
+
+		assertError(response, 400, "C004");
+		assertThat(mapper.readTree(response.body()).at("/error/data/0/field").asString()).isEqualTo(field);
+		then(commonCodeService).shouldHaveNoInteractions();
+		then(reviewService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("고정 경로 조각의 ; 매개변수는 400(C004)이고 어느 매개변수인지 알 수 없어 error.data는 null이다")
+	void rejectsMatrixParametersInLiteralSegments() throws Exception {
+		signIn();
+
+		RawResponse response = send("GET /api/v1;x=1/members/wishlists", "", "Cookie: SESSION_ID=" + SESSION_ID);
+
+		assertError(response, 400, "C004");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+	}
+
+	@Test
+	@DisplayName("등록되지 않은 쿼리가 있으면 JSON이 아닌 Content-Type(415)보다 먼저 400(C001)으로 응답한다")
+	void rejectsUnregisteredQueryBeforeUnsupportedMediaType() throws Exception {
+		RawResponse response = send("POST /api/v1/members?x2_unknown=1", "{}", "Content-Type: text/plain");
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data/0/field").asString()).isEqualTo("x2_unknown");
+		then(memberService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("등록되지 않은 쿼리가 있으면 1MiB를 넘는 본문(413)보다 먼저 400(C001)으로 응답한다")
+	void rejectsUnregisteredQueryBeforeOversizedBody() throws Exception {
+		String body = "{\"email\":\"\",\"password\":\"\"}"
+			+ " ".repeat(RequestBodyJsonHttpMessageConverter.MAX_BODY_BYTES);
+
+		RawResponse response = send("POST /api/v1/auth/login?x2_unknown=1", body, "Content-Type: application/json");
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data/0/field").asString()).isEqualTo("x2_unknown");
+		then(authService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("이미지 업로드도 경로 형식 오류가 multipart가 아닌 Content-Type(415)보다 먼저다")
+	void rejectsMalformedPathBeforeUploadMediaType() throws Exception {
+		signIn();
+
+		RawResponse response = send("POST /api/v1/accommodations/abc/images", "{}", "Content-Type: application/json",
+			"Cookie: SESSION_ID=" + SESSION_ID);
+
+		assertError(response, 400, "C004");
+		assertThat(mapper.readTree(response.body()).at("/error/data/0/field").asString())
+			.isEqualTo("accommodationId");
+	}
+
+	@Test
+	@DisplayName("공개 경로에 세션 없이 지원하지 않는 메서드를 보내면 405(C002)와 Allow 헤더로 응답한다")
+	void answersUnsupportedMethodOnPublicPathWithoutSession() throws Exception {
+		RawResponse response = send("PUT /api/v1/common-codes/AMENITY_TYPE", "{}", "Content-Type: application/json");
+
+		assertError(response, 405, "C002");
+		assertThat(response.headers()).containsPattern("(?im)^Allow: .*GET");
+		then(commonCodeService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+		"/api/v1/reservations|POST|content-type,idempotency-key",
+		"/api/v1/members/wishlists/membership|GET|",
+		"/api/v1/members/wishlists/membership|PATCH|content-type",
+		"/api/v1/accommodations/1|PATCH|content-type",
+		"/api/v1/accommodations/abc?x2_unknown=1|GET|",
+		"/api/v1/accommodations/1/images|POST|",
+		"/api/v1/payments/confirm|POST|content-type"})
+	@DisplayName("허용한 출처의 CORS 사전 요청은 경로·쿼리·메서드 검사 없이 CORS 필터가 200으로 답한다")
+	void answersCorsPreflightBeforeTheInputGate(String path, String method, String headers) throws Exception {
+		List<String> preflight = new ArrayList<>(List.of("Origin: http://localhost:3000",
+			"Access-Control-Request-Method: " + method));
+		if (headers != null) {
+			preflight.add("Access-Control-Request-Headers: " + headers);
+		}
+
+		RawResponse response = send("OPTIONS " + path, "", preflight.toArray(String[]::new));
+
+		assertThat(response.status()).as(response.headers()).isEqualTo(200);
+		assertThat(response.headers()).containsPattern("(?im)^Access-Control-Allow-Origin: http://localhost:3000$")
+			.containsPattern("(?im)^Access-Control-Allow-Methods: .*" + method);
+		then(commonCodeService).shouldHaveNoInteractions();
+		then(reviewService).shouldHaveNoInteractions();
+	}
+
+	// 세션 쿠키 SESSION_ID가 회원 10의 활성 세션이 되도록 세션 저장소 목을 채움
+	@SuppressWarnings("unchecked")
+	private void signIn() {
+		ValueOperations<String, Object> sessionValues = mock(ValueOperations.class);
+		given(redis.opsForValue()).willReturn(sessionValues);
+		given(sessionValues.get("SESSION:" + SESSION_ID)).willReturn(10L);
+		given(redis.hasKey("MEMBER_SESSION_ACTIVE:10")).willReturn(true);
 	}
 
 	private void assertError(RawResponse response, int status, String code) {

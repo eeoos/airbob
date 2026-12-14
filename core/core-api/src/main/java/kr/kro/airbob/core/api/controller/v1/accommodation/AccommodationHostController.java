@@ -3,7 +3,6 @@ package kr.kro.airbob.core.api.controller.v1.accommodation;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -95,7 +94,8 @@ public class AccommodationHostController {
 		return ApiResponse.success();
 	}
 
-	@PostMapping(value = "/v1/accommodations/{accommodationId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	// multipart/form-data가 아니면 415(C011), 경로·쿼리 형식 오류보다 뒤라 입력 관문이 판정(consumes 미사용)
+	@PostMapping("/v1/accommodations/{accommodationId}/images")
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<ImageResponseDto.ImageUploadResult> uploadAccommodationImages(
 		@PathVariable
