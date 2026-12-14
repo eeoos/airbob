@@ -76,7 +76,7 @@
 
 [공통 이미지 업로드 규칙](conventions.md#이미지-업로드)을 따른다. `multipart/form-data`에서 파일마다 `images` 파트를 반복한다. 파일 파트의 Content-Type은 `image/jpeg` 또는 `image/png`, 파일당 최대 10MiB, 요청 전체 최대 20MiB다. 전체 크기에는 multipart 헤더와 구분자도 포함한다. 현재 형식 검사는 파일 파트의 Content-Type을 기준으로 한다.
 
-파일을 모두 검증한 후 업로드한다. 성공 응답의 `data.uploaded_images`에는 **이번 요청에 추가한** 이미지의 `id`, `image_url`이 나온다. 리뷰 ID는 생성 응답 또는 목록의 `reviews[].id`에서 얻는다.
+파일을 모두 검증한 후 리뷰를 확인하고 업로드한다. 파일 오류가 있으면 리뷰가 없거나 타인의 것이어도 그 파일 오류로 응답한다. 성공 응답의 `data.uploaded_images`에는 **이번 요청에 추가한** 이미지의 `id`, `image_url`이 나온다. 리뷰 ID는 생성 응답 또는 목록의 `reviews[].id`에서 얻는다.
 
 `DELETE /api/v1/reviews/{reviewId}/images/{imageId}`는 본문 없이 호출한다. 업로드 응답이나 목록의 `images[].id`를 사용한다. 성공은 200과 `{"result":"SUCCESS","data":null,"error":null}`다. 경로의 리뷰를 먼저 확인해 없거나 타인(숙소 호스트 포함)의 리뷰면 404/V001이다. 본인 리뷰 경로에서 이미지가 없거나 타인의 이미지이면 404/I004이며, 본인 이미지지만 reviewId가 실제 소속과 다르면 400/C009다. 같은 삭제 요청을 다시 보내면 404/I004다. 리뷰가 삭제·숨김 상태여도 작성자는 이미지를 지울 수 있다.
 
@@ -87,8 +87,7 @@
 | images 파트 누락 | 400 / C001 |
 | 빈 파일 | 400 / I007 |
 | 파일 Content-Type 오류 | 400 / I003 |
-| 서비스에서 발견한 개별 파일 크기 초과 | 400 / I008 |
-| 서버 multipart 크기 제한 초과 | 413 / I009 |
+| 파일 하나 10MiB 초과, 서버 multipart 크기 제한 초과 | 413 / I009 |
 | multipart가 아닌 요청 | 415 / C011 |
 | 파일 스트림 처리 실패 | 500 / I001 |
 

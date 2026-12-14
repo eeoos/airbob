@@ -11,11 +11,15 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
@@ -123,15 +127,37 @@ class ReviewImageServiceTest {
 	}
 
 	@Test
-	@DisplayName("뒤쪽 파일이 유효하지 않으면 앞쪽 파일도 저장소에 업로드하지 않는다")
-	void validatesEveryFileBeforeUploadingAnyFile() throws IOException {
-		Review review = review(10L, 4, accommodation(), member());
-		given(reviewRepository.findByIdAndAuthorId(10L, 2L)).willReturn(Optional.of(review));
+	@DisplayName("뒤쪽 파일이 유효하지 않으면 리뷰 조회와 앞쪽 파일 업로드 없이 거부한다")
+	void validatesEveryFileBeforeUploadingAnyFile() {
 		var valid = new MockMultipartFile("images", "review.png", "image/png", new byte[] {1});
 		var invalid = new MockMultipartFile("images", "invalid.txt", "text/plain", new byte[] {1});
 		assertThatThrownBy(() -> reviewImageService.uploadReviewImages(10L, List.of(valid, invalid), 2L))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_IMAGE_FORMAT));
+		then(reviewRepository).shouldHaveNoInteractions();
+		then(s3ImageUploader).shouldHaveNoInteractions();
+		then(reviewImageRepository).shouldHaveNoInteractions();
+	}
+
+	static Stream<Arguments> invalidImageFiles() {
+		return Stream.of(
+			Arguments.of(new MockMultipartFile("images", "empty.png", "image/png", new byte[0]),
+				ErrorType.EMPTY_IMAGE_FILE),
+			Arguments.of(new MockMultipartFile("images", "large.png", "image/png",
+				new byte[ReviewImageService.MAX_IMAGE_SIZE + 1]), ErrorType.UPLOAD_SIZE_EXCEEDED),
+			Arguments.of(new MockMultipartFile("images", "image.jpg", "image/gif", new byte[] {1}),
+				ErrorType.INVALID_IMAGE_FORMAT));
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("invalidImageFiles")
+	@DisplayName("빈 파일은 400(I007), 10MiB 초과는 413(I009), jpeg·png가 아닌 파일은 400(I003)으로 리뷰 조회(없는 리뷰의 404 포함)와 저장소 업로드 전에 거부한다")
+	void rejectsInvalidImageFileBeforeLookupAndUpload(MockMultipartFile file, ErrorType errorType) {
+		assertThatThrownBy(() -> reviewImageService.uploadReviewImages(10L, List.of(file), 2L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(errorType));
+
+		then(reviewRepository).shouldHaveNoInteractions();
 		then(s3ImageUploader).shouldHaveNoInteractions();
 		then(reviewImageRepository).shouldHaveNoInteractions();
 	}
