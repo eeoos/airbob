@@ -2,7 +2,7 @@
 
 요청 경로는 `/api/v1`로 시작한다. 요청·응답 JSON 필드는 `snake_case`이며, URL의 쿼리와 경로 변수 이름은 [API 문서](https://api.airbob.cloud/docs/index.html)에 적힌 이름 그대로 사용한다. 예를 들어 검색의 `minPrice`, 리뷰의 `sortType`, 예약 목록의 `filterType`은 JSON 필드 이름 규칙으로 바꾸지 않는다.
 
-JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. 매개변수는 `charset=UTF-8`(대소문자 무관, 값의 따옴표 허용) 하나만 받고 생략해도 된다. Content-Type이 없거나 `application/json`이 아니면(`text/plain`, `application/vnd.x+json` 같은 `+json`, 폼, multipart 포함), 또는 UTF-8이 아닌 charset, 다른 매개변수(`version=1` 등), 두 번 적은 charset(값이 같아도), 값 없는 charset(`charset`, `charset=`, `charset=""`)을 적으면 본문을 읽지 않고 415/C011이다. 본문이 없는 API에 1바이트 이상의 본문을 보내면 Content-Type과 관계없이 처리하지 않고 400/C001이며 `error.data`는 null이다(빈 `{}`, 회원 ID만 든 본문, 폼·multipart 본문, chunked 본문 포함). 길이가 0인 본문(`Content-Length: 0`, 길이 헤더 없음, 0바이트 chunked)은 Content-Type과 관계없이 본문 없음으로 받는다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다.
+JSON 본문을 받는 API는 `Content-Type: application/json` 헤더 한 줄로 요청한다. 매개변수는 `charset=UTF-8`(대소문자 무관, 값의 따옴표 허용, `=` 앞뒤 공백 없음) 하나만 받고 생략해도 된다. Content-Type이 없거나 두 줄 이상이거나 `application/json`이 아니면(`text/plain`, `application/vnd.x+json` 같은 `+json`, 폼, multipart 포함), 또는 UTF-8이 아닌 charset, 다른 매개변수(`version=1` 등), 두 번 적은 charset(값이 같아도), 값 없는 charset(`charset`, `charset=`, `charset=""`), `=` 앞뒤에 공백이 있는 매개변수(`charset = UTF-8`), 따옴표가 닫히지 않은 매개변수를 적으면 본문을 읽지 않고 415/C011이다. 본문이 없는 API에 1바이트 이상의 본문을 보내면 Content-Type과 관계없이 처리하지 않고 400/C001이며 `error.data`는 null이다(빈 `{}`, 회원 ID만 든 본문, 폼·multipart 본문, chunked 본문 포함). 길이가 0인 본문(`Content-Length: 0`, 길이 헤더 없음, 0바이트 chunked)은 Content-Type과 관계없이 본문 없음으로 받는다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다.
 
 ## JSON 본문
 

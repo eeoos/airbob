@@ -213,14 +213,15 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			for (String contentType : List.of(MediaType.TEXT_PLAIN_VALUE, "application/vnd.airbob+json",
 				"application/json; charset=ISO-8859-1", "application/json; version=1",
 				"application/json; charset=ISO-8859-1; charset=UTF-8", "application/json; charset",
-				MediaType.APPLICATION_FORM_URLENCODED_VALUE)) {
+				"application/json; charset = UTF-8", MediaType.APPLICATION_FORM_URLENCODED_VALUE)) {
 				expectError(api.request().cookie(SESSION).contentType(contentType).content("{}"),
 					ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
 			}
 			expectError(api.request().cookie(SESSION).content("{}"), ErrorType.UNSUPPORTED_MEDIA_TYPE,
 				HttpMediaTypeNotSupportedException.class);
+			// 두 줄의 Content-Type은 MockMvc가 한 줄로 바꿔 내장 Tomcat 테스트(InputParsingHttpTest)에서 확인
 			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE,
-				"Content-Type이 ``application/json``(매개변수 없음 또는 ``charset=UTF-8`` 하나)이 아님(없음, ``text/plain``, ``+json``, 다른 charset, 다른 매개변수, 두 번 적은 charset, 값 없는 charset, 폼 포함)"));
+				"Content-Type이 한 줄의 ``application/json``(매개변수 없음 또는 ``charset=UTF-8`` 하나)이 아님(없음, 두 줄, ``text/plain``, ``+json``, 다른 charset, 다른 매개변수, 두 번 적은 charset, 값 없는 charset, ``=`` 앞뒤 공백, 폼 포함)"));
 		} else if (!hasMultipartArgument(api)) {
 			for (MockHttpServletRequestBuilder request : List.of(
 				api.request().contentType(MediaType.APPLICATION_JSON).content("{}"),

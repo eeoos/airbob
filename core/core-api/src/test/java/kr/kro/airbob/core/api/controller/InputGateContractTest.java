@@ -559,7 +559,7 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	@TestFactory
-	@DisplayName("JSON 본문 API는 Content-Type이 application/json(매개변수 없음 또는 charset=UTF-8 하나)이 아니면(없음, +json, 다른 charset, 다른 매개변수, 두 번 온 charset, 값 없는 charset, 폼, multipart 포함) 본문을 읽지 않고 415(C011)다")
+	@DisplayName("JSON 본문 API는 Content-Type이 application/json(매개변수 없음 또는 charset=UTF-8 하나)이 아니면(없음, +json, 다른 charset, 다른 매개변수, 두 번 온 charset, 값 없는 charset, 닫히지 않은 따옴표, = 주변 공백, 폼, multipart 포함) 본문을 읽지 않고 415(C011)다")
 	Stream<DynamicTest> rejectsNonJsonContentTypesOnJsonBodyApis() {
 		List<String> contentTypes = Arrays.asList(null, MediaType.TEXT_PLAIN_VALUE, "application/vnd.test+json",
 			"application/json; charset=ISO-8859-1", "application/json; charset=EUC-KR",
@@ -567,6 +567,8 @@ class InputGateContractTest extends ControllerDocsTest {
 			"application/json; charset=UTF-8; version=1", "application/json; charset=ISO-8859-1; charset=UTF-8",
 			"application/json; charset=UTF-8; charset=ISO-8859-1", "application/json; charset=UTF-8; charset=utf-8",
 			"application/json; charset", "application/json; charset=UTF-8; charset",
+			"application/json; charset=UTF-8; version=\"a\\\\\"", "application/json; \"charset",
+			"application/json; charset = UTF-8",
 			MediaType.APPLICATION_FORM_URLENCODED_VALUE, "multipart/form-data; boundary=x", "application/*");
 		return findApis().stream()
 			.filter(Api::jsonBody)

@@ -440,8 +440,9 @@ class InputParsingHttpTest extends ContextTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"charset", "charset=", "charset=\"\"", "version=1", "charset=ISO-8859-1; charset=UTF-8",
-		"charset=UTF-8; charset=UTF-8"})
-	@DisplayName("JSON 본문 API에 charset=UTF-8 하나 밖의 매개변수(값 없는 charset, 다른 매개변수, 두 번 온 charset)를 선언하면 500 없이 415(C011)다")
+		"charset=UTF-8; charset=UTF-8", "charset=UTF-8; version=\"a\\\\\"", "\"charset", "charset=\"UTF-8;x\"",
+		"charset = UTF-8", "charset =UTF-8", "charset= UTF-8"})
+	@DisplayName("JSON 본문 API에 charset=UTF-8 하나 밖의 매개변수(값 없는 charset, 다른 매개변수, 두 번 온 charset, 닫히지 않은 따옴표, 따옴표 안의 ;, = 주변 공백)를 선언하면 500 없이 415(C011)다")
 	void rejectsOtherParametersOnJsonApi(String parameters) throws Exception {
 		RawResponse response = send("POST /api/v1/auth/login",
 			"{\"email\":\"x2@example.invalid\",\"password\":\"wrong-password\"}",
@@ -449,6 +450,18 @@ class InputParsingHttpTest extends ContextTest {
 
 		assertError(response, 415, "C011");
 		then(authService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"application/json; charset=UTF-8|application/json; charset=ISO-8859-1",
+		"application/json|application/json", "application/json|text/plain"})
+	@DisplayName("JSON 본문 API에 Content-Type 헤더를 두 줄 보내면 첫 줄이 맞아도 본문을 읽지 않고 415(C011)다")
+	void rejectsRepeatedContentTypeOnJsonApi(String first, String second) throws Exception {
+		RawResponse response = send("POST /api/v1/members", SIGNUP_BODY, "Content-Type: " + first,
+			"Content-Type: " + second);
+
+		assertError(response, 415, "C011");
+		then(memberService).shouldHaveNoInteractions();
 	}
 
 	@ParameterizedTest
@@ -477,8 +490,9 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"application/json", "application/json; charset=UTF-8", "application/json;charset=utf-8"})
-	@DisplayName("charset이 없거나 UTF-8인 JSON 본문의 UTF-8 바이트는 바뀌지 않고 서비스에 넘어간다")
+	@ValueSource(strings = {"application/json", "application/json; charset=UTF-8", "application/json;charset=utf-8",
+		"application/json ;Charset=\"UTF-8\"", "application/json;"})
+	@DisplayName("charset이 없거나 UTF-8인 JSON 본문(빈 매개변수 자리, ; 앞뒤 공백, 이름·값의 대소문자, 값의 따옴표 포함)의 UTF-8 바이트는 바뀌지 않고 서비스에 넘어간다")
 	void keepsUtf8BytesOfJsonBody(String contentType) throws Exception {
 		RawResponse response = send("POST /api/v1/members", SIGNUP_BODY, "Content-Type: " + contentType);
 

@@ -70,6 +70,10 @@ final class HandlerInputs {
 	private static final int MIN_PAGE_SIZE = 1;
 	// 이름만 등록하고 값은 보지 않는 쿼리(커서 cursor, 빈 값·중복·형식은 커서를 다시 만들 때)
 	private static final ValueRule NAME_ONLY = new ValueRule(value -> true, name -> null, value -> true, name -> null);
+	// Content-Type 매개변수 조각, 앞뒤 공백(SP·HTAB)만 있는 빈 조각과 charset=UTF-8 조각
+	private static final Pattern EMPTY_PARAMETER = Pattern.compile("[ \t]*");
+	private static final Pattern UTF8_CHARSET_PARAMETER = Pattern.compile("[ \t]*charset=(?:UTF-8|\"UTF-8\")[ \t]*",
+		Pattern.CASE_INSENSITIVE);
 	// @RequestHeader로 받을 수 있는 유일한 헤더, 다른 헤더를 받는 핸들러는 앱 시작 때 실패(규칙 없는 헤더 방지)
 	private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
@@ -239,7 +243,8 @@ final class HandlerInputs {
 
 	/**
 	 * 본문을 받는 핸들러의 Content-Type 검사(415)
-	 * JSON 본문은 application/json에 매개변수가 없거나 charset=UTF-8 하나만, 파일은 multipart/form-data만
+	 * JSON 본문은 Content-Type 헤더 한 줄의 application/json에 매개변수가 없거나 charset=UTF-8 하나만, 파일은 multipart/form-data만
+	 * 헤더가 두 줄이면 웹 서버와 Spring이 첫 줄만 보므로 JSON 본문은 줄 수까지 판정
 	 * 매핑의 consumes와 메시지 변환기 대신 여기서 판정해 경로·쿼리·헤더 오류를 415보다 먼저 응답하고 본문을 읽지 않음
 	 * UTF-8이 아닌 charset을 거절해 선언한 charset으로 본문을 다시 읽어 글자가 바뀌는 일 방지
 	 */
@@ -247,7 +252,8 @@ final class HandlerInputs {
 		if (jsonBody) {
 			MediaType contentType = parseContentType(request, MediaType.APPLICATION_JSON);
 			if (!MediaType.APPLICATION_JSON.equalsTypeAndSubtype(contentType)
-				|| !hasOnlyUtf8Charset(request.getContentType())) {
+				|| !hasOnlyUtf8Charset(request.getContentType())
+				|| Collections.list(request.getHeaders(HttpHeaders.CONTENT_TYPE)).size() > 1) {
 				throw new HttpMediaTypeNotSupportedException(contentType, List.of(MediaType.APPLICATION_JSON),
 					HttpMethod.valueOf(request.getMethod()));
 			}
@@ -357,48 +363,24 @@ final class HandlerInputs {
 
 	/**
 	 * 원래 Content-Type 문자열의 매개변수가 없거나 charset=UTF-8 하나뿐인지 판정
-	 * 이름·값의 대소문자 무관, 값의 따옴표 허용, 빈 매개변수 자리(application/json;)는 매개변수가 아님
-	 * 다른 매개변수, 두 번 온 charset(값이 같아도), 값 없는 charset(charset, charset=, charset="")은 거절
+	 * ;로 나눈 조각마다 앞뒤 공백(SP·HTAB)을 빼고 charset=UTF-8만 받음(이름·값 대소문자 무관, 값의 따옴표 허용)
+	 * 빈 조각(application/json;)은 매개변수가 아님
+	 * 다른 매개변수, 두 번 온 charset(값이 같아도), 값 없는 charset, = 주변 공백, 닫히지 않은 따옴표는 거절
+	 * 받는 값이 하나라 따옴표 안의 ;를 따로 다루지 않고 나뉜 조각째 거절
 	 * MediaType은 같은 이름의 매개변수를 합치고 = 없는 매개변수를 버려 원래 문자열로 판정
 	 */
 	private static boolean hasOnlyUtf8Charset(String contentType) {
+		String[] pieces = contentType.split(";", -1);
 		int charsets = 0;
-		for (String parameter : splitParameters(contentType)) {
-			int equals = parameter.indexOf('=');
-			if (equals < 0 || !"charset".equalsIgnoreCase(parameter.substring(0, equals).trim())) {
-				return false;
+		for (int index = 1; index < pieces.length; index++) {
+			if (EMPTY_PARAMETER.matcher(pieces[index]).matches()) {
+				continue;
 			}
-			String value = parameter.substring(equals + 1).trim();
-			String unquoted = value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")
-				? value.substring(1, value.length() - 1) : value;
-			if (++charsets > 1 || !"UTF-8".equalsIgnoreCase(unquoted)) {
+			if (!UTF8_CHARSET_PARAMETER.matcher(pieces[index]).matches() || ++charsets > 1) {
 				return false;
 			}
 		}
 		return true;
-	}
-
-	// 미디어 타입 뒤의 매개변수 조각(따옴표 안의 ;는 나누지 않음, 빈 조각 제외)
-	private static List<String> splitParameters(String contentType) {
-		List<String> parameters = new ArrayList<>();
-		boolean quoted = false;
-		int start = contentType.indexOf(';');
-		if (start < 0) {
-			return parameters;
-		}
-		for (int index = start + 1; index <= contentType.length(); index++) {
-			char current = index < contentType.length() ? contentType.charAt(index) : ';';
-			if (current == '"' && contentType.charAt(index - 1) != '\\') {
-				quoted = !quoted;
-			} else if (current == ';' && !quoted) {
-				String parameter = contentType.substring(start + 1, index).trim();
-				if (!parameter.isEmpty()) {
-					parameters.add(parameter);
-				}
-				start = index;
-			}
-		}
-		return parameters;
 	}
 
 	private static List<String> parseSegments(String pattern) {
