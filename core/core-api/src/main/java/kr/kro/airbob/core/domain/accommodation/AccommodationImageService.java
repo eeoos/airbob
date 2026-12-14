@@ -36,19 +36,21 @@ public class AccommodationImageService {
 	private final AccommodationDetailCacheInvalidationPublisher cacheInvalidationPublisher;
 	private final AccommodationSearchRefreshRequester searchRefreshPublisher;
 
-	/** 이미지를 저장소에 올리고 숙소에 붙인다. 이번 요청으로 추가된 이미지를 돌려준다. */
+	/**
+	 * 이미지를 저장소에 올려 숙소에 붙이고 이번 요청으로 추가한 이미지 반환
+	 * 모든 파일의 빈 파일·크기·형식 검사를 숙소 조회(소유권)와 업로드 전에 마쳐, 하나라도 틀리면 아무것도 올리지 않음
+	 */
 	@Transactional
 	public List<StoredImage> uploadImages(
 		Long accommodationId,
 		List<MultipartFile> images,
 		Long memberId) {
+		images.forEach(this::validateImageFile);
 		Accommodation accommodation = accommodationReader.readOwned(accommodationId, memberId);
 
 		List<String> imageUrls = new ArrayList<>();
 
 		for (MultipartFile image : images) {
-			validateImageFile(image);
-
 			String imageUrl;
 			try {
 				String dirName = "accommodationInfos/" + accommodationId;
@@ -103,7 +105,7 @@ public class AccommodationImageService {
 		}
 
 		if (file.getSize() > MAX_IMAGE_SIZE) {
-			throw new CoreException(ErrorType.IMAGE_FILE_SIZE_EXCEEDED);
+			throw new CoreException(ErrorType.UPLOAD_SIZE_EXCEEDED);
 		}
 
 		String contentType = file.getContentType();

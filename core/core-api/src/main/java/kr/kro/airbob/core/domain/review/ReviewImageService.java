@@ -27,12 +27,14 @@ public class ReviewImageService {
 	private final ReviewImageWriter reviewImageWriter;
 	private final S3ImageUploader s3ImageUploader;
 
-	/** 이미지를 저장소에 올리고 리뷰에 붙인다. 이번 요청으로 추가된 이미지를 돌려준다. */
+	/**
+	 * 이미지를 저장소에 올려 리뷰에 붙이고 이번 요청으로 추가한 이미지 반환
+	 * 모든 파일의 빈 파일·크기·형식 검사를 리뷰 조회(작성자 확인)와 업로드 전에 마쳐, 하나라도 틀리면 아무것도 올리지 않음
+	 */
 	@Transactional
 	public List<StoredImage> uploadReviewImages(Long reviewId, List<MultipartFile> images, Long memberId) {
-
-		Review review = reviewReader.readPublishedByAuthor(reviewId, memberId);
 		images.forEach(this::validateImageFile);
+		Review review = reviewReader.readPublishedByAuthor(reviewId, memberId);
 
 		List<String> imageUrls = new ArrayList<>();
 
@@ -71,7 +73,7 @@ public class ReviewImageService {
 			throw new CoreException(ErrorType.EMPTY_IMAGE_FILE);
 		}
 		if (file.getSize() > MAX_IMAGE_SIZE) {
-			throw new CoreException(ErrorType.IMAGE_FILE_SIZE_EXCEEDED);
+			throw new CoreException(ErrorType.UPLOAD_SIZE_EXCEEDED);
 		}
 		String contentType = file.getContentType();
 		if (contentType == null || (!contentType.equals(IMAGE_JPEG) && !contentType.equals(IMAGE_PNG))) {
