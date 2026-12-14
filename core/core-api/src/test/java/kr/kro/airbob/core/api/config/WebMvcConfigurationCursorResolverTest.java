@@ -10,7 +10,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 
-import kr.kro.airbob.core.api.input.InputGateInterceptor;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.CouponCampaignCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
@@ -31,7 +30,6 @@ class WebMvcConfigurationCursorResolverTest {
 		WebMvcConfiguration config = new WebMvcConfiguration(
 			memberResolver,
 			List.of(cursorResolver, reviewCursorResolver, campaignCursorResolver),
-			mock(InputGateInterceptor.class),
 			mock(QueryCountInterceptor.class));
 		List<HandlerMethodArgumentResolver> resolvers = new ArrayList<>();
 

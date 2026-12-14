@@ -5,7 +5,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
 import java.time.Clock;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +24,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.Cookie;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
@@ -56,7 +54,6 @@ class SessionAuthFilterRequestInfoTest {
 		filter = new SessionAuthFilter(
 			new SessionAuthenticationService(
 				new SessionReader(new SessionRedisRepository(redisTemplate, Clock.systemUTC()))),
-			ApiRouteCatalog.from(Map.of()),
 			JsonMapper.builderWithJackson2Defaults().build());
 		filterLogger = (Logger)LoggerFactory.getLogger(SessionAuthFilter.class);
 		logs = new ListAppender<>();

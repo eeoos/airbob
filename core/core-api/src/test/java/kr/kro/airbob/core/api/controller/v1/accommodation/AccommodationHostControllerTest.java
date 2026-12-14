@@ -638,7 +638,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						null, draftCreatedAt)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).queryParam("size", "2"))
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("size", "2"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.accommodations[0].id").value(is(101)))
@@ -656,7 +656,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(parameterWithName("status").optional()
 						.description(
-							"숙소 상태 필터. DRAFT·PUBLISHED·UNPUBLISHED·DELETED 중 하나와 글자 그대로 같은 값(소문자·앞뒤 공백·빈 값은 400(C004)), 생략하면 삭제되지 않은 모든 상태, DELETED는 빈 목록"))
+							"숙소 상태 필터. DRAFT·PUBLISHED·UNPUBLISHED·DELETED(대소문자 구분, 앞뒤의 일반 공백은 무시), 생략하거나 빈 값이면 삭제되지 않은 모든 상태, DELETED는 빈 목록"))
 						.and(cursorParameters()),
 					successResponse(
 						fieldWithPath("accommodations[].id").description("숙소 ID"),
@@ -692,8 +692,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(status)))
 				.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).queryParam("status", status.name())
-				.queryParam("cursor", encodeCursor(80L, lastCreatedAt)).queryParam("size", "7"))
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status.name())
+				.param("cursor", encodeCursor(80L, lastCreatedAt)).param("size", "7"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.accommodations").isArray())
 				.andExpect(jsonPath("$.data.accommodations").isEmpty());
@@ -734,25 +734,29 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));
 		}
 
-		@ParameterizedTest(name = "\"{0}\"")
-		@ValueSource(strings = {"", " DRAFT ", "DRAFT "})
-		@DisplayName("빈 status와 앞뒤 공백이 붙은 status는 조회 없이 400(C004)과 status로 거절한다")
-		void rejectsBlankAndPaddedStatus(String status) throws Exception {
-			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).queryParam("status", status))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_TYPE_VALUE.getCode().name())))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("status")));
+		static Stream<Arguments> lenientStatuses() {
+			return Stream.of(Arguments.of("", null), Arguments.of(" DRAFT ", AccommodationStatus.DRAFT));
+		}
 
-			then(accommodationQueryService).shouldHaveNoInteractions();
+		@ParameterizedTest(name = "\"{0}\"")
+		@MethodSource("lenientStatuses")
+		@DisplayName("빈 status는 생략과 같이 null로, 앞뒤에 일반 공백이 있는 status는 공백을 지워 넘긴다")
+		void passesBlankStatusAsNullAndTrimsStatus(String status, AccommodationStatus expected) throws Exception {
+			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(expected)))
+				.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status))
+				.andExpect(status().isOk());
+
+			then(accommodationQueryService).should().getMyAccommodations(eq(MEMBER_ID), any(), eq(expected));
 		}
 
 		@ParameterizedTest
 		@ValueSource(strings = {"UNKNOWN", "draft"})
 		@DisplayName("status가 숙소 상태 이름으로 변환되지 않으면 400(C004)으로 거절한다")
 		void rejectsUnknownStatus(String status) throws Exception {
-			documentError(mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).queryParam("status", status)),
-				ErrorType.INVALID_TYPE_VALUE,
-				"status가 DRAFT·PUBLISHED·UNPUBLISHED·DELETED와 글자 그대로 같지 않음(소문자·앞뒤 공백·빈 값 포함)");
+			documentError(mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status)),
+				ErrorType.INVALID_TYPE_VALUE, "status가 DRAFT·PUBLISHED·UNPUBLISHED·DELETED 중 하나로 변환되지 않음(대소문자 구분)");
 
 			then(accommodationQueryService).shouldHaveNoInteractions();
 		}

@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import kr.kro.airbob.core.api.controller.v1.commoncode.response.CommonCodeResponseDto;
-import kr.kro.airbob.core.api.input.PathFormat;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +26,6 @@ public class CommonCodeController {
 	@GetMapping("/v1/common-codes/{group}")
 	public ApiResponse<List<CommonCodeResponseDto>> getCommonCodes(
 		@PathVariable
-		@PathFormat(PathFormat.Kind.COMMON_CODE_IDENTIFIER)
 		String group) {
 		List<CommonCodeResponseDto> codes = commonCodeService.getCodes(group.toUpperCase(Locale.ROOT)).stream()
 			.map(CommonCodeResponseDto::from)

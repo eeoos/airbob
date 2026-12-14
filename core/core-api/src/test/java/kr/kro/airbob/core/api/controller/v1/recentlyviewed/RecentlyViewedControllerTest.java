@@ -65,14 +65,12 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("쿼리의 memberId는 등록되지 않은 쿼리 이름이라 기록하지 않고 400(C001)과 그 이름으로 거절한다")
-		void rejectsMemberIdQuery() throws Exception {
-			mockMvc.perform(post(ITEM, 999).cookie(SESSION).queryParam("memberId", "777"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("memberId")));
+		@DisplayName("쿼리의 memberId는 무시하고 세션 회원의 기록에 남긴다")
+		void ignoresMemberIdQuery() throws Exception {
+			mockMvc.perform(post(ITEM, 999).cookie(SESSION).param("memberId", "777"))
+				.andExpect(status().isOk());
 
-			then(recentlyViewedService).shouldHaveNoInteractions();
+			then(recentlyViewedService).should().addRecentlyViewed(999L, MEMBER_ID);
 		}
 
 		@ParameterizedTest
@@ -102,14 +100,12 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("쿼리의 memberId는 등록되지 않은 쿼리 이름이라 지우지 않고 400(C001)과 그 이름으로 거절한다")
-		void rejectsMemberIdQuery() throws Exception {
-			mockMvc.perform(delete(ITEM, 999).cookie(SESSION).queryParam("memberId", "777"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("memberId")));
+		@DisplayName("쿼리의 memberId는 무시하고 세션 회원의 기록에서 지운다")
+		void ignoresMemberIdQuery() throws Exception {
+			mockMvc.perform(delete(ITEM, 999).cookie(SESSION).param("memberId", "777"))
+				.andExpect(status().isOk());
 
-			then(recentlyViewedService).shouldHaveNoInteractions();
+			then(recentlyViewedService).should().removeRecentlyViewed(999L, MEMBER_ID);
 		}
 
 		@ParameterizedTest

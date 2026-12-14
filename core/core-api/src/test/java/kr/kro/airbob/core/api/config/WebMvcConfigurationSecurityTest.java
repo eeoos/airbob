@@ -10,7 +10,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 
-import kr.kro.airbob.core.api.input.InputGateInterceptor;
 import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
@@ -27,7 +26,6 @@ class WebMvcConfigurationSecurityTest {
 		WebMvcConfiguration config = new WebMvcConfiguration(
 			currentMemberIdArgumentResolver,
 			List.of(mock(CursorParamArgumentResolver.class)),
-			mock(InputGateInterceptor.class),
 			mock(QueryCountInterceptor.class));
 		List<HandlerMethodArgumentResolver> resolvers = new ArrayList<>();
 

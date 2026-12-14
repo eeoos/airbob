@@ -34,8 +34,6 @@ import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.api.config.WebMvcConfiguration;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
-import kr.kro.airbob.core.api.input.InputGateInterceptor;
 import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
@@ -130,8 +128,6 @@ class QueryCountMvcJpaPrometheusIntegrationTest extends ContainerContextTest {
 	@EnableJpaRepositories(basePackageClasses = MemberRepository.class)
 	@Import({
 		WebMvcConfiguration.class,
-		ApiRouteCatalog.class,
-		InputGateInterceptor.class,
 		QueryCountInterceptor.class,
 		MicrometerQueryCountMetricRecorder.class,
 		QueryMonitoringJpaConfiguration.class,

@@ -185,7 +185,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 				.submit(() -> transactionTemplate.execute(status -> {
 					ReservationResponseDto.HoldRelease response = ReservationResponseDto.HoldRelease
 						.from(holdCommandService.releaseHold(
-							UUID.fromString(ready.reservationUid()), guest.getId()));
+							ready.reservationUid(), guest.getId()));
 					releasePrepared.countDown();
 					awaitRelease(allowReleaseCommit);
 					return response;
@@ -239,7 +239,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 
 			Future<ReservationResponseDto.HoldRelease> release = executor
 				.submit(() -> ReservationResponseDto.HoldRelease
-					.from(holdCommandService.releaseHold(UUID.fromString(ready.reservationUid()), guest.getId())));
+					.from(holdCommandService.releaseHold(ready.reservationUid(), guest.getId())));
 			try {
 				assertBlocked(release);
 			} finally {
@@ -283,7 +283,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 
 			Future<ReservationResponseDto.HoldRelease> release = executor
 				.submit(() -> ReservationResponseDto.HoldRelease
-					.from(holdCommandService.releaseHold(UUID.fromString(ready.reservationUid()), guest.getId())));
+					.from(holdCommandService.releaseHold(ready.reservationUid(), guest.getId())));
 			try {
 				assertBlocked(release);
 			} finally {
@@ -417,10 +417,10 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 	@DisplayName("hold API는 다른 회원의 예약과 존재하지 않는 예약을 같은 not-found로 숨긴다")
 	void holdCommandsDoNotRevealAnotherMembersReservation() {
 		ReservationResponseDto.Ready ready = createHold(0, null, "privacy-hold");
-		UUID unknownUid = UUID.randomUUID();
+		String unknownUid = UUID.randomUUID().toString();
 
 		assertThatThrownBy(() -> ReservationResponseDto.HoldRelease
-			.from(holdCommandService.releaseHold(UUID.fromString(ready.reservationUid()), outsider.getId())))
+			.from(holdCommandService.releaseHold(ready.reservationUid(), outsider.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(
@@ -428,7 +428,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady
-			.from(holdCommandService.beginPaymentAttempt(UUID.fromString(ready.reservationUid()), outsider.getId())))
+			.from(holdCommandService.beginPaymentAttempt(ready.reservationUid(), outsider.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady
@@ -499,7 +499,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 		assertThat(reservationRepository.count()).isOne();
 		assertThat(outboxRepository.count()).isEqualTo(outboxCountAfterDecline);
 		assertThatThrownBy(() -> ReservationResponseDto.PaymentAttemptReady.from(holdCommandService.beginPaymentAttempt(
-			UUID.fromString(oldReady.reservationUid()), guest.getId())))
+			oldReady.reservationUid(), guest.getId())))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_PAYMENT_ATTEMPT_NOT_ALLOWED));
@@ -659,7 +659,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 
 	private ReservationResponseDto.PaymentAttemptReady beginAttempt(ReservationResponseDto.Ready ready) {
 		return ReservationResponseDto.PaymentAttemptReady
-			.from(holdCommandService.beginPaymentAttempt(UUID.fromString(ready.reservationUid()), guest.getId()));
+			.from(holdCommandService.beginPaymentAttempt(ready.reservationUid(), guest.getId()));
 	}
 
 	private PaymentRequestDto.Confirm confirmRequest(

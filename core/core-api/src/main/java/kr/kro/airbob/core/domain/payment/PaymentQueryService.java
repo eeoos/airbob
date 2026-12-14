@@ -1,7 +1,5 @@
 package kr.kro.airbob.core.domain.payment;
 
-import java.util.UUID;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,9 +22,8 @@ public class PaymentQueryService {
 	}
 
 	@Transactional(readOnly = true)
-	public PaymentDetail getPaymentByOrderId(UUID orderId, Long memberId) {
-		// 주문 ID는 예약 UID의 표준 표기(소문자)로 저장되므로 대문자로 받아도 같은 표기로 찾음
-		Payment payment = paymentReader.readByOrderId(orderId.toString());
+	public PaymentDetail getPaymentByOrderId(String orderId, Long memberId) {
+		Payment payment = paymentReader.readByOrderId(orderId);
 		validateOwner(payment, memberId);
 		return PaymentDetail.of(payment, transactionReader.readCancellations(payment.getId()));
 	}

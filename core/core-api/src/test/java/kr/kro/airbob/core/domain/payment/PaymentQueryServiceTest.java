@@ -142,7 +142,7 @@ class PaymentQueryServiceTest {
 
 			// when
 			PaymentResponseDto.PaymentInfo result = PaymentResponseDto.PaymentInfo
-				.from(paymentQueryService.getPaymentByOrderId(UUID.fromString(orderId), memberId));
+				.from(paymentQueryService.getPaymentByOrderId(orderId, memberId));
 
 			// then
 			assertThat(result).isNotNull();
@@ -156,7 +156,7 @@ class PaymentQueryServiceTest {
 				.willReturn(Optional.empty());
 
 			// when & then
-			assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(UUID.fromString(orderId), memberId))
+			assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(orderId, memberId))
 				.isInstanceOfSatisfying(CoreException.class,
 					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 		}
@@ -171,7 +171,7 @@ class PaymentQueryServiceTest {
 				.willReturn(Optional.of(payment));
 
 			// when & then
-			assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(UUID.fromString(orderId), wrongMemberId))
+			assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(orderId, wrongMemberId))
 				.isInstanceOfSatisfying(CoreException.class,
 					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 		}

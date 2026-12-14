@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +31,6 @@ import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.domain.coupon.CouponReader;
 import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
@@ -74,7 +72,7 @@ class CouponAdministrationIntegrationTest {
 		start = units.databaseNow().plusDays(1).withNano(123456000);
 		// 운영과 같은 순서: JSON 본문 읽기는 엄격 변환기, 응답 쓰기는 공유 매퍼 변환기
 		mvc = MockMvcBuilders.standaloneSetup(new CouponAdminController(service, preparation))
-			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setMessageConverters(RequestBodyJsonHttpMessageConverter.from(mapper),
 				new JacksonJsonHttpMessageConverter(mapper))
 			.build();

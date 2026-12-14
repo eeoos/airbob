@@ -4,7 +4,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.time.LocalDateTime;
-import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +19,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
@@ -57,7 +55,7 @@ class CursorArgumentResolverMvcTest {
 		mockMvc = MockMvcBuilders.standaloneSetup(new CursorTestController())
 			.setCustomArgumentResolvers(argumentResolver, reviewArgumentResolver, campaignArgumentResolver)
 			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
-			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
+			.setControllerAdvice(new ApiControllerAdvice())
 			.build();
 	}
 

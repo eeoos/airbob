@@ -65,7 +65,6 @@ import kr.kro.airbob.core.api.controller.v1.payment.PaymentController;
 import kr.kro.airbob.core.api.controller.v1.payment.PaymentOperationController;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
@@ -216,7 +215,7 @@ class PaymentOperationFlowIntegrationTest {
 		PaymentController paymentController = new PaymentController(commandService, null);
 		PaymentOperationController operationController = new PaymentOperationController(queryService);
 		mockMvc = MockMvcBuilders.standaloneSetup(paymentController, operationController)
-			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
 			.build();
@@ -397,7 +396,7 @@ class PaymentOperationFlowIntegrationTest {
 		preparePaidConfirmedReservation();
 
 		var accepted = PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
-			RESERVATION_UID,
+			RESERVATION_UID.toString(),
 			new PaymentCancellation("사용자 요청", AMOUNT),
 			ownerId));
 		UUID operationUid = accepted.operationId();
@@ -428,7 +427,7 @@ class PaymentOperationFlowIntegrationTest {
 	void cancellationProviderSuccessThenDbRollbackRecoversByCancellationInquiry() throws Exception {
 		preparePaidConfirmedReservation();
 		var accepted = PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
-			RESERVATION_UID,
+			RESERVATION_UID.toString(),
 			new PaymentCancellation("사용자 요청", null),
 			ownerId));
 		UUID operationUid = accepted.operationId();
@@ -710,13 +709,13 @@ class PaymentOperationFlowIntegrationTest {
 		PersistenceSnapshot before = persistenceSnapshot();
 
 		assertThatThrownBy(() -> cancellationCommandService.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("남의 취소", AMOUNT), outsiderId))
+			RESERVATION_UID.toString(), new PaymentCancellation("남의 취소", AMOUNT), outsiderId))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(PAYMENT_KEY, outsiderId))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
-		assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(RESERVATION_UID, outsiderId))
+		assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(RESERVATION_UID.toString(), outsiderId))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 

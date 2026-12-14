@@ -105,7 +105,7 @@ class PaymentCancellationCommandServiceTest {
 		given(paymentRepository.findByReservationIdWithLock(1L)).willReturn(Optional.of(payment));
 
 		Cancellation response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("게스트 요청", null), GUEST_ID));
+			RESERVATION_UID.toString(), new PaymentCancellation("게스트 요청", null), GUEST_ID));
 
 		assertThat(response.operationId()).isNotNull();
 		assertThat(response.status()).isEqualTo(Status.PENDING);
@@ -141,7 +141,7 @@ class PaymentCancellationCommandServiceTest {
 		given(paymentRepository.findByReservationIdWithLock(1L)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("게스트 요청", null), GUEST_ID))
+			RESERVATION_UID.toString(), new PaymentCancellation("게스트 요청", null), GUEST_ID))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 		then(operationRepository).should(never()).save(any());
@@ -159,7 +159,7 @@ class PaymentCancellationCommandServiceTest {
 			1L, PaymentOperationType.CANCEL)).willReturn(Optional.of(existing));
 
 		Cancellation response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("첫 요청", 100_000L), GUEST_ID));
+			RESERVATION_UID.toString(), new PaymentCancellation("첫 요청", 100_000L), GUEST_ID));
 
 		assertThat(response.operationId()).isEqualTo(existing.getOperationUid());
 		then(inventoryManager).shouldHaveNoInteractions();
@@ -179,11 +179,11 @@ class PaymentCancellationCommandServiceTest {
 			1L, PaymentOperationType.CANCEL)).willReturn(Optional.of(existing));
 
 		assertThatThrownBy(() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("다른 요청", null), GUEST_ID)))
+			RESERVATION_UID.toString(), new PaymentCancellation("다른 요청", null), GUEST_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 		assertThatThrownBy(() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("첫 요청", 99_999L), GUEST_ID)))
+			RESERVATION_UID.toString(), new PaymentCancellation("첫 요청", 99_999L), GUEST_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_OPERATION_CONFLICT));
 
@@ -211,7 +211,7 @@ class PaymentCancellationCommandServiceTest {
 		given(paymentRepository.findByReservationIdWithLock(1L)).willReturn(Optional.of(payment));
 
 		Cancellation response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("재시도", 100_000L), GUEST_ID));
+			RESERVATION_UID.toString(), new PaymentCancellation("재시도", 100_000L), GUEST_ID));
 
 		assertThat(response.operationId()).isNotEqualTo(declined.getOperationUid());
 		assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLATION_PENDING);
@@ -227,7 +227,7 @@ class PaymentCancellationCommandServiceTest {
 			.willReturn(Optional.of(reservation));
 
 		assertThatThrownBy(() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("공격자", null), 999L)))
+			RESERVATION_UID.toString(), new PaymentCancellation("공격자", null), 999L)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 
@@ -247,7 +247,7 @@ class PaymentCancellationCommandServiceTest {
 		given(paymentRepository.findByReservationIdWithLock(1L)).willReturn(Optional.of(payment));
 
 		assertThatThrownBy(() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("부분 환불", 50_000L), GUEST_ID)))
+			RESERVATION_UID.toString(), new PaymentCancellation("부분 환불", 50_000L), GUEST_ID)))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
 
@@ -263,7 +263,7 @@ class PaymentCancellationCommandServiceTest {
 			.willReturn(Optional.of(reservation));
 
 		Cancellation response = PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID, new PaymentCancellation("0원 예약 취소", null), GUEST_ID));
+			RESERVATION_UID.toString(), new PaymentCancellation("0원 예약 취소", null), GUEST_ID));
 
 		assertThat(response.completedSynchronously()).isTrue();
 		assertThat(response.operationId()).isNull();
@@ -296,7 +296,7 @@ class PaymentCancellationCommandServiceTest {
 				reservation.getId());
 
 		assertThatThrownBy(() -> PaymentOperationResponseDto.Cancellation.from(service.requestCancellation(
-			RESERVATION_UID,
+			RESERVATION_UID.toString(),
 			new PaymentCancellation("0원 예약 취소", null),
 			GUEST_ID)))
 			.isInstanceOf(ReservationInventoryInvariantViolationException.class);

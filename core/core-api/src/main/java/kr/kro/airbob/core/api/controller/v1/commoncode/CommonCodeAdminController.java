@@ -18,7 +18,6 @@ import kr.kro.airbob.core.api.controller.v1.commoncode.request.CommonCodeGroupRe
 import kr.kro.airbob.core.api.controller.v1.commoncode.request.CommonCodeRequestDto;
 import kr.kro.airbob.core.api.controller.v1.commoncode.response.CommonCodeAdminResponseDto;
 import kr.kro.airbob.core.api.controller.v1.commoncode.response.CommonCodeGroupResponseDto;
-import kr.kro.airbob.core.api.input.PathFormat;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -57,7 +56,6 @@ public class CommonCodeAdminController {
 	@PatchMapping("/v1/admin/common-code-groups/{groupCode}")
 	public ApiResponse<CommonCodeGroupResponseDto> updateGroup(
 		@PathVariable
-		@PathFormat(PathFormat.Kind.COMMON_CODE_IDENTIFIER)
 		String groupCode,
 		@RequestBody
 		@Valid
@@ -72,7 +70,6 @@ public class CommonCodeAdminController {
 	@GetMapping("/v1/admin/common-codes/{group}")
 	public ApiResponse<List<CommonCodeAdminResponseDto>> getAll(
 		@PathVariable
-		@PathFormat(PathFormat.Kind.COMMON_CODE_IDENTIFIER)
 		String group) {
 		List<CommonCodeAdminResponseDto> codes = commonCodeAdminService.getAll(group.toUpperCase(Locale.ROOT)).stream()
 			.map(CommonCodeAdminResponseDto::from)
@@ -84,7 +81,6 @@ public class CommonCodeAdminController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<CommonCodeAdminResponseDto> create(
 		@PathVariable
-		@PathFormat(PathFormat.Kind.COMMON_CODE_IDENTIFIER)
 		String group,
 		@RequestBody
 		@Valid
@@ -98,10 +94,8 @@ public class CommonCodeAdminController {
 	@PatchMapping("/v1/admin/common-codes/{group}/{code}")
 	public ApiResponse<CommonCodeAdminResponseDto> update(
 		@PathVariable
-		@PathFormat(PathFormat.Kind.COMMON_CODE_IDENTIFIER)
 		String group,
 		@PathVariable
-		@PathFormat(PathFormat.Kind.COMMON_CODE_IDENTIFIER)
 		String code,
 		@RequestBody
 		@Valid

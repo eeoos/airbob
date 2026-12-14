@@ -1,7 +1,5 @@
 package kr.kro.airbob.core.api.controller.v1.reservation;
 
-import java.util.UUID;
-
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -68,7 +66,7 @@ public class ReservationCommandController {
 	@DeleteMapping("/v1/reservations/{reservationUid}/hold")
 	public ApiResponse<ReservationResponseDto.HoldRelease> releaseHold(
 		@PathVariable
-		UUID reservationUid,
+		String reservationUid,
 		@CurrentMemberId
 		Long memberId,
 		HttpServletResponse response) {
@@ -82,7 +80,7 @@ public class ReservationCommandController {
 	@PostMapping("/v1/reservations/{reservationUid}/payment-attempts")
 	public ApiResponse<ReservationResponseDto.PaymentAttemptReady> beginPaymentAttempt(
 		@PathVariable
-		UUID reservationUid,
+		String reservationUid,
 		@CurrentMemberId
 		Long memberId,
 		HttpServletResponse response) {
@@ -97,7 +95,7 @@ public class ReservationCommandController {
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	public ApiResponse<Void> cancelReservation(
 		@PathVariable
-		UUID reservationUid,
+		String reservationUid,
 		@Valid
 		@RequestBody
 		PaymentRequestDto.Cancel request,

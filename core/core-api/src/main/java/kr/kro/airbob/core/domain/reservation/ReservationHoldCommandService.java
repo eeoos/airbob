@@ -29,7 +29,7 @@ public class ReservationHoldCommandService {
 	private final Clock clock;
 
 	@Transactional
-	public ReservationHoldRelease releaseHold(UUID reservationUid, Long memberId) {
+	public ReservationHoldRelease releaseHold(String reservationUid, Long memberId) {
 		Reservation reservation = findGuestReservationForUpdate(reservationUid, memberId);
 		Instant serverTime = clock.instant();
 
@@ -53,7 +53,7 @@ public class ReservationHoldCommandService {
 
 	@Transactional
 	public ReservationPaymentAttempt beginPaymentAttempt(
-		UUID reservationUid,
+		String reservationUid,
 		Long memberId) {
 		Reservation reservation = findGuestReservationForUpdate(reservationUid, memberId);
 		validateAttemptIssuanceState(reservation);
@@ -75,8 +75,14 @@ public class ReservationHoldCommandService {
 			serverTime);
 	}
 
-	private Reservation findGuestReservationForUpdate(UUID reservationUid, Long memberId) {
-		return reservationReader.readGuestOwnedForUpdate(reservationUid, memberId);
+	private Reservation findGuestReservationForUpdate(String reservationUid, Long memberId) {
+		UUID parsedUid;
+		try {
+			parsedUid = UUID.fromString(reservationUid);
+		} catch (IllegalArgumentException | NullPointerException exception) {
+			throw new CoreException(ErrorType.RESERVATION_NOT_FOUND);
+		}
+		return reservationReader.readGuestOwnedForUpdate(parsedUid, memberId);
 	}
 
 	private void validateAttemptIssuanceState(Reservation reservation) {

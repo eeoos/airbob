@@ -299,8 +299,8 @@ public class Reservation extends BaseEntity {
 		return !this.expiresAt.isAfter(now);
 	}
 
-	public boolean matchesPaymentRequest(UUID orderId, long amount) {
-		return Objects.equals(this.reservationUid, orderId)
+	public boolean matchesPaymentRequest(String orderId, long amount) {
+		return Objects.equals(this.reservationUid.toString(), orderId)
 			&& Objects.equals(this.totalPrice, amount);
 	}
 
