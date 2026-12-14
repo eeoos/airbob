@@ -30,14 +30,14 @@ import scope
 MARKER = '<!-- airbob-claude-review -->'
 MODEL = 'claude-opus-5-5'
 EFFORT = 'xhigh'
-MAX_TOKENS = 64000  # includes thinking, which grows with EFFORT
+MAX_TOKENS = 128000  # MODEL's output limit; includes thinking, which grows with EFFORT
 # List prices of MODEL in USD per million tokens, used only for the cost line of the comment.
 PRICES = dict(input=4.0, output=20.0, cache_write=5.0, cache_read=0.2)
 AUDIENCE = 'https://api.anthropic.com'
 GUIDE = 'docs/development/code-review.md'
 # Size limits in characters, not tokens. The first two runs (PR #223) sent about 1.9 to 2 characters per
 # token for this mix of Korean and code, so REQUEST_LIMIT is about 400,000 tokens (about $1.60 of input at
-# PRICES) on top of at most MAX_TOKENS of output (about $1.28). Those figures assume that mix: text with more
+# PRICES) on top of at most MAX_TOKENS of output (about $2.56). Those figures assume that mix: text with more
 # tokens per character (emoji, rare symbols) costs more, and past MODEL's 1M-token context window the API
 # rejects the request or ends the output early, so the job fails without a comment.
 DIFF_LIMIT = 400_000     # a larger change is not reviewed

@@ -232,7 +232,7 @@ class ResponseTests(unittest.TestCase):
         request = calls[0]
         self.assertEqual((request['model'], request['fallbacks']), ('claude-opus-5-5', 'default'))
         self.assertEqual(request['output_config']['effort'], 'xhigh')
-        self.assertEqual(request['max_tokens'], 64000)
+        self.assertEqual(request['max_tokens'], 128000)
         self.assertEqual(request['output_config']['format']['schema']['required'], ['summary'])
         self.assertEqual(request['system'], '지시와 기준')
         self.assertEqual(request['messages'], [{'role': 'user', 'content': '변경 내용'}])

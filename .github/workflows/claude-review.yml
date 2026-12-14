@@ -40,8 +40,9 @@ jobs:
       && github.event.workflow_run.pull_requests[0].number
       && !github.event.workflow_run.pull_requests[1]
     runs-on: ubuntu-latest
-    # Measured runs took four to seven and a half minutes; xhigh on a request near the size limit can take longer.
-    timeout-minutes: 20
+    # Measured runs took four to seven and a half minutes; one that used all 64,000 output tokens took about ten
+    # (#313), so a run that uses all MAX_TOKENS (128,000) can take about twenty.
+    timeout-minutes: 40
     # id-token: write lets the script exchange this run's GitHub OIDC token for a short-lived Claude API
     # token (workload identity federation), so there is no API key secret.
     permissions:
