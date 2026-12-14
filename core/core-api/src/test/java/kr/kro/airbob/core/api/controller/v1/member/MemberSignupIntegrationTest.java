@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +39,7 @@ import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
+import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.domain.member.MemberRole;
@@ -82,7 +84,7 @@ class MemberSignupIntegrationTest {
 		historyRepository.deleteAllInBatch();
 		memberRepository.deleteAllInBatch();
 		mvc = MockMvcBuilders.standaloneSetup(new MemberController(memberService))
-			.setControllerAdvice(new ApiControllerAdvice())
+			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
 			.setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
 			.build();
 	}

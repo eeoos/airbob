@@ -15,6 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.server.PathContainer;
 import org.springframework.http.server.RequestPath;
 import org.springframework.stereotype.Component;
@@ -31,7 +32,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * /api/v1 핸들러 매핑에서 뽑은 경로별 지원 메서드와 핸들러별 입력 규칙
  * 지원 메서드는 요청 경로에 맞는 패턴 가운데 가장 구체적인 것(고정 이름이 변수보다 먼저)의 메서드
  * 그래서 고정 경로 이름(/members/wishlists/membership, /payments/confirm)에 변수 경로의 메서드를 보내도 405
- * 세션 필터(공개 경로의 405 판정)와 입력 관문이 함께 씀
+ * 세션 필터(공개 경로 판정과 그 경로의 405), 입력 관문, 예외 처리기(405의 Allow)가 함께 씀
  * 매핑은 모든 싱글턴을 만든 뒤 한 번 읽고, 규칙을 해석하지 못하면 앱 시작 실패
  */
 @Component
@@ -71,13 +72,11 @@ public class ApiRouteCatalog implements SmartInitializingSingleton {
 	 * 맞는 /api/v1 패턴이 없거나 경로를 해석하지 못하면 빈 집합
 	 */
 	public Set<String> findAllowedMethods(HttpServletRequest request) {
-		PathContainer path;
-		try {
-			path = RequestPath.parse(request.getRequestURI(), request.getContextPath()).pathWithinApplication();
-		} catch (IllegalArgumentException exception) {
+		Optional<PathContainer> path = parsePath(request);
+		if (path.isEmpty()) {
 			return Set.of();
 		}
-		List<Route> matched = routes.list().stream().filter(route -> route.pattern().matches(path)).toList();
+		List<Route> matched = routes.list().stream().filter(route -> route.pattern().matches(path.get())).toList();
 		if (matched.isEmpty()) {
 			return Set.of();
 		}
@@ -94,11 +93,41 @@ public class ApiRouteCatalog implements SmartInitializingSingleton {
 
 	/**
 	 * 요청 경로에 맞는 /api/v1 매핑이 있는데 그 메서드는 지원하지 않음
-	 * OPTIONS는 Spring이 Allow로 답하고 CORS 사전 요청은 CORS 필터가 답하므로 제외
+	 * CORS 사전 요청이 아닌 OPTIONS도 지원하지 않는 메서드(사전 요청은 MVC 앞의 CORS 필터가 답함)
 	 */
 	public boolean isUnsupportedMethod(HttpServletRequest request) {
 		Set<String> allowed = findAllowedMethods(request);
 		return !allowed.isEmpty() && !isAllowed(request.getMethod(), allowed);
+	}
+
+	/**
+	 * 405 응답의 Allow 헤더 메서드
+	 * 가장 구체적인 패턴의 메서드에 GET이 있으면 HEAD를 더하고 OPTIONS는 넣지 않음(RequestMethod 순서)
+	 * 맞는 /api/v1 패턴이 없으면 빈 집합
+	 */
+	public Set<HttpMethod> findAllowHeaderMethods(HttpServletRequest request) {
+		Set<String> allowed = findAllowedMethods(request);
+		Set<HttpMethod> methods = new LinkedHashSet<>();
+		for (RequestMethod method : RequestMethod.values()) {
+			boolean head = method == RequestMethod.HEAD && allowed.contains(RequestMethod.GET.name());
+			if (method != RequestMethod.OPTIONS && (allowed.contains(method.name()) || head)) {
+				methods.add(method.asHttpMethod());
+			}
+		}
+		return methods;
+	}
+
+	/**
+	 * MVC 매핑과 같은 해석의 문맥 경로를 뺀 요청 경로(조각마다 디코딩, ; 매개변수 분리)
+	 * 해석하지 못하면 빈 값
+	 */
+	public static Optional<PathContainer> parsePath(HttpServletRequest request) {
+		try {
+			return Optional.of(
+				RequestPath.parse(request.getRequestURI(), request.getContextPath()).pathWithinApplication());
+		} catch (IllegalArgumentException exception) {
+			return Optional.empty();
+		}
 	}
 
 	Optional<HandlerInputs> findInputs(HandlerMethod handler) {
@@ -108,8 +137,7 @@ public class ApiRouteCatalog implements SmartInitializingSingleton {
 	// HEAD는 GET 핸들러가 처리
 	static boolean isAllowed(String method, Set<String> allowed) {
 		return allowed.contains(method)
-			|| (RequestMethod.HEAD.name().equals(method) && allowed.contains(RequestMethod.GET.name()))
-			|| RequestMethod.OPTIONS.name().equals(method);
+			|| (RequestMethod.HEAD.name().equals(method) && allowed.contains(RequestMethod.GET.name()));
 	}
 
 	private record Route(PathPattern pattern, Set<RequestMethod> methods) {

@@ -65,6 +65,7 @@ import kr.kro.airbob.core.api.controller.v1.payment.PaymentController;
 import kr.kro.airbob.core.api.controller.v1.payment.PaymentOperationController;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
+import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
@@ -215,7 +216,7 @@ class PaymentOperationFlowIntegrationTest {
 		PaymentController paymentController = new PaymentController(commandService, null);
 		PaymentOperationController operationController = new PaymentOperationController(queryService);
 		mockMvc = MockMvcBuilders.standaloneSetup(paymentController, operationController)
-			.setControllerAdvice(new ApiControllerAdvice())
+			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
 			.build();

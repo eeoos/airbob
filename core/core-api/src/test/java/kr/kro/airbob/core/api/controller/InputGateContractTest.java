@@ -1,20 +1,26 @@
 package kr.kro.airbob.core.api.controller;
 
+import static java.util.function.Predicate.isEqual;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mockingDetails;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -22,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.DefaultParameterNameDiscoverer;
@@ -48,6 +55,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 import tools.jackson.databind.JsonNode;
@@ -136,10 +144,12 @@ class InputGateContractTest extends ControllerDocsTest {
 	@TestFactory
 	@DisplayName("고정 경로 조각에 ; 매개변수를 붙여도 400(C004)이고 어느 매개변수인지 알 수 없어 error.data는 null이다")
 	Stream<DynamicTest> rejectsMatrixParametersInLiteralSegments() {
-		return Stream.of("/api/v1/accommodations;x=1/1", "/api/v1;x=1/members/wishlists")
+		return Stream.of("/api/v1/accommodations;x=1/1", "/api/v1;x=1/members/wishlists", SEARCH + ";x=1")
 			.map(path -> dynamicTest("고정 조각 ; " + path, () -> {
-				MockHttpServletResponse response = perform(
-					MockMvcRequestBuilders.request(HttpMethod.GET, URI.create(path)).cookie(SESSION));
+				// 공개 검색은 세션 없이 보내 세션 필터도 ; 매개변수를 뗀 경로로 공개 판정하는지 확인
+				AbstractMockHttpServletRequestBuilder<?> request = MockMvcRequestBuilders.request(HttpMethod.GET,
+					URI.create(path));
+				MockHttpServletResponse response = perform(path.startsWith(SEARCH) ? request : request.cookie(SESSION));
 				expectError(response, ErrorType.INVALID_TYPE_VALUE);
 				assertThat(readBody(response).at("/error/data").isNull()).isTrue();
 				expectNoServiceCall();
@@ -147,7 +157,7 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	@TestFactory
-	@DisplayName("관문을 지나는 경계 값(앞자리 0, 64비트 최댓값, 대문자 UUID, 소문자 공통 코드, 50자 코드, 200자 결제 키)은 형식 오류가 아니다")
+	@DisplayName("관문을 지나는 경계 경로 값(앞자리 0, 64비트 최댓값, 대문자 UUID, 소문자 공통 코드, 50자 코드, 200자 결제 키)은 읽은 값으로 서비스에 넘어간다")
 	Stream<DynamicTest> passesBoundaryPathValues() {
 		Map<PathKind, List<String>> accepted = Map.of(
 			PathKind.ID, List.of("0101", "9223372036854775807"),
@@ -159,7 +169,57 @@ class InputGateContractTest extends ControllerDocsTest {
 			.flatMap(api -> api.pathVariables().entrySet().stream()
 				.flatMap(variable -> accepted.get(variable.getValue()).stream().map(value -> dynamicTest(
 					"경계 통과 " + api.operation() + " " + variable.getKey() + "=" + value,
-					() -> expectPassed(api.request(Map.of(variable.getKey(), value), ""), variable.getKey())))));
+					() -> expectPassed(api.request(Map.of(variable.getKey(), value), ""),
+						isEqual(readPathValue(variable.getValue(), value)))))));
+	}
+
+	@TestFactory
+	@DisplayName("관문을 지나는 경계 쿼리 값(앞자리 0, 64비트 최댓값, 정의된 enum 이름)은 읽은 값으로 서비스에 넘어간다")
+	Stream<DynamicTest> passesBoundaryQueryValues() {
+		return findApis().stream()
+			.filter(api -> !api.pattern().equals(SEARCH))
+			.flatMap(api -> api.queryParameters().values().stream()
+				.flatMap(parameter -> acceptedQueryValues(parameter).entrySet().stream().map(accepted -> dynamicTest(
+					"쿼리 경계 통과 " + api.operation() + " " + parameter.name() + "=" + accepted.getKey(),
+					() -> expectPassed(api.request(Map.of(), api.query(parameter.name(), accepted.getKey())),
+						accepted.getValue())))));
+	}
+
+	@TestFactory
+	@DisplayName("이름이 빈 쿼리 조각(=x)은 쿼리 문자열을 읽지 못한 것과 같은 400(C004)이고 error.data는 null이다")
+	Stream<DynamicTest> rejectsQueryPiecesWithoutName() {
+		return findApis().stream()
+			.filter(api -> !api.pattern().equals(SEARCH))
+			.map(api -> dynamicTest("이름 없는 쿼리 " + api.operation(), () -> {
+				MockHttpServletResponse response = perform(api.request(Map.of(), "x2=1&=x"));
+				expectError(response, ErrorType.INVALID_TYPE_VALUE);
+				assertThat(readBody(response).at("/error/data").isNull()).isTrue();
+				expectNoServiceCall();
+			}));
+	}
+
+	@TestFactory
+	@DisplayName("세션 없는 요청은 경로 표기(; 매개변수, 퍼센트 인코딩)와 관계없이 공개 API만 통과하고 나머지는 401(M004)이다")
+	Stream<DynamicTest> keepsPublicJudgementAcrossPathNotations() {
+		Set<String> publicOperations = Set.of("POST /api/v1/auth/login", "POST /api/v1/members",
+			"GET /api/v1/accommodations/{accommodationId}", "GET /api/v1/accommodations/{accommodationId}/availability",
+			"GET /api/v1/accommodations/{accommodationId}/reviews", "GET " + SEARCH,
+			"GET /api/v1/common-codes/{group}");
+		return findApis().stream()
+			.flatMap(api -> Stream.of("", ";x=1", "%").map(notation -> dynamicTest(
+				"비로그인 " + api.operation() + " " + (notation.isEmpty() ? "그대로" : notation), () -> {
+					String path = api.path(notation);
+					// 공개 API가 서비스까지 가면 목이 값을 돌려주지 않아 500이 되므로 업무 오류(404 R000)로 끝나게 함
+					stubGuardedServicesToFail();
+					MockHttpServletResponse response = perform(
+						MockMvcRequestBuilders.request(api.method(), URI.create(path)));
+					if (publicOperations.contains(api.operation())) {
+						assertThat(response.getStatus()).as(path).isNotEqualTo(401).isLessThan(500);
+					} else {
+						expectError(response, ErrorType.UNAUTHORIZED_ACCESS, path);
+						expectNoServiceCall();
+					}
+				})));
 	}
 
 	@TestFactory
@@ -240,13 +300,22 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	@TestFactory
-	@DisplayName("고정 경로 이름에 지원하지 않는 메서드는 변수 경로로 해석하지 않고 405(C002)와 Allow 헤더다")
+	@DisplayName("고정 경로 이름에 지원하지 않는 메서드(사전 요청이 아닌 OPTIONS 포함)는 변수 경로로 해석하지 않고 405(C002)와 그 고정 경로의 Allow다")
 	Stream<DynamicTest> rejectsUnsupportedMethodsOnFixedPathNames() {
+		String membership = "/api/v1/members/wishlists/membership";
+		String confirm = "/api/v1/payments/confirm";
 		return Stream.of(
-			new MethodCase(HttpMethod.PATCH, "/api/v1/members/wishlists/membership", "GET"),
-			new MethodCase(HttpMethod.DELETE, "/api/v1/members/wishlists/membership", "GET"),
-			new MethodCase(HttpMethod.GET, "/api/v1/payments/confirm", "POST"),
-			new MethodCase(HttpMethod.HEAD, "/api/v1/payments/confirm", "POST"))
+			new MethodCase(HttpMethod.PATCH, membership, Set.of("GET", "HEAD")),
+			new MethodCase(HttpMethod.DELETE, membership, Set.of("GET", "HEAD")),
+			new MethodCase(HttpMethod.POST, membership, Set.of("GET", "HEAD")),
+			new MethodCase(HttpMethod.PUT, membership, Set.of("GET", "HEAD")),
+			new MethodCase(HttpMethod.OPTIONS, membership, Set.of("GET", "HEAD")),
+			new MethodCase(HttpMethod.GET, confirm, Set.of("POST")),
+			new MethodCase(HttpMethod.HEAD, confirm, Set.of("POST")),
+			new MethodCase(HttpMethod.PUT, confirm, Set.of("POST")),
+			new MethodCase(HttpMethod.OPTIONS, confirm, Set.of("POST")),
+			new MethodCase(HttpMethod.OPTIONS, "/api/v1/members/wishlists", Set.of("GET", "HEAD", "POST")),
+			new MethodCase(HttpMethod.PUT, "/api/v1/members/wishlists/1", Set.of("PATCH", "DELETE")))
 			.map(target -> dynamicTest("고정 경로 405 " + target.method() + " " + target.path(), () -> {
 				MockHttpServletResponse response = perform(MockMvcRequestBuilders.request(target.method(),
 					URI.create(target.path())).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"));
@@ -254,41 +323,51 @@ class InputGateContractTest extends ControllerDocsTest {
 				if (target.method() != HttpMethod.HEAD) {
 					assertThat(readBody(response).at("/error/code").asString()).isEqualTo("C002");
 				}
-				assertThat(response.getHeader("Allow")).contains(target.allowed());
-				assertThat(response.getHeader("Allow")).doesNotContain(target.method().name());
+				assertThat(readAllow(response)).isEqualTo(target.allowed());
 				expectNoServiceCall();
 			}));
 	}
 
 	@TestFactory
-	@DisplayName("공개 경로에 세션 없이 지원하지 않는 메서드를 보내면 401이 아니라 405(C002)와 Allow 헤더다")
+	@DisplayName("공개 경로에 세션 없이 지원하지 않는 메서드(사전 요청이 아닌 OPTIONS, 표기를 바꾼 경로 포함)를 보내면 401이 아니라 405(C002)와 그 경로의 Allow다")
 	Stream<DynamicTest> answersUnsupportedMethodsOnPublicPathsWithoutSession() {
+		Set<String> detail = Set.of("GET", "HEAD", "PATCH", "DELETE");
+		Set<String> reviews = Set.of("GET", "HEAD", "POST");
+		Set<String> readOnly = Set.of("GET", "HEAD");
 		return Stream.of(
-			new MethodCase(HttpMethod.PUT, "/api/v1/accommodations/1", "GET"),
-			new MethodCase(HttpMethod.PUT, "/api/v1/accommodations/1/availability", "GET"),
-			new MethodCase(HttpMethod.POST, "/api/v1/accommodations/1/availability", "GET"),
-			new MethodCase(HttpMethod.PUT, "/api/v1/accommodations/1/reviews", "GET"),
-			new MethodCase(HttpMethod.DELETE, "/api/v1/accommodations/1/reviews", "GET"),
-			new MethodCase(HttpMethod.PUT, SEARCH, "GET"),
-			new MethodCase(HttpMethod.POST, SEARCH, "GET"),
-			new MethodCase(HttpMethod.PUT, "/api/v1/common-codes/AMENITY_TYPE", "GET"),
-			new MethodCase(HttpMethod.POST, "/api/v1/common-codes/AMENITY_TYPE", "GET"))
+			new MethodCase(HttpMethod.PUT, "/api/v1/accommodations/1", detail),
+			new MethodCase(HttpMethod.OPTIONS, "/api/v1/accommodations/1", detail),
+			new MethodCase(HttpMethod.PUT, "/api/v1/accommodations/1/availability", readOnly),
+			new MethodCase(HttpMethod.POST, "/api/v1/accommodations/1/availability", readOnly),
+			new MethodCase(HttpMethod.OPTIONS, "/api/v1/accommodations/1/availability", readOnly),
+			new MethodCase(HttpMethod.PUT, "/api/v1/accommodations/1/reviews", reviews),
+			new MethodCase(HttpMethod.DELETE, "/api/v1/accommodations/1/reviews", reviews),
+			new MethodCase(HttpMethod.OPTIONS, "/api/v1/accommodations/1/reviews", reviews),
+			new MethodCase(HttpMethod.PUT, SEARCH, readOnly),
+			new MethodCase(HttpMethod.POST, SEARCH, readOnly),
+			new MethodCase(HttpMethod.OPTIONS, SEARCH, readOnly),
+			new MethodCase(HttpMethod.PUT, "/api/v1/%73earch/accommodations", readOnly),
+			new MethodCase(HttpMethod.PUT, "/api/v1/common-codes/AMENITY_TYPE", readOnly),
+			new MethodCase(HttpMethod.POST, "/api/v1/common-codes/AMENITY_TYPE", readOnly),
+			new MethodCase(HttpMethod.OPTIONS, "/api/v1/common-codes/AMENITY_TYPE", readOnly))
 			.map(target -> dynamicTest("공개 경로 405 " + target.method() + " " + target.path(), () -> {
 				MockHttpServletResponse response = perform(
 					MockMvcRequestBuilders.request(target.method(), URI.create(target.path())));
 				expectError(response, ErrorType.METHOD_NOT_ALLOWED);
-				assertThat(response.getHeader("Allow")).contains(target.allowed());
+				assertThat(readAllow(response)).isEqualTo(target.allowed());
 				expectNoServiceCall();
 			}));
 	}
 
 	@TestFactory
-	@DisplayName("공개 경로라도 같은 경로의 로그인 필수 메서드는 세션 없으면 405가 아니라 401(M004)이다")
+	@DisplayName("공개 경로라도 같은 경로의 로그인 필수 메서드와 로그인 필수 경로의 OPTIONS는 세션 없으면 405가 아니라 401(M004)이다")
 	Stream<DynamicTest> keepsSignInRequiredMethodsOnPublicPaths() {
 		return Stream.of(
-			new MethodCase(HttpMethod.PATCH, "/api/v1/accommodations/1", ""),
-			new MethodCase(HttpMethod.DELETE, "/api/v1/accommodations/1", ""),
-			new MethodCase(HttpMethod.POST, "/api/v1/accommodations/1/reviews", ""))
+			new MethodCase(HttpMethod.PATCH, "/api/v1/accommodations/1", Set.of()),
+			new MethodCase(HttpMethod.DELETE, "/api/v1/accommodations/1", Set.of()),
+			new MethodCase(HttpMethod.POST, "/api/v1/accommodations/1/reviews", Set.of()),
+			new MethodCase(HttpMethod.OPTIONS, "/api/v1/members/wishlists", Set.of()),
+			new MethodCase(HttpMethod.OPTIONS, "/api/v1/payments/confirm", Set.of()))
 			.map(target -> dynamicTest("공개 경로 401 " + target.method() + " " + target.path(), () -> {
 				MockHttpServletResponse response = perform(MockMvcRequestBuilders.request(target.method(),
 					URI.create(target.path())).contentType(MediaType.APPLICATION_JSON).content("{}"));
@@ -395,17 +474,84 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	/**
-	 * 관문을 지난 요청은 그 이름의 형식 오류(C001·C004)가 아니고 서비스까지 감
+	 * 관문을 지난 요청이 읽은 값을 서비스에 넘기는지 확인
+	 * 서비스 목의 모든 메서드가 업무 오류(404 R000)를 던지게 해, 응답이 그 오류이고 5xx가 아니며
+	 * 서비스가 받은 인자 중 하나가 기대한 값인지 봄
 	 */
-	private void expectPassed(AbstractMockHttpServletRequestBuilder<?> request, String field) throws Exception {
+	private void expectPassed(AbstractMockHttpServletRequestBuilder<?> request, Predicate<Object> expected)
+		throws Exception {
+		stubGuardedServicesToFail();
 		MockHttpServletResponse response = perform(request);
 		String description = describe(request) + " " + response.getContentAsString();
-		if (response.getStatus() == 400) {
-			JsonNode body = readBody(response);
-			assertThat(body.at("/error/code").asString()).as(description).isNotIn("C001", "C004");
+		expectError(response, ErrorType.RESOURCE_NOT_FOUND, description);
+		List<Object> arguments = Stream.of(guardedServices())
+			.flatMap(service -> mockingDetails(service).getInvocations().stream())
+			.flatMap(invocation -> Arrays.stream(invocation.getArguments()))
+			.toList();
+		assertThat(arguments).as(description).anyMatch(expected);
+	}
+
+	/**
+	 * 서비스 목의 모든 공개 메서드가 인자와 관계없이 업무 오류(404 R000)를 던지게 함
+	 * 목이 값을 돌려주지 않아 컨트롤러가 응답을 만들다 실패하는 대신 의도한 업무 오류로 끝나게 하려는 것
+	 */
+	private void stubGuardedServicesToFail() throws ReflectiveOperationException {
+		for (Object service : guardedServices()) {
+			for (Method method : service.getClass().getMethods()) {
+				if (method.getDeclaringClass() == Object.class || Modifier.isStatic(method.getModifiers())
+					|| method.isBridge() || method.isSynthetic()) {
+					continue;
+				}
+				Object stubbing = willThrow(new CoreException(ErrorType.RESOURCE_NOT_FOUND)).given(service);
+				Object[] matchers = Arrays.stream(method.getParameterTypes())
+					.map(type -> type.isPrimitive() ? ArgumentMatchers.any(type) : ArgumentMatchers.any())
+					.toArray();
+				method.invoke(stubbing, matchers);
+			}
 		}
-		assertThat(Stream.of(guardedServices()).anyMatch(service -> !mockingDetails(service).getInvocations()
-			.isEmpty())).as(description).isTrue();
+	}
+
+	/**
+	 * 경로 값을 컨트롤러가 서비스에 넘길 값으로 읽음(숫자 ID는 Long, UUID, 공통 코드는 대문자)
+	 */
+	private static Object readPathValue(PathKind kind, String value) {
+		return switch (kind) {
+			case ID -> Long.parseLong(value);
+			case UUID -> java.util.UUID.fromString(value);
+			case COMMON_CODE -> value.toUpperCase(Locale.ROOT);
+			case PAYMENT_KEY -> value;
+		};
+	}
+
+	/**
+	 * 쿼리 매개변수의 경계 값과 서비스가 받을 값의 판정
+	 * 커서 size는 커서 요청 객체의 size(), 그 밖은 같은 값
+	 */
+	private static Map<String, Predicate<Object>> acceptedQueryValues(QueryParameter parameter) {
+		return switch (parameter.kind()) {
+			case ID -> Map.of("0101", isEqual(101L), "9223372036854775807", isEqual(Long.MAX_VALUE));
+			case INTEGER -> parameter.name().equals("size")
+				? Map.of("007", argument -> hasSize(argument, 7))
+				: Map.of("0050", isEqual(50));
+			case ENUM -> Arrays.stream(parameter.enumType().getEnumConstants())
+				.collect(Collectors.toMap(constant -> ((Enum<?>)constant).name(), Predicate::isEqual));
+			case TEXT -> Map.of();
+		};
+	}
+
+	private static boolean hasSize(Object argument, int size) {
+		try {
+			return argument != null
+				&& Integer.valueOf(size).equals(argument.getClass().getMethod("size").invoke(argument));
+		} catch (ReflectiveOperationException exception) {
+			return false;
+		}
+	}
+
+	private static Set<String> readAllow(MockHttpServletResponse response) {
+		String allow = response.getHeader("Allow");
+		return allow == null ? Set.of()
+			: Arrays.stream(allow.split(",")).map(String::trim).collect(Collectors.toSet());
 	}
 
 	private MockHttpServletResponse perform(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
@@ -505,10 +651,10 @@ class InputGateContractTest extends ControllerDocsTest {
 		TEXT
 	}
 
-	private record QueryParameter(String name, QueryKind kind, String validValue) {
+	private record QueryParameter(String name, QueryKind kind, String validValue, Class<?> enumType) {
 	}
 
-	private record MethodCase(HttpMethod method, String path, String allowed) {
+	private record MethodCase(HttpMethod method, String path, Set<String> allowed) {
 	}
 
 	private record OrderCase(String label, HttpMethod method, String path, MediaType contentType, String body,
@@ -541,7 +687,7 @@ class InputGateContractTest extends ControllerDocsTest {
 					queryParameters.put(name, classifyQuery(name, parameter.getParameterType()));
 				} else if (cursor != null) {
 					queryParameters.put(cursor.sizeParam(),
-						new QueryParameter(cursor.sizeParam(), QueryKind.INTEGER, "10"));
+						new QueryParameter(cursor.sizeParam(), QueryKind.INTEGER, "10", null));
 				} else if (header != null && header.required()) {
 					headers.add(nameOf(header.name(), parameter));
 				} else if (parameter.hasParameterAnnotation(RequestBody.class)) {
@@ -554,19 +700,46 @@ class InputGateContractTest extends ControllerDocsTest {
 
 		private static QueryParameter classifyQuery(String name, Class<?> type) {
 			if (type == Long.class || type == long.class) {
-				return new QueryParameter(name, QueryKind.ID, "1");
+				return new QueryParameter(name, QueryKind.ID, "1", null);
 			}
 			if (type == Integer.class || type == int.class) {
-				return new QueryParameter(name, QueryKind.INTEGER, "10");
+				return new QueryParameter(name, QueryKind.INTEGER, "10", null);
 			}
 			if (type.isEnum()) {
-				return new QueryParameter(name, QueryKind.ENUM, ((Enum<?>)type.getEnumConstants()[0]).name());
+				return new QueryParameter(name, QueryKind.ENUM, ((Enum<?>)type.getEnumConstants()[0]).name(), type);
 			}
-			return new QueryParameter(name, QueryKind.TEXT, "x");
+			return new QueryParameter(name, QueryKind.TEXT, "x", null);
 		}
 
 		private static String nameOf(String declared, MethodParameter parameter) {
 			return declared.isEmpty() ? parameter.getParameterName() : declared;
+		}
+
+		/**
+		 * 경로 변수를 형식에 맞는 값으로 채운 경로를 표기만 바꿈
+		 * ;x=1은 v1 조각에 매개변수를 붙이고, %는 v1 다음 고정 조각의 첫 글자를 퍼센트 인코딩
+		 */
+		String path(String notation) {
+			String filled = request(Map.of(), "").buildRequest(new MockServletContext()).getRequestURI();
+			if (notation.equals(";x=1")) {
+				return filled.replaceFirst("^/api/v1/", "/api/v1;x=1/");
+			}
+			if (notation.equals("%")) {
+				String rest = filled.substring("/api/v1/".length());
+				return "/api/v1/%" + Integer.toHexString(rest.charAt(0)).toUpperCase(Locale.ROOT) + rest.substring(1);
+			}
+			return filled;
+		}
+
+		/**
+		 * 등록된 쿼리를 모두 형식에 맞는 값으로 채우고 이름 하나만 주어진 값으로 바꾼 쿼리 문자열
+		 * 필수 쿼리 누락으로 관문 뒤에서 먼저 거절되지 않게 하려는 것
+		 */
+		String query(String name, String value) {
+			return queryParameters.values().stream()
+				.map(parameter -> parameter.name() + "=" + (parameter.name().equals(name) ? value
+					: parameter.validValue()))
+				.collect(Collectors.joining("&"));
 		}
 
 		/**

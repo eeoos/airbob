@@ -191,6 +191,40 @@ class SessionAuthFilterPublicPathTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {"GET:/api/v1/search/accommodations;x=1", "GET:/api/v1/%73earch/accommodations",
+		"HEAD:/api/v1/accommodations/42;x=1/reviews", "GET:/api/v1/common-codes/%41MENITY",
+		"POST:/api/v1/auth/login;x=1", "POST:/api/v1/%6Dembers"})
+	@DisplayName("공개 경로는 MVC처럼 퍼센트 인코딩을 풀고 ; 매개변수를 뗀 경로로 판정해 세션 없이 필터 체인에 넘긴다")
+	void passesAnonymousPublicPathsWrittenDifferently(String target) throws Exception {
+		SessionAuthFilter filter = createFilter();
+		String[] parts = target.split(":", 2);
+		MockHttpServletRequest request = new MockHttpServletRequest(parts[0], parts[1]);
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+		assertThat(chain.getRequest()).isSameAs(request);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"GET:/api/v1/members;x=1/me/coupons", "GET:/api/v1/members/", "GET:/api/v1/auth/login/x",
+		"GET:/api/v1/accommodations/42/reviews/1", "GET:/api/v1/search/accommodations/1",
+		"GET:/api/v1/common-codes/AMENITY/WIFI", "GET:/api/v1/accommodations", "GET:/api/v1/accommodations/",
+		"GET:/api/v1/admin/common-codes/AMENITY", "GET:/api/v1/%2561ccommodations/42"})
+	@DisplayName("공개 경로 패턴과 조각 수·고정 이름이 다른 경로는 표기와 관계없이 세션 없으면 401(M004)이다")
+	void rejectsAnonymousPathsOutsidePublicPatterns(String target) throws Exception {
+		SessionAuthFilter filter = createFilter();
+		String[] parts = target.split(":", 2);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(new MockHttpServletRequest(parts[0], parts[1]), response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertThat(response.getStatus()).isEqualTo(401);
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = {"HEAD:/api/v1/auth/me", "GET:/api/v1/members/wishlists/1", "PUT:/api/v1/members/wishlists"})
 	@DisplayName("로그인이 필요한 경로는 메서드를 지원하는지와 관계없이 익명 요청을 401(M004)로 먼저 거절한다")
 	void rejectsAnonymousRequestOnProtectedPathBeforeMethodCheck(String target) throws Exception {
@@ -209,8 +243,10 @@ class SessionAuthFilterPublicPathTest {
 	@ParameterizedTest
 	@ValueSource(strings = {"PUT:/api/v1/accommodations/42", "POST:/api/v1/accommodations/42/availability",
 		"PUT:/api/v1/accommodations/42/reviews", "POST:/api/v1/search/accommodations",
-		"POST:/api/v1/common-codes/AMENITY"})
-	@DisplayName("공개 GET 경로에 지원하지 않는 메서드는 세션 없이도 필터 체인에 넘겨 MVC가 405로 답하게 한다")
+		"POST:/api/v1/common-codes/AMENITY", "OPTIONS:/api/v1/accommodations/42",
+		"OPTIONS:/api/v1/search/accommodations", "PUT:/api/v1/%73earch/accommodations",
+		"PUT:/api/v1/search;x=1/accommodations"})
+	@DisplayName("공개 GET 경로에 지원하지 않는 메서드(사전 요청이 아닌 OPTIONS, 표기를 바꾼 경로 포함)는 세션 없이도 필터 체인에 넘겨 MVC가 405로 답하게 한다")
 	void passesAnonymousUnsupportedMethodOnPublicPath(String target) throws Exception {
 		SessionAuthFilter filter = createFilter();
 		String[] parts = target.split(":", 2);
@@ -224,8 +260,9 @@ class SessionAuthFilterPublicPathTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"PATCH:/api/v1/accommodations/42", "DELETE:/api/v1/accommodations/42",
-		"POST:/api/v1/accommodations/42/reviews", "OPTIONS:/api/v1/accommodations/42"})
-	@DisplayName("공개 GET 경로라도 같은 경로가 지원하는 로그인 필수 메서드는 세션 없으면 401(M004)이다")
+		"POST:/api/v1/accommodations/42/reviews", "DELETE:/api/v1/%61ccommodations/42",
+		"POST:/api/v1/accommodations;x=1/42/reviews", "PATCH:/api/v1/accommodations/42;x=1"})
+	@DisplayName("공개 GET 경로라도 같은 경로가 지원하는 로그인 필수 메서드는 표기를 바꿔도 세션 없으면 401(M004)이다")
 	void rejectsAnonymousSupportedMethodOnPublicPath(String target) throws Exception {
 		SessionAuthFilter filter = createFilter();
 		String[] parts = target.split(":", 2);
