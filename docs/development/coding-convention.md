@@ -70,7 +70,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 | 시점 | 장치 | 동작 |
 |---|---|---|
 | Claude Code가 Java 파일을 편집한 직후 | `.claude/hooks/compile-on-edit.sh` | 그 파일만 `spotlessApply`로 포매팅한 뒤 소스셋을 컴파일한다. 이 모드는 와일드카드 import 같은 lint를 검사하지 않는다 |
-| Claude Code가 응답을 마치기 전 | `.claude/hooks/test-before-stop.sh` | 바뀐 모듈의 `spotlessCheck`를 테스트와 함께 실행한다. 포매팅 설정(루트 `build.gradle`, `gradle/libs.versions.toml`, `config/formatter/`)이 바뀌면 모든 모듈을 검사한다 |
+| Claude Code가 응답을 마치기 전 | `.claude/hooks/test-before-stop.sh` | 편집 도구로 파일을 고친 세션에서 바뀐 모듈의 `spotlessCheck`를 테스트와 함께 실행한다. 포매팅 설정(루트 `build.gradle`, `gradle/libs.versions.toml`, `config/formatter/`)이 바뀌면 모든 모듈을 검사한다. 실행 조건은 [Claude Code·Codex 설정 위치](agent-settings.md#worktree에서)에 있다 |
 | PR CI | `ci.yml`의 app 잡(`./gradlew build`) | `spotlessCheck`가 실패하면 필수 검사 `CI result`가 실패한다 |
 
 ### 사람이 편집할 때
@@ -120,7 +120,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
   - JodaTime 금지: 의존성이 없다.
   - 옛 날짜·시간 클래스 금지: JDBC에 값을 넘기는 `java.sql.Timestamp`·`Date` 사용이 정당하다.
   - 사용 중단 API 금지: 라이브러리 클래스를 가져오지 않아 JDK API의 사용 중단 표시를 볼 수 없다.
-- **실행.** `./gradlew :core:core-api:test --tests 'kr.kro.airbob.architecture*'`로 몇 초 안에 끝난다. Stop 훅은 core-api의 main이나 test, 클라이언트 모듈이나 `tests/*` 모듈의 main 코드가 바뀌면 이 테스트를 실행한다.
+- **실행.** `./gradlew :core:core-api:test --tests 'kr.kro.airbob.architecture*'`로 몇 초 안에 끝난다. Stop 훅은 편집 도구로 파일을 고친 세션에서 core-api의 main이나 test, 클라이언트 모듈이나 `tests/*` 모듈의 main 코드가 바뀌면 이 테스트를 실행한다.
 
 ## 이름
 

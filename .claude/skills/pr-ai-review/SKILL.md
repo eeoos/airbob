@@ -21,7 +21,7 @@ description: AI 코드 리뷰 절차. 코드가 바뀐 PR을 push하기 전에 C
 
    ```
    mkdir -p build/review
-   codex exec -s read-only --ephemeral -o build/review/codex-<head 8자리>.md "<지시문>" < /dev/null
+   codex exec -c default_permissions="airbob-readonly" --ephemeral -o build/review/codex-<head 8자리>.md "<지시문>" < /dev/null
    ```
 
    지시문:
@@ -30,6 +30,7 @@ description: AI 코드 리뷰 절차. 코드가 바뀐 PR을 push하기 전에 C
    - 변경 의도에는 무엇을 왜 바꿨는지 사실만 적는다. 작성자의 판단은 Codex가 덜 의심하고 따라가기 쉬워, 리뷰 범위를 좁히거나 결론을 미리 정하게 된다.
      - "동작 변경은 ~뿐이다", "~는 안전하다" 같은 단정은 쓰지 않는다. 확인이 필요하면 "~인지 확인하라"로 맡긴다.
      - 사용자 결정이나 선호는 쓰지 않는다. Codex가 저장소에서 확인할 수 없는 근거다. 이전 결정과 부딪히는 지적도 A.3의 기준으로 판정한다.
+   - `-c default_permissions="airbob-readonly"`는 `.codex/config.toml`에 정의한 읽기 전용 프로필이다(사용자 결정, 2026-12-14). 쓰기와 로컬 명령의 네트워크를 막고(웹 검색은 막지 않는다), 작업 폴더 밖의 것까지 `.env`·`.env.*` 파일과 `secrets/`, `~/.ssh`, `~/.aws` 읽기를 막는다. `-s read-only`는 쓰지 않는다. `-s`를 주면 Codex가 프로필을 무시해 `.env`가 읽힌다.
    - `codex exec review --commit`은 지시문과 함께 쓸 수 없다. 그래서 일반 `exec`를 쓴다.
    - `< /dev/null`로 입력을 닫는다. 백그라운드에서 입력이 열려 있으면 `Reading additional input from stdin...`에서 멈춘다.
    - 모델과 추론 수준은 `~/.codex/config.toml`을 따른다. 기록할 때 실제 값을 적는다.

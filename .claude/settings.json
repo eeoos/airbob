@@ -3,7 +3,12 @@
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
-      "Read(./secrets/**)"
+      "Read(./secrets/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)"
+    ],
+    "ask": [
+      "Edit(.codex/**)"
     ]
   },
   "hooks": {
@@ -35,7 +40,8 @@
     "enabled": true,
     "filesystem": {
       "allowWrite": ["/tmp", "/private/tmp"],
-      "denyRead": ["~/.ssh", "~/.aws"]
+      "denyRead": ["~/.ssh", "~/.aws"],
+      "denyWrite": [".codex", ".claude/worktrees/*/.codex"]
     },
     "network": {
       "allowLocalBinding": true,
