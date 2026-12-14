@@ -66,6 +66,8 @@ spring:
   # Jackson 3 JsonMapper 설정
   # 응답 JSON 계약을 지키려고 Jackson 2 기본값(선언 순서, enum 이름 등)에서 시작
   # Jackson 3에서 날짜 기능은 SerializationFeature가 아닌 DateTimeFeature(datatype.datetime)
+  # 아래 읽기 설정은 공유 매퍼(Elasticsearch 문서, 숙소 상세 캐시 값) 몫
+  # JSON 요청 본문은 RequestBodyJsonHttpMessageConverter의 엄격 매퍼가 읽어 이 읽기 설정과 무관
   jackson:
     use-jackson2-defaults: true
     property-naming-strategy: SNAKE_CASE
@@ -74,8 +76,8 @@ spring:
         write-dates-as-timestamps: false
     deserialization:
       fail-on-unknown-properties: false
-      # 목록 필드에 값 하나만 보내도 목록으로 받음
-      # 전환 전에는 ES 클라이언트(JacksonJsonpMapper)가 공유 Jackson 2 매퍼에 이 기능을 켜 두어 생기던 동작 유지
+      # 공유 매퍼는 목록 자리의 값 하나도 길이 1 목록으로 읽음
+      # 전환 전 ES 클라이언트(JacksonJsonpMapper)가 공유 Jackson 2 매퍼에 켜 두던 동작 유지
       accept-single-value-as-array: true
 
   kafka:

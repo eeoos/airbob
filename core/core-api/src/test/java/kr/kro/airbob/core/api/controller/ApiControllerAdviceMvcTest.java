@@ -60,11 +60,13 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.domain.payment.PaymentOperationInvariantViolationException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -80,10 +82,13 @@ class ApiControllerAdviceMvcTest {
 
 	@BeforeEach
 	void setUp() {
+		// 운영과 같은 순서: JSON 본문 읽기는 엄격 변환기, 응답 쓰기는 공유 매퍼 변환기
+		JsonMapper sharedMapper = JsonMapper.builderWithJackson2Defaults()
+			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 		mockMvc = MockMvcBuilders.standaloneSetup(new FailureController())
 			.setControllerAdvice(new ApiControllerAdvice())
-			.setMessageConverters(new JacksonJsonHttpMessageConverter(JsonMapper.builderWithJackson2Defaults()
-				.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build()))
+			.setMessageConverters(RequestBodyJsonHttpMessageConverter.from(sharedMapper),
+				new JacksonJsonHttpMessageConverter(sharedMapper))
 			.build();
 		adviceLogger = (Logger)LoggerFactory.getLogger(ApiControllerAdvice.class);
 		logs = new ListAppender<>();
@@ -392,6 +397,99 @@ class ApiControllerAdviceMvcTest {
 			Arguments.of("/test/errors/sorted?sortType=OLDEST", "sortType", "다음 중 하나여야 합니다: LATEST, RATING_DESC"));
 	}
 
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("unreadableBodyValues")
+	@DisplayName("본문 값을 그 필드의 형으로 읽지 못하면 400(C004)과 중첩·목록 JSON 경로의 field, 기대한 형을 적은 사유 한 항목으로 답한다")
+	void answersUnreadableBodyValuesWithTheirJsonPath(String body, String field, String reason) throws Exception {
+		mockMvc.perform(post("/test/errors/validation/nested").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json(
+				"""
+					{"result":"ERROR","data":null,"error":{"code":"C004","message":"%s","data":[{"field":"%s","reason":"%s"}]}}
+					"""
+					.formatted(ErrorType.INVALID_TYPE_VALUE.getMessage(), field, reason),
+				true));
+	}
+
+	static Stream<Arguments> unreadableBodyValues() {
+		String integer = "-2147483648 이상 2147483647 이하의 정수여야 합니다.";
+		return Stream.of(
+			Arguments.of("{\"address_info\":\"서울\"}", "address_info", "객체여야 합니다."),
+			Arguments.of("{\"amenity_infos\":{\"count\":1}}", "amenity_infos", "배열이어야 합니다."),
+			Arguments.of("{\"amenity_infos\":[\"WIFI\"]}", "amenity_infos[0]", "객체여야 합니다."),
+			Arguments.of("{\"amenity_infos\":[{\"count\":1},{\"count\":1.5}]}", "amenity_infos[1].count", integer),
+			Arguments.of("{\"amenity_infos\":[{\"count\":2147483648}]}", "amenity_infos[0].count", integer),
+			Arguments.of("{\"amenity_infos\":[{\"count\":\"\"}]}", "amenity_infos[0].count", integer),
+			Arguments.of("{\"address_info\":{\"postal_code\":12345}}", "address_info.postal_code", "문자열이어야 합니다."),
+			Arguments.of("{\"nick_name\":true}", "nick_name", "문자열이어야 합니다."));
+	}
+
+	@Test
+	@DisplayName("등록되지 않은 필드는 400(C001)과 등록된 부모 이름 뒤에 보낸 키를 이은 field로 답하고 보낸 키는 로그에 남기지 않는다")
+	void answersUnknownFieldsWithTheKeyAsSentWithoutLoggingIt() throws Exception {
+		String key = "x2_unknown_key";
+
+		mockMvc.perform(post("/test/errors/validation/nested").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"amenity_infos\":[{\"count\":1,\"" + key + "\":1}]}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s",
+				"data":[{"field":"amenity_infos[0].%s","reason":"등록되지 않은 필드입니다."}]}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage(), key), true));
+
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.isEqualTo("Unknown JSON body property under 'amenity_infos[0]'");
+	}
+
+	@Test
+	@DisplayName("읽지 못한 본문 값은 로그에 남기지 않고 등록된 이름의 경로와 기대한 형만 남긴다")
+	void logsUnreadableBodyValuesWithoutTheValue() throws Exception {
+		mockMvc.perform(post("/test/errors/validation/nested").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"amenity_infos\":[{\"count\":\"" + HARMLESS_REJECTED_VALUE + "\"}]}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().string(not(containsString(HARMLESS_REJECTED_VALUE))));
+
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.isEqualTo("Unreadable JSON body value: field=amenity_infos[0].count, type=Integer");
+	}
+
+	@Test
+	@DisplayName("중첩 깊이는 Jackson 기본 한도 500까지 읽고 501이면 500이 아니라 400(C001)이며 error.data는 null이다")
+	void readsNestingUpToTheDefaultDepthLimit() throws Exception {
+		mockMvc.perform(post("/test/errors/tree").contentType(MediaType.APPLICATION_JSON).content(nested(500)))
+			.andExpect(status().isOk());
+
+		mockMvc.perform(post("/test/errors/tree").contentType(MediaType.APPLICATION_JSON).content(nested(501)))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":null}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage()), true));
+		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
+			.isEqualTo("Malformed JSON request body: StreamConstraintsException");
+	}
+
+	@Test
+	@DisplayName("숫자 토큰은 Jackson 기본 한도 1000자까지 읽어 범위 검사(400 C004)로 가고 1001자면 500이 아니라 400(C001)이며 error.data는 null이다")
+	void readsNumberTokensUpToTheDefaultLengthLimit() throws Exception {
+		mockMvc.perform(post("/test/errors/validation/nested").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"amenity_infos\":[{\"count\":" + "9".repeat(1000) + "}]}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value("C004"))
+			.andExpect(jsonPath("$.error.data[0].field").value("amenity_infos[0].count"));
+
+		mockMvc.perform(post("/test/errors/validation/nested").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"amenity_infos\":[{\"count\":" + "9".repeat(1001) + "}]}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().json("""
+				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":null}}
+				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage()), true));
+	}
+
+	// 최상위 객체 하나와 그 안의 배열로 깊이를 맞춘 본문
+	private static String nested(int depth) {
+		return "{\"x\":" + "[".repeat(depth - 1) + "]".repeat(depth - 1) + "}";
+	}
+
 	@Test
 	@DisplayName("경로 값의 형 오류는 400(C004)으로 응답하고 로그에는 매개변수 이름과 기대 형만 남기고 거절 값은 남기지 않는다")
 	void logsTypeMismatchWithoutRejectedValue() throws Exception {
@@ -536,6 +634,11 @@ class ApiControllerAdviceMvcTest {
 			@Valid
 			@RequestBody
 			NestedValidationRequest request) {}
+
+		@PostMapping("/test/errors/tree")
+		void tree(
+			@RequestBody
+			JsonNode body) {}
 
 		@GetMapping("/test/errors/query")
 		void query(

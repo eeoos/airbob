@@ -3,8 +3,11 @@ package kr.kro.airbob.core.support.error;
 import java.lang.annotation.Annotation;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +31,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.metadata.ConstraintDescriptor;
+import kr.kro.airbob.core.support.validation.HttpsUrl;
 import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.PropertyNamingStrategy;
@@ -43,6 +47,7 @@ public record ErrorField(String field, String reason) {
 	static final String MISSING_REASON = "필수 입력 항목입니다.";
 	static final String BLANK_REASON = "공백일 수 없습니다.";
 	static final String GENERIC_REASON = "유효하지 않은 값입니다.";
+	static final String UNKNOWN_FIELD_REASON = "등록되지 않은 필드입니다.";
 
 	// 앱 전체의 JSON 이름 규칙(spring.jackson.property-naming-strategy)과 같은 전략
 	private static final PropertyNamingStrategy JSON_NAMING = PropertyNamingStrategies.SNAKE_CASE;
@@ -51,7 +56,7 @@ public record ErrorField(String field, String reason) {
 	// 명시한 경계(Min·Max·Size)를 0 기준 제약보다 먼저
 	private static final List<Class<? extends Annotation>> CONSTRAINT_ORDER = List.of(NotNull.class,
 		NotBlank.class, NotBlankWhenPresent.class, Min.class, Max.class, Size.class, Positive.class,
-		PositiveOrZero.class, Email.class, Pattern.class, AssertTrue.class);
+		PositiveOrZero.class, Email.class, HttpsUrl.class, Pattern.class, AssertTrue.class);
 
 	private static final Comparator<FieldError> FIRST_VIOLATION = Comparator
 		.comparing(ErrorField::resolveStage)
@@ -85,6 +90,19 @@ public record ErrorField(String field, String reason) {
 		return new ErrorField(field, describeType(requiredType));
 	}
 
+	/**
+	 * JSON 본문 값을 그 필드의 형으로 읽지 못함
+	 * 사유는 기대한 형과 표기, 정수는 자료형 범위까지
+	 */
+	public static ErrorField ofUnreadableBodyValue(String field, Class<?> requiredType) {
+		return new ErrorField(field, describeBodyType(requiredType));
+	}
+
+	/** JSON 본문의 등록되지 않은 필드 */
+	public static ErrorField ofUnknownField(String field) {
+		return new ErrorField(field, UNKNOWN_FIELD_REASON);
+	}
+
 	/** 하한만 있는 정수 범위 위반 */
 	public static ErrorField ofAtLeast(String field, long min) {
 		return new ErrorField(field, describeAtLeast(min));
@@ -97,7 +115,7 @@ public record ErrorField(String field, String reason) {
 
 	/** 범위가 정해진 정수 자리에 정수가 아닌 값 */
 	public static ErrorField ofNotIntegerBetween(String field, long min, long max) {
-		return new ErrorField(field, min + " 이상 " + max + " 이하의 정수여야 합니다.");
+		return new ErrorField(field, describeIntegerBetween(min, max));
 	}
 
 	/**
@@ -133,6 +151,9 @@ public record ErrorField(String field, String reason) {
 		}
 		if (type == Email.class) {
 			return "이메일 형식이 아닙니다.";
+		}
+		if (type == HttpsUrl.class) {
+			return "https URL이어야 합니다.";
 		}
 		if (type == Pattern.class || type == AssertTrue.class) {
 			return resolveLiteralMessage(descriptor.getMessageTemplate());
@@ -182,7 +203,7 @@ public record ErrorField(String field, String reason) {
 			|| type == PositiveOrZero.class) {
 			return Stage.RANGE;
 		}
-		if (type == Email.class || type == Pattern.class) {
+		if (type == Email.class || type == HttpsUrl.class || type == Pattern.class) {
 			return Stage.FORMAT;
 		}
 		return Stage.OTHER;
@@ -240,6 +261,37 @@ public record ErrorField(String field, String reason) {
 				.collect(Collectors.joining(", "));
 		}
 		return GENERIC_REASON;
+	}
+
+	// 본문에만 오는 형(문자열, 시각, 시간, 목록, 중첩 객체)과 정수 자료형 범위, 그 밖은 경로·쿼리와 같은 문구
+	private static String describeBodyType(Class<?> requiredType) {
+		Class<?> type = requiredType == null ? null : ClassUtils.resolvePrimitiveIfNecessary(requiredType);
+		if (type == Integer.class) {
+			return describeIntegerBetween(Integer.MIN_VALUE, Integer.MAX_VALUE);
+		}
+		if (type == Long.class) {
+			return describeIntegerBetween(Long.MIN_VALUE, Long.MAX_VALUE);
+		}
+		if (type == String.class) {
+			return "문자열이어야 합니다.";
+		}
+		if (type == Instant.class) {
+			return "오프셋이 있는 시각(YYYY-MM-DDTHH:mm:ss, 소수 초 선택, Z 또는 ±HH:MM)이어야 합니다.";
+		}
+		if (type == LocalTime.class) {
+			return "시간(HH:mm 또는 HH:mm:ss)이어야 합니다.";
+		}
+		if (type != null && (type.isArray() || Collection.class.isAssignableFrom(type))) {
+			return "배열이어야 합니다.";
+		}
+		if (type != null && type.isRecord()) {
+			return "객체여야 합니다.";
+		}
+		return describeType(requiredType);
+	}
+
+	private static String describeIntegerBetween(long min, long max) {
+		return min + " 이상 " + max + " 이하의 정수여야 합니다.";
 	}
 
 	private static String describeAtLeast(long min) {

@@ -23,6 +23,8 @@ public class ApiErrorController implements ErrorController {
 	/**
 	 * 컨테이너 단계 상태의 공통 코드
 	 * 400 C001, 404 R000, 405 C002, 413 I009, 415 C011, 5xx C003, 그 밖의 4xx C001
+	 * 앱의 413은 예외 처리기가 직접 답해 여기를 거치지 않음(JSON 본문 1MiB 초과 C012, multipart 한도 초과 I009)
+	 * 여기로 오는 413은 컨테이너가 스스로 정한 본문 한도뿐이고 그 한도는 업로드(multipart) 쪽이라 I009 유지
 	 */
 	public static ErrorType resolveErrorType(int status) {
 		return switch (status) {

@@ -66,7 +66,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("memberId").description("역할을 바꿀 대상 회원 ID. 요청자는 세션으로 정함")),
 					requestFields(
-						fieldWithPath("role").description("바꿀 역할. `MEMBER`(일반 회원) 또는 `ADMIN`(관리자)"),
+						fieldWithPath("role").description("바꿀 역할. `MEMBER`(일반 회원) 또는 `ADMIN`(관리자)와 글자 그대로 같은 문자열"),
 						fieldWithPath("reason").description("변경 사유. 앞뒤 공백을 지운 뒤 1~255자, 같은 역할을 다시 요청할 때도 필수")),
 					successResponse(
 						fieldWithPath("member_id").description("역할 변경 대상 회원 ID"),
@@ -86,12 +86,26 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest
-		@ValueSource(strings = {"{}", "{\"role\":\"UNKNOWN\",\"reason\":\"역할 변경\"}",
-			"{\"role\":\"ADMIN\",\"reason\":\"   \"}", "{\"role\":\"ADMIN\"}", "{\"reason\":\"운영 관리자 지정\"}"})
-		@DisplayName("역할이 없거나 알 수 없고, 사유가 없거나 공백뿐이면 400(C001)으로 거절한다")
+		@ValueSource(strings = {"{}", "{\"role\":\"ADMIN\",\"reason\":\"   \"}", "{\"role\":\"ADMIN\"}",
+			"{\"reason\":\"운영 관리자 지정\"}"})
+		@DisplayName("역할이 없고, 사유가 없거나 공백뿐이면 400(C001)으로 거절한다")
 		void rejectsInvalidRoleOrReason(String body) throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)), ErrorType.INVALID_INPUT_VALUE, "역할이 없거나 MEMBER·ADMIN이 아님, 사유가 없거나 공백뿐이거나 255자 초과");
+				.content(body)), ErrorType.INVALID_INPUT_VALUE, "역할 누락, 사유가 없거나 공백뿐이거나 255자 초과");
+
+			then(memberAdminService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"1", "0", "\"1\"", "\"UNKNOWN\"", "\"admin\"", "\" ADMIN \"", "\"\""})
+		@DisplayName("역할이 MEMBER·ADMIN과 글자 그대로 같은 문자열이 아니면 숫자를 선언 순서로 바꾸는 식으로 받지 않고 400(C004)과 role 항목으로 거절한다")
+		void rejectsUnreadableRole(String role) throws Exception {
+			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"role\":" + role + ",\"reason\":\"역할 변경\"}"))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("role")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("다음 중 하나여야 합니다: MEMBER, ADMIN"))),
+				ErrorType.INVALID_TYPE_VALUE,
+				"역할이 MEMBER·ADMIN과 글자 그대로 같은 문자열이 아님(숫자·숫자 문자열·소문자·앞뒤 공백 포함), error.data에 role");
 
 			then(memberAdminService).shouldHaveNoInteractions();
 		}
@@ -101,7 +115,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		void rejectsTooLongReason() throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(toRoleJson("ADMIN", "a".repeat(256)))), ErrorType.INVALID_INPUT_VALUE,
-				"역할이 없거나 MEMBER·ADMIN이 아님, 사유가 없거나 공백뿐이거나 255자 초과");
+				"역할 누락, 사유가 없거나 공백뿐이거나 255자 초과");
 
 			then(memberAdminService).shouldHaveNoInteractions();
 		}

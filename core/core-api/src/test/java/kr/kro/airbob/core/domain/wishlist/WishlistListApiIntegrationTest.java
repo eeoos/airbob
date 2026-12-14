@@ -30,10 +30,22 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 	@DisplayName("공통 요청 처리")
 	class CommonRequestTest {
 
+		@ParameterizedTest
+		@ValueSource(strings = {"member_id", "memberId"})
+		@DisplayName("본문에 넣은 회원 ID 필드는 등록되지 않은 필드로 400(C001)과 보낸 키로 거절하고 목록을 만들지 않는다")
+		void rejectsMemberIdInBody(String key) {
+			Response response = post(OWNER, WISHLISTS, Map.of("name", "여행", key, OTHER));
+
+			assertThat(response.status()).isEqualTo(400);
+			assertThat(response.code()).isEqualTo("C001");
+			assertThat(response.body().at("/error/data/0/field").asString()).isEqualTo(key);
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist", Integer.class)).isZero();
+		}
+
 		@Test
-		@DisplayName("요청에 넣은 회원 ID는 무시하고 세션 회원으로 처리한다")
-		void ignoresMemberIdInRequest() {
-			long created = post(OWNER, WISHLISTS, Map.of("name", "여행", "member_id", OTHER)).successId();
+		@DisplayName("쿼리에 넣은 회원 ID는 무시하고 세션 회원으로 처리한다")
+		void ignoresMemberIdQuery() {
+			long created = post(OWNER, WISHLISTS, Map.of("name", "여행")).successId();
 
 			assertThat(ids(list(OTHER, "").data().get("wishlists"), "id")).isEmpty();
 			assertThat(ids(list(OWNER, "?memberId=" + OTHER).data().get("wishlists"), "id")).containsExactly(created);
@@ -60,18 +72,31 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 		}
 
 		@ParameterizedTest
-		@ValueSource(strings = {"{\"name\":", "{\"accommodation_id\":\"abc\"}"})
-		@DisplayName("읽을 수 없는 JSON은 400(C001)과 null인 error.data로 거절한다")
+		@ValueSource(strings = {"{\"name\":", "{\"name\":\"다른 여행\"} {}", "{\"name\":\"다른 여행\",\"name\":\"여행\"}"})
+		@DisplayName("읽을 수 없는 JSON(깨진 문법, 값 뒤의 내용, 같은 키)은 400(C001)과 null인 error.data로 거절하고 목록을 만들지 않는다")
 		void rejectsUnreadableJson(String body) {
-			long wishlistId = createWishlist(OWNER, "여행");
-			String uri = body.contains("accommodation_id") ? WISHLISTS + "/" + wishlistId + "/accommodations"
-				: WISHLISTS;
+			createWishlist(OWNER, "여행");
 
-			Response response = post(OWNER, uri, body);
+			Response response = post(OWNER, WISHLISTS, body);
 
 			assertThat(response.status()).isEqualTo(400);
 			assertThat(response.code()).isEqualTo("C001");
 			assertThat(response.body().at("/error/data").isNull()).isTrue();
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wishlist", Integer.class)).isEqualTo(1);
+		}
+
+		@Test
+		@DisplayName("숫자 자리의 문자열은 400(C004)과 그 필드로 거절하고 숙소를 저장하지 않는다")
+		void rejectsUnreadableValueWithItsField() {
+			long wishlistId = createWishlist(OWNER, "여행");
+
+			Response response = post(OWNER, WISHLISTS + "/" + wishlistId + "/accommodations",
+				"{\"accommodation_id\":\"abc\"}");
+
+			assertThat(response.status()).isEqualTo(400);
+			assertThat(response.code()).isEqualTo("C004");
+			assertThat(response.body().at("/error/data/0/field").asString()).isEqualTo("accommodation_id");
+			assertThat(linkCount(wishlistId)).isZero();
 		}
 
 		@Test

@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
+import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
 import kr.kro.airbob.core.domain.coupon.CouponReader;
 import kr.kro.airbob.core.domain.coupon.CouponService;
@@ -68,9 +70,12 @@ class CouponAdministrationIntegrationTest {
 		jdbc.update("DELETE FROM member_coupon");
 		jdbc.update("DELETE FROM coupon");
 		start = units.databaseNow().plusDays(1).withNano(123456000);
+		// 운영과 같은 순서: JSON 본문 읽기는 엄격 변환기, 응답 쓰기는 공유 매퍼 변환기
 		mvc = MockMvcBuilders.standaloneSetup(new CouponAdminController(service, preparation))
 			.setControllerAdvice(new ApiControllerAdvice())
-			.setMessageConverters(new JacksonJsonHttpMessageConverter(mapper)).build();
+			.setMessageConverters(RequestBodyJsonHttpMessageConverter.from(mapper),
+				new JacksonJsonHttpMessageConverter(mapper))
+			.build();
 	}
 
 	@Test
@@ -89,28 +94,33 @@ class CouponAdministrationIntegrationTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"name", "description"})
+	@DisplayName("이름·설명이 UTF-16 코드 단위로 255자를 넘으면 생성은 400(C001)과 그 필드이고 행을 만들지 않는다")
 	void rejectsOversizedTextOnCreationWithoutWritingRows(String field) throws Exception {
-		assertInvalidCreate(valid().put(field, "가".repeat(256)));
+		for (String text : List.of("가".repeat(256), "😀".repeat(128))) {
+			assertInvalidCreateField(valid().put(field, text), field);
+		}
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"name", "description"})
+	@DisplayName("수정에 보낸 이름·설명이 255자를 넘으면 병합 전에 400(C001)과 그 필드이고 준비된 재고와 설정은 그대로다")
 	void rejectsOversizedPatchAndKeepsPreparedStockAndMetadata(String field) throws Exception {
 		long id = create();
 		preparation.prepare(id);
-		ObjectNode patch = mapper.createObjectNode().put(field, "가".repeat(256)).put("total_quantity", 5);
+		ObjectNode patch = mapper.createObjectNode().put(field, "😀".repeat(128)).put("total_quantity", 5);
 		mvc.perform(
 			patch("/api/v1/admin/coupons/{id}", id).contentType(MediaType.APPLICATION_JSON).content(patch.toString()))
-			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("CP013"));
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("C001"))
+			.andExpect(jsonPath("$.error.data[0].field").value(field));
 		assertThat(jdbc.queryForMap("SELECT name,description,total_quantity FROM coupon WHERE id = ?", id))
 			.containsEntry("name", "쿠폰").containsEntry("description", "안내").containsEntry("total_quantity", 2);
 		assertThat(units.count(id)).isEqualTo(2);
 	}
 
+	// 다섯 자리 이상 연도(+10000-01-01T00:00:00Z 등)는 시각 표기가 아니라 본문 읽기에서 400(C004)
 	@ParameterizedTest
-	@ValueSource(strings = {"0999-12-31T23:59:59Z", "+10000-01-01T00:00:00Z", "+1000000000-12-31T23:59:59.999999999Z",
-		"9999-12-31T23:59:59.999999500Z"})
+	@ValueSource(strings = {"0999-12-31T23:59:59Z", "9999-12-31T23:59:59.999999500Z"})
 	void rejectsDatesOutsideMysqlRangeBeforePersistence(String time) throws Exception {
 		String field = time.startsWith("0999") ? "usable_from" : "usable_until";
 		assertInvalidCreate(valid().put(field, time));
@@ -129,12 +139,13 @@ class CouponAdministrationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("UTF-16 코드 단위 255자 이름(이모지 127개와 한 글자)과 255자 설명을 저장하고 마이크로초 미만 시각은 반올림한다")
 	void acceptsMaximumUnicodeTextAndRoundsSubMicrosecondInstants() throws Exception {
-		ObjectNode request = valid().put("name", "😀".repeat(255)).put("description", "가".repeat(255))
+		ObjectNode request = valid().put("name", "😀".repeat(127) + "가").put("description", "가".repeat(255))
 			.put("issue_start_at", start.plusNanos(789).toInstant(ZoneOffset.UTC).toString());
 		mvc.perform(post("/api/v1/admin/coupons").contentType(MediaType.APPLICATION_JSON).content(request.toString()))
 			.andExpect(status().isCreated());
-		assertThat(jdbc.queryForObject("SELECT CHAR_LENGTH(name) FROM coupon", Integer.class)).isEqualTo(255);
+		assertThat(jdbc.queryForObject("SELECT CHAR_LENGTH(name) FROM coupon", Integer.class)).isEqualTo(128);
 		assertThat(jdbc.queryForObject("SELECT issue_start_at FROM coupon", LocalDateTime.class))
 			.isEqualTo(start.plusNanos(1000));
 	}
@@ -171,12 +182,26 @@ class CouponAdministrationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("필드 하나만 보고 판정하는 생성 조건을 어기면 400(C001)과 그 필드이고 행을 만들지 않는다")
+	void rejectsInvalidFieldsWithFieldErrors() throws Exception {
+		assertInvalidCreateField(valid().put("name", " "), "name");
+		assertInvalidCreateField(valid().putNull("discount_type"), "discount_type");
+		assertInvalidCreateField(valid().put("discount_value", 0), "discount_value");
+		assertInvalidCreateField(valid().put("min_payment_price", -1), "min_payment_price");
+		assertInvalidCreateField(valid().put("max_discount_amount", -1), "max_discount_amount");
+		assertInvalidCreateField(valid().putNull("is_active"), "is_active");
+		assertInvalidCreateField(valid().putNull("total_quantity"), "total_quantity");
+		assertInvalidCreateField(valid().put("total_quantity", 0), "total_quantity");
+		mvc.perform(post("/api/v1/admin/coupons").contentType(MediaType.APPLICATION_JSON).content("{}"))
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("C001"))
+			.andExpect(jsonPath("$.error.data.length()").value(9));
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
+	}
+
+	@Test
+	@DisplayName("필드 사이 조건(정률 100 초과, 기간 순서, 과거 발급 시작)을 어기면 400(CP013)이고 행을 만들지 않는다")
 	void rejectsInvalidFinalConfigurationWithDomainError() throws Exception {
-		for (ObjectNode request : List.of(mapper.createObjectNode(), valid().put("name", " "),
-			valid().putNull("discount_type"), valid().put("discount_value", 0),
-			valid().put("discount_type", "PERCENTAGE").put("discount_value", 101),
-			valid().put("min_payment_price", -1), valid().put("max_discount_amount", -1),
-			valid().putNull("is_active"), valid().putNull("total_quantity"), valid().put("total_quantity", 0),
+		for (ObjectNode request : List.of(valid().put("discount_type", "PERCENTAGE").put("discount_value", 101),
 			valid().put("issue_end_at", start.toInstant(ZoneOffset.UTC).toString()),
 			valid().put("usable_until", start.toInstant(ZoneOffset.UTC).toString()),
 			valid().put("usable_until", start.plusHours(1).toInstant(ZoneOffset.UTC).toString()),
@@ -202,6 +227,13 @@ class CouponAdministrationIntegrationTest {
 		mvc.perform(post("/api/v1/admin/coupons").contentType(MediaType.APPLICATION_JSON).content(valid().toString()))
 			.andExpect(status().isCreated());
 		return jdbc.queryForObject("SELECT MAX(id) FROM coupon", Long.class);
+	}
+
+	private void assertInvalidCreateField(ObjectNode body, String field) throws Exception {
+		mvc.perform(post("/api/v1/admin/coupons").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("C001"))
+			.andExpect(jsonPath("$.error.data.length()").value(1))
+			.andExpect(jsonPath("$.error.data[0].field").value(field));
 	}
 
 	private void assertInvalidCreate(ObjectNode body) throws Exception {

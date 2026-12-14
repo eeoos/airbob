@@ -169,7 +169,7 @@ class OciDeploymentContractTest {
 			.contains("proxy_set_header X-Real-IP $remote_addr;")
 			.containsPattern("(?m)^        client_max_body_size 2m;$")
 			.containsPattern("location ~ \\^/api/v1/\\(accommodations\\|reviews\\)/\\[\\^/\\]\\+/images\\$ \\{\\s+"
-				+ "client_max_body_size 21m;\\s+proxy_pass http://app;\\s+}");
+				+ "client_max_body_size 21m;\\s+proxy_pass http://app;\\s");
 		assertThat(read("docker/nginx/nginx.conf")).doesNotContain("client_max_body_size");
 	}
 
@@ -187,7 +187,7 @@ class OciDeploymentContractTest {
 			Map.entry(400, Map.entry(400, ErrorType.INVALID_TYPE_VALUE)),
 			Map.entry(494, Map.entry(400, ErrorType.INVALID_INPUT_VALUE)),
 			Map.entry(404, Map.entry(404, ErrorType.RESOURCE_NOT_FOUND)),
-			Map.entry(413, Map.entry(413, ErrorType.UPLOAD_SIZE_EXCEEDED)),
+			Map.entry(413, Map.entry(413, ErrorType.REQUEST_BODY_TOO_LARGE)),
 			Map.entry(414, Map.entry(414, ErrorType.INVALID_INPUT_VALUE)),
 			Map.entry(500, Map.entry(500, ErrorType.INTERNAL_SERVER_ERROR)),
 			Map.entry(501, Map.entry(501, ErrorType.INTERNAL_SERVER_ERROR)),
@@ -222,6 +222,28 @@ class OciDeploymentContractTest {
 			.doesNotContain("/__errors/405.json");
 		assertThat(Pattern.compile("(?m)^    error_page ").matcher(apiServer).results())
 			.hasSize(errorPages.size() + 1);
+		// 이미지 업로드 두 경로의 413은 앱 multipart 한도와 같은 I009
+		// error_page를 정의한 location은 바깥 error_page를 물려받지 않아 server의 나머지 오류 응답을 모두 다시 적음
+		String uploadLocation = apiServer.substring(apiServer.indexOf("location ~ ^/api/v1/(accommodations|reviews)"),
+			apiServer.indexOf("\n        }", apiServer.indexOf("location ~ ^/api/v1/(accommodations|reviews)")));
+		List<String> serverErrorPages = Pattern.compile("(?m)^    (error_page .*;)$").matcher(apiServer).results()
+			.map(match -> match.group(1))
+			.toList();
+		List<String> uploadErrorPages = Pattern.compile("(?m)^            (error_page .*;)$").matcher(uploadLocation)
+			.results()
+			.map(match -> match.group(1))
+			.toList();
+		assertThat(uploadErrorPages).containsExactlyElementsOf(serverErrorPages.stream()
+			.map(line -> line.equals("error_page 413 /__errors/413.json;")
+				? "error_page 413 /__errors/413-upload.json;" : line)
+			.toList());
+		assertThat(apiServer).contains("    location = /__errors/413-upload.json {\n"
+			+ "        internal;\n"
+			+ "        client_max_body_size 0;\n"
+			+ "        default_type application/json;\n"
+			+ "        return 413 '" + mapper.writeValueAsString(ApiResponse.error(ErrorType.UPLOAD_SIZE_EXCEEDED))
+			+ "';\n"
+			+ "    }");
 		// 주석이 아닌 지시어만 검사, 켜면 앱이 보낸 400·413 같은 응답까지 nginx 본문으로 바뀜
 		assertThat(site).doesNotContainPattern("(?m)^\\s*proxy_intercept_errors");
 	}

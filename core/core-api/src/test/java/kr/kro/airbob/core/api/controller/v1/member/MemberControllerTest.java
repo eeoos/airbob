@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.JsonFieldType;
@@ -83,7 +85,8 @@ class MemberControllerTest extends ControllerDocsTest {
 						fieldWithPath("email").description("가입할 이메일. 이메일 형식, 최대 255자, 기존 회원(탈퇴·휴면 포함)과 중복 불가"),
 						fieldWithPath("password").description("비밀번호. 8~20자, 공백만은 불가"),
 						fieldWithPath("thumbnail_image_url").optional().type(JsonFieldType.STRING)
-							.description("회원 썸네일 URL. 최대 255자, 생략하거나 null 가능")),
+							.description(
+								"회원 썸네일 URL. 호스트가 있는 https URL만(포트는 1~65535, 공백·제어 문자 불가, 국제화 도메인은 Punycode(xn--) 표기), 최대 255자, 생략하거나 null 가능(빈 문자열은 불가)")),
 					emptySuccessResponse()));
 
 			then(memberService).should().createMember(new NewMember("docs@example.invalid", "example-password", "여행자",
@@ -99,6 +102,41 @@ class MemberControllerTest extends ControllerDocsTest {
 
 			then(memberService).should()
 				.createMember(new NewMember("docs@example.invalid", "example-password", "여행자", null));
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"http://example.invalid/profile.jpg", "javascript:alert(1)",
+			"ftp://example.invalid/profile.jpg", "data:image/png;base64,AAAA", "//example.invalid/profile.jpg",
+			"example.invalid/profile.jpg", "https://", "https:///profile.jpg", "https://exa mple.invalid/a.jpg",
+			" https://example.invalid/profile.jpg", "", "   ", "https://:443/a.png", "https://@/a.png",
+			"https://example.invalid:abc", "https://example.invalid/a\u3000b.png", "https:example.invalid",
+			"https://example.invalid:0", "https://example.invalid:65536", "https://example.invalid/a\u0007.png"})
+		@DisplayName("썸네일 URL이 호스트가 있는 https URL이 아니면(빈 문자열, 호스트 없음, 잘못된 포트, 유니코드 공백·제어 문자 포함) 서비스 호출 없이 400(C001)과 thumbnail_image_url 항목으로 거절한다")
+		void rejectsNonHttpsThumbnail(String url) throws Exception {
+			documentError(mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(withField("thumbnail_image_url", url))))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("thumbnail_image_url")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("https URL이어야 합니다."))),
+				ErrorType.INVALID_INPUT_VALUE, "썸네일 URL이 https URL이 아님(빈 문자열 포함)");
+
+			then(memberService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest
+		@NullSource
+		@ValueSource(strings = {"https://example.invalid/profile.jpg", "https://cdn.example.invalid",
+			"https://example.invalid:8443/a.png?size=1#top", "HTTPS://example.invalid/profile.jpg",
+			"https://user@example.invalid/a.png", "https://example.invalid:1/a.png",
+			"https://example.invalid:65535/a.png"})
+		@DisplayName("썸네일 URL은 null이거나 호스트가 있는 https URL이면 받는다(스킴은 대소문자 무관, 사용자 정보와 호스트 범위는 아직 보지 않음)")
+		void acceptsHttpsThumbnail(String url) throws Exception {
+			mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(withField("thumbnail_image_url", url))))
+				.andExpect(status().isCreated());
+
+			then(memberService).should()
+				.createMember(new NewMember("docs@example.invalid", "example-password", "여행자", url));
 		}
 
 		@ParameterizedTest

@@ -142,7 +142,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				"{\"group_code\":\"" + "A".repeat(51) + "\",\"group_name\":\"이름\"}",
 				"{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"" + "이".repeat(101) + "\"}",
 				"{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"이름\",\"description\":\"" + "설".repeat(256) + "\"}",
-				"null", "{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"이름\",\"is_active\":\"invalid\"}");
+				"null");
 		}
 
 		@Test
@@ -207,7 +207,19 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidGroup(String body) throws Exception {
 			documentError(mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"필수 값 누락, 그룹 코드 형식·50자, 이름 100자·공백만, 설명 255자 위반, 본문 null, 필드 타입 불일치");
+				"필수 값 누락, 그룹 코드 형식·50자, 이름 100자·공백만, 설명 255자 위반, 본문 null");
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"\"invalid\"", "\"false\"", "0", "\"\""})
+		@DisplayName("is_active가 JSON 불리언이 아니면 바꿔 받지 않고 400(C004)과 is_active 항목으로 거절한다")
+		void rejectsNonBooleanActive(String active) throws Exception {
+			documentError(mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"group_code\":\"EXAMPLE_GROUP\",\"group_name\":\"이름\",\"is_active\":" + active + "}"))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("is_active"))), ErrorType.INVALID_TYPE_VALUE,
+				"is_active가 JSON 불리언이 아님(문자열·숫자·빈 문자열), error.data에 is_active");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
 		}
@@ -230,8 +242,8 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<String> invalidPatches() {
 			return Stream.of("{\"group_name\":\"\"}", "{\"group_name\":\"" + IDEOGRAPHIC_SPACE + "\"}",
-				"{\"group_name\":\"" + "이".repeat(101) + "\"}", "{\"description\":\"" + "설".repeat(256) + "\"}", "null",
-				"{\"is_active\":\"invalid\"}");
+				"{\"group_name\":\"" + "이".repeat(101) + "\"}", "{\"description\":\"" + "설".repeat(256) + "\"}",
+				"null");
 		}
 
 		@Test
@@ -297,7 +309,19 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidPatch(String body) throws Exception {
 			documentError(mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"이름 빈 값·공백만·100자, 설명 255자 위반, 본문 null, 필드 타입 불일치");
+				"이름 빈 값·공백만·100자, 설명 255자 위반, 본문 null");
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"\"invalid\"", "\"false\"", "0", "\"\""})
+		@DisplayName("is_active가 JSON 불리언이 아니면 바꿔 받지 않고 400(C004)과 is_active 항목으로 거절한다")
+		void rejectsNonBooleanActive(String active) throws Exception {
+			documentError(mockMvc.perform(patch(GROUP, "example_group").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"is_active\":" + active + "}"))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("is_active"))), ErrorType.INVALID_TYPE_VALUE,
+				"is_active가 JSON 불리언이 아님(문자열·숫자·빈 문자열), error.data에 is_active");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
 		}
@@ -368,8 +392,18 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				"{\"code\":\"WIFI\",\"name\":\"" + IDEOGRAPHIC_SPACE + "\"}",
 				"{\"code\":\"" + "A".repeat(51) + "\",\"name\":\"이름\"}",
 				"{\"code\":\"WIFI\",\"name\":\"" + "이".repeat(101) + "\"}",
-				"{\"code\":\"WIFI\",\"name\":\"이름\",\"description\":\"" + "설".repeat(256) + "\"}", "null",
-				"{\"code\":\"WIFI\",\"name\":\"이름\",\"is_active\":\"invalid\"}");
+				"{\"code\":\"WIFI\",\"name\":\"이름\",\"description\":\"" + "설".repeat(256) + "\"}", "null");
+		}
+
+		static Stream<Arguments> unreadableCodes() {
+			return Stream.of(
+				Arguments.of("{\"code\":\"WIFI\",\"name\":\"이름\",\"is_active\":\"invalid\"}", "is_active"),
+				Arguments.of("{\"code\":\"WIFI\",\"name\":\"이름\",\"is_active\":1}", "is_active"),
+				Arguments.of("{\"code\":\"WIFI\",\"name\":\"이름\",\"sort_order\":2147483648}", "sort_order"),
+				Arguments.of("{\"code\":\"WIFI\",\"name\":\"이름\",\"sort_order\":-2147483649}", "sort_order"),
+				Arguments.of("{\"code\":\"WIFI\",\"name\":\"이름\",\"sort_order\":1.5}", "sort_order"),
+				Arguments.of("{\"code\":\"WIFI\",\"name\":\"이름\",\"sort_order\":\"1\"}", "sort_order"),
+				Arguments.of("{\"code\":1,\"name\":\"이름\"}", "code"));
 		}
 
 		@Test
@@ -436,7 +470,19 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidCode(String body) throws Exception {
 			documentError(mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"필수 값 누락, 코드 형식·50자, 이름 100자·공백만, 설명 255자 위반, 본문 null, 필드 타입 불일치");
+				"필수 값 누락, 코드 형식·50자, 이름 100자·공백만, 설명 255자 위반, 본문 null");
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest
+		@MethodSource("unreadableCodes")
+		@DisplayName("값을 그 형으로 읽지 못하면(32비트를 넘는 정렬 값 포함) 바꿔 받지 않고 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableValue(String body, String field) throws Exception {
+			documentError(mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(jsonPath("$.error.data[0].field").value(is(field))), ErrorType.INVALID_TYPE_VALUE,
+				"정렬 값이 32비트를 넘거나 JSON 정수가 아님, is_active가 JSON 불리언이 아님, 코드가 문자열이 아님, error.data에 그 필드");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
 		}
@@ -466,7 +512,13 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		static Stream<String> invalidPatches() {
 			return Stream.of("{\"name\":\"\"}", "{\"name\":\"" + IDEOGRAPHIC_SPACE + "\"}",
 				"{\"name\":\"" + "이".repeat(101) + "\"}", "{\"description\":\"" + "설".repeat(256) + "\"}",
-				"{\"sort_order\":2147483648}", "null", "{\"is_active\":\"invalid\"}");
+				"null");
+		}
+
+		static Stream<Arguments> unreadablePatches() {
+			return Stream.of(Arguments.of("{\"sort_order\":2147483648}", "sort_order"),
+				Arguments.of("{\"sort_order\":\"\"}", "sort_order"),
+				Arguments.of("{\"is_active\":\"invalid\"}", "is_active"));
 		}
 
 		@Test
@@ -519,7 +571,19 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidPatch(String body) throws Exception {
 			documentError(mockMvc.perform(patch(CODE, "amenity_type", "wifi").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"이름 빈 값·공백만·100자, 설명 255자, 정렬 값 32비트 범위 위반, 본문 null, 필드 타입 불일치");
+				"이름 빈 값·공백만·100자, 설명 255자 위반, 본문 null");
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest
+		@MethodSource("unreadablePatches")
+		@DisplayName("값을 그 형으로 읽지 못하면(32비트를 넘는 정렬 값 포함) 바꿔 받지 않고 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableValue(String body, String field) throws Exception {
+			documentError(mockMvc.perform(patch(CODE, "amenity_type", "wifi").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(jsonPath("$.error.data[0].field").value(is(field))), ErrorType.INVALID_TYPE_VALUE,
+				"정렬 값이 32비트를 넘거나 JSON 정수가 아님, is_active가 JSON 불리언이 아님, error.data에 그 필드");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
 		}

@@ -147,7 +147,6 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of("지원하지 않는 통화", "{\"currency\":\"USD\"}"),
 				Arguments.of("빈 통화", "{\"currency\":\"\"}"),
 				Arguments.of("51자 유형", "{\"type\":\"" + "A".repeat(51) + "\"}"),
-				Arguments.of("시각 형식이 아닌 체크인 시간", "{\"check_in_time\":\"3pm\"}"),
 				Arguments.of("주소 필수값 누락", "{\"address_info\":{\"country\":\"대한민국\"}}"),
 				Arguments.of("13자 우편번호",
 					"{\"address_info\":{\"postal_code\":\"" + "1".repeat(13)
@@ -163,13 +162,26 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of("편의시설 이름 누락", "{\"amenity_infos\":[{\"count\":1}]}"),
 				Arguments.of("편의시설 개수 누락", "{\"amenity_infos\":[{\"name\":\"WIFI\"}]}"),
 				Arguments.of("음수 편의시설 개수", "{\"amenity_infos\":[{\"name\":\"WIFI\",\"count\":-1}]}"),
-				Arguments.of("숫자가 아닌 기본 요금", "{\"base_price\":\"abc\"}"),
 				Arguments.of("null 본문", "null"));
 			Stream<Arguments> longAddresses = Stream.of("country", "state", "city", "district", "street", "detail")
 				.map(field -> Arguments.of("256자 주소 " + field, "{\"address_info\":{\"postal_code\":\"03000\","
 					+ "\"country\":\"대한민국\",\"city\":\"서울\",\"street\":\"가상로 123\",\"" + field + "\":\""
 					+ "a".repeat(256) + "\"}}"));
 			return Stream.concat(simple, longAddresses);
+		}
+
+		static Stream<Arguments> unreadableUpdates() {
+			return Stream.of(
+				Arguments.of("시간 형식이 아닌 체크인 시간", "{\"check_in_time\":\"3pm\"}", "check_in_time"),
+				Arguments.of("배열 체크인 시간", "{\"check_in_time\":[15,0]}", "check_in_time"),
+				Arguments.of("빈 체크아웃 시간", "{\"check_out_time\":\"\"}", "check_out_time"),
+				Arguments.of("숫자가 아닌 기본 요금", "{\"base_price\":\"abc\"}", "base_price"),
+				Arguments.of("소수 기본 요금", "{\"base_price\":100000.5}", "base_price"),
+				Arguments.of("주소 자리의 문자열", "{\"address_info\":\"서울\"}", "address_info"),
+				Arguments.of("편의시설 목록 자리의 객체 하나", "{\"amenity_infos\":{\"name\":\"WIFI\",\"count\":1}}",
+					"amenity_infos"),
+				Arguments.of("소수 편의시설 개수", "{\"amenity_infos\":[{\"name\":\"WIFI\",\"count\":1.5}]}",
+					"amenity_infos[0].count"));
 		}
 
 		static Stream<Arguments> serviceErrors() {
@@ -213,14 +225,14 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
 							.description("숙소 설명. 1~5000자, 공백만은 불가"),
 						fieldWithPath("base_price").optional().type(JsonFieldType.NUMBER)
-							.description("1박 기본 요금(원). 1 이상"),
+							.description("1박 기본 요금(원). 1 이상의 JSON 정수"),
 						fieldWithPath("currency").optional().type(JsonFieldType.STRING).description("통화. 현재 KRW만 가능"),
 						fieldWithPath("type").optional().type(JsonFieldType.STRING)
 							.description("숙소 유형. ACCOMMODATION_TYPE 공통 코드의 활성 code, 최대 50자, 대문자로 저장"),
 						fieldWithPath("check_in_time").optional().type(JsonFieldType.STRING)
-							.description("숙소 현지 체크인 시간. HH:mm 또는 HH:mm:ss, 체크아웃 시간보다 이르면 안 됨"),
+							.description("숙소 현지 체크인 시간. HH:mm 또는 HH:mm:ss 문자열, 체크아웃 시간보다 이르면 안 됨"),
 						fieldWithPath("check_out_time").optional().type(JsonFieldType.STRING)
-							.description("숙소 현지 체크아웃 시간. HH:mm 또는 HH:mm:ss, 체크인 시간보다 늦으면 안 됨"),
+							.description("숙소 현지 체크아웃 시간. HH:mm 또는 HH:mm:ss 문자열, 체크인 시간보다 늦으면 안 됨"),
 						fieldWithPath("address_info").optional().type(JsonFieldType.OBJECT)
 							.description(
 								"주소 전체 교체. 생략하거나 null인 선택 항목(state·district·detail)은 비워지므로 유지할 값도 함께 보냄, 좌표와 시간대는 서버가 이 주소로 계산"),
@@ -236,7 +248,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("address_info.detail").optional().type(JsonFieldType.STRING)
 							.description("상세 주소. 최대 255자"),
 						fieldWithPath("amenity_infos").optional().type(JsonFieldType.ARRAY)
-							.description("편의시설 전체 교체. []이면 모두 삭제, null 원소는 불가"),
+							.description("편의시설 전체 교체. 배열만 받음(객체 하나는 불가), []이면 모두 삭제, null 원소는 불가"),
 						fieldWithPath("amenity_infos[].name")
 							.description("AMENITY_TYPE 공통 코드의 활성 code(표시명 아님). 1~50자, 대문자로 맞춰 저장"),
 						fieldWithPath("amenity_infos[].count")
@@ -293,7 +305,20 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 					.content(body)),
 				ErrorType.INVALID_INPUT_VALUE,
-				"이름·설명이 공백만(유니코드 공백 포함), 이름 50자·설명 5000자·유형 50자·우편번호 12자·주소 항목 255자 초과, 요금 1 미만, KRW 아닌 통화, 시간 형식, 주소·인원 정책 하위 필수값 누락과 범위, 편의시설 null 원소·이름·개수 누락·음수, 본문 null, 필드 타입 불일치");
+				"이름·설명이 공백만(유니코드 공백 포함), 이름 50자·설명 5000자·유형 50자·우편번호 12자·주소 항목 255자 초과, 요금 1 미만, KRW 아닌 통화, 주소·인원 정책 하위 필수값 누락과 범위, 편의시설 null 원소·이름·개수 누락·음수, 본문 null");
+
+			then(accommodationCommandService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("unreadableUpdates")
+		@DisplayName("값을 그 형으로 읽지 못하면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드의 JSON 경로로 거절한다")
+		void rejectsUnreadableValue(String label, String body, String field) throws Exception {
+			documentError(
+				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
+				ErrorType.INVALID_TYPE_VALUE,
+				"값을 그 형으로 읽지 못함(HH:mm·HH:mm:ss가 아닌 시간, JSON 정수가 아닌 요금·개수, 객체·목록 자리의 다른 값), error.data에 그 필드");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
 		}

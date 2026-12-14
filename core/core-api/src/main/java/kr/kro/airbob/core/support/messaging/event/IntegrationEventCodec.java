@@ -27,7 +27,7 @@ public class IntegrationEventCodec {
 			.enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
 			.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 			.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-			// MVC 요청 호환용 단일 값 목록 허용(application.yaml)은 엄격한 이벤트 계약에 물려받지 않음
+			// 공유 매퍼의 단일 값 목록 허용(application.yaml)은 엄격한 이벤트 계약에 물려받지 않음
 			.disable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
 			.build();
 	}

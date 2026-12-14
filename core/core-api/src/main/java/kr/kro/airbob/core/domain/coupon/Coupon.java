@@ -222,7 +222,7 @@ public class Coupon extends BaseEntity {
 	}
 
 	private static boolean exceedsTextLimit(String value) {
-		return value != null && value.codePointCount(0, value.length()) > TEXT_MAX_LENGTH;
+		return value != null && value.length() > TEXT_MAX_LENGTH;
 	}
 
 	private boolean differs(Object requested, Object current) {

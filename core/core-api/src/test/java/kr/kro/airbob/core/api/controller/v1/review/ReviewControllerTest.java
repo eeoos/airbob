@@ -100,8 +100,6 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of("null 평점", "{\"rating\":null,\"content\":\"본문\"}"),
 				Arguments.of("0점", "{\"rating\":0,\"content\":\"본문\"}"),
 				Arguments.of("6점", "{\"rating\":6,\"content\":\"본문\"}"),
-				Arguments.of("숫자가 아닌 평점", "{\"rating\":\"abc\",\"content\":\"본문\"}"),
-				Arguments.of("소수 문자열 평점", "{\"rating\":\"5.9\",\"content\":\"본문\"}"),
 				Arguments.of("공백만 있는 본문", "{\"rating\":5,\"content\":\"  \"}"),
 				Arguments.of("전각 공백만 있는 본문", "{\"rating\":5,\"content\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
 				Arguments.of("1025자 본문", "{\"rating\":5,\"content\":\"" + "가".repeat(1025) + "\"}"),
@@ -137,7 +135,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 					requestFields(
 						fieldWithPath("rating")
 							.description(
-								"평점. 1~5의 정수. 지금은 소수를 보내면 소수점 아래를 버린 값(5.9 → 5), 정수 문자열(\"5\")은 그 정수로 받음, 소수 문자열(\"5.9\")은 거절"),
+								"평점. 1~5의 JSON 정수. 소수(5.0 포함)·지수·숫자 문자열은 거절"),
 						fieldWithPath("content").description(contentDescription())),
 					successResponse(fieldWithPath("id").description("만든 리뷰 ID. 수정·삭제·이미지 API의 reviewId에 사용"))));
 		}
@@ -157,16 +155,15 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"5.9", "\"5\""})
-		@DisplayName("소수 평점은 소수점 아래를 버리고, 정수 문자열 평점은 그 정수로 넘긴다")
-		void passesFractionalAndStringRatingAsInteger(String rating) throws Exception {
-			given(reviewService.createReview(101L, 5, "본문", MEMBER_ID)).willReturn(201L);
+		@ValueSource(strings = {"5.9", "5.0", "5e0", "\"5\"", "\"5.9\"", "\"abc\"", "\"\"", "true"})
+		@DisplayName("평점이 JSON 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 rating 항목으로 거절한다")
+		void rejectsNonIntegerRating(String rating) throws Exception {
+			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"rating\":" + rating + ",\"content\":\"본문\"}"))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("rating"))), ErrorType.INVALID_TYPE_VALUE,
+				"평점이 JSON 정수가 아님(소수·지수·문자열·빈 문자열), error.data에 rating");
 
-			mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"rating\":" + rating + ",\"content\":\"본문\"}"))
-				.andExpect(status().isCreated());
-
-			then(reviewService).should().createReview(101L, 5, "본문", MEMBER_ID);
+			then(reviewService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -175,7 +172,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidReview(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"평점 누락·null·1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 본문 누락·공백만(String.isBlank() 기준)·1024자 초과, 요청 본문이 JSON null");
+				"평점 누락·null·1~5 밖, 본문 누락·공백만(String.isBlank() 기준)·1024자 초과, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -217,8 +214,6 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of("1025자 본문", "{\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("0점", "{\"content\":\"본문\",\"rating\":0}"),
 				Arguments.of("6점", "{\"content\":\"본문\",\"rating\":6}"),
-				Arguments.of("숫자가 아닌 평점", "{\"content\":\"본문\",\"rating\":\"abc\"}"),
-				Arguments.of("소수 문자열 평점", "{\"content\":\"본문\",\"rating\":\"5.9\"}"),
 				Arguments.of("null 본문", "null"));
 		}
 
@@ -243,21 +238,20 @@ class ReviewControllerTest extends ControllerDocsTest {
 						fieldWithPath("content").description(contentDescription() + ". 평점만 바꿀 때도 기존 본문을 보냄"),
 						fieldWithPath("rating").optional().type(JsonFieldType.NUMBER)
 							.description(
-								"바꿀 평점. 1~5의 정수, 생략하거나 null이면 유지. 지금은 소수를 보내면 소수점 아래를 버린 값(5.9 → 5), 정수 문자열(\"5\")은 그 정수로 받음, 소수 문자열(\"5.9\")은 거절")),
+								"바꿀 평점. 1~5의 JSON 정수, 생략하거나 null이면 유지. 소수(5.0 포함)·지수·숫자 문자열은 거절")),
 					successResponse(fieldWithPath("id").description("수정한 리뷰 ID"))));
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"5.9", "\"5\""})
-		@DisplayName("소수 평점은 소수점 아래를 버리고, 정수 문자열 평점은 그 정수로 넘긴다")
-		void passesFractionalAndStringRatingAsInteger(String rating) throws Exception {
-			given(reviewService.updateReviewContent(201L, "수정 본문", 5, MEMBER_ID)).willReturn(201L);
-
-			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+		@ValueSource(strings = {"5.9", "5.0", "5e0", "\"5\"", "\"5.9\"", "\"abc\"", "\"\"", "true"})
+		@DisplayName("평점이 JSON 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 rating 항목으로 거절한다")
+		void rejectsNonIntegerRating(String rating) throws Exception {
+			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"content\":\"수정 본문\",\"rating\":" + rating + "}"))
-				.andExpect(status().isOk());
+				.andExpect(jsonPath("$.error.data[0].field").value(is("rating"))), ErrorType.INVALID_TYPE_VALUE,
+				"평점이 JSON 정수가 아님(소수·지수·문자열·빈 문자열), error.data에 rating");
 
-			then(reviewService).should().updateReviewContent(201L, "수정 본문", 5, MEMBER_ID);
+			then(reviewService).shouldHaveNoInteractions();
 		}
 
 		@Test
@@ -293,7 +287,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidUpdate(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"본문 누락·null·빈 값·공백만(String.isBlank() 기준)·1024자 초과, 평점 1~5 밖(소수는 소수점 아래를 버린 뒤 판단)·숫자로 해석할 수 없음(소수 문자열 포함), 요청 본문이 JSON null");
+				"본문 누락·null·빈 값·공백만(String.isBlank() 기준)·1024자 초과, 평점 1~5 밖, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}

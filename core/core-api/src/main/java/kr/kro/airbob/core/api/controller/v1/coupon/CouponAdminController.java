@@ -44,6 +44,7 @@ public class CouponAdminController {
 	@PostMapping("/v1/admin/coupons")
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<CouponResponseDto.Create> createCoupon(
+		@Valid
 		@RequestBody
 		CouponRequestDto.Create request) {
 		Long id = couponService.createCoupon(request.toNewCoupon());
@@ -52,6 +53,7 @@ public class CouponAdminController {
 
 	@PatchMapping("/v1/admin/coupons/{couponId}")
 	public ApiResponse<Void> updateCoupon(
+		@Valid
 		@RequestBody
 		CouponRequestDto.Update request,
 		@PathVariable

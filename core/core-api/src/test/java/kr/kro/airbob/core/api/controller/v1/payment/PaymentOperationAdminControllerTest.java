@@ -34,7 +34,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -194,7 +193,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.version").value(is(8)))
 				.andDo(documentHandler(sessionCookie(), operationIdParameter(),
 					requestFields(fieldWithPath("expected_version").description(
-						"수동 확인 목록의 version. 0 이상, 다르면 409(P006)이므로 목록을 다시 조회. 지금은 소수를 보내면 소수점 아래를 버림")),
+						"수동 확인 목록의 version. 0 이상의 JSON 정수, 다르면 409(P006)이므로 목록을 다시 조회")),
 					successResponse(
 						fieldWithPath("operation_uid").description("관리 작업 대상 UUID"),
 						fieldWithPath("status").description("관리자용 작업 상태. 대사 접수는 QUEUED"),
@@ -203,17 +202,17 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 			then(commandService).should().requestReconciliation(OPERATION_UID, MEMBER_ID, 7L);
 		}
 
-		@Test
-		@DisplayName("소수 기대 버전은 소수점 아래를 버려 넘긴다")
-		void truncatesFractionalVersion() throws Exception {
-			given(commandService.requestReconciliation(OPERATION_UID, MEMBER_ID, 7L))
-				.willReturn(new PaymentOperationManualReviewResult(OPERATION_UID, PaymentOperationStatus.QUEUED, 8L));
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {"7.9", "7.0", "7e0", "\"7\"", "\"\"", "9223372036854775808"})
+		@DisplayName("기대 버전이 64비트 JSON 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 expected_version 항목으로 거절한다")
+		void rejectsNonIntegerVersion(String version) throws Exception {
+			documentError(mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"expected_version\":" + version + "}"))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("expected_version"))),
+				ErrorType.INVALID_TYPE_VALUE,
+				"expected_version이 64비트를 넘거나 JSON 정수가 아님(소수·지수·문자열), error.data에 expected_version");
 
-			mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"expected_version\":7.9}"))
-				.andExpect(status().isAccepted());
-
-			then(commandService).should().requestReconciliation(OPERATION_UID, MEMBER_ID, 7L);
+			then(commandService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -222,7 +221,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidReconciliation(String body) throws Exception {
 			documentError(mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"expected_version 누락, 소수점 아래를 버린 뒤에도 음수인 버전, 요청 본문이 JSON null");
+				"expected_version 누락·음수, 요청 본문이 JSON null");
 
 			then(commandService).shouldHaveNoInteractions();
 		}
@@ -258,15 +257,29 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				Arguments.of("음수 버전", MARK_NOT_PAID_BODY.replace("\"expected_version\":7", "\"expected_version\":-1")),
 				Arguments.of("사유 누락",
 					MARK_NOT_PAID_BODY.replace("\"reason_code\":\"PROVIDER_PAYMENT_NOT_FOUND\",", "")),
-				Arguments.of("정의되지 않은 사유", MARK_NOT_PAID_BODY.replace("PROVIDER_PAYMENT_NOT_FOUND", "ADMIN_DECIDED")),
-				Arguments.of("범위 밖 숫자 사유", MARK_NOT_PAID_BODY.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "3")),
-				Arguments.of("정수가 아닌 숫자 사유", MARK_NOT_PAID_BODY.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "0.0")),
 				Arguments.of("증거 누락", MARK_NOT_PAID_BODY.replace(",\"evidence_reference\":\"incident/ABC-123\"", "")),
 				Arguments.of("빈 증거", MARK_NOT_PAID_BODY.replace("incident/ABC-123", "")),
 				Arguments.of("공백이 든 증거", MARK_NOT_PAID_BODY.replace("incident/ABC-123", "incident ABC")),
 				Arguments.of("허용하지 않는 문자", MARK_NOT_PAID_BODY.replace("incident/ABC-123", "case?id=1")),
 				Arguments.of("257자 증거", MARK_NOT_PAID_BODY.replace("incident/ABC-123", "x".repeat(257))),
 				Arguments.of("null 본문", "null"));
+		}
+
+		static Stream<Arguments> unreadableMarks() {
+			return Stream.of(
+				Arguments.of("정의되지 않은 사유", MARK_NOT_PAID_BODY.replace("PROVIDER_PAYMENT_NOT_FOUND", "ADMIN_DECIDED"),
+					"reason_code"),
+				Arguments.of("소문자 사유",
+					MARK_NOT_PAID_BODY.replace("PROVIDER_PAYMENT_NOT_FOUND", "provider_payment_not_found"),
+					"reason_code"),
+				Arguments.of("숫자 사유 0", MARK_NOT_PAID_BODY.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "0"),
+					"reason_code"),
+				Arguments.of("숫자 문자열 사유", MARK_NOT_PAID_BODY.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "\"1\""),
+					"reason_code"),
+				Arguments.of("범위 밖 숫자 사유", MARK_NOT_PAID_BODY.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", "3"),
+					"reason_code"),
+				Arguments.of("소수 버전", MARK_NOT_PAID_BODY.replace("\"expected_version\":7", "\"expected_version\":7.9"),
+					"expected_version"));
 		}
 
 		static Stream<Arguments> serviceErrors() {
@@ -297,9 +310,9 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(), operationIdParameter(),
 					requestFields(
 						fieldWithPath("expected_version").description(
-							"수동 확인 목록의 version. 0 이상, 다르면 409(P006)이므로 목록을 다시 조회. 지금은 소수를 보내면 소수점 아래를 버림"),
+							"수동 확인 목록의 version. 0 이상의 JSON 정수, 다르면 409(P006)이므로 목록을 다시 조회"),
 						fieldWithPath("reason_code").description(
-							"미결제를 확인한 증거의 분류. PROVIDER_PAYMENT_NOT_FOUND·PROVIDER_DASHBOARD_VERIFIED_NOT_PAID·SETTLEMENT_REPORT_VERIFIED_NOT_PAID. 지금은 JSON 정수 0·1·2도 위 순서대로 받음(0 → PROVIDER_PAYMENT_NOT_FOUND), 그 밖의 숫자는 400(C001)"),
+							"미결제를 확인한 증거의 분류. PROVIDER_PAYMENT_NOT_FOUND·PROVIDER_DASHBOARD_VERIFIED_NOT_PAID·SETTLEMENT_REPORT_VERIFIED_NOT_PAID 중 하나와 글자 그대로 같은 문자열. 숫자·소문자·그 밖의 이름은 400(C004)"),
 						fieldWithPath("evidence_reference").description(
 							"내부 사건·조사 문서 참조. 영문자·숫자와 _ - / : . ,만, 공백 없이 1~256자. 결제 키·개인정보·결제사 응답은 넣지 않음")),
 					successResponse(
@@ -312,23 +325,16 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 				PaymentOperationResolutionReason.PROVIDER_PAYMENT_NOT_FOUND, "incident/ABC-123");
 		}
 
-		@ParameterizedTest(name = "{0} → {1}")
-		@CsvSource({
-			"0, PROVIDER_PAYMENT_NOT_FOUND",
-			"1, PROVIDER_DASHBOARD_VERIFIED_NOT_PAID",
-			"2, SETTLEMENT_REPORT_VERIFIED_NOT_PAID"})
-		@DisplayName("소수 기대 버전은 소수점 아래를 버리고 숫자 사유는 선언 순서의 사유로 넘긴다")
-		void coercesFractionalVersionAndNumericReason(String numericReason, PaymentOperationResolutionReason reason)
-			throws Exception {
-			given(commandService.markNotPaid(OPERATION_UID, MEMBER_ID, 7L, reason, "incident/ABC-123"))
-				.willReturn(new PaymentOperationManualReviewResult(OPERATION_UID, PaymentOperationStatus.DECLINED, 8L));
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("unreadableMarks")
+		@DisplayName("사유가 정의된 이름과 글자 그대로 같지 않거나 버전이 JSON 정수가 아니면 선언 순서 등으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableValue(String label, String body, String field) throws Exception {
+			documentError(mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(jsonPath("$.error.data[0].field").value(is(field))), ErrorType.INVALID_TYPE_VALUE,
+				"사유가 정의된 이름과 글자 그대로 같지 않음(숫자·소문자 포함), 버전이 JSON 정수가 아님, error.data에 그 필드");
 
-			mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(MARK_NOT_PAID_BODY.replace("\"expected_version\":7", "\"expected_version\":7.9")
-					.replace("\"PROVIDER_PAYMENT_NOT_FOUND\"", numericReason)))
-				.andExpect(status().isAccepted());
-
-			then(commandService).should().markNotPaid(OPERATION_UID, MEMBER_ID, 7L, reason, "incident/ABC-123");
+			then(commandService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -351,7 +357,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		void rejectsInvalidMark(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"필드 누락, 소수점 아래를 버린 뒤에도 음수인 버전, 정의되지 않은 사유나 정수 0·1·2가 아닌 숫자 사유, 증거가 비었거나 허용하지 않는 문자·공백이 있거나 256자 초과, 요청 본문이 JSON null");
+				"필드 누락, 음수 버전, 증거가 비었거나 허용하지 않는 문자·공백이 있거나 256자 초과, 요청 본문이 JSON null");
 
 			then(commandService).shouldHaveNoInteractions();
 		}
