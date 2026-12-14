@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -349,6 +350,17 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 				wishlist.getBytes(StandardCharsets.ISO_8859_1)),
 			Arguments.of("UTF-16BE로 선언하고 UTF-16BE로 보낸 café", "application/json;charset=UTF-16BE",
 				wishlist.getBytes(StandardCharsets.UTF_16BE)));
+	}
+
+	@Test
+	@DisplayName("UTF-8이 아닌 charset을 선언해도 본문이 비었으면 415가 아니라 본문 누락의 400(C001)이다")
+	void answersMissingBodyForEmptyBodyWithNonUtf8Charset() throws Exception {
+		mockMvc.perform(request(HttpMethod.POST, WISHLISTS).contentType("application/json;charset=ISO-8859-1"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
+			.andExpect(jsonPath("$.error.data").value(nullValue()));
+
+		expectNoServiceCall();
 	}
 
 	@ParameterizedTest

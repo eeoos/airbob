@@ -112,6 +112,13 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("본문이 없는 API에도 boundary 없는 multipart를 보내면 핸들러 선택 전에 해석해 400(C001)으로 응답한다")
+	void rejectsMalformedMultipartOnApiWithoutBody() throws Exception {
+		assertError(send("GET /api/v1/common-codes/AMENITY_TYPE", "x", "Content-Type: multipart/form-data"), 400,
+			"C001");
+	}
+
+	@Test
 	@DisplayName("깨진 폼 본문의 PATCH도 인증 전에 해석하지 않아 세션이 없으면 401(M004)로 응답한다")
 	void doesNotParseFormBodiesBeforeAuthentication() throws Exception {
 		assertError(send("PATCH /api/v1/reviews/abc", "a=%zz", "Content-Type: application/x-www-form-urlencoded"), 401,
