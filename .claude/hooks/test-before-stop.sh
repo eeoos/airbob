@@ -39,7 +39,7 @@ check_checkout() {
   # 지문은 HEAD 트리, 추적 중인 파일의 diff, 추적하지 않는 파일의 경로·내용 해시. 기록은 "<지문> pass|fail"
   # HEAD 트리가 없으면 브랜치 전환·리베이스로 구현이 바뀌어도 커밋하지 않은 변경이 같을 때 이전 기록을 재사용
   state=build/tmp/claude-stop-hook.$session.last
-  fingerprint=$({ git rev-parse 'HEAD^{tree}'; git diff HEAD --"${sources[@]}" "${format_config[@]}"; git ls-files --others --exclude-standard -z -- "${sources[@]}" "${format_config[@]}" | xargs -0 shasum; } 2>/dev/null | shasum | cut -d' ' -f1)
+  fingerprint=$({ git rev-parse 'HEAD^{tree}'; git diff HEAD -- "${sources[@]}" "${format_config[@]}"; git ls-files --others --exclude-standard -z -- "${sources[@]}" "${format_config[@]}" | xargs -0 shasum; } 2>/dev/null | shasum | cut -d' ' -f1)
   case "$(cat "$state" 2>/dev/null)" in
     "$fingerprint pass") rm -f "$marker"; return 0 ;;
     "$fingerprint fail") return 0 ;;
