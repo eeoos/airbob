@@ -559,11 +559,14 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	@TestFactory
-	@DisplayName("JSON 본문 API는 Content-Type이 application/json(charset 없음 또는 UTF-8)이 아니면(없음, +json, 다른 charset, 폼, multipart 포함) 본문을 읽지 않고 415(C011)다")
+	@DisplayName("JSON 본문 API는 Content-Type이 application/json(매개변수 없음 또는 charset=UTF-8 하나)이 아니면(없음, +json, 다른 charset, 다른 매개변수, 두 번 온 charset, 값 없는 charset, 폼, multipart 포함) 본문을 읽지 않고 415(C011)다")
 	Stream<DynamicTest> rejectsNonJsonContentTypesOnJsonBodyApis() {
 		List<String> contentTypes = Arrays.asList(null, MediaType.TEXT_PLAIN_VALUE, "application/vnd.test+json",
 			"application/json; charset=ISO-8859-1", "application/json; charset=EUC-KR",
-			"application/json; charset=UTF-16",
+			"application/json; charset=UTF-16", "application/json; version=1",
+			"application/json; charset=UTF-8; version=1", "application/json; charset=ISO-8859-1; charset=UTF-8",
+			"application/json; charset=UTF-8; charset=ISO-8859-1", "application/json; charset=UTF-8; charset=utf-8",
+			"application/json; charset", "application/json; charset=UTF-8; charset",
 			MediaType.APPLICATION_FORM_URLENCODED_VALUE, "multipart/form-data; boundary=x", "application/*");
 		return findApis().stream()
 			.filter(Api::jsonBody)
@@ -577,10 +580,11 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	@TestFactory
-	@DisplayName("JSON 본문 API는 application/json의 charset 없음·UTF-8(대소문자·따옴표 무관)을 받아 본문을 읽는다")
+	@DisplayName("JSON 본문 API는 application/json의 매개변수 없음·charset=UTF-8 하나(이름·값의 대소문자, 값의 따옴표 무관)를 받아 본문을 읽는다")
 	Stream<DynamicTest> acceptsUtf8JsonContentTypes() {
 		List<String> contentTypes = List.of(MediaType.APPLICATION_JSON_VALUE, "application/json;charset=UTF-8",
-			"application/json; charset=utf-8", "Application/JSON; charset=\"UTF-8\"");
+			"application/json; charset=utf-8", "Application/JSON; charset=\"UTF-8\"",
+			"application/json; Charset=UTF-8");
 		return findApis().stream()
 			.filter(Api::jsonBody)
 			.flatMap(api -> contentTypes.stream().map(contentType -> dynamicTest(

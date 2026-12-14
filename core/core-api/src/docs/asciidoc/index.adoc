@@ -15,7 +15,7 @@
 
 * 요청 경로는 ``/api/v1``로 시작한다.
 * 요청·응답 JSON 필드 이름은 ``snake_case``다. 쿼리와 경로 변수 이름은 각 API에 적힌 이름 그대로 쓴다.
-* JSON 본문을 받는 API는 ``Content-Type: application/json``으로 요청한다. charset은 생략하거나 ``UTF-8``(대소문자 무관)로만 적는다. Content-Type이 없거나 ``application/json``이 아니면(``text/plain``, ``application/vnd.x+json`` 같은 ``+json``, 폼, multipart 포함), 또는 UTF-8이 아닌 charset을 적으면 본문을 읽지 않고 415(``C011``)다.
+* JSON 본문을 받는 API는 ``Content-Type: application/json``으로 요청한다. 매개변수는 ``charset=UTF-8``(대소문자 무관, 값의 따옴표 허용) 하나만 받고 생략해도 된다. Content-Type이 없거나 ``application/json``이 아니면(``text/plain``, ``application/vnd.x+json`` 같은 ``+json``, 폼, multipart 포함), 또는 UTF-8이 아닌 charset, 다른 매개변수(``version=1`` 등), 두 번 적은 charset(값이 같아도), 값 없는 charset(``charset``, ``charset=``, ``charset=""``)을 적으면 본문을 읽지 않고 415(``C011``)다.
 * 본문이 없는 API에 1바이트 이상의 본문을 보내면 Content-Type과 관계없이 처리하지 않고 400(``C001``)이며 ``error.data``는 ``null``이다(빈 ``{}``, 회원 ID만 든 본문, chunked 본문 포함). 길이가 0인 본문(``Content-Length: 0``, 길이 헤더 없음, 0바이트 chunked)은 Content-Type과 관계없이 본문 없음으로 받는다.
 
 [[overview-json-body]]

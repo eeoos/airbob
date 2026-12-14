@@ -2,7 +2,7 @@
 
 요청 경로는 `/api/v1`로 시작한다. 요청·응답 JSON 필드는 `snake_case`이며, URL의 쿼리와 경로 변수 이름은 [API 문서](https://api.airbob.cloud/docs/index.html)에 적힌 이름 그대로 사용한다. 예를 들어 검색의 `minPrice`, 리뷰의 `sortType`, 예약 목록의 `filterType`은 JSON 필드 이름 규칙으로 바꾸지 않는다.
 
-JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. charset은 생략하거나 `UTF-8`(대소문자 무관)로만 적는다. Content-Type이 없거나 `application/json`이 아니면(`text/plain`, `application/vnd.x+json` 같은 `+json`, 폼, multipart 포함), 또는 UTF-8이 아닌 charset을 적으면 본문을 읽지 않고 415/C011이다. 본문이 없는 API에 1바이트 이상의 본문을 보내면 Content-Type과 관계없이 처리하지 않고 400/C001이며 `error.data`는 null이다(빈 `{}`, 회원 ID만 든 본문, 폼·multipart 본문, chunked 본문 포함). 길이가 0인 본문(`Content-Length: 0`, 길이 헤더 없음, 0바이트 chunked)은 Content-Type과 관계없이 본문 없음으로 받는다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다.
+JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. 매개변수는 `charset=UTF-8`(대소문자 무관, 값의 따옴표 허용) 하나만 받고 생략해도 된다. Content-Type이 없거나 `application/json`이 아니면(`text/plain`, `application/vnd.x+json` 같은 `+json`, 폼, multipart 포함), 또는 UTF-8이 아닌 charset, 다른 매개변수(`version=1` 등), 두 번 적은 charset(값이 같아도), 값 없는 charset(`charset`, `charset=`, `charset=""`)을 적으면 본문을 읽지 않고 415/C011이다. 본문이 없는 API에 1바이트 이상의 본문을 보내면 Content-Type과 관계없이 처리하지 않고 400/C001이며 `error.data`는 null이다(빈 `{}`, 회원 ID만 든 본문, 폼·multipart 본문, chunked 본문 포함). 길이가 0인 본문(`Content-Length: 0`, 길이 헤더 없음, 0바이트 chunked)은 Content-Type과 관계없이 본문 없음으로 받는다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다.
 
 ## JSON 본문
 
@@ -219,7 +219,7 @@ HTTP 상태는 응답 상태 줄로만 알린다. 상태 코드는 API마다 다
 | C001 / 400 | 필수 입력·JSON 형식·필드 검증 조건을 확인한다. 커서 `size`가 1~50 범위 밖인 경우, 0 이하인 경로·쿼리 ID, 등록되지 않은 쿼리 이름, `Idempotency-Key` 헤더 오류, 본문이 없는 API에 보낸 본문, 이미지 업로드의 등록되지 않은 파트도 포함한다. `error.data`가 목록이면 `field`·`reason`으로 고칠 입력을 찾고, null이면 요청 전체를 확인한다. |
 | C004 / 400 | 경로·쿼리(검색 조건, 커서 `size` 포함)와 JSON 본문 값의 숫자·날짜·시각·UUID·열거형 등 입력 형식을 확인한다. 경로의 `;` 매개변수, 값 하나를 받는 쿼리의 중복·빈 값도 포함한다. JSON 본문은 형이 정확히 맞아야 한다(소수·숫자 문자열·빈 문자열을 정수로 바꿔 받지 않음). 정수 범위를 넘는 값(예: 커서 `size=2147483648`)도 C004다. 예외로 검색의 `page`·`size`는 거절하지 않고 보정한다. `error.data`가 목록이면 `field`가 그 매개변수다. |
 | C002 / 405 | 해당 경로가 지원하지 않는 HTTP 메서드다. `Allow` 헤더를 읽을 수 있으면 그 메서드를 확인하고, 없거나(웹 서버가 거절한 `TRACE`) 브라우저의 교차 출처 요청이라 읽을 수 없으면(노출하는 헤더는 `Location`·`Retry-After`뿐) 명세의 메서드를 확인한다. |
-| C011 / 415 | JSON 요청은 `application/json`(charset은 생략하거나 UTF-8), 이미지 업로드는 `multipart/form-data`로 보낸다. |
+| C011 / 415 | JSON 요청은 `application/json`(매개변수는 생략하거나 `charset=UTF-8` 하나), 이미지 업로드는 `multipart/form-data`로 보낸다. |
 | C012 / 413 | JSON 본문을 1MiB 이하로 줄인다. |
 | M004 / 401 | 로그인 상태를 확인한다. |
 | M006 / 403 | 관리자 권한이 있는 계정인지 확인한다. |

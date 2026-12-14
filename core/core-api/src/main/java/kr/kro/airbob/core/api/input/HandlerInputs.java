@@ -239,14 +239,15 @@ final class HandlerInputs {
 
 	/**
 	 * 본문을 받는 핸들러의 Content-Type 검사(415)
-	 * JSON 본문은 application/json의 charset 없음·UTF-8만, 파일은 multipart/form-data만
+	 * JSON 본문은 application/json에 매개변수가 없거나 charset=UTF-8 하나만, 파일은 multipart/form-data만
 	 * 매핑의 consumes와 메시지 변환기 대신 여기서 판정해 경로·쿼리·헤더 오류를 415보다 먼저 응답하고 본문을 읽지 않음
 	 * UTF-8이 아닌 charset을 거절해 선언한 charset으로 본문을 다시 읽어 글자가 바뀌는 일 방지
 	 */
 	void checkContentType(HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
 		if (jsonBody) {
 			MediaType contentType = parseContentType(request, MediaType.APPLICATION_JSON);
-			if (!MediaType.APPLICATION_JSON.equalsTypeAndSubtype(contentType) || !isUtf8OrAbsent(contentType)) {
+			if (!MediaType.APPLICATION_JSON.equalsTypeAndSubtype(contentType)
+				|| !hasOnlyUtf8Charset(request.getContentType())) {
 				throw new HttpMediaTypeNotSupportedException(contentType, List.of(MediaType.APPLICATION_JSON),
 					HttpMethod.valueOf(request.getMethod()));
 			}
@@ -328,15 +329,50 @@ final class HandlerInputs {
 		}
 	}
 
-	// charset 매개변수가 없거나 UTF-8(대소문자 무관, 따옴표 허용)
-	private static boolean isUtf8OrAbsent(MediaType contentType) {
-		String charset = contentType.getParameter("charset");
-		if (charset == null) {
-			return true;
+	/**
+	 * 원래 Content-Type 문자열의 매개변수가 없거나 charset=UTF-8 하나뿐인지 판정
+	 * 이름·값의 대소문자 무관, 값의 따옴표 허용, 빈 매개변수 자리(application/json;)는 매개변수가 아님
+	 * 다른 매개변수, 두 번 온 charset(값이 같아도), 값 없는 charset(charset, charset=, charset="")은 거절
+	 * MediaType은 같은 이름의 매개변수를 합치고 = 없는 매개변수를 버려 원래 문자열로 판정
+	 */
+	private static boolean hasOnlyUtf8Charset(String contentType) {
+		int charsets = 0;
+		for (String parameter : splitParameters(contentType)) {
+			int equals = parameter.indexOf('=');
+			if (equals < 0 || !"charset".equalsIgnoreCase(parameter.substring(0, equals).trim())) {
+				return false;
+			}
+			String value = parameter.substring(equals + 1).trim();
+			String unquoted = value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")
+				? value.substring(1, value.length() - 1) : value;
+			if (++charsets > 1 || !"UTF-8".equalsIgnoreCase(unquoted)) {
+				return false;
+			}
 		}
-		String unquoted = charset.length() >= 2 && charset.startsWith("\"") && charset.endsWith("\"")
-			? charset.substring(1, charset.length() - 1) : charset;
-		return "UTF-8".equalsIgnoreCase(unquoted);
+		return true;
+	}
+
+	// 미디어 타입 뒤의 매개변수 조각(따옴표 안의 ;는 나누지 않음, 빈 조각 제외)
+	private static List<String> splitParameters(String contentType) {
+		List<String> parameters = new ArrayList<>();
+		boolean quoted = false;
+		int start = contentType.indexOf(';');
+		if (start < 0) {
+			return parameters;
+		}
+		for (int index = start + 1; index <= contentType.length(); index++) {
+			char current = index < contentType.length() ? contentType.charAt(index) : ';';
+			if (current == '"' && contentType.charAt(index - 1) != '\\') {
+				quoted = !quoted;
+			} else if (current == ';' && !quoted) {
+				String parameter = contentType.substring(start + 1, index).trim();
+				if (!parameter.isEmpty()) {
+					parameters.add(parameter);
+				}
+				start = index;
+			}
+		}
+		return parameters;
 	}
 
 	private static boolean isText(Part part) {

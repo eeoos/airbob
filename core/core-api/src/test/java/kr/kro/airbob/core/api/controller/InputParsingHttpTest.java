@@ -361,12 +361,13 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"charset=", "charset=\"\""})
-	@DisplayName("JSON 본문 API에 값 없는 charset을 선언하면 500 없이 415(C011)다")
-	void rejectsEmptyCharsetValuesOnJsonApi(String charset) throws Exception {
+	@ValueSource(strings = {"charset", "charset=", "charset=\"\"", "version=1", "charset=ISO-8859-1; charset=UTF-8",
+		"charset=UTF-8; charset=UTF-8"})
+	@DisplayName("JSON 본문 API에 charset=UTF-8 하나 밖의 매개변수(값 없는 charset, 다른 매개변수, 두 번 온 charset)를 선언하면 500 없이 415(C011)다")
+	void rejectsOtherParametersOnJsonApi(String parameters) throws Exception {
 		RawResponse response = send("POST /api/v1/auth/login",
 			"{\"email\":\"x2@example.invalid\",\"password\":\"wrong-password\"}",
-			"Content-Type: application/json; " + charset);
+			"Content-Type: application/json; " + parameters);
 
 		assertError(response, 415, "C011");
 		then(authService).shouldHaveNoInteractions();
