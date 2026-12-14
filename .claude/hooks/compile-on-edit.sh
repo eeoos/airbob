@@ -1,13 +1,21 @@
 #!/bin/bash
-# PostToolUse (Edit|Write): format an edited Java file with Spotless (Naver convention), then compile
-# the source set it belongs to in its Gradle module. One Gradle run does both.
-# Modules live at <group>/<module>/ (core/core-api, clients/*, support/*, ...).
-# Exits 2 with the Gradle output on stderr when formatting or compilation fails.
-# Spotless's IDE-hook mode skips lints (a non-static wildcard import); the Stop hook's spotlessCheck
-# reports them.
+# PostToolUse(Edit|Write): 편집한 Java 파일을 Spotless(네이버 컨벤션)로 포매팅한 뒤 그 파일이 속한
+# Gradle 모듈의 소스셋 컴파일. Gradle 한 번 실행으로 둘 다 처리
+# 모듈 위치는 <그룹>/<모듈>/(core/core-api, clients/*, support/* 등)
+# 포매팅이나 컴파일이 실패하면 Gradle 출력을 stderr로 내고 종료 코드 2
+# Spotless의 IDE 훅 모드는 lint(정적이 아닌 와일드카드 import)를 건너뜀. lint는 Stop 훅의 spotlessCheck가 보고
 
 file=$(jq -r '.tool_input.file_path // empty')
-root=${CLAUDE_PROJECT_DIR:?}
+[ -n "$file" ] || exit 0
+
+# 검사 위치는 편집한 파일이 속한 체크아웃(워크트리 포함), 이 저장소(같은 Git 공용 폴더)일 때만.
+# 세션이 워크트리에 들어가도 CLAUDE_PROJECT_DIR는 세션을 시작한 폴더 그대로
+common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null; }
+# git이 돌려주는 체크아웃 경로는 심볼릭 링크를 푼 실제 경로라 파일 경로도 실제 경로로 맞춤(예: /tmp → /private/tmp)
+dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || exit 0
+root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ "$(common_dir "$root")" = "$(common_dir "${CLAUDE_PROJECT_DIR:?}")" ] || exit 0
+file="$dir/${file##*/}"
 relative=${file#"$root"/}
 
 [[ "$relative" =~ ^([a-z0-9-]+)/([a-z0-9-]+)/src/(main|test)/java/.+\.java$ ]] || exit 0

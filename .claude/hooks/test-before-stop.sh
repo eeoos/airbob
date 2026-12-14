@@ -1,14 +1,26 @@
 #!/bin/bash
-# Stop: run the tests for the areas with uncommitted changes in the Gradle modules.
-# core/core-api runs only the test packages of the changed areas; other modules (clients/*,
-# support/*, ...) are small and run their whole test task.
-# Every changed module also runs spotlessCheck: the edit hook formats files, but only the check
-# reports lints such as a non-static wildcard import. A change to the formatting configuration
-# (root build.gradle, the version catalog, config/formatter) runs spotlessCheck in every module.
-# Exits 2 with the failures on stderr when they fail. Each code state is tested once,
-# so a failure that cannot be fixed (for example Docker not running) cannot block stopping forever.
+# Stop: Gradle 모듈에서 커밋하지 않은 변경이 있는 영역의 테스트 실행
+# core/core-api는 바뀐 영역의 테스트 패키지만, 다른 모듈(clients/*, support/* 등)은 작아서 test 태스크 전체
+# 바뀐 모듈은 spotlessCheck도 실행. 편집 훅이 포매팅하지만 정적이 아닌 와일드카드 import 같은 lint는
+# 이 검사만 보고. 포매팅 설정(루트 build.gradle, 버전 카탈로그, config/formatter)이 바뀌면 모든 모듈에서 실행
+# 실패하면 stdout에 decision "block" JSON을 내고 종료 코드 0. 종료 코드 2는 stdout이 비고 stderr에
+# "No such file"이나 "can't open"이 들어 있으면 훅 스크립트가 없는 것으로 처리되어 막지 못함
+# 같은 코드 상태는 세션마다 한 번만 검사. 고칠 수 없는 실패(예: Docker 꺼짐)가 끝내기를 영원히 막지 않게 함
 
-cd "${CLAUDE_PROJECT_DIR:?}" || exit 0
+input=$(cat)
+session=$(jq -r '.session_id // empty' <<<"$input")
+session=${session//[^A-Za-z0-9-]/}
+cwd=$(jq -r '.cwd // empty' <<<"$input")
+
+# 검사 위치는 세션의 작업 폴더(cwd)가 속한 체크아웃(워크트리 포함), 이 저장소(같은 Git 공용 폴더)일 때만.
+# 그 밖이면 세션을 시작한 폴더(CLAUDE_PROJECT_DIR). 세션이 워크트리에 들어가도 CLAUDE_PROJECT_DIR는 그대로
+common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null; }
+root=${CLAUDE_PROJECT_DIR:?}
+if [ -n "$cwd" ] && cwd_root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) \
+  && [ "$(common_dir "$cwd_root")" = "$(common_dir "$root")" ]; then
+  root=$cwd_root
+fi
+cd "$root" || exit 0
 
 app=core/core-api
 sources=(core clients support storage tests)
@@ -17,13 +29,12 @@ format_config=(build.gradle gradle/libs.versions.toml config/formatter)
 format_changed=$({ git diff --name-only HEAD -- "${format_config[@]}"; git ls-files --others --exclude-standard -- "${format_config[@]}"; } | sort -u)
 [ -z "$changed" ] && [ -z "$format_changed" ] && exit 0
 
-state=build/tmp/claude-stop-hook.last
+state=build/tmp/claude-stop-hook.${session:-unknown}.last
 fingerprint=$({ git diff HEAD -- "${sources[@]}" "${format_config[@]}"; git ls-files --others --exclude-standard -z -- "${sources[@]}" "${format_config[@]}" | xargs -0 cat; } 2>/dev/null | shasum | cut -d' ' -f1)
 [ "$(cat "$state" 2>/dev/null)" = "$fingerprint" ] && exit 0
 
-# Map each changed core-api file to its area: a domain package in the template layout
-# (core/domain/<x>, core/api/controller/v1/<x>, core/support/<x>), another core/<x> package,
-# another top-level package, or migrations.
+# 바뀐 core-api 파일을 영역으로 매핑: 템플릿 구조의 도메인 패키지(core/domain/<x>,
+# core/api/controller/v1/<x>, core/support/<x>), 그 밖의 core/<x> 패키지, 그 밖의 최상위 패키지, 마이그레이션
 areas=$(echo "$changed" | sed -nE \
   -e "s#^$app/src/(main|test)/java/(kr/kro/airbob/core/(domain|support|api/controller/v1)/[^/]+)/.*#\\2#p" \
   -e "s#^$app/src/(main|test)/java/(kr/kro/airbob/core/[^/]+)/.*#\\2#p" \
@@ -39,19 +50,18 @@ app_args=()
 for area in $areas; do
   [ -d "$app/src/test/java/$area" ] && app_args+=(--tests "$(echo "$area" | tr / .)*")
 done
-# Any production change, in core-api or a client module (kr.kro.airbob.client..), can break a layer, frozen
-# dependency, code or naming rule, and so can main code of a tests/* module, which core-api's tests put on their
-# classpath (tests/api-docs). A core-api test change can break the test naming rules (TestNamingRulesTest).
-# Those tests take seconds.
+# core-api나 클라이언트 모듈(kr.kro.airbob.client..)의 운영 코드 변경은 계층·동결 의존·코드·이름 규칙을 깰 수 있음.
+# core-api 테스트의 클래스패스에 들어가는 tests/* 모듈(tests/api-docs)의 main 코드도 같음.
+# core-api 테스트 변경은 테스트 이름 규칙(TestNamingRulesTest)을 깰 수 있음. 모두 몇 초 걸리는 테스트
 if echo "$changed" | grep -qE "^($app/src/(main|test)|(clients|tests)/[^/]+/src/main)/java/"; then
   app_args+=(--tests "kr.kro.airbob.architecture*")
 fi
-# --tests applies to the task right before it, so core-api's filtered task goes last.
+# --tests는 바로 앞 태스크에 적용되므로 core-api의 필터 태스크를 맨 뒤에 둠
 [ ${#app_args[@]} -gt 0 ] && tasks+=(":core:core-api:test" "${app_args[@]}")
 
 checks=()
 if [ -n "$format_changed" ]; then
-  # Without a project path, Gradle runs spotlessCheck in every module that has it.
+  # 프로젝트 경로 없이 부르면 Gradle이 spotlessCheck가 있는 모든 모듈에서 실행
   checks=(spotlessCheck)
 else
   for module_dir in $(echo "$changed" | sed -nE 's#^((core|clients|support|storage|tests)/[^/]+)/src/.*#\1#p' | sort -u); do
@@ -63,11 +73,9 @@ tasks=("${checks[@]}" "${tasks[@]}")
 
 mkdir -p "$(dirname "$state")" && echo "$fingerprint" > "$state"
 
-# --continue runs the tests even when spotlessCheck fails, so one stop reports both.
+# --continue로 spotlessCheck가 실패해도 테스트까지 실행해 한 번에 보고
 if ! out=$(./gradlew --continue "${tasks[@]}" 2>&1); then
-  {
-    echo "spotlessCheck or tests failed for the changed areas (./gradlew --continue ${tasks[*]}):"
-    echo "$out" | grep -vE '^Picked up JAVA_TOOL_OPTIONS|UP-TO-DATE$' | tail -60
-  } >&2
-  exit 2
+  reason="spotlessCheck or tests failed for the changed areas in $root (./gradlew --continue ${tasks[*]}):
+$(echo "$out" | grep -vE '^Picked up JAVA_TOOL_OPTIONS|UP-TO-DATE$' | tail -60)"
+  jq -n --arg reason "$reason" '{decision: "block", reason: $reason}'
 fi
