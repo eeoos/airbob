@@ -11,10 +11,14 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.multipart.MultipartResolver;
+import org.springframework.web.multipart.support.StandardServletMultipartResolver;
+import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.config.annotation.ContentNegotiationConfigurer;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import jakarta.servlet.http.HttpServletRequest;
 import kr.kro.airbob.core.api.input.InputGateInterceptor;
 import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
@@ -66,6 +70,21 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 				"/js/**",
 				"/images/**",
 				"/webjars/**");
+	}
+
+	// DispatcherServlet이 핸들러를 정하기 전에 multipart 요청을 감싸지 않게 함
+	// 감싼 요청은 파일을 받지 않는 핸들러의 인자 해석(@RequestParam의 파일 조회)에서도 파트를 해석해 boundary 없는 빈 본문이 400을 냄
+	// 파트는 파일을 받는 핸들러의 입력 관문 파트 검사와 파일 인자 해석(MultipartResolutionDelegate)에서만 읽음
+	// 크기 한도는 서블릿 multipart 설정(spring.servlet.multipart)이 그대로 적용, 임시 파일은 Tomcat이 요청 끝에 지움
+	@Bean(DispatcherServlet.MULTIPART_RESOLVER_BEAN_NAME)
+	public static MultipartResolver multipartResolver() {
+		return new StandardServletMultipartResolver() {
+
+			@Override
+			public boolean isMultipart(HttpServletRequest request) {
+				return false;
+			}
+		};
 	}
 
 	// 필터 등록 빈은 내장 Tomcat 시작 때 먼저 만들어짐

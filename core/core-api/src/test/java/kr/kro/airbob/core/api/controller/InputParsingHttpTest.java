@@ -53,9 +53,13 @@ import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.reservation.ReservationCheckoutService;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
+import kr.kro.airbob.core.domain.review.ReviewPage;
 import kr.kro.airbob.core.domain.review.ReviewService;
+import kr.kro.airbob.core.domain.review.ReviewSortType;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
+import kr.kro.airbob.core.domain.wishlist.WishlistMembership;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
+import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import tools.jackson.databind.JsonNode;
@@ -225,7 +229,7 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("images 파일 파트만 보낸 업로드는 지연 해석한 파일을 서비스에 넘겨 201이다")
+	@DisplayName("images 파일 파트만 보낸 업로드는 관문 뒤에 해석한 파일을 서비스에 넘겨 201이다")
 	void passesImagePartsOfRealMultipart() throws Exception {
 		signIn();
 
@@ -277,6 +281,40 @@ class InputParsingHttpTest extends ContextTest {
 
 		assertThat(response.status()).as(response.body()).isEqualTo(200);
 		then(commonCodeService).should().getCodes("AMENITY_TYPE");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"/api/v1/members/wishlists/membership?accommodationId=1|Content-Length: 0",
+		"/api/v1/members/wishlists/membership?accommodationId=1|",
+		"/api/v1/members/wishlists/membership?accommodationId=1|Transfer-Encoding: chunked",
+		"/api/v1/accommodations/1/reviews|Content-Length: 0", "/api/v1/accommodations/1/reviews|",
+		"/api/v1/accommodations/1/reviews|Transfer-Encoding: chunked"})
+	@DisplayName("본문 없는 API는 0바이트 본문에 boundary 없는 multipart Content-Type이 붙어도 multipart를 해석하지 않고 200이다")
+	void ignoresMultipartContentTypeOfEmptyBodiesOnBodylessApi(String target, String lengthHeader) throws Exception {
+		signIn();
+		given(wishlistService.getMembership(10L, 1L, null)).willReturn(new WishlistMembership(false, null, false));
+		given(reviewService.getReviews(eq(1L), any(), eq(ReviewSortType.LATEST)))
+			.willReturn(new ReviewPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+		String length = lengthHeader == null ? "" : lengthHeader + "\r\n";
+		String body = length.startsWith("Transfer-Encoding") ? "0\r\n\r\n" : "";
+
+		RawResponse response = sendRaw("GET " + target + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n"
+			+ "Content-Type: multipart/form-data\r\n" + length + "Cookie: SESSION_ID=" + SESSION_ID
+			+ "\r\nConnection: close\r\n\r\n" + body);
+
+		assertThat(response.status()).as(response.body()).isEqualTo(200);
+	}
+
+	@Test
+	@DisplayName("이미지 업로드의 0바이트 본문에 boundary 없는 multipart Content-Type은 서비스 호출 없이 400(C001)이다")
+	void rejectsEmptyUploadMultipartWithoutBoundary() throws Exception {
+		signIn();
+
+		RawResponse response = send("POST /api/v1/reviews/1/images", "", "Content-Type: multipart/form-data",
+			"Cookie: SESSION_ID=" + SESSION_ID);
+
+		assertError(response, 400, "C001");
+		then(reviewImageService).shouldHaveNoInteractions();
 	}
 
 	@ParameterizedTest

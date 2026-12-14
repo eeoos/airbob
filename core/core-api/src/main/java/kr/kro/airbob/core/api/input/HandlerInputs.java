@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.input;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -240,20 +241,23 @@ final class HandlerInputs {
 	 * 본문 없는 핸들러의 본문 검사
 	 * 1바이트 이상이면 Content-Type과 무관하게 처리하지 않고 data 없는 400(C001)
 	 * Content-Length: 0과 길이 헤더 없음은 본문 없음, 길이를 모르는 chunked는 1바이트를 읽어 판정
+	 * 본문이 없으면 입력 스트림을 연 채로 두어 Tomcat이 매개변수를 읽을 때 본문(multipart·폼)을 해석하지 않게 함
+	 * 그래서 0바이트 본문은 Content-Type(boundary 없는 multipart 포함)과 무관하게 쿼리만으로 처리
 	 */
 	void checkBodyless(HttpServletRequest request) throws IOException {
 		if (jsonBody || !partNames.isEmpty()) {
 			return;
 		}
 		long length = request.getContentLengthLong();
-		if (length > 0 || (length < 0 && request.getInputStream().read() != -1)) {
+		InputStream body = request.getInputStream();
+		if (length > 0 || (length < 0 && body.read() != -1)) {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 	}
 
 	/**
 	 * 파일을 받는 핸들러의 파트 검사
-	 * 지연 해석한 multipart를 여기서 처음 읽어 크기 초과(413)·깨진 multipart(400)를 405·경로·쿼리·헤더·415 뒤에 판정
+	 * multipart를 여기서 처음 읽어 크기 초과(413)·깨진 multipart(400)를 405·경로·쿼리·헤더·415 뒤에 판정
 	 * 등록되지 않은 이름의 파트와 파일 이름 없는 텍스트 값의 파일 파트는 400(C001), 이름마다 항목 하나
 	 * 파일 파트 판정은 Spring의 multipart 해석과 같은 기준(Content-Disposition의 filename)
 	 */
