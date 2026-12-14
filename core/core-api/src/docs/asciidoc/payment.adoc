@@ -104,7 +104,7 @@ include::{snippets}/payment/get-payment-by-payment-key/error-codes.adoc[]
 
 `GET /api/v1/payments/orders/{orderId}`
 
-결제 키 조회와 같은 응답을 ``order_id``(예약 UID)로 조회한다. 문자열 그대로 찾으므로 형식이 틀린 주문 ID도 일치하는 기록이 없으면 404(`P001`)다. 주문 ID는 결제 시도 ID·작업 ID와 다르다.
+결제 키 조회와 같은 응답을 ``order_id``(예약 UID)로 조회한다. 주문 ID가 UUID가 아니면 조회 없이 400(`C004`)이고, 대소문자는 가리지 않는다. 주문 ID는 결제 시도 ID·작업 ID와 다르다.
 
 .요청
 include::{snippets}/payment/get-payment-by-order-id/http-request.adoc[]

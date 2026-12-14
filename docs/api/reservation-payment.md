@@ -108,7 +108,7 @@ API의 상태 문자열을 그대로 사용한다. 관리자 API의 내부 작�
 
 ### 저장된 결제와 취소 이력 조회
 
-`GET /api/v1/payments/{paymentKey}` 또는 `GET /api/v1/payments/orders/{orderId}`로 예약 게스트 본인의 결제 기록을 조회한다. 호스트·관리자 역할만으로 다른 게스트의 기록에 접근할 수 없다. 결제 반영 전이나 0원 예약처럼 기록이 없거나 다른 회원(숙소 호스트 포함)의 기록이면 404/P001이다. 주문 조회는 문자열로 검색하므로 잘못된 주문 문자열도 일치하는 기록이 없으면 404/P001이다.
+`GET /api/v1/payments/{paymentKey}` 또는 `GET /api/v1/payments/orders/{orderId}`로 예약 게스트 본인의 결제 기록을 조회한다. 호스트·관리자 역할만으로 다른 게스트의 기록에 접근할 수 없다. 결제 반영 전이나 0원 예약처럼 기록이 없거나 다른 회원(숙소 호스트 포함)의 기록이면 404/P001이다. 주문 ID가 UUID가 아니면 조회 없이 400/C004다. 주문 ID의 대소문자는 가리지 않는다.
 
 이 응답의 `status`는 저장된 결제 상태(DONE·CANCELED 등)이며 작업 상태와 다르다. `cancels`는 성공한 취소 원장의 생성 시각 오름차순이며 이력이 없으면 빈 배열이다. 진행 중이거나 실패한 취소는 포함하지 않는다. 현재 요청 API는 전액 취소만 지원하지만 과거 부분 취소 원장도 읽는다.
 
@@ -136,7 +136,7 @@ API의 상태 문자열을 그대로 사용한다. 관리자 API의 내부 작�
 
 ## 6 예약 조회와 오류 구분
 
-게스트 상세는 `/api/v1/profile/guest/reservations/{reservationUid}`, 호스트 상세는 `/api/v1/profile/host/reservations/{reservationUid}`이다. 경로에는 `reservation_uid`를 사용하며 화면용 `reservation_code`나 숫자 `reservation_id`를 넣지 않는다. 호스트의 권한은 숙소의 현재 소유자를 기준으로 확인한다.
+게스트 상세는 `/api/v1/profile/guest/reservations/{reservationUid}`, 호스트 상세는 `/api/v1/profile/host/reservations/{reservationUid}`이다. 경로에는 `reservation_uid`를 사용하며 화면용 `reservation_code`나 숫자 `reservation_id`를 넣지 않는다. 예약 경로의 `reservationUid`가 UUID가 아니면 조회 없이 400/C004다. 호스트의 권한은 숙소의 현재 소유자를 기준으로 확인한다.
 
 게스트 상세와 체크아웃 재조회는 기한이 지난 결제 대기를 정리 작업 전에도 `status=EXPIRED`, `payment_allowed=false`로 보여 준다. 이때 `hold_expires_at`에는 과거 기한이 남아 있을 수 있다. 호스트 상세는 저장된 상태를 반환하지만, 결제 대기·처리 중 예약은 목록처럼 404/R001로 감추므로 정리 전의 결제 대기도 보이지 않는다.
 
