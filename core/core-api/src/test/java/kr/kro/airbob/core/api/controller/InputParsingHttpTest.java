@@ -278,6 +278,38 @@ class InputParsingHttpTest extends ContextTest {
 		then(accommodationImageService).shouldHaveNoInteractions();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"/api/v1/accommodations/1/images", "/api/v1/reviews/1/images"})
+	@DisplayName("이미지 업로드의 name 뒤에 다른 이름의 name*(RFC 2231)이 온 파트는 웹 서버가 name*로 읽어 이름을 하나로 정할 수 없는 깨진 multipart로 정상 파일이 함께 와도 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	void rejectsPartsWithConflictingNames(String path) throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST " + path, part("images", "a.png"),
+			filePart("name=\"images\"; name*=UTF-8''photos", "b.png"));
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+		then(accommodationImageService).shouldHaveNoInteractions();
+		then(reviewImageService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"/api/v1/accommodations/1/images", "/api/v1/reviews/1/images"})
+	@DisplayName("이미지 업로드의 name*(RFC 2231) 뒤에 name이 온 파트는 웹 서버와 Spring이 모두 뒤의 name으로 읽어 그 이름의 파일로 서비스에 넘긴다")
+	void readsPartsWithNameAfterExtendedNameByTheName(String path) throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST " + path, part("images", "a.png"),
+			filePart("name*=UTF-8''photos; name=\"images\"", "b.png"));
+
+		assertThat(response.status()).as(response.body()).isEqualTo(201);
+		if (path.contains("accommodations")) {
+			then(accommodationImageService).should().uploadImages(eq(1L), argThat(files -> files.size() == 2), eq(10L));
+		} else {
+			then(reviewImageService).should().uploadReviewImages(eq(1L), argThat(files -> files.size() == 2), eq(10L));
+		}
+	}
+
 	@Test
 	@DisplayName("이미지 업로드에 images 없이 다른 이름의 파일만 보내면 실제 multipart 해석에서도 서비스 호출 없이 400(C001)과 그 이름·images 두 항목이다")
 	void rejectsUploadWithoutImagesPart() throws Exception {
@@ -806,6 +838,12 @@ class InputParsingHttpTest extends ContextTest {
 	private RawResponse sendMultipart(String requestLine, String... parts) throws IOException {
 		return send(requestLine, String.join("", parts) + "--" + BOUNDARY + "--\r\n",
 			"Content-Type: multipart/form-data; boundary=" + BOUNDARY, "Cookie: SESSION_ID=" + SESSION_ID);
+	}
+
+	// Content-Disposition의 이름 매개변수를 그대로 적은 파일 파트 하나
+	private static String filePart(String nameParameters, String fileName) {
+		return "--" + BOUNDARY + "\r\nContent-Disposition: form-data; " + nameParameters + "; filename=\"" + fileName
+			+ "\"\r\nContent-Type: image/png\r\n\r\nPNG\r\n";
 	}
 
 	// multipart 파트 하나, 파일 이름이 없으면 텍스트 파트

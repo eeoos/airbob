@@ -326,7 +326,10 @@ final class HandlerInputs {
 	/**
 	 * 받은 파트마다 보낸 이름과 파일 여부
 	 * 실제 요청의 Content-Disposition은 multipart 해석(StandardMultipartHttpServletRequest)이 이미 읽어 형식 오류가 없음
-	 * name 없이 name*(RFC 2231, RFC 7578이 금지)만 있는 파트는 이름을 읽지 못한 깨진 multipart로 data 없는 400(C001)
+	 * 보낸 이름은 Content-Disposition의 name, 웹 서버(Tomcat)의 파트 이름은 뒤에 온 name*(RFC 2231)·RFC 2047 인코딩을 풀고 앞뒤 공백(String.trim)을 지운 값
+	 * 둘이 앞뒤 공백 말고도 다르면 이름을 하나로 정할 수 없는 깨진 multipart로 data 없는 400(C001), 관문이 본 파일을 MVC가 다른 이름으로 찾아 서비스에서 빠지는 일 방지
+	 * RFC 7578(4.2)이 요구하는 name 없이 name*만 있는 파트도 같은 400(C001)
+	 * 앞뒤 공백만 다르면 보낸 이름 그대로 판정(등록된 이름에는 공백이 없어 등록되지 않은 파트)
 	 * 파트 목록에 없는 파일(MockMvc가 파일로만 넣은 MockMultipartFile)은 파일 목록의 이름, 실제 요청의 파일 목록은 파트에서 만든 것이라 모두 파트로 판정
 	 */
 	private static List<ReceivedPart> readParts(MultipartHttpServletRequest request)
@@ -335,10 +338,11 @@ final class HandlerInputs {
 		Set<String> namesOfParts = new HashSet<>();
 		for (Part part : request.getParts()) {
 			ContentDisposition disposition = ContentDisposition.parse(part.getHeader(HttpHeaders.CONTENT_DISPOSITION));
-			if (disposition.getName() == null) {
+			String name = disposition.getName();
+			if (name == null || !name.trim().equals(part.getName())) {
 				throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 			}
-			parts.add(new ReceivedPart(disposition.getName(), disposition.getFilename() != null));
+			parts.add(new ReceivedPart(name, disposition.getFilename() != null));
 			namesOfParts.add(part.getName());
 		}
 		for (String name : request.getMultiFileMap().keySet()) {
