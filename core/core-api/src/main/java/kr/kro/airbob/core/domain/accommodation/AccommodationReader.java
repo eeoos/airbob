@@ -48,6 +48,11 @@ public class AccommodationReader {
 			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 	}
 
+	/** 게시 숙소인지 잠금 없이 확인 */
+	public boolean existsPublished(Long accommodationId) {
+		return accommodationRepository.existsByIdAndStatus(accommodationId, AccommodationStatus.PUBLISHED);
+	}
+
 	/** 호스트의 삭제되지 않은 숙소인지 잠금 없이 확인 */
 	public boolean existsOwned(Long accommodationId, Long hostId) {
 		return accommodationRepository.existsByIdAndMemberIdAndStatusNot(

@@ -14,6 +14,8 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -27,7 +29,11 @@ public class RecentlyViewedService {
 	private final AccommodationReader accommodationReader;
 	private final WishlistReader wishlistReader;
 
+	// 게시 숙소만 기록, 없거나 게시되지 않은 숙소(0 이하 ID 포함)는 기록 없이 404(A001)
 	public void addRecentlyViewed(Long accommodationId, Long memberId) {
+		if (!accommodationReader.existsPublished(accommodationId)) {
+			throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
+		}
 		recentlyViewedWriter.add(accommodationId, memberId);
 	}
 

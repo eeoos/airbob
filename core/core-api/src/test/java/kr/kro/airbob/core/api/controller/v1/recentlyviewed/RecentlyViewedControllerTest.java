@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
@@ -33,6 +34,7 @@ import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedAccommodation;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedService;
+import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
 @DisplayName("최근 본 숙소 API")
@@ -44,9 +46,9 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 	@Autowired
 	private RecentlyViewedService recentlyViewedService;
 
-	private static PathParametersSnippet accommodationIdParameter(String purpose) {
+	private static PathParametersSnippet accommodationIdParameter(String purpose, String check) {
 		return pathParameters(parameterWithName("accommodationId")
-			.description(purpose + " 숙소 ID. 기록 ID나 위시리스트 연결 ID가 아님, 숙소의 존재·공개 여부는 확인하지 않음"));
+			.description(purpose + " 숙소 ID. 기록 ID나 위시리스트 연결 ID가 아님, " + check));
 	}
 
 	@Nested
@@ -59,7 +61,8 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(ITEM, 101).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
-				.andDo(documentHandler(sessionCookie(), accommodationIdParameter("기록할"), emptySuccessResponse()));
+				.andDo(documentHandler(sessionCookie(), accommodationIdParameter("기록할", "게시 숙소가 아니면 404(A001)"),
+					emptySuccessResponse()));
 
 			then(recentlyViewedService).should().addRecentlyViewed(101L, MEMBER_ID);
 		}
@@ -82,6 +85,16 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 
 			then(recentlyViewedService).shouldHaveNoInteractions();
 		}
+
+		@Test
+		@DisplayName("게시 숙소가 아니면 서비스의 404(A001)로 응답한다")
+		void answersNotFoundForAccommodationThatIsNotPublished() throws Exception {
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(recentlyViewedService)
+				.addRecentlyViewed(0L, MEMBER_ID);
+
+			documentError(mockMvc.perform(post(ITEM, 0).cookie(SESSION)), ErrorType.ACCOMMODATION_NOT_FOUND,
+				"숙소가 없거나 게시 상태가 아님(0 이하 ID 포함)");
+		}
 	}
 
 	@Nested
@@ -94,7 +107,8 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 			mockMvc.perform(delete(ITEM, 101).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
-				.andDo(documentHandler(sessionCookie(), accommodationIdParameter("지울"), emptySuccessResponse()));
+				.andDo(documentHandler(sessionCookie(), accommodationIdParameter("지울", "숙소의 존재·공개 여부는 확인하지 않음"),
+					emptySuccessResponse()));
 
 			then(recentlyViewedService).should().removeRecentlyViewed(101L, MEMBER_ID);
 		}

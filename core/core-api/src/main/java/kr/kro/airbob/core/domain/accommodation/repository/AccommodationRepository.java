@@ -38,6 +38,8 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, Lo
 
 	Optional<Accommodation> findByIdAndStatus(Long id, AccommodationStatus status);
 
+	boolean existsByIdAndStatus(Long id, AccommodationStatus status);
+
 	Optional<Accommodation> findByIdAndStatusIn(Long id, Collection<AccommodationStatus> statuses);
 
 	@EntityGraph(attributePaths = "occupancyPolicy")

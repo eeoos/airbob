@@ -1,7 +1,9 @@
 package kr.kro.airbob.core.domain.recentlyviewed;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -23,9 +25,12 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
@@ -37,6 +42,8 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.SharedContainers;
 
 @ExtendWith(SharedContainers.CleanupExtension.class)
@@ -84,6 +91,7 @@ class RecentlyViewedHistoryIntegrationTest {
 		redis.opsForZSet().add(KEY, "31", 1D);
 		redis.opsForZSet().add(KEY, "32", 2D);
 		redis.expire(KEY, Duration.ofHours(1));
+		givenPublished();
 		long before = System.currentTimeMillis();
 		service.addRecentlyViewed(31L, 7L);
 		long after = System.currentTimeMillis();
@@ -93,7 +101,8 @@ class RecentlyViewedHistoryIntegrationTest {
 		assertThat(redis.opsForZSet().score(KEY, "31")).isBetween((double)before, (double)after);
 		assertThat(redis.opsForZSet().score(KEY, "32")).isEqualTo(2D);
 		assertThat(redis.getExpire(KEY)).isBetween(TTL_SECONDS - 5, TTL_SECONDS);
-		then(accommodations).shouldHaveNoInteractions();
+		then(accommodations).should().existsByIdAndStatus(31L, AccommodationStatus.PUBLISHED);
+		then(accommodations).shouldHaveNoMoreInteractions();
 		then(wishlists).shouldHaveNoInteractions();
 	}
 
@@ -101,6 +110,7 @@ class RecentlyViewedHistoryIntegrationTest {
 	void addingPastTheLimitKeepsTheLatestHundredAndDoesNotTouchAnotherMember() {
 		seedHundred();
 		redis.opsForZSet().add(OTHER_KEY, "1", 1D);
+		givenPublished();
 		service.addRecentlyViewed(101L, 7L);
 
 		assertThat(redis.opsForZSet().size(KEY)).isEqualTo(100);
@@ -113,6 +123,7 @@ class RecentlyViewedHistoryIntegrationTest {
 	@Test
 	void concurrentAddsKeepExactlyTheLatestHundredUniqueIds() throws Exception {
 		seedHundred();
+		givenPublished();
 		StringRedisTemplate interleavedTemplate = spy(redis);
 		ZSetOperations<String, String> operations = spy(redis.opsForZSet());
 		willReturn(operations).given(interleavedTemplate).opsForZSet();
@@ -157,11 +168,23 @@ class RecentlyViewedHistoryIntegrationTest {
 		then(wishlists).shouldHaveNoInteractions();
 	}
 
-	@Test
-	void addingAnUnknownIdSucceedsAndReadRemovesItWithoutInventingAnAccommodation() {
-		service.addRecentlyViewed(999L, 7L);
-		then(accommodations).shouldHaveNoInteractions();
+	@ParameterizedTest
+	@ValueSource(longs = {0L, -1L, 999L})
+	@DisplayName("게시 숙소가 아니면(없는 숙소, 0 이하 ID 포함) 404(A001)로 거절하고 기록하지 않는다")
+	void rejectsAccommodationThatIsNotPublishedWithoutRecording(long accommodationId) {
+		assertThatThrownBy(() -> service.addRecentlyViewed(accommodationId, 7L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
+
+		assertThat(redis.hasKey(KEY)).isFalse();
+		then(accommodations).should().existsByIdAndStatus(accommodationId, AccommodationStatus.PUBLISHED);
 		then(wishlists).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("기록한 뒤 게시가 끝난 숙소는 조회할 때 응답에서 빼고 기록에서도 지운다")
+	void readRemovesHistoryOfAccommodationNoLongerPublished() {
+		redis.opsForZSet().add(KEY, "999", 1D);
 		given(
 			accommodations.findWithAddressAndReviewSummaryByIdInAndStatus(anyList(), eq(AccommodationStatus.PUBLISHED)))
 			.willReturn(List.of());
@@ -197,13 +220,17 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	void expiredHistoryReturnsAnEmptyListWithoutReadingMySql() {
-		service.addRecentlyViewed(31L, 7L);
+		redis.opsForZSet().add(KEY, "31", 1D);
 		redis.expire(KEY, Duration.ZERO);
 		assertThat(
 			RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L)).totalCount())
 			.isZero();
 		then(accommodations).shouldHaveNoInteractions();
 		then(wishlists).shouldHaveNoInteractions();
+	}
+
+	private void givenPublished() {
+		given(accommodations.existsByIdAndStatus(anyLong(), eq(AccommodationStatus.PUBLISHED))).willReturn(true);
 	}
 
 	private void seedHundred() {
