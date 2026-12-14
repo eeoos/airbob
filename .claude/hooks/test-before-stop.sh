@@ -1,5 +1,6 @@
 #!/bin/bash
-# Stop: 편집 훅이 이 세션의 테스트 표시 파일을 남긴 체크아웃에서, 커밋하지 않은 변경이 있는 영역의 테스트 실행.
+# Stop: 이 저장소의 체크아웃(메인 폴더와 모든 worktree) 중 편집 훅이 이 세션의 테스트 표시 파일을 남긴
+# 곳마다, 커밋하지 않은 변경이 있는 영역의 테스트 실행. 세션이 어느 폴더에서 끝내든 고친 체크아웃을 검사.
 # 표시가 없는 세션(Edit/Write를 쓰지 않은 세션)은 다른 세션이나 셸 명령의 변경이 있어도 검사하지 않음.
 # 통과하거나 검사할 변경이 없으면 표시를 지우고, 실패하면 남겨 코드를 바꾼 뒤 다시 검사
 # core/core-api는 바뀐 영역의 테스트 패키지만, 다른 모듈(clients/*, support/* 등)은 작아서 test 태스크 전체
@@ -17,76 +18,88 @@ if [ -z "$session" ]; then
   echo "test-before-stop hook: cannot read session_id from the hook input (is jq installed?)" >&2
   exit 1
 fi
-cwd=$(jq -r '.cwd // empty' <<<"$input")
-
-# 검사 위치는 세션의 작업 폴더(cwd)가 속한 체크아웃(워크트리 포함), 이 저장소(같은 Git 공용 폴더)일 때만.
-# 그 밖이면 세션을 시작한 폴더(CLAUDE_PROJECT_DIR). 세션이 워크트리에 들어가도 CLAUDE_PROJECT_DIR는 그대로
-common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null; }
-root=${CLAUDE_PROJECT_DIR:?}
-if [ -n "$cwd" ] && cwd_root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) \
-  && [ "$(common_dir "$cwd_root")" = "$(common_dir "$root")" ]; then
-  root=$cwd_root
-fi
-cd "$root" || exit 0
-marker="$(git rev-parse --absolute-git-dir)/claude-test-pending-$session"
-[ -e "$marker" ] || exit 0
 
 app=core/core-api
 sources=(core clients support storage tests)
-changed=$({ git diff --name-only HEAD -- "${sources[@]}"; git ls-files --others --exclude-standard -- "${sources[@]}"; } | grep '/src/' | sort -u)
 format_config=(build.gradle gradle/libs.versions.toml config/formatter)
-format_changed=$({ git diff --name-only HEAD -- "${format_config[@]}"; git ls-files --others --exclude-standard -- "${format_config[@]}"; } | sort -u)
-[ -z "$changed" ] && [ -z "$format_changed" ] && { rm -f "$marker"; exit 0; }
 
-state=build/tmp/claude-stop-hook.$session.last
-fingerprint=$({ git diff HEAD -- "${sources[@]}" "${format_config[@]}"; git ls-files --others --exclude-standard -z -- "${sources[@]}" "${format_config[@]}" | xargs -0 cat; } 2>/dev/null | shasum | cut -d' ' -f1)
-[ "$(cat "$state" 2>/dev/null)" = "$fingerprint" ] && exit 0
+# 체크아웃 하나 검사(하위 셸에서 실행). 막아야 하면 실패 내용을 stdout으로 출력
+check_checkout() {
+  local root=$1 marker=$2
+  cd "$root" || return 0
 
-# 바뀐 core-api 파일을 영역으로 매핑: 템플릿 구조의 도메인 패키지(core/domain/<x>,
-# core/api/controller/v1/<x>, core/support/<x>), 그 밖의 core/<x> 패키지, 그 밖의 최상위 패키지, 마이그레이션
-areas=$(echo "$changed" | sed -nE \
-  -e "s#^$app/src/(main|test)/java/(kr/kro/airbob/core/(domain|support|api/controller/v1)/[^/]+)/.*#\\2#p" \
-  -e "s#^$app/src/(main|test)/java/(kr/kro/airbob/core/[^/]+)/.*#\\2#p" \
-  -e "s#^$app/src/(main|test)/java/(kr/kro/airbob/[^/]+)/.*#\\2#p" \
-  -e "s#^$app/src/main/resources/db/migration/.*#kr/kro/airbob/migration#p" | sort -u)
+  changed=$({ git diff --name-only HEAD -- "${sources[@]}"; git ls-files --others --exclude-standard -- "${sources[@]}"; } | grep '/src/' | sort -u)
+  format_changed=$({ git diff --name-only HEAD -- "${format_config[@]}"; git ls-files --others --exclude-standard -- "${format_config[@]}"; } | sort -u)
+  [ -z "$changed" ] && [ -z "$format_changed" ] && { rm -f "$marker"; return 0; }
 
-tasks=()
-for module_dir in $(echo "$changed" | sed -nE 's#^((clients|support|storage|tests)/[^/]+)/src/.*#\1#p' | sort -u); do
-  [ -f "$module_dir/build.gradle" ] && tasks+=(":${module_dir//\//:}:test")
-done
+  # 지문은 추적 중인 파일의 diff와 추적하지 않는 파일의 경로·내용 해시. 기록은 "<지문> pass|fail"
+  state=build/tmp/claude-stop-hook.$session.last
+  fingerprint=$({ git diff HEAD -- "${sources[@]}" "${format_config[@]}"; git ls-files --others --exclude-standard -z -- "${sources[@]}" "${format_config[@]}" | xargs -0 shasum; } 2>/dev/null | shasum | cut -d' ' -f1)
+  case "$(cat "$state" 2>/dev/null)" in
+    "$fingerprint pass") rm -f "$marker"; return 0 ;;
+    "$fingerprint fail") return 0 ;;
+  esac
 
-app_args=()
-for area in $areas; do
-  [ -d "$app/src/test/java/$area" ] && app_args+=(--tests "$(echo "$area" | tr / .)*")
-done
-# core-api나 클라이언트 모듈(kr.kro.airbob.client..)의 운영 코드 변경은 계층·동결 의존·코드·이름 규칙을 깰 수 있음.
-# core-api 테스트의 클래스패스에 들어가는 tests/* 모듈(tests/api-docs)의 main 코드도 같음.
-# core-api 테스트 변경은 테스트 이름 규칙(TestNamingRulesTest)을 깰 수 있음. 모두 몇 초 걸리는 테스트
-if echo "$changed" | grep -qE "^($app/src/(main|test)|(clients|tests)/[^/]+/src/main)/java/"; then
-  app_args+=(--tests "kr.kro.airbob.architecture*")
-fi
-# --tests는 바로 앞 태스크에 적용되므로 core-api의 필터 태스크를 맨 뒤에 둠
-[ ${#app_args[@]} -gt 0 ] && tasks+=(":core:core-api:test" "${app_args[@]}")
+  # 바뀐 core-api 파일을 영역으로 매핑: 템플릿 구조의 도메인 패키지(core/domain/<x>,
+  # core/api/controller/v1/<x>, core/support/<x>), 그 밖의 core/<x> 패키지, 그 밖의 최상위 패키지, 마이그레이션
+  areas=$(echo "$changed" | sed -nE \
+    -e "s#^$app/src/(main|test)/java/(kr/kro/airbob/core/(domain|support|api/controller/v1)/[^/]+)/.*#\\2#p" \
+    -e "s#^$app/src/(main|test)/java/(kr/kro/airbob/core/[^/]+)/.*#\\2#p" \
+    -e "s#^$app/src/(main|test)/java/(kr/kro/airbob/[^/]+)/.*#\\2#p" \
+    -e "s#^$app/src/main/resources/db/migration/.*#kr/kro/airbob/migration#p" | sort -u)
 
-checks=()
-if [ -n "$format_changed" ]; then
-  # 프로젝트 경로 없이 부르면 Gradle이 spotlessCheck가 있는 모든 모듈에서 실행
-  checks=(spotlessCheck)
-else
-  for module_dir in $(echo "$changed" | sed -nE 's#^((core|clients|support|storage|tests)/[^/]+)/src/.*#\1#p' | sort -u); do
-    [ -f "$module_dir/build.gradle" ] && checks+=(":${module_dir//\//:}:spotlessCheck")
+  tasks=()
+  for module_dir in $(echo "$changed" | sed -nE 's#^((clients|support|storage|tests)/[^/]+)/src/.*#\1#p' | sort -u); do
+    [ -f "$module_dir/build.gradle" ] && tasks+=(":${module_dir//\//:}:test")
   done
-fi
-tasks=("${checks[@]}" "${tasks[@]}")
-[ ${#tasks[@]} -eq 0 ] && { rm -f "$marker"; exit 0; }
 
-mkdir -p "$(dirname "$state")" && echo "$fingerprint" > "$state"
+  app_args=()
+  for area in $areas; do
+    [ -d "$app/src/test/java/$area" ] && app_args+=(--tests "$(echo "$area" | tr / .)*")
+  done
+  # core-api나 클라이언트 모듈(kr.kro.airbob.client..)의 운영 코드 변경은 계층·동결 의존·코드·이름 규칙을 깰 수 있음.
+  # core-api 테스트의 클래스패스에 들어가는 tests/* 모듈(tests/api-docs)의 main 코드도 같음.
+  # core-api 테스트 변경은 테스트 이름 규칙(TestNamingRulesTest)을 깰 수 있음. 모두 몇 초 걸리는 테스트
+  if echo "$changed" | grep -qE "^($app/src/(main|test)|(clients|tests)/[^/]+/src/main)/java/"; then
+    app_args+=(--tests "kr.kro.airbob.architecture*")
+  fi
+  # --tests는 바로 앞 태스크에 적용되므로 core-api의 필터 태스크를 맨 뒤에 둠
+  [ ${#app_args[@]} -gt 0 ] && tasks+=(":core:core-api:test" "${app_args[@]}")
 
-# --continue로 spotlessCheck가 실패해도 테스트까지 실행해 한 번에 보고
-if out=$(./gradlew --continue "${tasks[@]}" 2>&1); then
-  rm -f "$marker"
-  exit 0
-fi
-reason="spotlessCheck or tests failed for the changed areas in $root (./gradlew --continue ${tasks[*]}):
-$(echo "$out" | grep -vE '^Picked up JAVA_TOOL_OPTIONS|UP-TO-DATE$' | tail -60)"
-jq -n --arg reason "$reason" '{decision: "block", reason: $reason}'
+  checks=()
+  if [ -n "$format_changed" ]; then
+    # 프로젝트 경로 없이 부르면 Gradle이 spotlessCheck가 있는 모든 모듈에서 실행
+    checks=(spotlessCheck)
+  else
+    for module_dir in $(echo "$changed" | sed -nE 's#^((core|clients|support|storage|tests)/[^/]+)/src/.*#\1#p' | sort -u); do
+      [ -f "$module_dir/build.gradle" ] && checks+=(":${module_dir//\//:}:spotlessCheck")
+    done
+  fi
+  tasks=("${checks[@]}" "${tasks[@]}")
+  [ ${#tasks[@]} -eq 0 ] && { rm -f "$marker"; return 0; }
+
+  # 실행 전에 fail로 기록. 시간 초과로 끊겨도 같은 상태로 다시 막지 않음
+  mkdir -p "$(dirname "$state")" && echo "$fingerprint fail" > "$state"
+
+  # --continue로 spotlessCheck가 실패해도 테스트까지 실행해 한 번에 보고
+  if out=$(./gradlew --continue "${tasks[@]}" 2>&1); then
+    echo "$fingerprint pass" > "$state"
+    rm -f "$marker"
+    return 0
+  fi
+  echo "spotlessCheck or tests failed for the changed areas in $root (./gradlew --continue ${tasks[*]}):"
+  echo "$out" | grep -vE '^Picked up JAVA_TOOL_OPTIONS|UP-TO-DATE$' | tail -60
+}
+
+# 세션 작업 폴더(cwd)는 편집한 체크아웃과 다를 수 있으므로 이 저장소의 모든 체크아웃에서 표시 파일을 찾음
+cd "${CLAUDE_PROJECT_DIR:?}" || exit 0
+reasons=""
+while IFS= read -r root; do
+  marker="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)/claude-test-pending-$session"
+  [ -e "$marker" ] || continue
+  reason=$(check_checkout "$root" "$marker")
+  [ -n "$reason" ] && reasons+="$reason"$'\n\n'
+done < <(git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+
+[ -n "$reasons" ] && jq -n --arg reason "$reasons" '{decision: "block", reason: $reason}'
+exit 0
