@@ -12,7 +12,7 @@
 | `.codex/`는 마음대로 고치지 못함 | `settings.json`의 `permissions.ask`(Edit·Write 도구는 사용자에게 물음)와 `sandbox.filesystem.denyWrite`(샌드박스 안의 명령은 쓰지 못함) | 쓰기 금지 |
 | 네트워크 | `settings.json`의 `sandbox.network.allowedDomains`(GitHub, Maven·Gradle 레지스트리) | 막음 |
 | Java 파일을 고치면 포매팅과 컴파일 | `settings.json`의 `hooks.PostToolUse`, `hooks/compile-on-edit.sh` | 없음 |
-| 끝내기 전 바뀐 영역의 테스트와 `spotlessCheck` | `settings.json`의 `hooks.Stop`, `hooks/test-before-stop.sh` | 없음 |
+| 파일을 고친 세션은 끝내기 전 바뀐 영역의 테스트와 `spotlessCheck` | `settings.json`의 `hooks.Stop`, `hooks/test-before-stop.sh` | 없음 |
 | Codex 리뷰 명령 | `skills/pr-ai-review/SKILL.md` | - |
 
 Codex 리뷰는 `codex exec -c default_permissions="airbob-readonly"`로 프로필을 고른다. `-s`(`--sandbox`) 옵션을 주면 Codex가 프로필 전체를 무시해 `.env`가 읽힌다. 프로필 파일이 없는 체크아웃에서는 `default_permissions requires a [permissions] table` 오류로 멈추고, 제한 없이 돌지는 않는다.
@@ -30,7 +30,9 @@ Codex 리뷰는 `codex exec -c default_permissions="airbob-readonly"`로 프로�
 ## worktree에서
 
 - Claude Code 세션이 도중에 worktree로 들어가도 `CLAUDE_PROJECT_DIR`은 처음 폴더 그대로다. 그래서 편집 훅은 고친 파일이 속한 체크아웃을, Stop 훅은 세션의 작업 폴더(`cwd`)가 속한 체크아웃을 검사한다. 작업 폴더가 저장소 밖이면 처음 폴더를 검사한다.
-- Stop 훅은 그 체크아웃에 커밋하지 않은 변경이 있으면 누가 고쳤든 테스트를 돌리고, 같은 코드 상태는 세션마다 한 번 검사한다. 셸 명령으로 고친 파일도 잡는다. 같은 체크아웃에서 두 세션이 함께 작업하면 서로의 변경으로 테스트가 돈다. 작업마다 worktree를 따로 쓰면 피할 수 있다.
+- 끝내기 전 테스트는 파일을 고친 세션만 돌린다. 편집 훅이 이 저장소의 파일을 Edit/Write로 고치면, 그 파일이 속한 체크아웃의 Git 폴더(worktree는 `.git/worktrees/<이름>/`)에 `claude-test-pending-<세션 ID>` 표시 파일을 남긴다. Java가 아닌 파일(리소스, 마이그레이션, 빌드 설정)을 고쳐도 남긴다.
+- Stop 훅은 자기 세션의 표시 파일이 있을 때만 커밋하지 않은 변경에서 테스트를 골라 돌린다. 통과하거나 검사할 변경이 없으면 표시를 지우고, 실패하면 남긴다. 같은 코드 상태는 세션마다 한 번만 검사하므로, 고칠 수 없는 실패(예: Docker 꺼짐)가 끝내기를 계속 막지는 않는다.
+- 같은 체크아웃에서 두 세션이 함께 작업하면 테스트가 서로의 미완성 변경을 본다. 작업마다 worktree를 따로 쓰면 피할 수 있다. 세션이 테스트를 통과하기 전에 닫히면 표시 파일이 남는다. 다른 세션은 읽지 않으므로 지워도 된다.
 - 훅이 실행하는 스크립트와 Claude Code가 읽는 `settings.json`은 처음 폴더(보통 메인 폴더)의 것이다. worktree에서 바꾼 훅과 설정은 main에 머지되고 메인 폴더가 갱신된 뒤에 적용된다.
 - 메인 폴더에서 연 세션의 셸 명령이 그 안의 worktree의 `.codex/`를 고치지 못하게 `sandbox.filesystem.denyWrite`에 `.claude/worktrees/*/.codex`를 뒀다. 이 패턴은 macOS에서만 동작한다.
 - 쓰기 금지 때문에 `.codex/`의 파일을 만들거나 지우거나 바꾸는 Git 명령은 Claude Code의 샌드박스 안에서 실패한다. worktree 만들기와 지우기(`git worktree add`, `git worktree remove`), `.codex/`가 서로 다른 브랜치 사이의 전환과 병합이 그렇다. 이런 명령은 샌드박스 밖에서 실행한다.
@@ -41,6 +43,7 @@ Codex 리뷰는 `codex exec -c default_permissions="airbob-readonly"`로 프로�
 
 - **훅은 샌드박스 밖에서 Gradle을 돌린다.** Claude가 고칠 수 있는 빌드 스크립트와 테스트가 샌드박스 밖에서 실행된다. 테스트가 Docker(Testcontainers)를 써서 Codex 프로필로 감싸 돌리기 어렵다.
 - **`docker *`(프로젝트 설정)와 `gh *`(개인 설정)는 샌드박스 밖에서 돈다.** Docker는 어떤 폴더든 컨테이너에 붙일 수 있어 읽기 금지가 미치지 않는다. 실행 전 권한 확인(기본 모드는 사용자, auto 모드는 분류기)이 마지막 방어선이다.
+- **Edit/Write를 쓰지 않은 세션의 변경은 훅이 테스트하지 않는다.** 셸 명령이나 사람이 손으로 고친 변경은, 그 세션이 편집 도구로 그 체크아웃의 파일을 한 번도 고치지 않았으면 Stop 훅이 검사하지 않는다. PR CI의 빌드와 테스트에서 다시 걸린다.
 - **Claude Code의 읽기 금지 규칙은 세션 폴더 기준이다.** `./.env`처럼 상대 경로라 세션 폴더 맨 위의 파일만 막는다. 하위 폴더의 사본이나, 다른 폴더에서 시작한 세션의 셸 명령에는 미치지 않는다. 그래서 `.env` 사본을 하위 폴더에 두지 않는다.
 
 ## 규칙을 바꿀 때

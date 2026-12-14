@@ -1,5 +1,7 @@
 #!/bin/bash
-# Stop: Gradle 모듈에서 커밋하지 않은 변경이 있는 영역의 테스트 실행
+# Stop: 편집 훅이 이 세션의 테스트 표시 파일을 남긴 체크아웃에서, 커밋하지 않은 변경이 있는 영역의 테스트 실행.
+# 표시가 없는 세션(Edit/Write를 쓰지 않은 세션)은 다른 세션이나 셸 명령의 변경이 있어도 검사하지 않음.
+# 통과하거나 검사할 변경이 없으면 표시를 지우고, 실패하면 남겨 코드를 바꾼 뒤 다시 검사
 # core/core-api는 바뀐 영역의 테스트 패키지만, 다른 모듈(clients/*, support/* 등)은 작아서 test 태스크 전체
 # 바뀐 모듈은 spotlessCheck도 실행. 편집 훅이 포매팅하지만 정적이 아닌 와일드카드 import 같은 lint는
 # 이 검사만 보고. 포매팅 설정(루트 build.gradle, 버전 카탈로그, config/formatter)이 바뀌면 모든 모듈에서 실행
@@ -10,6 +12,11 @@
 input=$(cat)
 session=$(jq -r '.session_id // empty' <<<"$input")
 session=${session//[^A-Za-z0-9-]/}
+if [ -z "$session" ]; then
+  # 종료 코드 1은 막지 않는 오류. Claude Code가 보여 주고 끝내기는 허용
+  echo "test-before-stop hook: cannot read session_id from the hook input (is jq installed?)" >&2
+  exit 1
+fi
 cwd=$(jq -r '.cwd // empty' <<<"$input")
 
 # 검사 위치는 세션의 작업 폴더(cwd)가 속한 체크아웃(워크트리 포함), 이 저장소(같은 Git 공용 폴더)일 때만.
@@ -21,15 +28,17 @@ if [ -n "$cwd" ] && cwd_root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/nu
   root=$cwd_root
 fi
 cd "$root" || exit 0
+marker="$(git rev-parse --absolute-git-dir)/claude-test-pending-$session"
+[ -e "$marker" ] || exit 0
 
 app=core/core-api
 sources=(core clients support storage tests)
 changed=$({ git diff --name-only HEAD -- "${sources[@]}"; git ls-files --others --exclude-standard -- "${sources[@]}"; } | grep '/src/' | sort -u)
 format_config=(build.gradle gradle/libs.versions.toml config/formatter)
 format_changed=$({ git diff --name-only HEAD -- "${format_config[@]}"; git ls-files --others --exclude-standard -- "${format_config[@]}"; } | sort -u)
-[ -z "$changed" ] && [ -z "$format_changed" ] && exit 0
+[ -z "$changed" ] && [ -z "$format_changed" ] && { rm -f "$marker"; exit 0; }
 
-state=build/tmp/claude-stop-hook.${session:-unknown}.last
+state=build/tmp/claude-stop-hook.$session.last
 fingerprint=$({ git diff HEAD -- "${sources[@]}" "${format_config[@]}"; git ls-files --others --exclude-standard -z -- "${sources[@]}" "${format_config[@]}" | xargs -0 cat; } 2>/dev/null | shasum | cut -d' ' -f1)
 [ "$(cat "$state" 2>/dev/null)" = "$fingerprint" ] && exit 0
 
@@ -69,13 +78,15 @@ else
   done
 fi
 tasks=("${checks[@]}" "${tasks[@]}")
-[ ${#tasks[@]} -eq 0 ] && exit 0
+[ ${#tasks[@]} -eq 0 ] && { rm -f "$marker"; exit 0; }
 
 mkdir -p "$(dirname "$state")" && echo "$fingerprint" > "$state"
 
 # --continue로 spotlessCheck가 실패해도 테스트까지 실행해 한 번에 보고
-if ! out=$(./gradlew --continue "${tasks[@]}" 2>&1); then
-  reason="spotlessCheck or tests failed for the changed areas in $root (./gradlew --continue ${tasks[*]}):
-$(echo "$out" | grep -vE '^Picked up JAVA_TOOL_OPTIONS|UP-TO-DATE$' | tail -60)"
-  jq -n --arg reason "$reason" '{decision: "block", reason: $reason}'
+if out=$(./gradlew --continue "${tasks[@]}" 2>&1); then
+  rm -f "$marker"
+  exit 0
 fi
+reason="spotlessCheck or tests failed for the changed areas in $root (./gradlew --continue ${tasks[*]}):
+$(echo "$out" | grep -vE '^Picked up JAVA_TOOL_OPTIONS|UP-TO-DATE$' | tail -60)"
+jq -n --arg reason "$reason" '{decision: "block", reason: $reason}'

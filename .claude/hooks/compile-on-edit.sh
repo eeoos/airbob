@@ -4,8 +4,16 @@
 # 모듈 위치는 <그룹>/<모듈>/(core/core-api, clients/*, support/* 등)
 # 포매팅이나 컴파일이 실패하면 Gradle 출력을 stderr로 내고 종료 코드 2
 # Spotless의 IDE 훅 모드는 lint(정적이 아닌 와일드카드 import)를 건너뜀. lint는 Stop 훅의 spotlessCheck가 보고
+# 이 저장소의 파일이면 종류와 관계없이 세션별 테스트 표시 파일을 남김. Stop 훅은 표시가 있는 세션만 테스트
 
-file=$(jq -r '.tool_input.file_path // empty')
+input=$(cat)
+session=$(jq -r '.session_id // empty' <<<"$input")
+session=${session//[^A-Za-z0-9-]/}
+if [ -z "$session" ]; then
+  echo "compile-on-edit hook: cannot read session_id from the hook input (is jq installed?)" >&2
+  exit 2
+fi
+file=$(jq -r '.tool_input.file_path // empty' <<<"$input")
 [ -n "$file" ] || exit 0
 
 # 검사 위치는 편집한 파일이 속한 체크아웃(워크트리 포함), 이 저장소(같은 Git 공용 폴더)일 때만.
@@ -15,6 +23,11 @@ common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/
 dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || exit 0
 root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || exit 0
 [ "$(common_dir "$root")" = "$(common_dir "${CLAUDE_PROJECT_DIR:?}")" ] || exit 0
+
+# 체크아웃마다 따로인 Git 폴더(worktree는 .git/worktrees/<이름>)에 표시. 리소스·마이그레이션·빌드 설정만
+# 고쳐도 Stop 훅의 검사 대상이므로 아래 Java 파일 필터보다 앞에서 남김
+touch "$(git -C "$root" rev-parse --absolute-git-dir)/claude-test-pending-$session" || exit 2
+
 file="$dir/${file##*/}"
 relative=${file#"$root"/}
 
