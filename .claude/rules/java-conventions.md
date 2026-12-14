@@ -74,8 +74,8 @@ Apply these to code you write or change; existing code is not rewritten for them
   parameters or class fields.
 - Write comments in Korean in the noun-ending note style (개조식): end each statement with a noun, add no trailing
   period, and start each statement on a new line (a long one may wrap). When you touch a file, translate all of its
-  English prose comments (Javadoc included) into this style; when you change part of an existing Korean comment,
-  rewrite that whole comment block in this style. Structural markers such as `// given`, `// when`, and `// then`
+  English prose comments (Javadoc and Python docstrings included) into this style; when you change part of an
+  existing Korean comment, rewrite that whole comment block (one Javadoc or docstring is one block) in this style. Structural markers such as `// given`, `// when`, and `// then`
   may stay in English. Keep code names and types as they are. Write log messages and internal exception messages in
   English; client-facing text comes from `ErrorType`. The same comment rule covers every other file type (Gradle,
   Python, shell, YAML); it is in `docs/development/coding-convention.md`.
