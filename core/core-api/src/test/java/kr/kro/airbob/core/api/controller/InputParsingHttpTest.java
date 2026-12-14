@@ -278,14 +278,14 @@ class InputParsingHttpTest extends ContextTest {
 		then(accommodationImageService).shouldHaveNoInteractions();
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"/api/v1/accommodations/1/images", "/api/v1/reviews/1/images"})
-	@DisplayName("이미지 업로드의 name 뒤에 다른 이름의 name*(RFC 2231)이 온 파트는 웹 서버가 name*로 읽어 이름을 하나로 정할 수 없는 깨진 multipart로 정상 파일이 함께 와도 서비스 호출 없이 400(C001)이고 error.data는 null이다")
-	void rejectsPartsWithConflictingNames(String path) throws Exception {
+	@ParameterizedTest(name = "{0} {1}")
+	@MethodSource("extendedNameParts")
+	@DisplayName("이미지 업로드의 name*(RFC 2231) 매개변수가 있는 파트는 name과의 순서, 이름 대소문자와 관계없이 이름을 하나로 정할 수 없는 깨진 multipart로 정상 파일이 함께 와도 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	void rejectsPartsWithExtendedName(String path, String nameParameters) throws Exception {
 		signIn();
 
 		RawResponse response = sendMultipart("POST " + path, part("images", "a.png"),
-			filePart("name=\"images\"; name*=UTF-8''photos", "b.png"));
+			filePart(nameParameters, "b.png"));
 
 		assertError(response, 400, "C001");
 		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
@@ -293,20 +293,39 @@ class InputParsingHttpTest extends ContextTest {
 		then(reviewImageService).shouldHaveNoInteractions();
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"/api/v1/accommodations/1/images", "/api/v1/reviews/1/images"})
-	@DisplayName("이미지 업로드의 name*(RFC 2231) 뒤에 name이 온 파트는 웹 서버와 Spring이 모두 뒤의 name으로 읽어 그 이름의 파일로 서비스에 넘긴다")
-	void readsPartsWithNameAfterExtendedNameByTheName(String path) throws Exception {
+	static Stream<Arguments> extendedNameParts() {
+		return Stream.of("/api/v1/accommodations/1/images", "/api/v1/reviews/1/images").flatMap(path -> Stream.of(
+			Arguments.of(path, "name=\"images\"; name*=UTF-8''photos"),
+			Arguments.of(path, "name*=UTF-8''photos; name=\"images\""),
+			Arguments.of(path, "name=\"images\"; NAME* =UTF-8''images")));
+	}
+
+	@Test
+	@DisplayName("이미지 업로드의 RFC 2047로 인코딩한 name은 웹 서버가 풀어 읽은 이름과 앞뒤 공백 말고도 달라 이름을 하나로 정할 수 없는 깨진 multipart로 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	void rejectsPartsWhoseNameDiffersFromServerName() throws Exception {
 		signIn();
 
-		RawResponse response = sendMultipart("POST " + path, part("images", "a.png"),
-			filePart("name*=UTF-8''photos; name=\"images\"", "b.png"));
+		RawResponse response = sendMultipart("POST /api/v1/accommodations/1/images", part("images", "a.png"),
+			filePart("name=\"=?UTF-8?B?aW1hZ2Vz?=\"", "b.png"));
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+		then(accommodationImageService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"/api/v1/accommodations/1/images", "/api/v1/reviews/1/images"})
+	@DisplayName("이미지 업로드의 filename 따옴표 안에 든 name*=(;와 역슬래시로 이스케이프한 따옴표 뒤)는 매개변수가 아니라 그 파일을 서비스에 넘긴다")
+	void acceptsExtendedNameInsideQuotedFileName(String path) throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST " + path, filePart("name=\"images\"", "a\\\"; name*=UTF-8''b.png"));
 
 		assertThat(response.status()).as(response.body()).isEqualTo(201);
 		if (path.contains("accommodations")) {
-			then(accommodationImageService).should().uploadImages(eq(1L), argThat(files -> files.size() == 2), eq(10L));
+			then(accommodationImageService).should().uploadImages(eq(1L), argThat(files -> files.size() == 1), eq(10L));
 		} else {
-			then(reviewImageService).should().uploadReviewImages(eq(1L), argThat(files -> files.size() == 2), eq(10L));
+			then(reviewImageService).should().uploadReviewImages(eq(1L), argThat(files -> files.size() == 1), eq(10L));
 		}
 	}
 

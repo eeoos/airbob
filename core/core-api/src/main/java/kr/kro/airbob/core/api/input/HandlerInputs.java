@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -326,9 +327,10 @@ final class HandlerInputs {
 	/**
 	 * 받은 파트마다 보낸 이름과 파일 여부
 	 * 실제 요청의 Content-Disposition은 multipart 해석(StandardMultipartHttpServletRequest)이 이미 읽어 형식 오류가 없음
-	 * 보낸 이름은 Content-Disposition의 name, 웹 서버(Tomcat)의 파트 이름은 뒤에 온 name*(RFC 2231)·RFC 2047 인코딩을 풀고 앞뒤 공백(String.trim)을 지운 값
-	 * 둘이 앞뒤 공백 말고도 다르면 이름을 하나로 정할 수 없는 깨진 multipart로 data 없는 400(C001), 관문이 본 파일을 MVC가 다른 이름으로 찾아 서비스에서 빠지는 일 방지
-	 * RFC 7578(4.2)이 요구하는 name 없이 name*만 있는 파트도 같은 400(C001)
+	 * name*(RFC 2231) 매개변수가 있는 파트는 name과의 순서·name 유무와 관계없이 이름을 하나로 정할 수 없는 깨진 multipart로 data 없는 400(C001)
+	 * 웹 서버는 같은 이름 매개변수 중 뒤의 값을 쓰고 RFC 2231 관례는 name* 우선이라 보낸 쪽이 뜻한 이름을 정할 수 없음
+	 * 보낸 이름은 Content-Disposition의 name, 웹 서버(Tomcat)의 파트 이름은 RFC 2047 인코딩을 풀고 앞뒤 공백(String.trim)을 지운 값
+	 * 둘이 앞뒤 공백 말고도 다르면 같은 깨진 multipart, 관문이 본 파일을 MVC가 다른 이름으로 찾아 서비스에서 빠지는 일 방지
 	 * 앞뒤 공백만 다르면 보낸 이름 그대로 판정(등록된 이름에는 공백이 없어 등록되지 않은 파트)
 	 * 파트 목록에 없는 파일(MockMvc가 파일로만 넣은 MockMultipartFile)은 파일 목록의 이름, 실제 요청의 파일 목록은 파트에서 만든 것이라 모두 파트로 판정
 	 */
@@ -337,9 +339,10 @@ final class HandlerInputs {
 		List<ReceivedPart> parts = new ArrayList<>();
 		Set<String> namesOfParts = new HashSet<>();
 		for (Part part : request.getParts()) {
-			ContentDisposition disposition = ContentDisposition.parse(part.getHeader(HttpHeaders.CONTENT_DISPOSITION));
+			String header = part.getHeader(HttpHeaders.CONTENT_DISPOSITION);
+			ContentDisposition disposition = ContentDisposition.parse(header);
 			String name = disposition.getName();
-			if (name == null || !name.trim().equals(part.getName())) {
+			if (name == null || hasExtendedName(header) || !name.trim().equals(part.getName())) {
 				throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 			}
 			parts.add(new ReceivedPart(name, disposition.getFilename() != null));
@@ -351,6 +354,38 @@ final class HandlerInputs {
 			}
 		}
 		return parts;
+	}
+
+	/**
+	 * Content-Disposition에 이름이 name*(대소문자 무관)인 매개변수가 있는지 판정
+	 * 웹 서버의 매개변수 해석(Tomcat ParameterParser)과 같게 나눔
+	 * 매개변수 이름은 = 또는 ;까지(앞뒤 공백 Character.isWhitespace 제거), 값은 따옴표 밖의 ;까지(역슬래시 뒤의 따옴표는 따옴표를 열고 닫지 않음)
+	 * Tomcat ParameterParser는 name*를 name으로 합친 결과만 돌려주어 직접 나눔
+	 */
+	private static boolean hasExtendedName(String contentDisposition) {
+		int position = 0;
+		while (position < contentDisposition.length()) {
+			int nameStart = position;
+			while (position < contentDisposition.length() && contentDisposition.charAt(position) != '='
+				&& contentDisposition.charAt(position) != ';') {
+				position++;
+			}
+			if (contentDisposition.substring(nameStart, position).strip().toLowerCase(Locale.ENGLISH).equals("name*")) {
+				return true;
+			}
+			boolean quoted = false;
+			boolean escaped = false;
+			while (position < contentDisposition.length() && (quoted || contentDisposition.charAt(position) != ';')) {
+				char character = contentDisposition.charAt(position);
+				if (!escaped && character == '"') {
+					quoted = !quoted;
+				}
+				escaped = !escaped && character == '\\';
+				position++;
+			}
+			position++;
+		}
+		return false;
 	}
 
 	private static MediaType parseContentType(HttpServletRequest request, MediaType supported)
