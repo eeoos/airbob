@@ -94,7 +94,8 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 						null)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "2").param("filterType", "UPCOMING"))
+			mockMvc
+				.perform(get(RESERVATIONS).cookie(SESSION).queryParam("size", "2").queryParam("filterType", "UPCOMING"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_uid").value(is(OTHER_RESERVATION_UID)))
@@ -150,8 +151,8 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 				reservationQueryService.getHostReservations(MEMBER_ID, request, ReservationFilterType.valueOf(filter)))
 				.willReturn(new HostReservationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "50").param("filterType", filter)
-				.param("cursor", encode(new CursorData(201L, createdAt))))
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).queryParam("size", "50").queryParam("filterType", filter)
+				.queryParam("cursor", encode(new CursorData(201L, createdAt))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.reservations").isArray())
 				.andExpect(jsonPath("$.data.reservations").isEmpty())

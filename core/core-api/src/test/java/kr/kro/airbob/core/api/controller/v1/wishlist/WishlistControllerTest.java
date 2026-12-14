@@ -258,7 +258,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 					new WishlistSummary(43L, "부산 여행", LocalDateTime.parse("2027-01-09T02:00:00"), 0L, null, null)),
 				new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc.perform(get(WISHLISTS).cookie(SESSION).param("accommodationId", "101").param("size", "2"))
+			mockMvc.perform(get(WISHLISTS).cookie(SESSION).queryParam("accommodationId", "101").queryParam("size", "2"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.wishlists[0].is_contained").value(is(true)))
@@ -330,8 +330,8 @@ class WishlistControllerTest extends ControllerDocsTest {
 				.willReturn(new WishlistSummaryPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
 			mockMvc.perform(get(WISHLISTS).cookie(SESSION)
-				.param("cursor", encodeCursor(43L, lastCreatedAt))
-				.param("size", "50"))
+				.queryParam("cursor", encodeCursor(43L, lastCreatedAt))
+				.queryParam("size", "50"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.wishlists").isArray())
 				.andExpect(jsonPath("$.data.wishlists").isEmpty());
@@ -345,7 +345,7 @@ class WishlistControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("accommodationId가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericAccommodationId() throws Exception {
-			documentError(mockMvc.perform(get(WISHLISTS).cookie(SESSION).param("accommodationId", "abc")),
+			documentError(mockMvc.perform(get(WISHLISTS).cookie(SESSION).queryParam("accommodationId", "abc")),
 				ErrorType.INVALID_TYPE_VALUE, "accommodationId가 숫자가 아님");
 
 			then(wishlistService).shouldHaveNoInteractions();

@@ -638,7 +638,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						null, draftCreatedAt)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("size", "2"))
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).queryParam("size", "2"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.accommodations[0].id").value(is(101)))
@@ -692,8 +692,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 			given(accommodationQueryService.getMyAccommodations(eq(MEMBER_ID), any(), eq(status)))
 				.willReturn(new HostAccommodationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).param("status", status.name())
-				.param("cursor", encodeCursor(80L, lastCreatedAt)).param("size", "7"))
+			mockMvc.perform(get(HOST_ACCOMMODATIONS).cookie(SESSION).queryParam("status", status.name())
+				.queryParam("cursor", encodeCursor(80L, lastCreatedAt)).queryParam("size", "7"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.accommodations").isArray())
 				.andExpect(jsonPath("$.data.accommodations").isEmpty());

@@ -494,7 +494,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 					new ReviewItem(202, 3, "조용하고 좋았어요.", secondReviewedAt, "숙박객", null, List.of())),
 				new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("size", "2"))
+			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).queryParam("size", "2"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reviews[0].id").value(is(201)))
@@ -542,8 +542,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 			given(reviewService.getReviews(eq(101L), any(), eq(sortType)))
 				.willReturn(new ReviewPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("sortType", sortType.name())
-				.param("cursor", encodeCursor(80L, lastCreatedAt, 4)).param("size", "7"))
+			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).queryParam("sortType", sortType.name())
+				.queryParam("cursor", encodeCursor(80L, lastCreatedAt, 4)).queryParam("size", "7"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.reviews").isArray())
 				.andExpect(jsonPath("$.data.reviews").isEmpty());

@@ -290,7 +290,9 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 						row(200L, RESERVATION_UID, ReservationStatus.CANCELLED, null, lastCreatedAt, null), now)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "2").param("filterType", "CANCELLED"))
+			mockMvc
+				.perform(
+					get(RESERVATIONS).cookie(SESSION).queryParam("size", "2").queryParam("filterType", "CANCELLED"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_id").value(is(201)))
@@ -333,8 +335,8 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 			given(reservationQueryService.getMyReservations(MEMBER_ID, request, ReservationFilterType.valueOf(filter)))
 				.willReturn(new GuestReservationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "50").param("filterType", filter)
-				.param("cursor", encode(new CursorData(201L, createdAt))))
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).queryParam("size", "50").queryParam("filterType", filter)
+				.queryParam("cursor", encode(new CursorData(201L, createdAt))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.reservations").isArray())
 				.andExpect(jsonPath("$.data.reservations").isEmpty())
