@@ -116,10 +116,14 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"PUT /api/v1/search/accommodations", "PUT /api/v1/accommodations/abc/availability?x2=1"})
-	@DisplayName("깨진 multipart는 핸들러를 찾기 전에 해석해 지원하지 않는 메서드(405)와 경로·쿼리 형식 오류보다 먼저 400(C001)이다")
+	@ValueSource(strings = {"PUT /api/v1/search/accommodations", "GET /api/v1/accommodations/abc/availability",
+		"GET /api/v1/accommodations/1/availability?=x"})
+	@DisplayName("깨진 multipart는 핸들러를 찾기 전에 해석해 지원하지 않는 메서드(405)와 경로·쿼리 형식 오류(C004)보다 먼저 400(C001)이고 error.data는 null이다")
 	void rejectsMalformedMultipartBeforeMethodAndPath(String requestLine) throws Exception {
-		assertError(send(requestLine, "x", "Content-Type: multipart/form-data"), 400, "C001");
+		RawResponse response = send(requestLine, "x", "Content-Type: multipart/form-data");
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
 	}
 
 	@Test
