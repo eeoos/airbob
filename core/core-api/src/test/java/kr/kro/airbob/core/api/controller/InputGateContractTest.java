@@ -40,6 +40,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -199,27 +200,57 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	@TestFactory
-	@DisplayName("세션 없는 요청은 경로 표기(; 매개변수, 퍼센트 인코딩)와 관계없이 공개 API만 통과하고 나머지는 401(M004)이다")
+	@DisplayName("세션 없는 요청은 경로 표기와 관계없이 공개 API만 통과한다: 공개 API는 고정 조각의 ;면 400(C004), 퍼센트 인코딩이면 원래 경로와 같은 핸들러이고 나머지 API는 401(M004)이다")
 	Stream<DynamicTest> keepsPublicJudgementAcrossPathNotations() {
-		Set<String> publicOperations = Set.of("POST /api/v1/auth/login", "POST /api/v1/members",
-			"GET /api/v1/accommodations/{accommodationId}", "GET /api/v1/accommodations/{accommodationId}/availability",
-			"GET /api/v1/accommodations/{accommodationId}/reviews", "GET " + SEARCH,
-			"GET /api/v1/common-codes/{group}");
+		// 공개 API는 서비스까지 가야 같은 핸들러인지 서비스 호출로 확인할 수 있어 본문을 받는 둘은 유효한 본문을 보냄
+		Map<String, String> publicOperations = Map.of(
+			"POST /api/v1/auth/login", "{\"email\":\"guest@example.com\",\"password\":\"password-0001\"}",
+			"POST /api/v1/members",
+			"{\"nickname\":\"guest\",\"email\":\"guest@example.com\",\"password\":\"password-0001\"}",
+			"GET /api/v1/accommodations/{accommodationId}", "",
+			"GET /api/v1/accommodations/{accommodationId}/availability", "",
+			"GET /api/v1/accommodations/{accommodationId}/reviews", "",
+			"GET " + SEARCH, "",
+			"GET /api/v1/common-codes/{group}", "");
 		return findApis().stream()
 			.flatMap(api -> Stream.of("", ";x=1", "%").map(notation -> dynamicTest(
 				"비로그인 " + api.operation() + " " + (notation.isEmpty() ? "그대로" : notation), () -> {
 					String path = api.path(notation);
+					String body = publicOperations.get(api.operation());
 					// 공개 API가 서비스까지 가면 목이 값을 돌려주지 않아 500이 되므로 업무 오류(404 R000)로 끝나게 함
 					stubGuardedServicesToFail();
-					MockHttpServletResponse response = perform(
-						MockMvcRequestBuilders.request(api.method(), URI.create(path)));
-					if (publicOperations.contains(api.operation())) {
-						assertThat(response.getStatus()).as(path).isNotEqualTo(401).isLessThan(500);
-					} else {
+					AnonymousResult result = performAnonymously(api.method(), path, body);
+					MockHttpServletResponse response = result.response();
+					if (body == null) {
 						expectError(response, ErrorType.UNAUTHORIZED_ACCESS, path);
-						expectNoServiceCall();
+						assertThat(result.serviceCalls()).as(path).isEmpty();
+					} else if (notation.equals(";x=1")) {
+						expectError(response, ErrorType.INVALID_TYPE_VALUE, path);
+						assertThat(readBody(response).at("/error/data").isNull()).as(path).isTrue();
+						assertThat(result.serviceCalls()).as(path).isEmpty();
+					} else {
+						AnonymousResult original = performAnonymously(api.method(), api.path(""), body);
+						assertThat(response.getStatus()).as(path).isNotEqualTo(401).isLessThan(500);
+						assertThat(result.handler()).as(path).isEqualTo(api.handler().getMethod());
+						assertThat(result.serviceCalls()).as(path).isNotEmpty().isEqualTo(original.serviceCalls());
 					}
 				})));
+	}
+
+	@TestFactory
+	@DisplayName("고정 조각의 ;와 경로 변수의 형식 오류가 겹치면 이름 있는 C004 항목만 담고, 0 이하 ID(C001)만 겹치면 error.data는 null이다")
+	Stream<DynamicTest> rejectsLiteralMatrixParametersWithVariableErrors() {
+		return Stream.of(
+			dynamicTest("고정 조각 ;와 숫자 형식 오류", () -> expectRejected(
+				MockMvcRequestBuilders.get(URI.create("/api/v1/accommodations;x=1/abc")).cookie(SESSION),
+				ErrorType.INVALID_TYPE_VALUE, "accommodationId")),
+			dynamicTest("고정 조각 ;와 0 이하 ID", () -> {
+				MockHttpServletResponse response = perform(
+					MockMvcRequestBuilders.get(URI.create("/api/v1/accommodations;x=1/0")).cookie(SESSION));
+				expectError(response, ErrorType.INVALID_TYPE_VALUE);
+				assertThat(readBody(response).at("/error/data").isNull()).isTrue();
+				expectNoServiceCall();
+			}));
 	}
 
 	@TestFactory
@@ -526,13 +557,14 @@ class InputGateContractTest extends ControllerDocsTest {
 	/**
 	 * 쿼리 매개변수의 경계 값과 서비스가 받을 값의 판정
 	 * 커서 size는 커서 요청 객체의 size(), 그 밖은 같은 값
+	 * 값이 빠져 기본값(커서 size 20, limit 50)으로 읽혀도 통과하지 않도록 기본값과 다른 값
 	 */
 	private static Map<String, Predicate<Object>> acceptedQueryValues(QueryParameter parameter) {
 		return switch (parameter.kind()) {
 			case ID -> Map.of("0101", isEqual(101L), "9223372036854775807", isEqual(Long.MAX_VALUE));
 			case INTEGER -> parameter.name().equals("size")
 				? Map.of("007", argument -> hasSize(argument, 7))
-				: Map.of("0050", isEqual(50));
+				: Map.of("0037", isEqual(37));
 			case ENUM -> Arrays.stream(parameter.enumType().getEnumConstants())
 				.collect(Collectors.toMap(constant -> ((Enum<?>)constant).name(), Predicate::isEqual));
 			case TEXT -> Map.of();
@@ -552,6 +584,29 @@ class InputGateContractTest extends ControllerDocsTest {
 		String allow = response.getHeader("Allow");
 		return allow == null ? Set.of()
 			: Arrays.stream(allow.split(",")).map(String::trim).collect(Collectors.toSet());
+	}
+
+	/**
+	 * 세션 없이 보낸 요청의 응답, 선택된 핸들러 메서드, 서비스 목이 받은 호출의 메서드
+	 * 가입처럼 MemberService만 부르는 API도 보도록 쿼리 수 기록 밖의 모든 서비스 목을 봄
+	 */
+	private AnonymousResult performAnonymously(HttpMethod method, String path, String body) throws Exception {
+		Object[] services = Stream.of(MockedServices.class.getAnnotation(MockitoBean.class).types())
+			.filter(type -> type != QueryCountMetricRecorder.class)
+			.map(context::getBean)
+			.toArray();
+		clearInvocations(services);
+		AbstractMockHttpServletRequestBuilder<?> request = MockMvcRequestBuilders.request(method, URI.create(path));
+		if (body != null && !body.isEmpty()) {
+			request.contentType(MediaType.APPLICATION_JSON).content(body);
+		}
+		MvcResult result = mockMvc.perform(request).andReturn();
+		Method handler = result.getHandler() instanceof HandlerMethod handlerMethod ? handlerMethod.getMethod() : null;
+		List<Method> serviceCalls = Stream.of(services)
+			.flatMap(service -> mockingDetails(service).getInvocations().stream())
+			.map(invocation -> invocation.getMethod())
+			.toList();
+		return new AnonymousResult(result.getResponse(), handler, serviceCalls);
 	}
 
 	private MockHttpServletResponse perform(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
@@ -655,6 +710,9 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	private record MethodCase(HttpMethod method, String path, Set<String> allowed) {
+	}
+
+	private record AnonymousResult(MockHttpServletResponse response, Method handler, List<Method> serviceCalls) {
 	}
 
 	private record OrderCase(String label, HttpMethod method, String path, MediaType contentType, String body,
