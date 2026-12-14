@@ -54,7 +54,10 @@ public record ErrorField(String field, String reason) {
 	static final String PATH_PARAMETER_REASON = "경로 매개변수(;)를 붙일 수 없습니다.";
 	static final String COMMON_CODE_IDENTIFIER_REASON = "영문자로 시작하고 영문자·숫자·밑줄(_)만 쓴 50자 이하여야 합니다.";
 	static final String PAYMENT_KEY_REASON = "공백이 없는 ASCII 문자 1자 이상 200자 이하여야 합니다.";
-	// 로그에서 등록되지 않은 매개변수의 보낸 이름 대신 쓰는 표식
+	static final String IDEMPOTENCY_KEY_REASON = "영문자·숫자·마침표(.)·밑줄(_)·콜론(:)·하이픈(-)만 쓴 8자 이상 128자 이하여야 합니다.";
+	static final String UNKNOWN_PART_REASON = "등록되지 않은 파트입니다.";
+	static final String NOT_FILE_REASON = "파일이어야 합니다.";
+	// 로그에서 등록되지 않은 매개변수·파트의 보낸 이름 대신 쓰는 표식
 	private static final String UNREGISTERED_NAME_MARK = "(unregistered)";
 
 	// 앱 전체의 JSON 이름 규칙(spring.jackson.property-naming-strategy)과 같은 전략
@@ -116,7 +119,7 @@ public record ErrorField(String field, String reason) {
 		return new ErrorField(field, UNKNOWN_PARAMETER_REASON);
 	}
 
-	/** 값 하나를 받는 쿼리가 두 번 이상 옴 */
+	/** 값 하나를 받는 쿼리·헤더가 두 번 이상 옴 */
 	public static ErrorField ofRepeatedParameter(String field) {
 		return new ErrorField(field, REPEATED_PARAMETER_REASON);
 	}
@@ -141,17 +144,33 @@ public record ErrorField(String field, String reason) {
 		return new ErrorField(field, PAYMENT_KEY_REASON);
 	}
 
+	/** Idempotency-Key 형식이 아닌 헤더 값 */
+	public static ErrorField ofNotIdempotencyKey(String field) {
+		return new ErrorField(field, IDEMPOTENCY_KEY_REASON);
+	}
+
+	/** multipart의 등록되지 않은 파트, field는 보낸 이름 그대로 */
+	public static ErrorField ofUnknownPart(String field) {
+		return new ErrorField(field, UNKNOWN_PART_REASON);
+	}
+
+	/** 파일을 받는 파트에 온 텍스트 값 */
+	public static ErrorField ofNotFile(String field) {
+		return new ErrorField(field, NOT_FILE_REASON);
+	}
+
 	/**
 	 * 로그 한 줄에 붙일 오류 data 표기
-	 * 등록되지 않은 매개변수 항목의 field는 사용자가 보낸 이름이라 표식으로 바꿈(가짜 로그 줄·입력 값 기록 방지)
+	 * 등록되지 않은 매개변수·파트 항목의 field는 사용자가 보낸 이름이라 표식으로 바꿈(가짜 로그 줄·입력 값 기록 방지)
 	 */
 	public static String toLogText(Object data) {
 		if (!(data instanceof List<?> items)) {
 			return String.valueOf(data);
 		}
 		return items.stream()
-			.map(item -> item instanceof ErrorField error && UNKNOWN_PARAMETER_REASON.equals(error.reason())
-				? new ErrorField(UNREGISTERED_NAME_MARK, error.reason()) : item)
+			.map(item -> item instanceof ErrorField error && (UNKNOWN_PARAMETER_REASON.equals(error.reason())
+				|| UNKNOWN_PART_REASON.equals(error.reason()))
+					? new ErrorField(UNREGISTERED_NAME_MARK, error.reason()) : item)
 			.toList()
 			.toString();
 	}

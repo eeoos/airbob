@@ -5,9 +5,9 @@ import java.util.OptionalLong;
 import java.util.regex.Pattern;
 
 /**
- * 경로·쿼리 원문 값의 형식 규칙
+ * 경로·쿼리·헤더 원문 값의 형식 규칙
  * 스프링 변환기가 받아 주는 느슨한 표기(공백, 16진, + 부호, 전각·아랍 숫자, 짧은 UUID)를 변환 전에 거절하려는 것
- * 원문은 퍼센트 인코딩을 푼 값, 규칙은 스프링과 무관한 순수 함수
+ * 경로·쿼리 원문은 퍼센트 인코딩을 푼 값, 헤더는 받은 값 그대로, 규칙은 스프링과 무관한 순수 함수
  */
 public final class RequestValueFormat {
 
@@ -20,6 +20,8 @@ public final class RequestValueFormat {
 	private static final Pattern COMMON_CODE_IDENTIFIER = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,49}");
 	// 결제 키: 공백 없는 ASCII(U+0021~U+007E) 1~200자, 토스 문서가 형식 정규식 대신 권하는 검사
 	private static final Pattern PAYMENT_KEY = Pattern.compile("[\\x21-\\x7E]{1,200}");
+	// 예약 체크아웃 Idempotency-Key: 영문자·숫자·.·_·:·- 8~128자, 대소문자 구분
+	private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9._:-]{8,128}");
 
 	private RequestValueFormat() {}
 
@@ -63,5 +65,9 @@ public final class RequestValueFormat {
 
 	public static boolean isPaymentKey(String value) {
 		return value != null && PAYMENT_KEY.matcher(value).matches();
+	}
+
+	public static boolean isIdempotencyKey(String value) {
+		return value != null && IDEMPOTENCY_KEY.matcher(value).matches();
 	}
 }

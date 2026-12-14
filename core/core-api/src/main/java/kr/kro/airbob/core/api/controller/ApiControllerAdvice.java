@@ -122,7 +122,7 @@ public class ApiControllerAdvice {
 	}
 
 	// 크기 한도 초과(위 처리기)가 아닌 multipart 해석 실패(boundary 없음, 깨진 본문)
-	// 핸들러를 찾기 전 DispatcherServlet이 해석해 로그인 없이 어느 경로로도 올 수 있는 입력 오류
+	// 지연 해석이라 파일을 받는 API의 입력 관문 파트 검사(405·경로·쿼리·헤더·415 뒤)에서 처음 남
 	@ExceptionHandler(MultipartException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMalformedMultipart() {
 		log.info("Malformed multipart request");

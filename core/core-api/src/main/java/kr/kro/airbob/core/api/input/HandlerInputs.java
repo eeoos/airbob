@@ -1,13 +1,17 @@
 package kr.kro.airbob.core.api.input;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -19,6 +23,8 @@ import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.ParameterNameDiscoverer;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
@@ -27,11 +33,19 @@ import org.springframework.http.server.RequestPath;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.support.MultipartResolutionDelegate;
+import org.springframework.web.multipart.support.StandardMultipartHttpServletRequest;
+import org.springframework.web.util.WebUtils;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Part;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorField;
@@ -39,9 +53,10 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.validation.RequestValueFormat;
 
 /**
- * 핸들러 하나가 받는 경로 변수·쿼리 매개변수의 규칙과 원문 검사
- * 규칙은 핸들러 메서드 선언(@PathVariable, @RequestParam, @CursorParam)의 이름과 형에서 읽음
+ * 핸들러 하나가 받는 경로 변수·쿼리 매개변수·헤더·본문 종류의 규칙과 원문 검사
+ * 규칙은 핸들러 메서드 선언(@PathVariable, @RequestParam, @CursorParam, @RequestHeader, @RequestBody, 파일 인자)의 이름과 형에서 읽음
  * 경로는 Spring이 ; 매개변수를 잘라 내기 전의 원래 URI 조각으로, 쿼리는 쿼리 문자열만으로 판정(폼 본문 제외)
+ * 본문 종류는 JSON 본문(@RequestBody), multipart 파일, 본문 없음 중 하나
  * 한 단계의 위반은 모아서 형식 오류(C004)가 있으면 그 항목 모두, 없으면 규칙 위반(C001) 항목 모두를 field 오름차순으로 담음
  * 이름마다 항목 하나
  */
@@ -53,6 +68,8 @@ final class HandlerInputs {
 	private static final int MIN_PAGE_SIZE = 1;
 	// 이름만 등록하고 값은 보지 않는 쿼리(커서 cursor, 빈 값·중복·형식은 커서를 다시 만들 때)
 	private static final ValueRule NAME_ONLY = new ValueRule(value -> true, name -> null, false);
+	// @RequestHeader로 받을 수 있는 유일한 헤더, 다른 헤더를 받는 핸들러는 앱 시작 때 실패(규칙 없는 헤더 방지)
+	private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
 	// 경로 패턴의 조각마다 경로 변수 이름, 고정 조각은 null
 	private final List<String> segmentVariables;
@@ -60,20 +77,26 @@ final class HandlerInputs {
 	private final Map<String, ValueRule> queryRules;
 	// 검색(@ModelAttribute·Pageable)의 쿼리 규칙은 검색 쿼리 작업에서 다시 정해 아직 보지 않음
 	private final boolean queryChecked;
-	private final boolean multipart;
+	private final List<HeaderRule> headerRules;
+	private final boolean jsonBody;
+	// 파일 인자의 파트 이름, 비어 있으면 multipart를 받지 않는 핸들러
+	private final Set<String> partNames;
 
 	private HandlerInputs(List<String> segmentVariables, Map<String, ValueRule> pathRules,
-		Map<String, ValueRule> queryRules, boolean queryChecked, boolean multipart) {
+		Map<String, ValueRule> queryRules, boolean queryChecked, List<HeaderRule> headerRules, boolean jsonBody,
+		Set<String> partNames) {
 		this.segmentVariables = segmentVariables;
 		this.pathRules = pathRules;
 		this.queryRules = queryRules;
 		this.queryChecked = queryChecked;
-		this.multipart = multipart;
+		this.headerRules = headerRules;
+		this.jsonBody = jsonBody;
+		this.partNames = partNames;
 	}
 
 	/**
 	 * 핸들러 매개변수에서 읽은 규칙
-	 * 경로 변수·쿼리 매개변수의 형을 해석할 수 없으면 앱 시작 때 실패(새 형의 입력이 검사에서 빠지는 것 방지)
+	 * 경로 변수·쿼리 매개변수·헤더의 형이나 헤더 이름을 해석할 수 없으면 앱 시작 때 실패(새 입력이 검사에서 빠지는 것 방지)
 	 * 새 종류의 입력 매개변수는 문서 입력 검사(ApiDocumentationCoverageTest)가 먼저 실패시킴
 	 */
 	static HandlerInputs of(String pattern, HandlerMethod handler) {
@@ -81,20 +104,28 @@ final class HandlerInputs {
 		Map<String, ValueRule> pathRules = new HashMap<>();
 		Map<String, ValueRule> queryRules = new HashMap<>();
 		boolean queryChecked = true;
-		boolean multipart = false;
+		List<HeaderRule> headerRules = new ArrayList<>();
+		boolean jsonBody = false;
+		Set<String> partNames = new HashSet<>();
 		for (MethodParameter parameter : handler.getMethodParameters()) {
 			parameter.initParameterNameDiscovery(PARAMETER_NAMES);
 			PathVariable path = parameter.getParameterAnnotation(PathVariable.class);
 			RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
 			CursorParam cursor = parameter.getParameterAnnotation(CursorParam.class);
+			RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
 			if (path != null) {
 				String name = resolveName(path.name(), path.value(), parameter);
 				if (!segmentVariables.contains(name)) {
 					throw new IllegalStateException("Path variable " + name + " is not in " + pattern);
 				}
 				pathRules.put(name, toPathRule(parameter));
+			} else if (parameter.hasParameterAnnotation(RequestBody.class)) {
+				jsonBody = true;
+			} else if (header != null) {
+				headerRules.add(toHeaderRule(resolveName(header.name(), header.value(), parameter), header.required(),
+					parameter));
 			} else if (MultipartResolutionDelegate.isMultipartArgument(parameter)) {
-				multipart = true;
+				partNames.add(resolvePartName(parameter));
 			} else if (query != null) {
 				queryRules.put(resolveName(query.name(), query.value(), parameter), toQueryRule(parameter));
 			} else if (cursor != null) {
@@ -107,7 +138,7 @@ final class HandlerInputs {
 			}
 		}
 		return new HandlerInputs(segmentVariables, Map.copyOf(pathRules), Map.copyOf(queryRules), queryChecked,
-			multipart);
+			List.copyOf(headerRules), jsonBody, Set.copyOf(partNames));
 	}
 
 	/**
@@ -170,25 +201,115 @@ final class HandlerInputs {
 	}
 
 	/**
-	 * 파일을 받는 핸들러의 Content-Type 검사
-	 * 매핑의 consumes 대신 여기서 판정해 경로·쿼리 형식 오류를 415보다 먼저 응답
+	 * 헤더 검사
+	 * 빠짐·두 번 이상·형식 위반 모두 400(C001)이고 field는 헤더 이름, 사유에 보낸 값을 담지 않음
+	 * 본문 미디어 타입·크기·해석보다 먼저
 	 */
-	void checkMultipartContentType(HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
-		if (!multipart) {
+	void checkHeaders(HttpServletRequest request) {
+		List<Violation> violations = new ArrayList<>();
+		for (HeaderRule rule : headerRules) {
+			rule.check(Collections.list(request.getHeaders(rule.name())))
+				.ifPresent(field -> violations.add(new Violation(ErrorType.INVALID_INPUT_VALUE, field)));
+		}
+		throwFirstStage(violations);
+	}
+
+	/**
+	 * 본문을 받는 핸들러의 Content-Type 검사(415)
+	 * JSON 본문은 application/json의 charset 없음·UTF-8만, 파일은 multipart/form-data만
+	 * 매핑의 consumes와 메시지 변환기 대신 여기서 판정해 경로·쿼리·헤더 오류를 415보다 먼저 응답하고 본문을 읽지 않음
+	 * UTF-8이 아닌 charset을 거절해 선언한 charset으로 본문을 다시 읽어 글자가 바뀌는 일 방지
+	 */
+	void checkContentType(HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
+		if (jsonBody) {
+			MediaType contentType = parseContentType(request, MediaType.APPLICATION_JSON);
+			if (!MediaType.APPLICATION_JSON.equalsTypeAndSubtype(contentType) || !isUtf8OrAbsent(contentType)) {
+				throw new HttpMediaTypeNotSupportedException(contentType, List.of(MediaType.APPLICATION_JSON),
+					HttpMethod.valueOf(request.getMethod()));
+			}
+		} else if (!partNames.isEmpty()) {
+			MediaType contentType = parseContentType(request, MediaType.MULTIPART_FORM_DATA);
+			if (!MediaType.MULTIPART_FORM_DATA.includes(contentType)) {
+				throw new HttpMediaTypeNotSupportedException(contentType, List.of(MediaType.MULTIPART_FORM_DATA),
+					HttpMethod.valueOf(request.getMethod()));
+			}
+		}
+	}
+
+	/**
+	 * 본문 없는 핸들러의 본문 검사
+	 * 1바이트 이상이면 Content-Type과 무관하게 처리하지 않고 data 없는 400(C001)
+	 * Content-Length: 0과 길이 헤더 없음은 본문 없음, 길이를 모르는 chunked는 1바이트를 읽어 판정
+	 */
+	void checkBodyless(HttpServletRequest request) throws IOException {
+		if (jsonBody || !partNames.isEmpty()) {
 			return;
 		}
-		MediaType contentType;
+		long length = request.getContentLengthLong();
+		if (length > 0 || (length < 0 && request.getInputStream().read() != -1)) {
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
+		}
+	}
+
+	/**
+	 * 파일을 받는 핸들러의 파트 검사
+	 * 지연 해석한 multipart를 여기서 처음 읽어 크기 초과(413)·깨진 multipart(400)를 405·경로·쿼리·헤더·415 뒤에 판정
+	 * 등록되지 않은 이름의 파트와 파일 이름 없는 텍스트 값의 파일 파트는 400(C001), 이름마다 항목 하나
+	 * 파일 파트 판정은 Spring의 multipart 해석과 같은 기준(Content-Disposition의 filename)
+	 */
+	void checkParts(HttpServletRequest request) throws IOException, ServletException {
+		if (partNames.isEmpty()) {
+			return;
+		}
+		MultipartHttpServletRequest multipartRequest = WebUtils.getNativeRequest(request,
+			MultipartHttpServletRequest.class);
+		if (multipartRequest == null) {
+			multipartRequest = new StandardMultipartHttpServletRequest(request);
+		}
+		Map<String, ErrorField> violations = new TreeMap<>();
+		for (String name : multipartRequest.getMultiFileMap().keySet()) {
+			if (!partNames.contains(name)) {
+				violations.put(name, ErrorField.ofUnknownPart(name));
+			}
+		}
+		for (Part part : multipartRequest.getParts()) {
+			if (isText(part)) {
+				String name = part.getName();
+				violations.putIfAbsent(name,
+					partNames.contains(name) ? ErrorField.ofNotFile(name) : ErrorField.ofUnknownPart(name));
+			}
+		}
+		if (!violations.isEmpty()) {
+			throw new CoreException(ErrorType.INVALID_INPUT_VALUE, List.copyOf(violations.values()));
+		}
+	}
+
+	private static MediaType parseContentType(HttpServletRequest request, MediaType supported)
+		throws HttpMediaTypeNotSupportedException {
+		if (request.getContentType() == null) {
+			throw new HttpMediaTypeNotSupportedException("Content-Type is missing", List.of(supported));
+		}
 		try {
-			contentType = request.getContentType() == null ? MediaType.APPLICATION_OCTET_STREAM
-				: MediaType.parseMediaType(request.getContentType());
+			return MediaType.parseMediaType(request.getContentType());
 		} catch (InvalidMediaTypeException exception) {
-			throw new HttpMediaTypeNotSupportedException(exception.getMessage(),
-				List.of(MediaType.MULTIPART_FORM_DATA));
+			throw new HttpMediaTypeNotSupportedException(exception.getMessage(), List.of(supported));
 		}
-		if (!MediaType.MULTIPART_FORM_DATA.includes(contentType)) {
-			throw new HttpMediaTypeNotSupportedException(contentType, List.of(MediaType.MULTIPART_FORM_DATA),
-				HttpMethod.valueOf(request.getMethod()));
+	}
+
+	// charset 매개변수가 없거나 UTF-8(대소문자 무관, 따옴표 허용)
+	private static boolean isUtf8OrAbsent(MediaType contentType) {
+		String charset = contentType.getParameter("charset");
+		if (charset == null) {
+			return true;
 		}
+		String unquoted = charset.length() >= 2 && charset.startsWith("\"") && charset.endsWith("\"")
+			? charset.substring(1, charset.length() - 1) : charset;
+		return "UTF-8".equalsIgnoreCase(unquoted);
+	}
+
+	private static boolean isText(Part part) {
+		String disposition = part.getHeader(HttpHeaders.CONTENT_DISPOSITION);
+		return disposition == null || ContentDisposition.parse(disposition).getFilename() == null;
 	}
 
 	private static List<String> parseSegments(String pattern) {
@@ -205,6 +326,24 @@ final class HandlerInputs {
 				return (String)null;
 			})
 			.collect(Collectors.toCollection(ArrayList::new));
+	}
+
+	private static HeaderRule toHeaderRule(String name, boolean required, MethodParameter parameter) {
+		if (!IDEMPOTENCY_KEY.equalsIgnoreCase(name) || parameter.getParameterType() != String.class) {
+			throw new IllegalStateException("Unsupported request header " + name + " of "
+				+ parameter.getParameterName() + ", add its rule to HandlerInputs");
+		}
+		return new HeaderRule(IDEMPOTENCY_KEY, required, RequestValueFormat::isIdempotencyKey,
+			ErrorField::ofNotIdempotencyKey);
+	}
+
+	private static String resolvePartName(MethodParameter parameter) {
+		RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
+		if (query != null) {
+			return resolveName(query.name(), query.value(), parameter);
+		}
+		RequestPart part = parameter.getParameterAnnotation(RequestPart.class);
+		return part == null ? parameter.getParameterName() : resolveName(part.name(), part.value(), parameter);
 	}
 
 	private static ValueRule toPathRule(MethodParameter parameter) {
@@ -309,6 +448,24 @@ final class HandlerInputs {
 				return Optional.of(new Violation(ErrorType.INVALID_INPUT_VALUE, ErrorField.ofNotPositive(name)));
 			}
 			return Optional.empty();
+		}
+	}
+
+	/**
+	 * 헤더 하나의 규칙
+	 * 빠지면 필수일 때만, 두 번 이상이면 값과 무관하게, 값 하나면 형식으로 판정
+	 */
+	private record HeaderRule(String name, boolean required, Predicate<String> format,
+		Function<String, ErrorField> formatError) {
+
+		Optional<ErrorField> check(List<String> values) {
+			if (values.isEmpty()) {
+				return required ? Optional.of(ErrorField.ofMissing(name)) : Optional.empty();
+			}
+			if (values.size() > 1) {
+				return Optional.of(ErrorField.ofRepeatedParameter(name));
+			}
+			return format.test(values.getFirst()) ? Optional.empty() : Optional.of(formatError.apply(name));
 		}
 	}
 

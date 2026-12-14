@@ -35,11 +35,12 @@ import tools.jackson.databind.type.LogicalType;
  * 본문이 1MiB를 넘으면 해석 전에 413(C012)
  * Content-Length가 한도를 넘으면 그 값으로 판정, 없으면(chunked) 한도+1바이트까지 읽어 판정
  * 한도 안의 본문은 바이트가 UTF-8인지 해석 전에 검사, 아니면 읽기 실패(400 C001, error.data null)
- * UTF-8 검사는 선언한 문자 집합과 무관하고 0x00 바이트도 거절(BOM 없는 UTF-16·UTF-32의 자동 감지 차단)
+ * UTF-8 검사는 0x00 바이트도 거절(BOM 없는 UTF-16·UTF-32의 자동 감지 차단)
+ * UTF-8 밖 charset 선언은 입력 관문(InputGateInterceptor)이 415로 거절해 선언한 charset으로 다시 읽지 않음
  * UTF-8 BOM(EF BB BF)은 유효한 UTF-8이라 통과, Jackson이 건너뜀
  * 이 변환기 앞에서 Spring이 빈 본문인지 보려고 첫 1바이트는 읽음(Expect: 100-continue면 100 응답 뒤 본문을 받음)
- * 변환기는 핸들러를 찾고 Content-Type으로 고른 뒤 본문 인자를 읽을 때 불림
- * 그래서 순서는 인증(401) → 관리자(403) → 405 → 415 → 413 → UTF-8 검사·본문 해석 → 필드 검증
+ * 변환기는 입력 관문(405·경로·쿼리·헤더·415)을 지난 뒤 본문 인자를 읽을 때 불림
+ * 그래서 순서는 인증(401) → 관리자(403) → 405 → 경로 → 쿼리 → 헤더 → 415 → 413 → UTF-8 검사·본문 해석 → 필드 검증
  */
 public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageConverter {
 

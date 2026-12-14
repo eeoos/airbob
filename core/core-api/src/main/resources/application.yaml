@@ -45,6 +45,9 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 20MB
+      # 핸들러를 찾은 뒤 입력 관문의 파트 검사에서 처음 해석
+      # 405·경로·쿼리·헤더·415 오류를 multipart 크기 초과(413)·깨짐(400)보다 먼저 응답
+      resolve-lazily: true
 
   mvc:
     # 쿼리 LocalDate(검색 checkIn·checkOut)의 형식은 YYYY-MM-DD 하나
