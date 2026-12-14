@@ -63,7 +63,7 @@ public class ApiControllerAdvice {
 		return respondWithError(ErrorType.INVALID_INPUT_VALUE, errors);
 	}
 
-	// JSON 본문을 읽지 못함, Jackson이 멈춘 첫 실패 하나만 답함
+	// JSON 본문을 읽지 못함, 실패가 여럿이어도 Jackson이 던진 하나만 답함(어느 것인지는 정하지 않음)
 	// 등록되지 않은 필드는 C001과 등록된 부모의 JSON 이름 뒤에 보낸 키 그대로 이은 field
 	// 값을 그 필드의 형으로 읽지 못함(형 불일치, 자료형 범위를 넘는 정수, 표기가 다른 시각·날짜·시간·UUID·enum,
 	// 문자열이 아닌 자리의 빈 문자열)은 C004와 그 필드의 JSON 경로
