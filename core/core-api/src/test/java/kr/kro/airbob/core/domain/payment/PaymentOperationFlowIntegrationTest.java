@@ -396,7 +396,7 @@ class PaymentOperationFlowIntegrationTest {
 		preparePaidConfirmedReservation();
 
 		var accepted = PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
-			RESERVATION_UID.toString(),
+			RESERVATION_UID,
 			new PaymentCancellation("사용자 요청", AMOUNT),
 			ownerId));
 		UUID operationUid = accepted.operationId();
@@ -427,7 +427,7 @@ class PaymentOperationFlowIntegrationTest {
 	void cancellationProviderSuccessThenDbRollbackRecoversByCancellationInquiry() throws Exception {
 		preparePaidConfirmedReservation();
 		var accepted = PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
-			RESERVATION_UID.toString(),
+			RESERVATION_UID,
 			new PaymentCancellation("사용자 요청", null),
 			ownerId));
 		UUID operationUid = accepted.operationId();
@@ -709,13 +709,13 @@ class PaymentOperationFlowIntegrationTest {
 		PersistenceSnapshot before = persistenceSnapshot();
 
 		assertThatThrownBy(() -> cancellationCommandService.requestCancellation(
-			RESERVATION_UID.toString(), new PaymentCancellation("남의 취소", AMOUNT), outsiderId))
+			RESERVATION_UID, new PaymentCancellation("남의 취소", AMOUNT), outsiderId))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 		assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(PAYMENT_KEY, outsiderId))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
-		assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(RESERVATION_UID.toString(), outsiderId))
+		assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(RESERVATION_UID, outsiderId))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 

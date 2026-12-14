@@ -53,6 +53,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 	private static final String BY_PAYMENT_KEY = "/api/v1/payments/{paymentKey}";
 	private static final String BY_ORDER_ID = "/api/v1/payments/orders/{orderId}";
 	private static final String ORDER_ID = "00000000-0000-0000-0000-000000000020";
+	private static final UUID ORDER_UUID = UUID.fromString(ORDER_ID);
 	private static final String PAYMENT_ATTEMPT_ID = "00000000-0000-0000-0000-000000000030";
 	private static final UUID OPERATION_UID = UUID.fromString("00000000-0000-0000-0000-000000000040");
 	private static final String PAYMENT_KEY = "example-payment-key";
@@ -283,7 +284,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("본인 결제를 성공한 취소 이력과 함께 응답한다")
 		void returnsPayment() throws Exception {
-			given(paymentQueryService.getPaymentByOrderId(ORDER_ID, MEMBER_ID)).willReturn(canceledPayment(
+			given(paymentQueryService.getPaymentByOrderId(ORDER_UUID, MEMBER_ID)).willReturn(canceledPayment(
 				List.of(new PaymentDetail.Cancellation(190000L, "여행 일정 변경", Instant.parse("2027-01-02T00:00:00Z")))));
 
 			mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION))
@@ -294,14 +295,14 @@ class PaymentControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.cancels[0].cancel_reason").value(is("여행 일정 변경")))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("orderId").description(
-						"결제 시도 발급 응답의 order_id(예약 UID). 문자열 그대로 찾으므로 형식이 틀려도 일치하는 기록이 없으면 404(P001)")),
+						"결제 시도 발급 응답의 order_id(예약 UID). UUID가 아니면 조회 없이 400(C004)")),
 					successResponse(paymentFields())));
 		}
 
 		@Test
 		@DisplayName("과거 원장의 빈 취소 금액·사유·시각은 null로 응답한다")
 		void returnsNullsForHistoricalCancellation() throws Exception {
-			given(paymentQueryService.getPaymentByOrderId(ORDER_ID, MEMBER_ID))
+			given(paymentQueryService.getPaymentByOrderId(ORDER_UUID, MEMBER_ID))
 				.willReturn(canceledPayment(List.of(new PaymentDetail.Cancellation(null, null, null))));
 
 			mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION))
@@ -312,24 +313,33 @@ class PaymentControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("UUID가 아닌 주문 ID도 그대로 서비스에 넘긴다")
-		void passesOrderIdAsGiven() throws Exception {
-			willThrow(new CoreException(ErrorType.PAYMENT_NOT_FOUND)).given(paymentQueryService).getPaymentByOrderId(
-				"not-a-uuid",
-				MEMBER_ID);
+		@DisplayName("UUID가 아닌 주문 ID는 조회하지 않고 400(C004)과 orderId 항목으로 응답한다")
+		void rejectsOrderIdThatIsNotUuid() throws Exception {
+			documentError(mockMvc.perform(get(BY_ORDER_ID, "not-a-uuid").cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("orderId")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "orderId가 UUID 형식이 아님");
 
-			mockMvc.perform(get(BY_ORDER_ID, "not-a-uuid").cookie(SESSION))
-				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorType.PAYMENT_NOT_FOUND.getCode().name())));
+			then(paymentQueryService).shouldHaveNoInteractions();
+		}
 
-			then(paymentQueryService).should().getPaymentByOrderId("not-a-uuid", MEMBER_ID);
+		@Test
+		@DisplayName("대문자로 쓴 주문 ID도 같은 UUID 값으로 조회한다")
+		void readsUppercaseOrderIdAsTheSameUuid() throws Exception {
+			UUID orderId = UUID.fromString("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+			given(paymentQueryService.getPaymentByOrderId(orderId, MEMBER_ID)).willReturn(canceledPayment(List.of()));
+
+			mockMvc.perform(get(BY_ORDER_ID, "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D").cookie(SESSION))
+				.andExpect(status().isOk());
+
+			then(paymentQueryService).should().getPaymentByOrderId(orderId, MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("kr.kro.airbob.core.api.controller.v1.payment.PaymentControllerTest#lookupErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(paymentQueryService).getPaymentByOrderId(ORDER_ID, MEMBER_ID);
+			willThrow(exception).given(paymentQueryService).getPaymentByOrderId(ORDER_UUID, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION)), expected, situation);
 		}

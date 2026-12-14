@@ -78,6 +78,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 	private static final String PAYMENT_ATTEMPTS = RESERVATION + "/payment-attempts";
 	private static final String QUOTE_UID = "00000000-0000-0000-0000-000000000010";
 	private static final String RESERVATION_UID = "00000000-0000-0000-0000-000000000020";
+	private static final UUID RESERVATION_UUID = UUID.fromString(RESERVATION_UID);
 	private static final String IDEMPOTENCY_KEY = "checkout-00000001";
 	private static final Instant NOW = Instant.parse("2027-01-01T00:00:00Z");
 	private static final LocalDate CHECK_IN = LocalDate.parse("2027-01-10");
@@ -93,9 +94,9 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 	@Autowired
 	private PaymentCancellationCommandService paymentCancellationCommandService;
 
-	private static PathParametersSnippet reservationUidParameter(String notFound) {
+	private static PathParametersSnippet reservationUidParameter() {
 		return pathParameters(
-			parameterWithName("reservationUid").description("예약 생성 응답의 reservation_uid. " + notFound));
+			parameterWithName("reservationUid").description("예약 생성 응답의 reservation_uid. UUID가 아니면 400(C004)"));
 	}
 
 	private static Arguments error(CoreException exception, ErrorType expected, String situation) {
@@ -516,7 +517,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
-					"예약 UID를 해석할 수 없거나 예약이 없거나 다른 회원의 것"),
+					"예약이 없거나 다른 회원의 것"),
 				error(new CoreException(ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED),
 					ErrorType.RESERVATION_HOLD_RELEASE_NOT_ALLOWED,
 					"결제 처리 중·확정·취소 등 결제 대기가 아닌 상태. 결제된 예약은 취소 API를 사용"));
@@ -525,7 +526,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("본문 없이 결제 대기 보유를 풀고 결과를 캐시하지 않도록 응답한다")
 		void releasesHold() throws Exception {
-			given(reservationHoldCommandService.releaseHold(RESERVATION_UID, MEMBER_ID))
+			given(reservationHoldCommandService.releaseHold(RESERVATION_UUID, MEMBER_ID))
 				.willReturn(
 					new ReservationHoldRelease(UUID.fromString(RESERVATION_UID), ReservationStatus.EXPIRED, true, NOW));
 
@@ -537,7 +538,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.status").value(is("EXPIRED")))
 				.andExpect(jsonPath("$.data.released_now").value(is(true)))
 				.andExpect(jsonPath("$.data.server_time").value(is("2027-01-01T00:00:00Z")))
-				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없어도 404(R001)"),
+				.andDo(documentHandler(sessionCookie(), reservationUidParameter(),
 					responseHeaders(headerWithName("Cache-Control").description("no-store. 응답을 캐시하지 않음")),
 					successResponse(
 						fieldWithPath("reservation_uid").description("예약 UID"),
@@ -550,7 +551,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("이미 만료된 예약은 해제하지 않고 released_now를 false로 응답한다")
 		void reportsAlreadyExpiredHold() throws Exception {
-			given(reservationHoldCommandService.releaseHold(RESERVATION_UID, MEMBER_ID))
+			given(reservationHoldCommandService.releaseHold(RESERVATION_UUID, MEMBER_ID))
 				.willReturn(new ReservationHoldRelease(UUID.fromString(RESERVATION_UID), ReservationStatus.EXPIRED,
 					false, NOW));
 
@@ -559,11 +560,22 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.released_now").value(is(false)));
 		}
 
+		@Test
+		@DisplayName("UUID가 아닌 예약 UID는 보유를 찾지 않고 400(C004)과 reservationUid 항목으로 응답한다")
+		void rejectsReservationUidThatIsNotUuid() throws Exception {
+			documentError(mockMvc.perform(delete(HOLD, "not-a-uuid").cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 UUID 형식이 아님");
+
+			then(reservationHoldCommandService).shouldHaveNoInteractions();
+		}
+
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답하고 캐시 금지 헤더는 달지 않는다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(reservationHoldCommandService).releaseHold(RESERVATION_UID, MEMBER_ID);
+			willThrow(exception).given(reservationHoldCommandService).releaseHold(RESERVATION_UUID, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(HOLD, RESERVATION_UID).cookie(SESSION))
 				.andExpect(header().doesNotExist("Cache-Control")), expected, situation);
@@ -577,7 +589,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
-					"예약 UID를 해석할 수 없거나 예약이 없거나 다른 회원의 것"),
+					"예약이 없거나 다른 회원의 것"),
 				error(new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE),
 					ErrorType.RESERVATION_PAYMENT_ATTEMPT_TOO_LATE,
 					"최초 발급에 필요한 보유 시간(기본 90초)이 남지 않았거나 보유가 만료됨"),
@@ -589,7 +601,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("결제창에 필요한 시도 ID와 주문·금액을 캐시하지 않도록 응답한다")
 		void beginsPaymentAttempt() throws Exception {
-			given(reservationHoldCommandService.beginPaymentAttempt(RESERVATION_UID, MEMBER_ID))
+			given(reservationHoldCommandService.beginPaymentAttempt(RESERVATION_UUID, MEMBER_ID))
 				.willReturn(new ReservationPaymentAttempt(UUID.fromString("00000000-0000-0000-0000-000000000030"),
 					UUID.fromString(RESERVATION_UID), 190000L, "KRW", Instant.parse("2027-01-01T00:15:00Z"), 900, NOW));
 
@@ -605,7 +617,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.remaining_seconds").value(is(900)))
 				.andExpect(jsonPath("$.data.server_time").value(is("2027-01-01T00:00:00Z")))
 				.andExpect(jsonPath("$.data.payment_attempt_started_at").doesNotExist())
-				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없어도 404(R001)"),
+				.andDo(documentHandler(sessionCookie(), reservationUidParameter(),
 					responseHeaders(headerWithName("Cache-Control").description("no-store. 응답을 캐시하지 않음")),
 					successResponse(
 						fieldWithPath("payment_attempt_id").description("결제 확인 요청에 보낼 시도 ID. 유효한 재호출에는 같은 값"),
@@ -617,11 +629,22 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 						fieldWithPath("server_time").description("서버의 현재 UTC 시각"))));
 		}
 
+		@Test
+		@DisplayName("UUID가 아닌 예약 UID는 결제 시도를 발급하지 않고 400(C004)과 reservationUid 항목으로 응답한다")
+		void rejectsReservationUidThatIsNotUuid() throws Exception {
+			documentError(mockMvc.perform(post(PAYMENT_ATTEMPTS, "not-a-uuid").cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 UUID 형식이 아님");
+
+			then(reservationHoldCommandService).shouldHaveNoInteractions();
+		}
+
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답하고 캐시 금지 헤더는 달지 않는다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(reservationHoldCommandService).beginPaymentAttempt(RESERVATION_UID, MEMBER_ID);
+			willThrow(exception).given(reservationHoldCommandService).beginPaymentAttempt(RESERVATION_UUID, MEMBER_ID);
 
 			documentError(mockMvc.perform(post(PAYMENT_ATTEMPTS, RESERVATION_UID).cookie(SESSION))
 				.andExpect(header().doesNotExist("Cache-Control")), expected, situation);
@@ -646,7 +669,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
-					"예약 UID를 해석할 수 없음, 유료 예약의 새 취소에서 전액 결제가 유지되지 않았거나 결제 잔액과 다른 금액(부분 취소)을 보냄, 0원 예약에 금액을 보냄"),
+					"유료 예약의 새 취소에서 전액 결제가 유지되지 않았거나 결제 잔액과 다른 금액(부분 취소)을 보냄, 0원 예약에 금액을 보냄"),
 				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
 					"예약이 없거나 다른 회원(숙소 호스트 포함)의 예약"),
 				error(new CoreException(ErrorType.PAYMENT_NOT_FOUND), ErrorType.PAYMENT_NOT_FOUND,
@@ -665,7 +688,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@DisplayName("유료 예약의 취소를 접수하고 202와 작업 조회 URL을 Location 헤더로 응답한다")
 		void acceptsPaidCancellation() throws Exception {
 			UUID operationUid = UUID.fromString("00000000-0000-0000-0000-000000000040");
-			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
+			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UUID,
 				new PaymentCancellation("여행 일정 변경", null), MEMBER_ID))
 				.willReturn(new PaymentOperationReceipt(operationUid, PaymentOperationStatus.QUEUED, false));
 
@@ -675,7 +698,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(header().string("Location", "/api/v1/payment-operations/" + operationUid))
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
-				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없으면 400(C001)"),
+				.andDo(documentHandler(sessionCookie(), reservationUidParameter(),
 					requestFields(
 						fieldWithPath("cancel_reason")
 							.description(
@@ -690,7 +713,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("0원 예약은 작업 없이 취소하고 202를 Location 헤더 없이 응답한다")
 		void cancelsZeroPriceReservationWithoutLocation() throws Exception {
-			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
+			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UUID,
 				new PaymentCancellation("여행 일정 변경", null), MEMBER_ID))
 				.willReturn(PaymentOperationReceipt.completedWithoutOperation());
 
@@ -706,7 +729,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@DisplayName("유료 취소에 보낸 금액은 그대로 넘기고 작업 상태 URL을 Location 헤더로 응답한다")
 		void passesAmountAsGiven() throws Exception {
 			UUID operationUid = UUID.fromString("00000000-0000-0000-0000-000000000040");
-			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
+			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UUID,
 				new PaymentCancellation("여행 일정 변경", 190000L), MEMBER_ID))
 				.willReturn(new PaymentOperationReceipt(operationUid, PaymentOperationStatus.QUEUED, false));
 
@@ -716,7 +739,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(header().string("Location", "/api/v1/payment-operations/" + operationUid));
 
 			then(paymentCancellationCommandService).should()
-				.requestCancellation(RESERVATION_UID, new PaymentCancellation("여행 일정 변경", 190000L), MEMBER_ID);
+				.requestCancellation(RESERVATION_UUID, new PaymentCancellation("여행 일정 변경", 190000L), MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -736,7 +759,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@ValueSource(strings = {"", ",\"cancel_amount\":null"})
 		@DisplayName("취소 금액을 생략하거나 null로 보내면 null로 넘겨 전액 취소하게 한다")
 		void passesOmittedAmountAsNull(String amount) throws Exception {
-			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UID,
+			given(paymentCancellationCommandService.requestCancellation(RESERVATION_UUID,
 				new PaymentCancellation("여행 일정 변경", null), MEMBER_ID))
 				.willReturn(PaymentOperationReceipt.completedWithoutOperation());
 
@@ -745,7 +768,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(status().isAccepted());
 
 			then(paymentCancellationCommandService).should()
-				.requestCancellation(RESERVATION_UID, new PaymentCancellation("여행 일정 변경", null), MEMBER_ID);
+				.requestCancellation(RESERVATION_UUID, new PaymentCancellation("여행 일정 변경", null), MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -759,12 +782,24 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			then(paymentCancellationCommandService).shouldHaveNoInteractions();
 		}
 
+		@Test
+		@DisplayName("UUID가 아닌 예약 UID는 본문 검증보다 먼저 400(C004)과 reservationUid 항목으로 응답하고 취소를 접수하지 않는다")
+		void rejectsReservationUidThatIsNotUuid() throws Exception {
+			documentError(mockMvc.perform(post(RESERVATION, "not-a-uuid").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{}"))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 UUID 형식이 아님");
+
+			then(paymentCancellationCommandService).shouldHaveNoInteractions();
+		}
+
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(paymentCancellationCommandService).requestCancellation(anyString(), any(),
-				anyLong());
+			willThrow(exception).given(paymentCancellationCommandService).requestCancellation(any(), any(), anyLong());
 
 			documentError(mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"cancel_reason\":\"여행 일정 변경\"}")), expected,

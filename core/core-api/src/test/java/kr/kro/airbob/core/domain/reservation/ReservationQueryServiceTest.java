@@ -25,7 +25,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 class ReservationQueryServiceTest {
 
 	private static final long MEMBER_ID = 10L;
-	private static final String RESERVATION_UID = "00000000-0000-0000-0000-000000000020";
+	private static final UUID RESERVATION_UID = UUID.fromString("00000000-0000-0000-0000-000000000020");
 
 	@Mock
 	private ReservationRepository reservationRepository;
@@ -45,28 +45,6 @@ class ReservationQueryServiceTest {
 	}
 
 	@Test
-	@DisplayName("해석할 수 없는 게스트 예약 UID는 예약과 리뷰를 조회하지 않고 없는 예약으로 거절한다")
-	void rejectsMalformedGuestUidBeforeQuerying() {
-		assertThatThrownBy(() -> service.getMyReservationDetail("not-a-uuid", MEMBER_ID))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
-
-		then(reservationRepository).shouldHaveNoInteractions();
-		then(reviewReader).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("해석할 수 없는 호스트 예약 UID는 예약과 리뷰를 조회하지 않고 없는 예약으로 거절한다")
-	void rejectsMalformedHostUidBeforeQuerying() {
-		assertThatThrownBy(() -> service.getHostReservationDetail("not-a-uuid", MEMBER_ID))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
-
-		then(reservationRepository).shouldHaveNoInteractions();
-		then(reviewReader).shouldHaveNoInteractions();
-	}
-
-	@Test
 	@DisplayName("없거나 다른 회원의 게스트 예약은 리뷰를 확인하지 않고 없는 예약으로 거절한다")
 	void rejectsMissingGuestReservationWithoutReviewLookup() {
 		assertThatThrownBy(() -> service.getMyReservationDetail(RESERVATION_UID, MEMBER_ID))
@@ -74,7 +52,7 @@ class ReservationQueryServiceTest {
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 
 		then(reservationRepository).should()
-			.findReservationDetailByUidAndGuestId(UUID.fromString(RESERVATION_UID), MEMBER_ID);
+			.findReservationDetailByUidAndGuestId(RESERVATION_UID, MEMBER_ID);
 		then(reviewReader).shouldHaveNoInteractions();
 	}
 
@@ -86,7 +64,7 @@ class ReservationQueryServiceTest {
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
 
 		then(reservationRepository).should()
-			.findHostReservationDetailByUidAndHostId(UUID.fromString(RESERVATION_UID), MEMBER_ID);
+			.findHostReservationDetailByUidAndHostId(RESERVATION_UID, MEMBER_ID);
 		then(reviewReader).shouldHaveNoInteractions();
 	}
 }

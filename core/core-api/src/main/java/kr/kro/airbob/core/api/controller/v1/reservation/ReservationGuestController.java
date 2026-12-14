@@ -1,5 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.reservation;
 
+import java.util.UUID;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,7 +27,7 @@ public class ReservationGuestController {
 	@GetMapping("/v1/profile/guest/reservations/{reservationUid}")
 	public ApiResponse<ReservationResponseDto.GuestDetail> getGuestReservationDetail(
 		@PathVariable
-		String reservationUid,
+		UUID reservationUid,
 		@CurrentMemberId
 		Long memberId) {
 		ReservationResponseDto.GuestDetail response = ReservationResponseDto.GuestDetail.from(

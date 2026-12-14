@@ -52,6 +52,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 	private static final String RESERVATIONS = "/api/v1/profile/host/reservations";
 	private static final String RESERVATION = RESERVATIONS + "/{reservationUid}";
 	private static final String RESERVATION_UID = "00000000-0000-0000-0000-000000000020";
+	private static final UUID RESERVATION_UUID = UUID.fromString(RESERVATION_UID);
 	private static final String OTHER_RESERVATION_UID = "00000000-0000-0000-0000-000000000021";
 	private static final Instant CHECK_IN_AT = Instant.parse("2027-01-10T06:00:00Z");
 	private static final Instant CHECK_OUT_AT = Instant.parse("2027-01-12T02:00:00Z");
@@ -244,7 +245,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("소유한 숙소의 예약 상세를 저장된 상태와 숙소 현지 일시, 결제 금액과 함께 응답한다")
 		void returnsHostReservationDetail() throws Exception {
-			given(reservationQueryService.getHostReservationDetail(RESERVATION_UID, MEMBER_ID))
+			given(reservationQueryService.getHostReservationDetail(RESERVATION_UUID, MEMBER_ID))
 				.willReturn(new HostReservationDetailProjection(UUID.fromString(RESERVATION_UID), "AB12CD",
 					ReservationStatus.CONFIRMED, LocalDateTime.parse("2027-01-01T00:00:00.123456"), 2, CHECK_IN_AT,
 					CHECK_OUT_AT, "Asia/Seoul", "늦은 체크인 예정입니다.", 101L, "서울 하우스",
@@ -266,7 +267,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.check_in_time").doesNotExist())
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("reservationUid").description(
-						"호스트 목록의 reservation_uid. 해석할 수 없으면 404(R001)")),
+						"호스트 목록의 reservation_uid. UUID가 아니면 400(C004)")),
 					successResponse(
 						fieldWithPath("reservation_uid").description("예약 UID"),
 						fieldWithPath("reservation_code").description("화면에 표시하는 예약 코드"),
@@ -312,7 +313,7 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("값이 없는 필드와 결제 기록이 없는 예약은 null로 응답한다")
 		void returnsNullsForMissingValues() throws Exception {
-			given(reservationQueryService.getHostReservationDetail(RESERVATION_UID, MEMBER_ID))
+			given(reservationQueryService.getHostReservationDetail(RESERVATION_UUID, MEMBER_ID))
 				.willReturn(new HostReservationDetailProjection(UUID.fromString(RESERVATION_UID), "AB12CD",
 					ReservationStatus.CONFIRMED, null, 2, CHECK_IN_AT, CHECK_OUT_AT, "Asia/Seoul", null, 101L, "서울 하우스",
 					null, null, null, null, null, null, null, null, null, null, null));
@@ -335,13 +336,24 @@ class ReservationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("예약 UID를 그대로 넘기고 서비스의 404(R001)를 응답한다")
+		@DisplayName("UUID로 읽은 예약 UID를 넘기고 서비스의 404(R001)를 응답한다")
 		void answersNotFound() throws Exception {
 			willThrow(new CoreException(ErrorType.RESERVATION_NOT_FOUND)).given(reservationQueryService)
-				.getHostReservationDetail("not-a-uuid", MEMBER_ID);
+				.getHostReservationDetail(RESERVATION_UUID, MEMBER_ID);
 
-			documentError(mockMvc.perform(get(RESERVATION, "not-a-uuid").cookie(SESSION)),
-				ErrorType.RESERVATION_NOT_FOUND, "예약 UID를 해석할 수 없음, 예약이 없음, 숙소의 현재 소유자가 아님, 결제 대기·처리 중인 예약");
+			documentError(mockMvc.perform(get(RESERVATION, RESERVATION_UID).cookie(SESSION)),
+				ErrorType.RESERVATION_NOT_FOUND, "예약이 없음, 숙소의 현재 소유자가 아님, 결제 대기·처리 중인 예약");
+		}
+
+		@Test
+		@DisplayName("UUID가 아닌 예약 UID는 조회하지 않고 400(C004)과 reservationUid 항목으로 응답한다")
+		void rejectsReservationUidThatIsNotUuid() throws Exception {
+			documentError(mockMvc.perform(get(RESERVATION, "not-a-uuid").cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 UUID 형식이 아님");
+
+			then(reservationQueryService).shouldHaveNoInteractions();
 		}
 	}
 }

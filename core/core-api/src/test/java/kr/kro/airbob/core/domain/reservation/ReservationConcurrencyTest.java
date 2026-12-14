@@ -232,7 +232,7 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 				AccommodationSearchRefreshRequestedV1.DESCRIPTOR.eventType());
 
 		PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
-			confirmed.getReservationUid().toString(), new PaymentCancellation("0원 예약 취소", null), guest.getId()));
+			confirmed.getReservationUid(), new PaymentCancellation("0원 예약 취소", null), guest.getId()));
 
 		Reservation cancelled = reservationRepository.findByReservationUid(confirmed.getReservationUid()).orElseThrow();
 		assertThat(cancelled.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
@@ -264,7 +264,7 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 		try {
 			assertThatThrownBy(
 				() -> PaymentOperationResponseDto.Cancellation.from(cancellationCommandService.requestCancellation(
-					confirmed.getReservationUid().toString(),
+					confirmed.getReservationUid(),
 					new PaymentCancellation("0원 취소 롤백", null),
 					guest.getId())))
 				.isInstanceOf(DataAccessException.class);
@@ -377,7 +377,7 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 			"결제 승인 선점 동시성 테스트");
 		var paymentAttempt = ReservationResponseDto.PaymentAttemptReady
 			.from(reservationHoldCommandService.beginPaymentAttempt(
-				pendingReservation.getReservationUid().toString(), guests.getFirst().getId()));
+				pendingReservation.getReservationUid(), guests.getFirst().getId()));
 		outboxRepository.deleteAllInBatch();
 
 		PaymentRequestDto.Confirm request = new PaymentRequestDto.Confirm(
@@ -470,7 +470,7 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 					start.await();
 					operationUids.add(PaymentOperationResponseDto.Cancellation
 						.from(paymentCancellationCommandService.requestCancellation(
-							reservation.getReservationUid().toString(), request.toCancellation(), guest.getId()))
+							reservation.getReservationUid(), request.toCancellation(), guest.getId()))
 						.operationId());
 				} catch (Exception exception) {
 					failures.incrementAndGet();

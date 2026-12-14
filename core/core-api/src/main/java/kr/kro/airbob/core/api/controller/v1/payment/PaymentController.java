@@ -1,5 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.payment;
 
+import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,7 +55,7 @@ public class PaymentController {
 	@GetMapping("/v1/payments/orders/{orderId}")
 	public ApiResponse<PaymentResponseDto.PaymentInfo> getPaymentByOrderId(
 		@PathVariable
-		String orderId,
+		UUID orderId,
 		@CurrentMemberId
 		Long memberId) {
 		PaymentResponseDto.PaymentInfo response = PaymentResponseDto.PaymentInfo.from(
