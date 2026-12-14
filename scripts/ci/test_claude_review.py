@@ -48,7 +48,7 @@ class RequestTests(unittest.TestCase):
         system, text, omitted = claude_review.build_request(self.reader, self.base, head, 'PR 제목', 'PR 설명',
                                                             criteria=self.base)
 
-        # 신뢰하는 기준과 규칙은 시스템 프롬프트에, PR은 사용자 메시지에만
+        # 신뢰하는 기준과 규칙은 시스템 프롬프트에, PR은 사용자 메시지에만 있는지 확인
         self.assertTrue(system.startswith(claude_review.SYSTEM))
         self.assertIn('# 리뷰 기준 (docs/development/code-review.md)\n\n# 리뷰 기준', system)
         self.assertIn('# 프로젝트 규칙 (CLAUDE.md)', system)

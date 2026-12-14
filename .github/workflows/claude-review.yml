@@ -4,7 +4,8 @@ name: Claude review
 run-name: "Claude review PR #${{ github.event.workflow_run.pull_requests[0].number }} at ${{ github.event.workflow_run.head_sha }} (request ${{ github.event.workflow_run.id }})"
 
 # PR의 두 번째 AI 리뷰(첫 리뷰는 push 전에 로컬에서 도는 Codex)
-# claude-review-request.yml은 PR에서 돌고 아무것도 갖지 않음, 그 실행이 끝나면 이 워크플로가 실행
+# claude-review-request.yml은 PR에서 돌고 아무것도 갖지 않음
+# 그 실행이 끝나면 이 워크플로 실행
 # workflow_run은 늘 기본 브랜치의 이 파일과 스크립트를 쓰므로 워크플로, scripts/ci/claude_review.py, 그 잠금 파일,
 # 리뷰 기준은 PR이 아닌 main의 것
 # PR은 Git 객체와 API 데이터로만 읽고 체크아웃하거나 실행하지 않음
@@ -12,7 +13,8 @@ run-name: "Claude review PR #${{ github.event.workflow_run.pull_requests[0].numb
 # 참고용이라 CI result에 들어가지 않음
 # 게시에 필요한 pull-requests: write를 CD의 contents: read 호출로는 ci.yml에 줄 수 없어 ci.yml 밖에 둠
 # claude-code-action은 그 액션이 시작한 실행을 월 API 크레딧이 지원하지 않아 미사용
-# 기준: docs/development/code-review.md, 판정 기록: docs/development/ai-review-log.md
+# 기준: docs/development/code-review.md
+# 판정 기록: docs/development/ai-review-log.md
 on:
   workflow_run:
     workflows: [ Claude review request ]
@@ -31,8 +33,10 @@ concurrency:
 jobs:
   review:
     name: Review the pull request
-    # 같은 저장소 PR의 성공한 요청만, PR 번호와 커밋은 PR 실행이 만든 것이 아니라 GitHub의 workflow_run 이벤트에서
-    # 이벤트가 PR을 정확히 하나 연결해야 다른 PR의 base와 댓글 대상을 쓰지 않음, 없거나 여럿이면 잡 건너뜀
+    # 같은 저장소 PR의 성공한 요청만 리뷰
+    # PR 번호와 커밋은 PR 실행이 만든 것이 아니라 GitHub의 workflow_run 이벤트에서 가져옴
+    # 이벤트가 PR을 정확히 하나 연결해야 다른 PR의 base와 댓글 대상을 쓰지 않음
+    # 연결된 PR이 없거나 여럿이면 잡 건너뜀
     if: >-
       github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'pull_request'
@@ -40,7 +44,8 @@ jobs:
       && github.event.workflow_run.pull_requests[0].number
       && !github.event.workflow_run.pull_requests[1]
     runs-on: ubuntu-latest
-    # 실측 4분~7분 30초, 출력 64,000토큰을 다 쓴 실행은 약 10분(#313)
+    # 실측 소요 4분~7분 30초
+    # 출력 64,000토큰을 다 쓴 실행은 약 10분(#313)
     # MAX_TOKENS(128,000)를 다 쓰는 실행은 약 20분까지 가능
     timeout-minutes: 40
     # id-token: write로 스크립트가 이 실행의 GitHub OIDC 토큰을 단기 Claude API 토큰으로 교환(워크로드 아이덴티티 페더레이션)
@@ -50,7 +55,8 @@ jobs:
       pull-requests: write
       id-token: write
     steps:
-      # 전체 이력이 있는 기본 브랜치, PR 커밋은 객체로만 가져옴
+      # 전체 이력이 있는 기본 브랜치 체크아웃
+      # PR 커밋은 객체로만 가져옴
       # 작업 트리와 이 잡이 실행하는 모든 것은 main의 것
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -61,8 +67,8 @@ jobs:
           BASE_SHA: ${{ github.event.workflow_run.pull_requests[0].base.sha }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: git fetch --no-tags --quiet origin "$BASE_SHA" "$HEAD_SHA"
-      # 모든 패키지를 버전과 해시로 고정(uv pip compile --universal --generate-hashes), SHA로 고정한 액션과 같은 이유
-      # 이 잡은 OIDC 요청 토큰과 pull-requests: write 토큰을 가짐
+      # 모든 패키지를 버전과 해시로 고정(uv pip compile --universal --generate-hashes)
+      # SHA로 고정한 액션과 같은 이유: 이 잡이 OIDC 요청 토큰과 pull-requests: write 토큰을 가짐
       - name: Install the Anthropic SDK
         run: |
           python3 -m venv "$RUNNER_TEMP/claude-review-venv"
@@ -71,7 +77,8 @@ jobs:
       - name: Review with Claude
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          # 워크로드 아이덴티티 페더레이션, 이 ID들은 비밀이 아닌 식별자
+          # 워크로드 아이덴티티 페더레이션 설정
+          # 이 ID들은 비밀이 아닌 식별자
           # 규칙은 주체 repo:eeoos/airbob:ref:refs/heads/main과 클레임 event_name workflow_run,
           # workflow_ref eeoos/airbob/.github/workflows/claude-review.yml@refs/heads/main만 받아 main의 이 파일만 토큰을 받음
           # ANTHROPIC_API_KEY는 넣지 말 것: 넣으면 그것이 먼저 쓰임

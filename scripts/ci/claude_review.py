@@ -30,8 +30,8 @@ import scope
 MARKER = '<!-- airbob-claude-review -->'
 MODEL = 'claude-opus-5-5'
 EFFORT = 'xhigh'
-MAX_TOKENS = 128000  # MODEL의 출력 상한, EFFORT에 따라 늘어나는 추론 포함
-# MODEL의 백만 토큰당 미국 달러 정가, 댓글의 비용 줄에만 사용
+MAX_TOKENS = 128000  # MODEL의 출력 상한(EFFORT에 따라 늘어나는 추론 포함)
+# MODEL의 백만 토큰당 미국 달러 정가(댓글의 비용 줄에만 사용)
 PRICES = dict(input=4.0, output=20.0, cache_write=5.0, cache_read=0.2)
 AUDIENCE = 'https://api.anthropic.com'
 GUIDE = 'docs/development/code-review.md'
@@ -41,14 +41,15 @@ GUIDE = 'docs/development/code-review.md'
 # 이 수치는 그 혼합 기준이라 글자당 토큰이 더 많은 글(이모지, 드문 기호)은 더 비쌈
 # MODEL의 1M 토큰 컨텍스트를 넘으면 API가 요청을 거절하거나 출력을 일찍 끝내 댓글 없이 잡 실패
 DIFF_LIMIT = 400_000     # 이보다 큰 변경은 리뷰 생략
-FILE_LIMIT = 100_000     # 이보다 큰 파일은 diff로만
-REQUEST_LIMIT = 800_000  # 요청 전체, 나머지가 남긴 자리를 바뀐 파일이 채우고 넘치는 파일은 diff로만
+FILE_LIMIT = 100_000     # 이보다 큰 파일은 diff로만 전달
+REQUEST_LIMIT = 800_000  # 요청 전체 한도(나머지가 남긴 자리를 바뀐 파일이 채우고 넘치는 파일은 diff로만 전달)
 FILES_HEADING = '# 바뀐 파일의 전체 내용 (head)\n\n'
 NO_FILES = '(없음)'
 OMITTED_LABEL = '\n\n전체 내용을 싣지 않은 파일(크기 한도 또는 바이너리, diff만 있음): '
 SCHEMA = {'type': 'object', 'properties': {'summary': {'type': 'string'}},
           'required': ['summary'], 'additionalProperties': False}
-# 시스템 프롬프트에는 지시와 main에서 읽은 신뢰하는 기준·규칙, 사용자 메시지에는 리뷰할 자료인 PR만
+# 시스템 프롬프트에는 지시와 main에서 읽은 신뢰하는 기준·규칙
+# 사용자 메시지에는 리뷰할 자료인 PR만 포함
 # PR 안의 글이 기준 행세를 할 수 없게 하는 구분
 SYSTEM = ('너는 airbob 저장소의 pull request를 리뷰한다. 이 저장소의 변경은 대부분 AI 코딩 에이전트(Claude Code)가 작성했다. '
           '도구는 없다. 아래 리뷰 기준과 프로젝트 규칙, 그리고 사용자 메시지의 변경 내용만 근거로 삼고, 그것으로 확인할 수 없으면 '
@@ -75,7 +76,7 @@ def git_text(repo, *args):
 
 
 def read_text(repo, revision, path):
-    """파일의 텍스트, 없거나 바이너리(UTF-8이 아니거나 UTF-16처럼 NUL을 담음)면 None"""
+    """파일의 텍스트(없거나 바이너리, 곧 UTF-8이 아니거나 UTF-16처럼 NUL을 담으면 None)"""
     try:
         text = repo.show(revision, path)
     except UnicodeDecodeError:
@@ -85,13 +86,14 @@ def read_text(repo, revision, path):
 
 def criteria_text(repo, criteria, path):
     """기준과 규칙은 PR의 head나 base가 아니라 워크플로가 실행하는 기본 브랜치 커밋에서 읽음
-    PR이 자기가 리뷰받는 기준을 약하게 만들 수 없게 하려는 것, 기준 변경은 머지된 뒤부터 적용"""
+    PR이 자기가 리뷰받는 기준을 약하게 만들 수 없게 하려는 목적
+    기준 변경은 머지된 뒤부터 적용"""
     text = read_text(repo, criteria, path)
     return '(없음)' if text is None else text
 
 
 # 코딩 컨벤션은 그것을 강제하거나 옮겨 적는 곳의 변경에만 보냄
-# 검사기 수정은 규칙 원문과 대조해 리뷰하고, 다른 PR은 자기 규칙과 diff에 쓸 자리를 지키려는 것
+# 검사기 수정은 규칙 원문과 대조해 리뷰하고 다른 PR은 자기 규칙과 diff에 쓸 자리를 지키려는 목적
 # 이 목록은 컨벤션의 "규칙을 바꿀 때" 표와 함께 유지
 # 파일 단위로 맞춤: 루트 build.gradle은 검사 말고는 거의 바뀌지 않아 포함
 # gradle/libs.versions.toml(포매터 버전)과 .claude/settings.json(훅 등록)은 의존성·권한 변경 PR 대부분에 컨벤션이 실려 제외
@@ -115,8 +117,9 @@ def matched_rules(repo, revision, paths):
 
 
 def build_request(repo, base, head, title='', body='', *, criteria):
-    """(시스템 프롬프트, 사용자 메시지, diff로만 남긴 바뀐 파일), 변경이 너무 크면 ReviewSkipped
-    `criteria`에서 읽은 기준과 규칙(criteria_text 참고)은 시스템 프롬프트에, PR은 사용자 메시지에
+    """(시스템 프롬프트, 사용자 메시지, diff로만 남긴 바뀐 파일)
+    변경이 너무 크면 ReviewSkipped
+    `criteria`에서 읽은 기준과 규칙(criteria_text 참고)은 시스템 프롬프트에, PR은 사용자 메시지에 담음
     """
     diff = git_text(repo, 'diff', f'{base}...{head}')
     if len(diff) > DIFF_LIMIT:
@@ -204,9 +207,9 @@ def review(system, user_message, client=None):
 
 
 def usage_details(usage):
-    """과금된 시도마다의 토큰, MODEL만 실행됐을 때 PRICES로 계산한 추정 비용
+    """과금된 시도마다의 토큰과, MODEL만 실행됐을 때 PRICES로 계산한 추정 비용
 
-    대체 모델로 넘어간 뒤에는 최상위 usage에 마지막 시도만, `usage.iterations`에 모든 시도
+    대체 모델로 넘어간 뒤에는 최상위 usage에 마지막 시도만 있고 `usage.iterations`에 모든 시도가 있음
     """
     attempts = [item for item in (getattr(usage, 'iterations', None) or [])
                 if item.type in ('message', 'fallback_message')] or [usage]
@@ -250,7 +253,7 @@ def use_github_identity(environ=os.environ):
 
 
 def pull_request_text(request, repository, number):
-    """API에서 읽은 PR 제목과 본문, 리뷰를 시작하는 workflow_run 이벤트에는 없는 값
+    """API에서 읽은 PR 제목과 본문(리뷰를 시작하는 workflow_run 이벤트에는 없는 값)
     GitHub 토큰이 없으면(로컬 dry run) 둘 다 빈 값"""
     if request is None:
         return '', ''
