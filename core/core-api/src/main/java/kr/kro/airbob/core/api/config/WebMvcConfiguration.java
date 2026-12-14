@@ -15,6 +15,7 @@ import org.springframework.web.servlet.config.annotation.ContentNegotiationConfi
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import kr.kro.airbob.core.api.input.InputGateInterceptor;
 import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
@@ -30,6 +31,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 
 	private final CurrentMemberIdArgumentResolver currentMemberIdArgumentResolver;
 	private final List<AbstractCursorParamArgumentResolver<?, ?>> cursorParamArgumentResolvers;
+	private final InputGateInterceptor inputGateInterceptor;
 	private final QueryCountInterceptor queryCountInterceptor;
 
 	@Override
@@ -46,10 +48,12 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 		configurer.ignoreAcceptHeader(true).defaultContentType(MediaType.APPLICATION_JSON);
 	}
 
+	// 입력 관문(405·경로·쿼리 원문 검사)은 /api/v1 핸들러의 인자 해석 전에 먼저
 	// 요청별 쿼리 수 측정(actuator·문서·정적 리소스 제외)
 	// 관리자 인가는 핸들러 조회 전에 돌도록 AdminAuthFilter(필터)가 담당
 	@Override
 	public void addInterceptors(InterceptorRegistry registry) {
+		registry.addInterceptor(inputGateInterceptor).addPathPatterns("/api/v1/**");
 		registry.addInterceptor(queryCountInterceptor)
 			.addPathPatterns("/**")
 			.excludePathPatterns(

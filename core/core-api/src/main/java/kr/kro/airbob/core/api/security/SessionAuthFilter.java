@@ -15,6 +15,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
@@ -28,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 public class SessionAuthFilter extends OncePerRequestFilter {
 
 	private final SessionAuthenticationService sessionAuthenticationService;
+	private final ApiRouteCatalog routeCatalog;
 	private final ObjectMapper objectMapper;
 	private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
@@ -54,8 +56,10 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 	// 이력 client_ip 열 길이(VARCHAR(45))
 	private static final int MAX_CLIENT_IP_LENGTH = 45;
 
-	public SessionAuthFilter(SessionAuthenticationService sessionAuthenticationService, ObjectMapper objectMapper) {
+	public SessionAuthFilter(SessionAuthenticationService sessionAuthenticationService, ApiRouteCatalog routeCatalog,
+		ObjectMapper objectMapper) {
 		this.sessionAuthenticationService = sessionAuthenticationService;
+		this.routeCatalog = routeCatalog;
 		this.objectMapper = objectMapper;
 	}
 
@@ -72,17 +76,21 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 
 		// GET 메서드일 때만 공개되는 경로
 		// Spring MVC가 HEAD를 GET 핸들러로 처리하므로 HEAD도 같게 공개
-		boolean isPublicGet = ("GET".equals(method) || "HEAD".equals(method)) &&
-			Arrays.stream(PUBLIC_GET_PATHS)
-				.anyMatch(p -> pathMatcher.match(p, path));
+		boolean isPublicGetPath = Arrays.stream(PUBLIC_GET_PATHS)
+			.anyMatch(p -> pathMatcher.match(p, path));
+		boolean isPublicGet = ("GET".equals(method) || "HEAD".equals(method)) && isPublicGetPath;
+		// 공개 GET 경로에 지원하지 않는 메서드는 드러난 경로라 숨길 것이 없어 세션 없이 MVC의 405(C002)로(결정 J19)
+		// 같은 경로의 로그인 필수 메서드(숙소 수정·삭제, 리뷰 작성)는 지원하는 메서드라 그대로 401
+		boolean isUnsupportedOnPublicPath = isPublicGetPath && !isPublicGet
+			&& routeCatalog.isUnsupportedMethod(request);
 
 		String sessionId = SessionCookie.read(request);
 		Long memberId = sessionId == null ? null
 			: sessionAuthenticationService.authenticate(sessionId).orElse(null);
 
 		// 인증 검사 로직
-		// 공개 경로도 아니고, 공개 GET 경로도 아닌데 memberId(인증)가 없으면 401
-		if (!isPublicPath && !isPublicGet && memberId == null) {
+		// 공개 경로·공개 GET·공개 경로의 지원하지 않는 메서드가 아닌데 memberId(인증)가 없으면 401
+		if (!isPublicPath && !isPublicGet && !isUnsupportedOnPublicPath && memberId == null) {
 			log.warn("[SessionAuthFilter] Authentication required (401): {} {}", method, maskRequestPath(request));
 			sendUnauthorizedError(response);
 			return;

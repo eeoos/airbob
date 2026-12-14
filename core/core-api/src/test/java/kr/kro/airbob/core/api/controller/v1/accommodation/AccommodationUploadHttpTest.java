@@ -49,6 +49,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
+import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
@@ -163,7 +164,8 @@ class AccommodationUploadHttpTest extends ContextTest {
 		TomcatServletWebServerAutoConfiguration.class,
 		DispatcherServletAutoConfiguration.class, WebMvcAutoConfiguration.class, MultipartAutoConfiguration.class,
 		JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
-	@Import({AccommodationHostController.class, ApiControllerAdvice.class, SessionAuthFilter.class,
+	@Import({AccommodationHostController.class, ApiControllerAdvice.class, ApiRouteCatalog.class,
+		SessionAuthFilter.class,
 		SessionAuthenticationService.class, SessionReader.class, SessionRedisRepository.class, ClockConfiguration.class,
 		CurrentMemberIdArgumentResolver.class})
 	static class Application {

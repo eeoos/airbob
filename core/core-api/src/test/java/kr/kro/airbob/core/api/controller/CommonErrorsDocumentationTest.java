@@ -16,15 +16,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.lang.annotation.Annotation;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -41,6 +44,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -48,10 +52,12 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -63,6 +69,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
+import kr.kro.airbob.core.api.input.PathFormat;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.api.security.SessionCookie;
@@ -218,24 +225,133 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				.as("cursorParameters() 설명과 같은 커서 설정")
 				.containsExactly("size", "cursor", CURSOR_DEFAULT_SIZE, CURSOR_MAX_SIZE);
 			for (String size : List.of("0", "-1", String.valueOf(cursor.maxSize() + 1))) {
-				expectCoreError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
+				expectCoreError(api.request().cookie(SESSION).queryParam(cursor.sizeParam(), size),
 					ErrorType.INVALID_INPUT_VALUE, cursor.sizeParam());
 			}
 			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE,
 				cursor.sizeParam() + "가 1~" + cursor.maxSize() + " 범위 밖, error.data에 " + cursor.sizeParam()));
 			for (String size : List.of("2147483648", "abc", "1.5", "")) {
-				expectCoreError(api.request().cookie(SESSION).param(cursor.sizeParam(), size),
+				expectCoreError(api.request().cookie(SESSION).queryParam(cursor.sizeParam(), size),
 					ErrorType.INVALID_TYPE_VALUE, cursor.sizeParam());
 			}
 			errors.add(toRow(ErrorType.INVALID_TYPE_VALUE,
 				cursor.sizeParam() + "가 정수가 아님(빈 값 포함), error.data에 " + cursor.sizeParam()));
-			expectCoreError(api.request().cookie(SESSION).param(cursor.cursorParam(), "not-a-cursor!"),
+			expectCoreError(api.request().cookie(SESSION).queryParam(cursor.cursorParam(), "not-a-cursor!"),
 				ErrorType.CURSOR_DECODING_ERROR, cursor.cursorParam());
 			errors.add(toRow(ErrorType.CURSOR_DECODING_ERROR,
 				cursor.cursorParam() + "를 풀 수 없음, error.data에 " + cursor.cursorParam()));
 		}
+		errors.addAll(documentPathErrors(api));
+		errors.addAll(documentQueryErrors(api));
 		CommonErrors.write(DocumentedErrorsExtension.getSnippetsDirectory(), api.operation(), access.sentence,
 			errors);
+	}
+
+	/**
+	 * 입력 관문의 경로 값 오류를 경로 변수 종류마다 실제 요청으로 확인한 행
+	 * 숫자 ID는 형식(C004)과 0 이하(C001), UUID·공통 코드·결제 키는 형식(C004), 모든 경로 변수는 ; 매개변수(C004)
+	 */
+	private List<ErrorRow> documentPathErrors(Api api) throws Exception {
+		List<ErrorRow> errors = new ArrayList<>();
+		Map<PathKind, List<String>> names = new EnumMap<>(PathKind.class);
+		api.pathVariables().forEach((name, kind) -> names.computeIfAbsent(kind, key -> new ArrayList<>()).add(name));
+		for (Map.Entry<PathKind, List<String>> entry : names.entrySet()) {
+			PathKind kind = entry.getKey();
+			for (String name : entry.getValue()) {
+				expectGateError(api.request(Map.of(name, kind.malformed), ""), ErrorType.INVALID_TYPE_VALUE, name);
+				if (kind == PathKind.ID) {
+					expectGateError(api.request(Map.of(name, "0"), ""), ErrorType.INVALID_INPUT_VALUE, name);
+				}
+			}
+			String joined = String.join("·", entry.getValue());
+			errors.add(toRow(ErrorType.INVALID_TYPE_VALUE, "경로의 " + joined + " 값이 " + kind.situation
+				+ ", error.data에 그 이름"));
+			if (kind == PathKind.ID) {
+				errors.add(toRow(ErrorType.INVALID_INPUT_VALUE, "경로의 " + joined + " 값이 0 이하, error.data에 그 이름"));
+			}
+		}
+		if (!api.pathVariables().isEmpty()) {
+			Map.Entry<String, PathKind> first = api.pathVariables().entrySet().iterator().next();
+			expectGateError(api.request(Map.of(first.getKey(), first.getValue().valid + ";x=1"), ""),
+				ErrorType.INVALID_TYPE_VALUE, first.getKey());
+			errors.add(toRow(ErrorType.INVALID_TYPE_VALUE, "경로 변수에 ``;`` 매개변수를 붙임, error.data에 그 이름"));
+		}
+		return errors;
+	}
+
+	/**
+	 * 입력 관문의 쿼리 오류를 실제 요청으로 확인한 행
+	 * 검색(@ModelAttribute)은 쿼리 이름과 규칙을 검색 쿼리 작업에서 다시 정해 아직 관문이 쿼리를 보지 않음
+	 */
+	private List<ErrorRow> documentQueryErrors(Api api) throws Exception {
+		if (hasParameter(api, ModelAttribute.class)) {
+			return List.of();
+		}
+		List<ErrorRow> errors = new ArrayList<>();
+		for (String name : List.of("x2_unknown", "memberId")) {
+			expectGateError(api.request(Map.of(), name + "=1"), ErrorType.INVALID_INPUT_VALUE, name);
+		}
+		errors.add(toRow(ErrorType.INVALID_INPUT_VALUE,
+			"등록되지 않은 쿼리 이름(``memberId`` 같은 회원 ID 포함), error.data에 보낸 이름"));
+		Map<String, QueryKind> queries = findSingleValueQueries(api);
+		if (queries.isEmpty()) {
+			return errors;
+		}
+		List<String> identifiers = new ArrayList<>();
+		for (Map.Entry<String, QueryKind> query : queries.entrySet()) {
+			String name = query.getKey();
+			String valid = query.getValue().valid(api.handler(), name);
+			expectGateError(api.request(Map.of(), name + "=" + valid + "&" + name + "=" + valid),
+				ErrorType.INVALID_TYPE_VALUE, name);
+			expectGateError(api.request(Map.of(), name + "="), ErrorType.INVALID_TYPE_VALUE, name);
+			expectGateError(api.request(Map.of(), name + "=" + query.getValue().malformed),
+				ErrorType.INVALID_TYPE_VALUE, name);
+			if (query.getValue() == QueryKind.ID) {
+				expectGateError(api.request(Map.of(), name + "=0"), ErrorType.INVALID_INPUT_VALUE, name);
+				identifiers.add(name);
+			}
+		}
+		String joined = String.join("·", queries.keySet());
+		errors.add(toRow(ErrorType.INVALID_TYPE_VALUE, "값 하나를 받는 쿼리(" + joined
+			+ ")를 두 번 보내거나 값이 비었거나(``이름=``) 그 형으로 읽지 못함(숫자는 ``-?[0-9]+``, 열거형은 정의된 이름 그대로), error.data에 그 이름"));
+		if (!identifiers.isEmpty()) {
+			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE,
+				"쿼리 " + String.join("·", identifiers) + " 값이 0 이하, error.data에 그 이름"));
+		}
+		return errors;
+	}
+
+	/**
+	 * 입력 관문이 서비스 전에 던진 오류의 상태·코드와 error.data의 이름 한 항목
+	 */
+	private void expectGateError(MockHttpServletRequestBuilder request, ErrorType errorType, String field)
+		throws Exception {
+		clearInvocations(guardedServices());
+		expectCoreError(request.cookie(SESSION), errorType, field);
+		for (Object service : guardedServices()) {
+			then(service).shouldHaveNoInteractions();
+		}
+	}
+
+	/**
+	 * 값 하나를 받는 쿼리(@RequestParam, 커서 size)의 이름과 종류
+	 * 커서 cursor는 빈 값·중복·형식을 커서를 다시 만들 때 정해 제외
+	 */
+	private static Map<String, QueryKind> findSingleValueQueries(Api api) {
+		Map<String, QueryKind> queries = new LinkedHashMap<>();
+		for (MethodParameter parameter : api.handler().getMethodParameters()) {
+			parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+			RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
+			CursorParam cursor = parameter.getParameterAnnotation(CursorParam.class);
+			if (query != null && !MultipartResolutionDelegate.isMultipartArgument(parameter)) {
+				String name = !query.name().isEmpty() ? query.name()
+					: !query.value().isEmpty() ? query.value() : parameter.getParameterName();
+				queries.put(name, QueryKind.of(parameter.getParameterType()));
+			} else if (cursor != null) {
+				queries.put(cursor.sizeParam(), QueryKind.INTEGER);
+			}
+		}
+		return queries;
 	}
 
 	/**
@@ -403,8 +519,8 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			assertThat(mapping.getPatternValues()).as(mapping.toString()).hasSize(1);
 			assertThat(mapping.getMethodsCondition().getMethods()).as(mapping.toString()).hasSize(1);
 			RequestMethod method = mapping.getMethodsCondition().getMethods().iterator().next();
-			String uri = fillPathVariables(mapping.getPatternValues().iterator().next(), entry.getValue());
-			apis.add(new Api(RestDocsUtils.toSnippetId(entry.getValue()), method.asHttpMethod(), uri,
+			apis.add(new Api(RestDocsUtils.toSnippetId(entry.getValue()), method.asHttpMethod(),
+				mapping.getPatternValues().iterator().next(), findPathVariables(entry.getValue()),
 				findRequiredHeaders(entry.getValue()), entry.getValue()));
 		}
 		apis.sort(Comparator.comparing(Api::operation));
@@ -412,23 +528,21 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	}
 
 	/**
-	 * 경로 변수를 핸들러 매개변수 타입으로 변환되는 값으로 채움
-	 * 요청 본문이나 커서보다 경로 변수 변환이 먼저 실패하지 않게 하려는 것
+	 * 경로 변수 이름과 종류(선언 순서)
+	 * 종류는 매개변수 형과 문자열 경로 변수의 @PathFormat으로 정함
 	 */
-	private static String fillPathVariables(String pattern, HandlerMethod handler) {
-		Map<String, Class<?>> types = new HashMap<>();
+	private static Map<String, PathKind> findPathVariables(HandlerMethod handler) {
+		Map<String, PathKind> variables = new LinkedHashMap<>();
 		for (MethodParameter parameter : handler.getMethodParameters()) {
 			PathVariable variable = parameter.getParameterAnnotation(PathVariable.class);
 			if (variable != null) {
 				parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 				String name = !variable.name().isEmpty() ? variable.name()
 					: !variable.value().isEmpty() ? variable.value() : parameter.getParameterName();
-				types.put(name, parameter.getParameterType());
+				variables.put(name, PathKind.of(parameter));
 			}
 		}
-		return Pattern.compile("\\{([^}:]+)[^}]*}").matcher(pattern)
-			.replaceAll(variable -> UUID.class.equals(types.get(variable.group(1)))
-				? "00000000-0000-0000-0000-000000000001" : "1");
+		return variables;
 	}
 
 	/**
@@ -460,13 +574,108 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 		}
 	}
 
-	private record Api(String operation, HttpMethod method, String uri, List<String> requiredHeaders,
-		HandlerMethod handler) {
+	/**
+	 * 경로 변수의 종류와 형식에 맞는 값·틀린 값(이미 인코딩한 원문)
+	 */
+	private enum PathKind {
+		ID("1", "0x65", "``-?[0-9]+`` 10진 정수가 아니거나 64비트를 넘음(공백·16진·``+`` 부호·소수 포함)"),
+		UUID_TEXT("00000000-0000-0000-0000-000000000001", "1-1-1-1-1", "8-4-4-4-12 36자 UUID가 아님(대소문자 무관)"),
+		COMMON_CODE("AMENITY_TYPE", "1ABC", "영문자로 시작하고 영문·숫자·밑줄만 쓴 50자 이하가 아님"),
+		PAYMENT_KEY("tgen_docs_payment_key", "a%20b", "공백 없는 ASCII 1~200자가 아님");
 
+		private final String valid;
+		private final String malformed;
+		private final String situation;
+
+		PathKind(String valid, String malformed, String situation) {
+			this.valid = valid;
+			this.malformed = malformed;
+			this.situation = situation;
+		}
+
+		static PathKind of(MethodParameter parameter) {
+			Class<?> type = parameter.getParameterType();
+			if (type == Long.class || type == long.class) {
+				return ID;
+			}
+			if (type == UUID.class) {
+				return UUID_TEXT;
+			}
+			PathFormat format = parameter.getParameterAnnotation(PathFormat.class);
+			if (format == null) {
+				throw new IllegalStateException("Unclassified path variable " + parameter.getParameterName());
+			}
+			return format.value() == PathFormat.Kind.PAYMENT_KEY ? PAYMENT_KEY : COMMON_CODE;
+		}
+	}
+
+	/**
+	 * 값 하나를 받는 쿼리의 종류와 그 형으로 읽지 못하는 값
+	 */
+	private enum QueryKind {
+		ID("%2B1"),
+		INTEGER("0x10"),
+		ENUM("%20");
+
+		private final String malformed;
+
+		QueryKind(String malformed) {
+			this.malformed = malformed;
+		}
+
+		static QueryKind of(Class<?> type) {
+			if (type == Long.class || type == long.class) {
+				return ID;
+			}
+			if (type == Integer.class || type == int.class) {
+				return INTEGER;
+			}
+			if (type.isEnum()) {
+				return ENUM;
+			}
+			throw new IllegalStateException("Unclassified query parameter type " + type.getSimpleName());
+		}
+
+		String valid(HandlerMethod handler, String name) {
+			if (this != ENUM) {
+				return "1";
+			}
+			for (MethodParameter parameter : handler.getMethodParameters()) {
+				RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
+				if (query != null && parameter.getParameterType().isEnum()) {
+					return ((Enum<?>)parameter.getParameterType().getEnumConstants()[0]).name();
+				}
+			}
+			throw new IllegalStateException("No enum query parameter " + name);
+		}
+	}
+
+	private record Api(String operation, HttpMethod method, String pattern, Map<String, PathKind> pathVariables,
+		List<String> requiredHeaders, HandlerMethod handler) {
+
+		/**
+		 * 경로 변수를 모두 형식에 맞는 값으로 채운 요청
+		 * 요청 본문이나 커서보다 경로 변수 검사가 먼저 실패하지 않게 하려는 것
+		 */
 		MockHttpServletRequestBuilder request() {
-			MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, uri);
+			return request(Map.of(), "");
+		}
+
+		/**
+		 * 경로 변수 일부를 바꾼 원문(이미 인코딩한 값)과 쿼리 문자열을 그대로 쓴 요청
+		 */
+		MockHttpServletRequestBuilder request(Map<String, String> overrides, String query) {
+			String path = Pattern.compile("\\{([^}:]+)[^}]*}").matcher(pattern)
+				.replaceAll(variable -> Matcher.quoteReplacement(overrides.getOrDefault(variable.group(1),
+					pathVariables.get(variable.group(1)).valid)));
+			MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method,
+				URI.create(query.isEmpty() ? path : path + "?" + query));
 			requiredHeaders.forEach(header -> request.header(header, "documentation-0001"));
 			return request;
+		}
+
+		String uri() {
+			return request().buildRequest(new MockServletContext()).getRequestURI();
 		}
 	}
 }

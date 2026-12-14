@@ -11,7 +11,6 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -159,19 +158,6 @@ public class ApiControllerAdvice {
 			ErrorType.INVALID_TYPE_VALUE.getStatus());
 	}
 
-	// 공백만 있는 숫자·UUID 경로 값은 변환 결과가 null이라 누락 예외로 도착
-	// 형 오류와 같은 400(C004)과 매개변수 이름
-	// 매핑에 없는 경로 변수 이름은 코드 결함이라 그대로 500
-	@ExceptionHandler(MissingPathVariableException.class)
-	protected ResponseEntity<ApiResponse<?>> handleMissingPathVariable(MissingPathVariableException e) {
-		if (!e.isMissingAfterConversion()) {
-			return handleException(e);
-		}
-		log.info("Path variable '{}' is empty after conversion", e.getVariableName());
-		return respondWithError(ErrorType.INVALID_TYPE_VALUE,
-			List.of(ErrorField.ofTypeMismatch(e.getVariableName(), e.getParameter().getNestedParameterType())));
-	}
-
 	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e) {
 		// 경로에 결제 키 같은 값이 섞일 수 있어 경로는 남기지 않음, 같은 요청은 nginx 접근 로그에 가린 경로로 남음
@@ -229,9 +215,10 @@ public class ApiControllerAdvice {
 	}
 
 	// 코드와 메시지, data가 있으면 data까지(data는 응답에도 실리는 값)
+	// 등록되지 않은 쿼리 이름처럼 사용자가 보낸 이름은 표식으로 바꿔 남김
 	private static String summarize(CoreException e) {
 		final String summary = e.getErrorType().getCode() + " " + e.getMessage();
-		return e.getData() == null ? summary : summary + " " + e.getData();
+		return e.getData() == null ? summary : summary + " " + ErrorField.toLogText(e.getData());
 	}
 
 	@ExceptionHandler(PaymentOperationInvariantViolationException.class)

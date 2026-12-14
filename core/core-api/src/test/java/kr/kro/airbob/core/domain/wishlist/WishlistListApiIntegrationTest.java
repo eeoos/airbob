@@ -43,12 +43,15 @@ class WishlistListApiIntegrationTest extends WishlistApiScenarioSupport {
 		}
 
 		@Test
-		@DisplayName("쿼리에 넣은 회원 ID는 무시하고 세션 회원으로 처리한다")
-		void ignoresMemberIdQuery() {
-			long created = post(OWNER, WISHLISTS, Map.of("name", "여행")).successId();
+		@DisplayName("쿼리에 넣은 회원 ID는 등록되지 않은 쿼리 이름이라 400(C001)과 그 이름으로 거절한다")
+		void rejectsMemberIdQuery() {
+			post(OWNER, WISHLISTS, Map.of("name", "여행")).successId();
 
-			assertThat(ids(list(OTHER, "").data().get("wishlists"), "id")).isEmpty();
-			assertThat(ids(list(OWNER, "?memberId=" + OTHER).data().get("wishlists"), "id")).containsExactly(created);
+			Response response = list(OWNER, "?memberId=" + OTHER);
+
+			assertThat(response.status()).isEqualTo(400);
+			assertThat(response.code()).isEqualTo("C001");
+			assertThat(response.body().at("/error/data/0/field").asString()).isEqualTo("memberId");
 		}
 
 		@Test

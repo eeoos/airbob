@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -506,20 +505,6 @@ class ApiControllerAdviceMvcTest {
 				.doesNotContain("x2probe")
 				.doesNotContain("FORGED-LINE");
 		});
-	}
-
-	@ParameterizedTest
-	@CsvSource({"/test/errors/typed/{id}, 정수여야 합니다.", "/test/errors/uuid/{id}, UUID 형식이어야 합니다."})
-	@DisplayName("공백만 있어 변환 뒤 사라진 숫자·UUID 경로 값은 500 대신 400(C004)과 매개변수 이름으로 응답한다")
-	void rejectsPathVariablesMissingAfterConversion(String path, String reason) throws Exception {
-		mockMvc.perform(get(path, " "))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("C004"))
-			.andExpect(jsonPath("$.error.data.length()").value(1))
-			.andExpect(jsonPath("$.error.data[0].field").value("id"))
-			.andExpect(jsonPath("$.error.data[0].reason").value(reason));
-
-		assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.INFO);
 	}
 
 	@Test

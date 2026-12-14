@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.RequestBodyJsonConfiguration;
 import kr.kro.airbob.core.api.config.WebMvcConfiguration;
+import kr.kro.airbob.core.api.input.ApiRouteCatalog;
+import kr.kro.airbob.core.api.input.InputGateInterceptor;
 import kr.kro.airbob.core.api.security.AdminAuthFilter;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
@@ -42,7 +44,7 @@ import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 	JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class, ValidationAutoConfiguration.class,
 	DataWebAutoConfiguration.class})
 @Import({WebMvcConfiguration.class, RequestBodyJsonConfiguration.class, ApiControllerAdvice.class,
-	SessionAuthFilter.class,
+	ApiRouteCatalog.class, InputGateInterceptor.class, SessionAuthFilter.class,
 	SessionAuthenticationService.class, SessionReader.class, SessionRedisRepository.class, ClockConfiguration.class,
 	AdminAuthFilter.class, QueryCountInterceptor.class, CurrentMemberIdArgumentResolver.class, CursorDecoder.class,
 	CursorParamArgumentResolver.class, CouponCampaignCursorParamArgumentResolver.class,

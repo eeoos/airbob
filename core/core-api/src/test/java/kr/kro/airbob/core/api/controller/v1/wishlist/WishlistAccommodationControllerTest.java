@@ -144,19 +144,17 @@ class WishlistAccommodationControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("요청의 memberId 대신 세션 회원으로 조회한다")
-		void usesSessionMemberInsteadOfRequestedMemberId() throws Exception {
-			given(wishlistService.getMembership(MEMBER_ID, 101L, 42L)).willReturn(new WishlistMembership(true, false,
-				true));
-
+		@DisplayName("쿼리의 memberId는 등록되지 않은 쿼리 이름이라 조회하지 않고 400(C001)과 그 이름으로 거절한다")
+		void rejectsRequestedMemberId() throws Exception {
 			mockMvc.perform(get(MEMBERSHIP).cookie(SESSION)
-				.param("accommodationId", "101")
-				.param("wishlistId", "42")
-				.param("memberId", "999"))
-				.andExpect(status().isOk());
+				.queryParam("accommodationId", "101")
+				.queryParam("wishlistId", "42")
+				.queryParam("memberId", "999"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("memberId")));
 
-			then(wishlistService).should().getMembership(MEMBER_ID, 101L, 42L);
-			then(wishlistService).shouldHaveNoMoreInteractions();
+			then(wishlistService).shouldHaveNoInteractions();
 		}
 
 		@Test
