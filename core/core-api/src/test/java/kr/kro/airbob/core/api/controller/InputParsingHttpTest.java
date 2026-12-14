@@ -279,11 +279,12 @@ class InputParsingHttpTest extends ContextTest {
 		then(commonCodeService).should().getCodes("AMENITY_TYPE");
 	}
 
-	@Test
-	@DisplayName("UTF-8이 아닌 charset을 선언한 JSON 본문은 다른 글자로 다시 읽지 않고 415(C011)로 거절한다")
-	void rejectsNonUtf8Charset() throws Exception {
+	@ParameterizedTest
+	@ValueSource(strings = {"ISO-8859-1", "x-unknown"})
+	@DisplayName("UTF-8이 아닌 charset(모르는 이름 포함)을 선언한 JSON 본문은 다른 글자로 다시 읽지 않고 415(C011)로 거절한다")
+	void rejectsNonUtf8Charset(String charset) throws Exception {
 		RawResponse response = send("POST /api/v1/members", SIGNUP_BODY,
-			"Content-Type: application/json; charset=ISO-8859-1");
+			"Content-Type: application/json; charset=" + charset);
 
 		assertError(response, 415, "C011");
 		then(memberService).shouldHaveNoInteractions();

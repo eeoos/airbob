@@ -514,8 +514,7 @@ class InputGateContractTest extends ControllerDocsTest {
 		List<String> contentTypes = Arrays.asList(null, MediaType.TEXT_PLAIN_VALUE, "application/vnd.test+json",
 			"application/json; charset=ISO-8859-1", "application/json; charset=EUC-KR",
 			"application/json; charset=UTF-16",
-			MediaType.APPLICATION_FORM_URLENCODED_VALUE, "multipart/form-data; boundary=x", "application/*",
-			"application/json; charset=x-unknown");
+			MediaType.APPLICATION_FORM_URLENCODED_VALUE, "multipart/form-data; boundary=x", "application/*");
 		return findApis().stream()
 			.filter(Api::jsonBody)
 			.flatMap(api -> contentTypes.stream().map(contentType -> dynamicTest(
