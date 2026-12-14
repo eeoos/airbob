@@ -55,4 +55,4 @@ Codex 리뷰는 `codex exec -c default_permissions="airbob-readonly"`로 프로�
 2. 적용됐는지 확인한다.
    - Claude Code: `/permissions`, `/sandbox`, `/hooks`. worktree에서 바꾼 설정은 그 worktree에서 연 세션으로 확인한다.
    - Codex: `codex doctor`(적용된 샌드박스 요약), `codex sandbox -P airbob-readonly -- <명령>`(모델 호출 없이 그 프로필로 명령 실행)
-3. 훅을 바꿨으면 임시 저장소와 가짜 `gradlew`로 편집·Stop 시나리오를 돌려 본다.
+3. 훅을 바꿨으면 `scripts/ci/test_claude_hooks.py`(임시 저장소·worktree와 가짜 `gradlew`로 편집·Stop 시나리오 실행)를 돌리고, 바뀐 동작을 그 테스트에 더한다. CI의 `scope` 잡도 이 테스트를 돌린다.
