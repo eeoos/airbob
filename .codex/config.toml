@@ -1,0 +1,16 @@
+# 이 저장소의 Codex는 리뷰 전용
+# CLI의 `-s/--sandbox` 옵션은 아래 규칙을 모두 버리므로, `-s read-only` 대신
+# `-c default_permissions="airbob-readonly"`로 프로필 선택
+default_permissions = "airbob-readonly"
+
+[permissions.airbob-readonly]
+description = "읽기 전용. .env 파일, secrets/, ~/.ssh, ~/.aws 읽기 금지"
+extends = ":read-only"
+
+# 워크트리에서 돌려도 작업 폴더 밖(메인 폴더)의 .env까지 막도록 `:workspace_roots`가 아닌 `/**` 기준
+[permissions.airbob-readonly.filesystem]
+"~/.ssh" = "deny"
+"~/.aws" = "deny"
+"/**/.env" = "deny"
+"/**/.env.*" = "deny"
+"/**/secrets/**" = "deny"
