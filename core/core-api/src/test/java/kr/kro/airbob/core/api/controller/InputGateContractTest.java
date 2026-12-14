@@ -58,8 +58,10 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.domain.member.MemberService;
+import kr.kro.airbob.core.domain.review.ReviewSortType;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 import tools.jackson.databind.JsonNode;
@@ -264,8 +266,8 @@ class InputGateContractTest extends ControllerDocsTest {
 		return findApis().stream()
 			.filter(api -> !api.pattern().equals(SEARCH))
 			.map(api -> dynamicTest("미등록 쿼리 " + api.operation(),
-				() -> expectRejected(api.request(Map.of(), "x2_unknown=1"), ErrorType.INVALID_INPUT_VALUE,
-					"x2_unknown")));
+				() -> expectRejected(api.request(Map.of(), api.queryWith(null, "x2_unknown=1")),
+					ErrorType.INVALID_INPUT_VALUE, "x2_unknown")));
 	}
 
 	@TestFactory
@@ -275,7 +277,8 @@ class InputGateContractTest extends ControllerDocsTest {
 			.filter(api -> !api.pattern().equals(SEARCH))
 			.flatMap(api -> Stream.of("memberId", "hostId", "member_id").map(name -> dynamicTest(
 				"회원 ID 쿼리 " + api.operation() + " " + name,
-				() -> expectRejected(api.request(Map.of(), name + "=2"), ErrorType.INVALID_INPUT_VALUE, name))));
+				() -> expectRejected(api.request(Map.of(), api.queryWith(null, name + "=2")),
+					ErrorType.INVALID_INPUT_VALUE, name))));
 	}
 
 	@TestFactory
@@ -284,8 +287,8 @@ class InputGateContractTest extends ControllerDocsTest {
 		return findApis().stream()
 			.filter(api -> api.queryParameters().containsKey("filterType"))
 			.map(api -> dynamicTest("filter_type " + api.operation(),
-				() -> expectRejected(api.request(Map.of(), "filter_type=PAST"), ErrorType.INVALID_INPUT_VALUE,
-					"filter_type")));
+				() -> expectRejected(api.request(Map.of(), api.queryWith(null, "filter_type=PAST")),
+					ErrorType.INVALID_INPUT_VALUE, "filter_type")));
 	}
 
 	@TestFactory
@@ -333,6 +336,53 @@ class InputGateContractTest extends ControllerDocsTest {
 			return List.of(parameter.name() + "=" + name.toLowerCase(), parameter.name() + "=%20" + name,
 				parameter.name() + "=" + name + "%20", parameter.name() + "=0");
 		}, ErrorType.INVALID_TYPE_VALUE);
+	}
+
+	@TestFactory
+	@DisplayName("필수 쿼리 누락과 커서 size·limit 범위 밖은 쿼리 단계라 본문 없는 API의 본문보다 먼저 400(C001)이고 같은 단계의 다른 C001 항목과 field 오름차순으로 함께 담는다")
+	Stream<DynamicTest> rejectsMissingAndOutOfRangeQueriesInTheQueryStage() {
+		String membership = "/api/v1/members/wishlists/membership";
+		String reviews = "/api/v1/accommodations/1/reviews";
+		String manualReview = "/api/v1/admin/payment-operations/manual-review";
+		return Stream.of(
+			new QueryStageCase("필수 쿼리 누락", membership, List.of(ErrorField.ofMissing("accommodationId"))),
+			new QueryStageCase("size 하한 밖", reviews + "?size=0", List.of(ErrorField.ofOutOfRange("size", 1, 50))),
+			new QueryStageCase("size 상한 밖", "/api/v1/members/wishlists?size=51",
+				List.of(ErrorField.ofOutOfRange("size", 1, 50))),
+			new QueryStageCase("limit 하한 밖", manualReview + "?limit=0",
+				List.of(ErrorField.ofOutOfRange("limit", 1, 100))),
+			new QueryStageCase("limit 상한 밖", manualReview + "?limit=101",
+				List.of(ErrorField.ofOutOfRange("limit", 1, 100))),
+			new QueryStageCase("누락과 등록되지 않은 이름", membership + "?x2_unknown=1",
+				List.of(ErrorField.ofMissing("accommodationId"), ErrorField.ofUnknownParameter("x2_unknown"))),
+			new QueryStageCase("범위와 0 이하 ID", "/api/v1/members/wishlists?size=51&accommodationId=0",
+				List.of(ErrorField.ofNotPositive("accommodationId"), ErrorField.ofOutOfRange("size", 1, 50))))
+			.map(target -> dynamicTest("쿼리 단계 " + target.label(), () -> {
+				MockHttpServletResponse response = perform(MockMvcRequestBuilders.get(URI.create(target.path()))
+					.cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"));
+				expectError(response, ErrorType.INVALID_INPUT_VALUE, target.label());
+				assertThat(readBody(response).at("/error/data")).as(target.label())
+					.isEqualTo(mapper.valueToTree(target.fields()));
+				expectNoServiceCall();
+			}));
+	}
+
+	@TestFactory
+	@DisplayName("쿼리 단계에 형식 오류(C004)가 있으면 필수 쿼리 누락·범위 밖(C001)은 담지 않고 C004 항목만 담는다")
+	Stream<DynamicTest> answersOnlyUnreadableQueriesWithMissingOrOutOfRange() {
+		return Stream.of(
+			new QueryStageCase("누락과 형식 오류", "/api/v1/members/wishlists/membership?wishlistId=abc",
+				List.of(ErrorField.ofTypeMismatch("wishlistId", Long.class))),
+			new QueryStageCase("범위와 형식 오류", "/api/v1/accommodations/1/reviews?size=0&sortType=bad",
+				List.of(ErrorField.ofTypeMismatch("sortType", ReviewSortType.class))))
+			.map(target -> dynamicTest("C004 우선 " + target.label(), () -> {
+				MockHttpServletResponse response = perform(
+					MockMvcRequestBuilders.get(URI.create(target.path())).cookie(SESSION));
+				expectError(response, ErrorType.INVALID_TYPE_VALUE, target.label());
+				assertThat(readBody(response).at("/error/data")).as(target.label())
+					.isEqualTo(mapper.valueToTree(target.fields()));
+				expectNoServiceCall();
+			}));
 	}
 
 	@TestFactory
@@ -638,7 +688,7 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	@TestFactory
-	@DisplayName("이미지 업로드는 images 밖 이름의 파일·텍스트 파트(회원 ID 포함)와 텍스트 값인 images 파트를 서비스 호출 없이 400(C001)과 그 이름으로 모두 거절한다")
+	@DisplayName("이미지 업로드는 images 밖 이름의 파일·텍스트 파트(회원 ID 포함), 텍스트 값인 images 파트, 빠진 images 파트를 서비스 호출 없이 400(C001)과 그 이름으로 모두 거절한다")
 	Stream<DynamicTest> rejectsUnregisteredParts() {
 		return findApis().stream()
 			.filter(Api::multipart)
@@ -653,7 +703,11 @@ class InputGateContractTest extends ControllerDocsTest {
 				dynamicTest("여러 이름 " + api.operation(), () -> expectPartsRejected(
 					api.multipartRequest().file(png("images")).file(png("photos"))
 						.part(new MockPart("hostId", "2".getBytes())),
-					"hostId", "photos"))));
+					"hostId", "photos")),
+				dynamicTest("images 없이 다른 파일만 " + api.operation(), () -> expectPartsRejected(
+					api.multipartRequest().file(png("file")), "file", "images")),
+				dynamicTest("파트 없음 " + api.operation(), () -> expectPartsRejected(api.multipartRequest(),
+					"images"))));
 	}
 
 	@TestFactory
@@ -691,7 +745,8 @@ class InputGateContractTest extends ControllerDocsTest {
 				.filter(parameter -> !queries.apply(parameter).isEmpty())
 				.map(parameter -> dynamicTest(label + " " + api.operation() + " " + parameter.name(), () -> {
 					for (String query : queries.apply(parameter)) {
-						expectRejected(api.request(Map.of(), query), errorType, parameter.name());
+						expectRejected(api.request(Map.of(), api.queryWith(parameter.name(), query)), errorType,
+							parameter.name());
 					}
 				})));
 	}
@@ -953,6 +1008,9 @@ class InputGateContractTest extends ControllerDocsTest {
 		ErrorType errorType, String field) {
 	}
 
+	private record QueryStageCase(String label, String path, List<ErrorField> fields) {
+	}
+
 	// field가 null이면 error.data도 null인 오류
 	private record StageCase(String label, HttpMethod method, String path, String idempotencyKey, String contentType,
 		String body, ErrorType errorType, String field) {
@@ -1058,6 +1116,17 @@ class InputGateContractTest extends ControllerDocsTest {
 			}
 			headers.forEach(header -> request.header(header, "documentation-0001"));
 			return request.cookie(SESSION);
+		}
+
+		/**
+		 * 이름 하나(null이면 없음)를 뺀 등록된 쿼리를 형식에 맞는 값으로 채우고 주어진 조각을 붙인 쿼리 문자열
+		 * 필수 쿼리 누락이 같은 쿼리 단계의 위반으로 함께 담기지 않게 하려는 것
+		 */
+		String queryWith(String excluded, String piece) {
+			return Stream.concat(queryParameters.values().stream()
+				.filter(parameter -> !parameter.name().equals(excluded))
+				.map(parameter -> parameter.name() + "=" + parameter.validValue()), Stream.of(piece))
+				.collect(Collectors.joining("&"));
 		}
 
 		/**

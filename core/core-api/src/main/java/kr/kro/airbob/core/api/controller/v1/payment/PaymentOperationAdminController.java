@@ -17,6 +17,7 @@ import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentOperationAdmi
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentOperationAdminRequestDto.Reconciliation;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponseDto.ActionAccepted;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationAdminResponseDto.ManualReviewQueue;
+import kr.kro.airbob.core.api.input.QueryRange;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewCommandService;
 import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewQueryService;
@@ -34,6 +35,7 @@ public class PaymentOperationAdminController {
 	@GetMapping("/manual-review")
 	public ApiResponse<ManualReviewQueue> getManualReviewQueue(
 		@RequestParam(defaultValue = "50")
+		@QueryRange(min = 1, max = PaymentOperationManualReviewQueryService.MAX_LIMIT)
 		int limit) {
 		return ApiResponse.success(ManualReviewQueue.from(queryService.getManualReviewQueue(limit)));
 	}

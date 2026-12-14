@@ -217,6 +217,20 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("이미지 업로드에 images 없이 다른 이름의 파일만 보내면 실제 multipart 해석에서도 서비스 호출 없이 400(C001)과 그 이름·images 두 항목이다")
+	void rejectsUploadWithoutImagesPart() throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST /api/v1/accommodations/1/images", part("file", "a.png"));
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data")).isEqualTo(mapper.readTree("""
+			[{"field":"file","reason":"등록되지 않은 파트입니다."},{"field":"images","reason":"필수 입력 항목입니다."}]
+			"""));
+		then(accommodationImageService).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("이미지 업로드의 images 파트가 파일이 아닌 텍스트 값이면 서비스 호출 없이 400(C001)과 images다")
 	void rejectsTextImagesPart() throws Exception {
 		signIn();
@@ -242,16 +256,16 @@ class InputParsingHttpTest extends ContextTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"multipart/form-data; boundary=" + BOUNDARY, "application/x-www-form-urlencoded"})
-	@DisplayName("본문 없는 API의 multipart·폼 본문 값은 쿼리 검사를 비켜 가지 못하고 서비스 호출 없이 400(C001)이다")
+	@DisplayName("본문 없는 API의 multipart·폼 본문 값은 쿼리로 읽히지 않고 서비스 호출 없이 본문 거절 400(C001)이며 error.data는 null이다")
 	void rejectsBodyValuesOnBodylessApi(String contentType) throws Exception {
 		signIn();
 		String body = contentType.startsWith("multipart/")
-			? "--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"accommodationId\"\r\n\r\n0\r\n--"
+			? "--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"wishlistId\"\r\n\r\n0\r\n--"
 				+ BOUNDARY + "--\r\n"
-			: "accommodationId=0";
+			: "wishlistId=0";
 
-		RawResponse response = send("GET /api/v1/members/wishlists/membership", body, "Content-Type: " + contentType,
-			"Cookie: SESSION_ID=" + SESSION_ID);
+		RawResponse response = send("GET /api/v1/members/wishlists/membership?accommodationId=1", body,
+			"Content-Type: " + contentType, "Cookie: SESSION_ID=" + SESSION_ID);
 
 		assertError(response, 400, "C001");
 		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();

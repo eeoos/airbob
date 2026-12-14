@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ValueConstants;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.support.MultipartResolutionDelegate;
@@ -55,7 +56,7 @@ import kr.kro.airbob.core.support.validation.RequestValueFormat;
 
 /**
  * 핸들러 하나가 받는 경로 변수·쿼리 매개변수·헤더·본문 종류의 규칙과 원문 검사
- * 규칙은 핸들러 메서드 선언(@PathVariable, @RequestParam, @CursorParam, @RequestHeader, @RequestBody, 파일 인자)의 이름과 형에서 읽음
+ * 규칙은 핸들러 메서드 선언(@PathVariable, @RequestParam, @CursorParam, @RequestHeader, @RequestBody, 파일 인자)의 이름·형·필수 여부와 @PathFormat·@QueryRange에서 읽음
  * 경로는 Spring이 ; 매개변수를 잘라 내기 전의 원래 URI 조각으로, 쿼리는 쿼리 문자열만으로 판정(폼 본문 제외)
  * 본문 종류는 JSON 본문(@RequestBody), multipart 파일, 본문 없음 중 하나
  * 한 단계의 위반은 모아서 형식 오류(C004)가 있으면 그 항목 모두, 없으면 규칙 위반(C001) 항목 모두를 field 오름차순으로 담음
@@ -68,7 +69,7 @@ final class HandlerInputs {
 	// 커서 size의 하한, AbstractCursorParamArgumentResolver의 범위 검사와 같은 값
 	private static final int MIN_PAGE_SIZE = 1;
 	// 이름만 등록하고 값은 보지 않는 쿼리(커서 cursor, 빈 값·중복·형식은 커서를 다시 만들 때)
-	private static final ValueRule NAME_ONLY = new ValueRule(value -> true, name -> null, false);
+	private static final ValueRule NAME_ONLY = new ValueRule(value -> true, name -> null, value -> true, name -> null);
 	// @RequestHeader로 받을 수 있는 유일한 헤더, 다른 헤더를 받는 핸들러는 앱 시작 때 실패(규칙 없는 헤더 방지)
 	private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
@@ -76,23 +77,28 @@ final class HandlerInputs {
 	private final List<String> segmentVariables;
 	private final Map<String, ValueRule> pathRules;
 	private final Map<String, ValueRule> queryRules;
+	// 기본값 없는 필수 쿼리 이름
+	private final Set<String> requiredQueries;
 	// 검색(@ModelAttribute·Pageable)의 쿼리 규칙은 검색 쿼리 작업에서 다시 정해 아직 보지 않음
 	private final boolean queryChecked;
 	private final List<HeaderRule> headerRules;
 	private final boolean jsonBody;
 	// 파일 인자의 파트 이름, 비어 있으면 multipart를 받지 않는 핸들러
 	private final Set<String> partNames;
+	private final Set<String> requiredParts;
 
 	private HandlerInputs(List<String> segmentVariables, Map<String, ValueRule> pathRules,
-		Map<String, ValueRule> queryRules, boolean queryChecked, List<HeaderRule> headerRules, boolean jsonBody,
-		Set<String> partNames) {
+		Map<String, ValueRule> queryRules, Set<String> requiredQueries, boolean queryChecked,
+		List<HeaderRule> headerRules, boolean jsonBody, Set<String> partNames, Set<String> requiredParts) {
 		this.segmentVariables = segmentVariables;
 		this.pathRules = pathRules;
 		this.queryRules = queryRules;
+		this.requiredQueries = requiredQueries;
 		this.queryChecked = queryChecked;
 		this.headerRules = headerRules;
 		this.jsonBody = jsonBody;
 		this.partNames = partNames;
+		this.requiredParts = requiredParts;
 	}
 
 	/**
@@ -104,10 +110,12 @@ final class HandlerInputs {
 		List<String> segmentVariables = parseSegments(pattern);
 		Map<String, ValueRule> pathRules = new HashMap<>();
 		Map<String, ValueRule> queryRules = new HashMap<>();
+		Set<String> requiredQueries = new HashSet<>();
 		boolean queryChecked = true;
 		List<HeaderRule> headerRules = new ArrayList<>();
 		boolean jsonBody = false;
 		Set<String> partNames = new HashSet<>();
+		Set<String> requiredParts = new HashSet<>();
 		for (MethodParameter parameter : handler.getMethodParameters()) {
 			parameter.initParameterNameDiscovery(PARAMETER_NAMES);
 			PathVariable path = parameter.getParameterAnnotation(PathVariable.class);
@@ -126,20 +134,30 @@ final class HandlerInputs {
 				headerRules.add(toHeaderRule(resolveName(header.name(), header.value(), parameter), header.required(),
 					parameter));
 			} else if (MultipartResolutionDelegate.isMultipartArgument(parameter)) {
-				partNames.add(resolvePartName(parameter));
+				String name = resolvePartName(parameter);
+				partNames.add(name);
+				if (isRequiredPart(parameter)) {
+					requiredParts.add(name);
+				}
 			} else if (query != null) {
-				queryRules.put(resolveName(query.name(), query.value(), parameter), toQueryRule(parameter));
+				String name = resolveName(query.name(), query.value(), parameter);
+				queryRules.put(name, toQueryRule(parameter));
+				if (query.required() && ValueConstants.DEFAULT_NONE.equals(query.defaultValue())) {
+					requiredQueries.add(name);
+				}
 			} else if (cursor != null) {
 				queryRules.put(cursor.sizeParam(), createIntegerRule(
-					name -> ErrorField.ofNotIntegerBetween(name, MIN_PAGE_SIZE, cursor.maxSize())));
+					name -> ErrorField.ofNotIntegerBetween(name, MIN_PAGE_SIZE, cursor.maxSize()), MIN_PAGE_SIZE,
+					cursor.maxSize()));
 				queryRules.put(cursor.cursorParam(), NAME_ONLY);
 			} else if (parameter.hasParameterAnnotation(ModelAttribute.class)
 				|| parameter.getParameterType() == Pageable.class) {
 				queryChecked = false;
 			}
 		}
-		return new HandlerInputs(segmentVariables, Map.copyOf(pathRules), Map.copyOf(queryRules), queryChecked,
-			List.copyOf(headerRules), jsonBody, Set.copyOf(partNames));
+		return new HandlerInputs(segmentVariables, Map.copyOf(pathRules), Map.copyOf(queryRules),
+			Set.copyOf(requiredQueries), queryChecked, List.copyOf(headerRules), jsonBody, Set.copyOf(partNames),
+			Set.copyOf(requiredParts));
 	}
 
 	/**
@@ -174,7 +192,8 @@ final class HandlerInputs {
 
 	/**
 	 * 쿼리 문자열 검사
-	 * 등록되지 않은 이름은 400(C001), 값 하나를 받는 이름의 중복·빈 값·형식 오류는 400(C004)
+	 * 등록되지 않은 이름·필수 쿼리 누락·0 이하 ID·범위 밖 정수(커서 size, @QueryRange)는 400(C001)
+	 * 값 하나를 받는 이름의 중복·빈 값·형식 오류는 400(C004)
 	 * 퍼센트 인코딩을 풀지 못하면 어느 매개변수인지 알 수 없어 null인 data로 400(C004)
 	 */
 	void checkQuery(HttpServletRequest request) {
@@ -198,6 +217,9 @@ final class HandlerInputs {
 				rule.check(name, values.getFirst()).ifPresent(violations::add);
 			}
 		});
+		requiredQueries.stream()
+			.filter(name -> !parameters.containsKey(name))
+			.forEach(name -> violations.add(new Violation(ErrorType.INVALID_INPUT_VALUE, ErrorField.ofMissing(name))));
 		throwFirstStage(violations);
 	}
 
@@ -258,7 +280,7 @@ final class HandlerInputs {
 	/**
 	 * 파일을 받는 핸들러의 파트 검사
 	 * multipart를 여기서 처음 읽어 크기 초과(413)·깨진 multipart(400)를 405·경로·쿼리·헤더·415 뒤에 판정
-	 * 등록되지 않은 이름의 파트와 파일 이름 없는 텍스트 값의 파일 파트는 400(C001), 이름마다 항목 하나
+	 * 등록되지 않은 이름의 파트, 파일 이름 없는 텍스트 값의 파일 파트, 빠진 필수 파일 파트는 400(C001), 이름마다 항목 하나
 	 * 파일 파트 판정은 Spring의 multipart 해석과 같은 기준(Content-Disposition의 filename)
 	 */
 	void checkParts(HttpServletRequest request) throws IOException, ServletException {
@@ -271,7 +293,8 @@ final class HandlerInputs {
 			multipartRequest = new StandardMultipartHttpServletRequest(request);
 		}
 		Map<String, ErrorField> violations = new TreeMap<>();
-		for (String name : multipartRequest.getMultiFileMap().keySet()) {
+		Set<String> fileNames = multipartRequest.getMultiFileMap().keySet();
+		for (String name : fileNames) {
 			if (!partNames.contains(name)) {
 				violations.put(name, ErrorField.ofUnknownPart(name));
 			}
@@ -281,6 +304,11 @@ final class HandlerInputs {
 				String name = part.getName();
 				violations.putIfAbsent(name,
 					partNames.contains(name) ? ErrorField.ofNotFile(name) : ErrorField.ofUnknownPart(name));
+			}
+		}
+		for (String name : requiredParts) {
+			if (!fileNames.contains(name)) {
+				violations.putIfAbsent(name, ErrorField.ofMissing(name));
 			}
 		}
 		if (!violations.isEmpty()) {
@@ -341,6 +369,16 @@ final class HandlerInputs {
 			ErrorField::ofNotIdempotencyKey);
 	}
 
+	// @RequestParam·@RequestPart의 required, 주석 없는 파일 인자는 Optional이 아니면 필수(Spring의 파일 인자 판정과 같음)
+	private static boolean isRequiredPart(MethodParameter parameter) {
+		RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
+		if (query != null) {
+			return query.required();
+		}
+		RequestPart part = parameter.getParameterAnnotation(RequestPart.class);
+		return part == null ? !parameter.isOptional() : part.required();
+	}
+
 	private static String resolvePartName(MethodParameter parameter) {
 		RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
 		if (query != null) {
@@ -356,16 +394,14 @@ final class HandlerInputs {
 			return createIdentifierRule();
 		}
 		if (type == UUID.class) {
-			return new ValueRule(RequestValueFormat::isUuid, name -> ErrorField.ofTypeMismatch(name, UUID.class),
-				false);
+			return createFormatRule(RequestValueFormat::isUuid, name -> ErrorField.ofTypeMismatch(name, UUID.class));
 		}
 		PathFormat format = parameter.getParameterAnnotation(PathFormat.class);
 		if (type == String.class && format != null) {
 			return switch (format.value()) {
 				case COMMON_CODE_IDENTIFIER ->
-					new ValueRule(RequestValueFormat::isCommonCodeIdentifier, ErrorField::ofNotCommonCodeIdentifier,
-						false);
-				case PAYMENT_KEY -> new ValueRule(RequestValueFormat::isPaymentKey, ErrorField::ofNotPaymentKey, false);
+					createFormatRule(RequestValueFormat::isCommonCodeIdentifier, ErrorField::ofNotCommonCodeIdentifier);
+				case PAYMENT_KEY -> createFormatRule(RequestValueFormat::isPaymentKey, ErrorField::ofNotPaymentKey);
 			};
 		}
 		throw new IllegalStateException("Unsupported path variable type " + type.getSimpleName() + " of "
@@ -378,26 +414,40 @@ final class HandlerInputs {
 			return createIdentifierRule();
 		}
 		if (type == Integer.class || type == int.class) {
-			return createIntegerRule(name -> ErrorField.ofTypeMismatch(name, Integer.class));
+			QueryRange range = parameter.getParameterAnnotation(QueryRange.class);
+			return range == null
+				? createFormatRule(value -> RequestValueFormat.parseInt(value).isPresent(),
+					name -> ErrorField.ofTypeMismatch(name, Integer.class))
+				: createIntegerRule(name -> ErrorField.ofTypeMismatch(name, Integer.class), range.min(), range.max());
 		}
 		if (type.isEnum()) {
 			Set<String> names = Arrays.stream(type.getEnumConstants())
 				.map(constant -> ((Enum<?>)constant).name())
 				.collect(Collectors.toUnmodifiableSet());
-			return new ValueRule(names::contains, name -> ErrorField.ofTypeMismatch(name, type), false);
+			return createFormatRule(names::contains, name -> ErrorField.ofTypeMismatch(name, type));
 		}
 		throw new IllegalStateException("Unsupported query parameter type " + type.getSimpleName() + " of "
 			+ parameter.getParameterName());
 	}
 
+	// 형식만 보는 규칙
+	private static ValueRule createFormatRule(Predicate<String> format, Function<String, ErrorField> formatError) {
+		return new ValueRule(format, formatError, value -> true, name -> null);
+	}
+
 	// 경로·쿼리의 Long은 ID: 64비트 10진 정수, 0 이하는 규칙 위반
 	private static ValueRule createIdentifierRule() {
 		return new ValueRule(value -> RequestValueFormat.parseLong(value).isPresent(),
-			name -> ErrorField.ofTypeMismatch(name, Long.class), true);
+			name -> ErrorField.ofTypeMismatch(name, Long.class),
+			value -> RequestValueFormat.parseLong(value).getAsLong() > 0, ErrorField::ofNotPositive);
 	}
 
-	private static ValueRule createIntegerRule(Function<String, ErrorField> formatError) {
-		return new ValueRule(value -> RequestValueFormat.parseInt(value).isPresent(), formatError, false);
+	// 32비트 10진 정수, min~max 밖은 규칙 위반
+	private static ValueRule createIntegerRule(Function<String, ErrorField> formatError, int min, int max) {
+		return new ValueRule(value -> RequestValueFormat.parseInt(value).isPresent(), formatError, value -> {
+			int number = RequestValueFormat.parseInt(value).getAsInt();
+			return number >= min && number <= max;
+		}, name -> ErrorField.ofOutOfRange(name, min, max));
 	}
 
 	private static String resolveName(String name, String value, MethodParameter parameter) {
@@ -440,16 +490,18 @@ final class HandlerInputs {
 
 	/**
 	 * 값 하나의 규칙
-	 * format을 어기면 그 형으로 읽지 못한 것(C004), identifier면 0 이하가 규칙 위반(C001)
+	 * format을 어기면 그 형으로 읽지 못한 것(C004), 읽은 값이 constraint를 어기면 규칙 위반(C001)
+	 * constraint는 0 이하 ID와 범위 밖 정수
 	 */
-	private record ValueRule(Predicate<String> format, Function<String, ErrorField> formatError, boolean identifier) {
+	private record ValueRule(Predicate<String> format, Function<String, ErrorField> formatError,
+		Predicate<String> constraint, Function<String, ErrorField> constraintError) {
 
 		Optional<Violation> check(String name, String value) {
 			if (value == null || !format.test(value)) {
 				return Optional.of(new Violation(ErrorType.INVALID_TYPE_VALUE, formatError.apply(name)));
 			}
-			if (identifier && RequestValueFormat.parseLong(value).getAsLong() <= 0) {
-				return Optional.of(new Violation(ErrorType.INVALID_INPUT_VALUE, ErrorField.ofNotPositive(name)));
+			if (!constraint.test(value)) {
+				return Optional.of(new Violation(ErrorType.INVALID_INPUT_VALUE, constraintError.apply(name)));
 			}
 			return Optional.empty();
 		}

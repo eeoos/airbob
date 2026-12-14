@@ -167,7 +167,7 @@ API의 상태 문자열을 그대로 사용한다. 관리자 API의 내부 작�
 
 ## 7 관리자 수동 확인
 
-`GET /api/v1/admin/payment-operations/manual-review?limit=50`은 수동 확인 진입 시각·내부 ID 오름차순으로 대기 작업을 반환한다. `limit`은 1~100, 기본 50이며 범위 밖은 400/C001, 정수 해석 실패(빈 값·두 번 보냄 포함)는 400/C004다. `has_more`는 추가 대상 존재 여부로, 커서 페이지 이동 기능은 없다. 앞선 작업을 처리하고 다시 조회한다. 대사 중인 작업은 목록에서 빠지고, 수동 확인이 다시 필요해지면 재등장한다.
+`GET /api/v1/admin/payment-operations/manual-review?limit=50`은 수동 확인 진입 시각·내부 ID 오름차순으로 대기 작업을 반환한다. `limit`은 1~100, 기본 50이며 범위 밖은 400/C001(`error.data`에 `limit`), 정수 해석 실패(빈 값·두 번 보냄 포함)는 400/C004다. `has_more`는 추가 대상 존재 여부로, 커서 페이지 이동 기능은 없다. 앞선 작업을 처리하고 다시 조회한다. 대사 중인 작업은 목록에서 빠지고, 수동 확인이 다시 필요해지면 재등장한다.
 
 목록의 `operation_uid`를 관리 API의 경로 `operationId`에, `version`을 본문의 `expected_version`에 사용한다. `available_actions`에 표시된 작업도 요청 시점에 다시 검증하며 버전·상태가 바뀌면 409/P006이다.
 

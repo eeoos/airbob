@@ -58,6 +58,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ValueConstants;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -540,7 +541,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			RequestMethod method = mapping.getMethodsCondition().getMethods().iterator().next();
 			apis.add(new Api(RestDocsUtils.toSnippetId(entry.getValue()), method.asHttpMethod(),
 				mapping.getPatternValues().iterator().next(), findPathVariables(entry.getValue()),
-				findRequiredHeaders(entry.getValue()), entry.getValue()));
+				findRequiredQueries(entry.getValue()), findRequiredHeaders(entry.getValue()), entry.getValue()));
 		}
 		apis.sort(Comparator.comparing(Api::operation));
 		return apis;
@@ -562,6 +563,25 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			}
 		}
 		return variables;
+	}
+
+	/**
+	 * 기본값 없는 필수 쿼리의 이름과 형식에 맞는 값
+	 * 경로·본문·커서 검사가 같은 쿼리 단계의 누락과 함께 담기거나 누락으로 대신 실패하지 않게 하려는 것
+	 */
+	private static Map<String, String> findRequiredQueries(HandlerMethod handler) {
+		Map<String, String> queries = new LinkedHashMap<>();
+		for (MethodParameter parameter : handler.getMethodParameters()) {
+			RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
+			if (query != null && query.required() && ValueConstants.DEFAULT_NONE.equals(query.defaultValue())
+				&& !MultipartResolutionDelegate.isMultipartArgument(parameter)) {
+				parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+				String name = !query.name().isEmpty() ? query.name()
+					: !query.value().isEmpty() ? query.value() : parameter.getParameterName();
+				queries.put(name, QueryKind.from(parameter.getParameterType()).valid(handler, name));
+			}
+		}
+		return queries;
 	}
 
 	/**
@@ -670,11 +690,11 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	}
 
 	private record Api(String operation, HttpMethod method, String pattern, Map<String, PathKind> pathVariables,
-		List<String> requiredHeaders, HandlerMethod handler) {
+		Map<String, String> requiredQueries, List<String> requiredHeaders, HandlerMethod handler) {
 
 		/**
-		 * 경로 변수를 모두 형식에 맞는 값으로 채운 요청
-		 * 요청 본문이나 커서보다 경로 변수 검사가 먼저 실패하지 않게 하려는 것
+		 * 경로 변수와 필수 쿼리를 모두 형식에 맞는 값으로 채운 요청
+		 * 요청 본문이나 커서보다 경로 변수 검사·필수 쿼리 누락이 먼저 실패하지 않게 하려는 것
 		 */
 		MockHttpServletRequestBuilder request() {
 			return request(Map.of(), "");
@@ -682,13 +702,21 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 
 		/**
 		 * 경로 변수 일부를 바꾼 원문(이미 인코딩한 값)과 쿼리 문자열을 그대로 쓴 요청
+		 * 쿼리 문자열에 없는 필수 쿼리는 형식에 맞는 값으로 덧붙임
 		 */
 		MockHttpServletRequestBuilder request(Map<String, String> overrides, String query) {
 			String path = Pattern.compile("\\{([^}:]+)[^}]*}").matcher(pattern)
 				.replaceAll(variable -> Matcher.quoteReplacement(overrides.getOrDefault(variable.group(1),
 					pathVariables.get(variable.group(1)).valid)));
+			List<String> pieces = query.isEmpty() ? new ArrayList<>() : new ArrayList<>(List.of(query.split("&")));
+			requiredQueries.forEach((name, value) -> {
+				if (pieces.stream().noneMatch(piece -> piece.equals(name) || piece.startsWith(name + "="))) {
+					pieces.add(name + "=" + value);
+				}
+			});
+			String filled = String.join("&", pieces);
 			MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method,
-				URI.create(query.isEmpty() ? path : path + "?" + query));
+				URI.create(filled.isEmpty() ? path : path + "?" + filled));
 			requiredHeaders.forEach(header -> request.header(header, "documentation-0001"));
 			return request;
 		}

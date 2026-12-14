@@ -147,12 +147,15 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{0}")
 		@ValueSource(ints = {0, 101})
-		@DisplayName("범위 밖 limit은 서비스가 거절한 400(C001)으로 응답한다")
-		void writesLimitOutOfRange(int limit) throws Exception {
-			willThrow(new CoreException(ErrorType.INVALID_INPUT_VALUE)).given(queryService).getManualReviewQueue(limit);
+		@DisplayName("범위 밖 limit은 조회 없이 400(C001)과 limit, 허용 범위를 담은 사유로 거절한다")
+		void rejectsLimitOutOfRange(int limit) throws Exception {
+			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).queryParam("limit", Integer.toString(limit)))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("limit")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("1 이상 100 이하여야 합니다."))),
+				ErrorType.INVALID_INPUT_VALUE, "limit이 1~100 밖, error.data에 limit");
 
-			documentError(mockMvc.perform(get(QUEUE).cookie(SESSION).queryParam("limit", Integer.toString(limit))),
-				ErrorType.INVALID_INPUT_VALUE, "limit이 1~100 밖");
+			then(queryService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest(name = "{0}")
