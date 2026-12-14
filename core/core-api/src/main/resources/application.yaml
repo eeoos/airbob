@@ -45,6 +45,11 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 20MB
+    # 요청 문자 인코딩을 Content-Type의 charset 선언과 무관하게 UTF-8로 고정(Boot 문자 인코딩 필터, 가장 앞)
+    # 값 없는 charset(charset=, charset="")이 빈 인코딩 이름이 되어 CORS 필터와 응답 쓰기의 경로 해석이 500을 내던 경로 차단
+    # API는 UTF-8만 받음(JSON 본문의 다른 charset은 입력 관문의 415)
+    encoding:
+      force-request: true
 
   mvc:
     # 쿼리 LocalDate(검색 checkIn·checkOut)의 형식은 YYYY-MM-DD 하나

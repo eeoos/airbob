@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -247,6 +248,17 @@ class ApplicationServerStartupTest extends ContextTest {
 			.startsWith("HTTP/1.1 404")
 			.contains("\"code\":\"R000\"")
 			.doesNotContain("timestamp");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"charset", "charset=", "charset=\"\""})
+	@DisplayName("앱 전체에서도 값 없는 charset을 선언한 요청이 CORS 필터와 응답 쓰기에서 500 없이 공개 GET은 200, 세션 없는 요청은 401이다")
+	void answersEmptyCharsetsWithoutServerError(String charset) throws IOException {
+		assertThat(send("GET", "/api/v1/common-codes/AMENITY_TYPE", null, "text/plain; " + charset, new byte[0], false))
+			.startsWith("HTTP/1.1 200");
+		assertThat(send("GET", "/api/v1/members/wishlists", null, "text/plain; " + charset, new byte[0], false))
+			.startsWith("HTTP/1.1 401")
+			.contains("\"code\":\"M004\"");
 	}
 
 	@Test

@@ -19,15 +19,19 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.servlet.autoconfigure.HttpEncodingAutoConfiguration;
 import org.springframework.boot.servlet.autoconfigure.MultipartAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -329,6 +333,57 @@ class InputParsingHttpTest extends ContextTest {
 
 		assertError(response, 400, "C001");
 		then(reviewImageService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest(name = "{0} {1}")
+	@MethodSource("emptyCharsetRequests")
+	@DisplayName("값 없는 charset(charset, charset=, charset=\"\")을 선언해도 500 없이 본문 없는 API는 200, JSON 본문 API는 415(C011), 로그인 필요 API는 401(M004), 관리자 API는 403(M006)이다")
+	void answersEmptyCharsetsWithoutServerError(String charset, String requestLine, String contentType, String body,
+		int status, String code) throws Exception {
+		signIn();
+
+		RawResponse response = send(requestLine, body, "Content-Type: " + contentType + "; " + charset,
+			"Cookie: SESSION_ID=" + (requestLine.contains("/members/") ? "x2-signed-out" : SESSION_ID));
+
+		if (code == null) {
+			assertThat(response.status()).as(response.body()).isEqualTo(status);
+		} else {
+			assertError(response, status, code);
+		}
+	}
+
+	static Stream<Arguments> emptyCharsetRequests() {
+		return Stream.of("charset", "charset=", "charset=\"\"").flatMap(charset -> Stream.of(
+			Arguments.of(charset, "GET /api/v1/common-codes/AMENITY_TYPE", "text/plain", "", 200, null),
+			Arguments.of(charset, "GET /api/v1/members/wishlists", "text/plain", "", 401, "M004"),
+			Arguments.of(charset, "GET /api/v1/admin/payment-operations/manual-review", "text/plain", "", 403,
+				"M006")));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"charset=", "charset=\"\""})
+	@DisplayName("JSON 본문 API에 값 없는 charset을 선언하면 500 없이 415(C011)다")
+	void rejectsEmptyCharsetValuesOnJsonApi(String charset) throws Exception {
+		RawResponse response = send("POST /api/v1/auth/login",
+			"{\"email\":\"x2@example.invalid\",\"password\":\"wrong-password\"}",
+			"Content-Type: application/json; " + charset);
+
+		assertError(response, 415, "C011");
+		then(authService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"charset|201", "charset=|415", "charset=\"\"|415"})
+	@DisplayName("이미지 업로드에 값 없는 charset을 선언해도 500이 아니다(값 없는 이름만은 무시, = 뒤가 빈 값은 Content-Type을 읽지 못한 415)")
+	void answersEmptyCharsetsOnUploadWithoutServerError(String charset, int status) throws Exception {
+		signIn();
+
+		RawResponse response = send("POST /api/v1/accommodations/1/images",
+			part("images", "a.png") + "--" + BOUNDARY + "--\r\n",
+			"Content-Type: multipart/form-data; boundary=" + BOUNDARY + "; " + charset,
+			"Cookie: SESSION_ID=" + SESSION_ID);
+
+		assertThat(response.status()).as(response.body()).isEqualTo(status);
 	}
 
 	@ParameterizedTest
@@ -729,7 +784,7 @@ class InputParsingHttpTest extends ContextTest {
 
 	@Configuration(proxyBeanMethods = false)
 	@ImportAutoConfiguration({TomcatServletWebServerAutoConfiguration.class, DispatcherServletAutoConfiguration.class,
-		MultipartAutoConfiguration.class, ErrorMvcAutoConfiguration.class})
+		MultipartAutoConfiguration.class, HttpEncodingAutoConfiguration.class, ErrorMvcAutoConfiguration.class})
 	@Import({ControllerTestApplication.class, ApiErrorController.class, ContainerErrorReportCustomizer.class})
 	static class Application {}
 }
