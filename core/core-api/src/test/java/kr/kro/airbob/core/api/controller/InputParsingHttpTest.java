@@ -232,6 +232,52 @@ class InputParsingHttpTest extends ContextTest {
 		then(accommodationImageService).shouldHaveNoInteractions();
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"/api/v1/accommodations/1/images|'images '",
+		"/api/v1/reviews/1/images|' photos '"})
+	@DisplayName("이미지 업로드의 앞뒤 공백이 붙은 이름의 파일 파트는 웹 서버가 공백을 지워도 보낸 이름 그대로 등록되지 않은 파트 400(C001)이고 서비스를 부르지 않는다")
+	void rejectsPartNamesWithSurroundingSpaces(String path, String name) throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST " + path, part("images", "a.png"), part(name, "b.png"));
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data")).isEqualTo(mapper.readTree(
+			"[{\"field\":\"" + name + "\",\"reason\":\"등록되지 않은 파트입니다.\"}]"));
+		then(accommodationImageService).shouldHaveNoInteractions();
+		then(reviewImageService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("이미지 업로드에 공백이 붙은 images 파일만 보내면 그 이름의 등록되지 않은 파트와 빠진 images 두 항목이다")
+	void rejectsOnlySpacedImagesPart() throws Exception {
+		signIn();
+
+		RawResponse response = sendMultipart("POST /api/v1/accommodations/1/images", part("images ", "a.png"));
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data")).isEqualTo(mapper.readTree("""
+			[{"field":"images","reason":"필수 입력 항목입니다."},{"field":"images ","reason":"등록되지 않은 파트입니다."}]
+			"""));
+		then(accommodationImageService).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"name*=UTF-8''images", "name*=UTF-8''images%20"})
+	@DisplayName("이미지 업로드의 name 없이 name*(RFC 2231)만 있는 파트는 이름을 읽지 못한 깨진 multipart로 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	void rejectsPartsWithoutPlainName(String nameParameter) throws Exception {
+		signIn();
+
+		RawResponse response = send("POST /api/v1/accommodations/1/images", "--" + BOUNDARY
+			+ "\r\nContent-Disposition: form-data; " + nameParameter + "; filename=\"a.png\"\r\n"
+			+ "Content-Type: image/png\r\n\r\nPNG\r\n--" + BOUNDARY + "--\r\n",
+			"Content-Type: multipart/form-data; boundary=" + BOUNDARY, "Cookie: SESSION_ID=" + SESSION_ID);
+
+		assertError(response, 400, "C001");
+		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
+		then(accommodationImageService).shouldHaveNoInteractions();
+	}
+
 	@Test
 	@DisplayName("이미지 업로드에 images 없이 다른 이름의 파일만 보내면 실제 multipart 해석에서도 서비스 호출 없이 400(C001)과 그 이름·images 두 항목이다")
 	void rejectsUploadWithoutImagesPart() throws Exception {

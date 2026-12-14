@@ -282,6 +282,7 @@ final class HandlerInputs {
 	 * 파일을 받는 핸들러의 파트 검사
 	 * multipart를 여기서 처음 읽어 크기 초과(413)·깨진 multipart(400)를 405·경로·쿼리·헤더·415 뒤에 판정
 	 * 등록되지 않은 이름의 파트, 파일 이름 없는 텍스트 값의 파일 파트, 빠진 필수 파일 파트는 400(C001), 이름마다 항목 하나
+	 * 파트 이름은 원래 Content-Disposition의 name(웹 서버가 앞뒤 공백을 지우기 전, 보낸 이름 그대로)
 	 * 파일 파트 판정은 Spring의 multipart 해석과 같은 기준(Content-Disposition의 filename)
 	 */
 	void checkParts(HttpServletRequest request) throws IOException, ServletException {
@@ -293,20 +294,19 @@ final class HandlerInputs {
 		if (multipartRequest == null) {
 			multipartRequest = new StandardMultipartHttpServletRequest(request);
 		}
+		List<ReceivedPart> parts = readParts(multipartRequest);
 		Map<String, ErrorField> violations = new TreeMap<>();
-		Set<String> fileNames = multipartRequest.getMultiFileMap().keySet();
-		for (String name : fileNames) {
-			if (!partNames.contains(name)) {
-				violations.put(name, ErrorField.ofUnknownPart(name));
+		for (ReceivedPart part : parts) {
+			if (!partNames.contains(part.name())) {
+				violations.putIfAbsent(part.name(), ErrorField.ofUnknownPart(part.name()));
+			} else if (!part.file()) {
+				violations.putIfAbsent(part.name(), ErrorField.ofNotFile(part.name()));
 			}
 		}
-		for (Part part : multipartRequest.getParts()) {
-			if (isText(part)) {
-				String name = part.getName();
-				violations.putIfAbsent(name,
-					partNames.contains(name) ? ErrorField.ofNotFile(name) : ErrorField.ofUnknownPart(name));
-			}
-		}
+		Set<String> fileNames = parts.stream()
+			.filter(ReceivedPart::file)
+			.map(ReceivedPart::name)
+			.collect(Collectors.toSet());
 		for (String name : requiredParts) {
 			if (!fileNames.contains(name)) {
 				violations.putIfAbsent(name, ErrorField.ofMissing(name));
@@ -315,6 +315,32 @@ final class HandlerInputs {
 		if (!violations.isEmpty()) {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE, List.copyOf(violations.values()));
 		}
+	}
+
+	/**
+	 * 받은 파트마다 보낸 이름과 파일 여부
+	 * 실제 요청의 Content-Disposition은 multipart 해석(StandardMultipartHttpServletRequest)이 이미 읽어 형식 오류가 없음
+	 * name 없이 name*(RFC 2231, RFC 7578이 금지)만 있는 파트는 이름을 읽지 못한 깨진 multipart로 data 없는 400(C001)
+	 * 파트 목록에 없는 파일(MockMvc가 파일로만 넣은 MockMultipartFile)은 파일 목록의 이름, 실제 요청의 파일 목록은 파트에서 만든 것이라 모두 파트로 판정
+	 */
+	private static List<ReceivedPart> readParts(MultipartHttpServletRequest request)
+		throws IOException, ServletException {
+		List<ReceivedPart> parts = new ArrayList<>();
+		Set<String> namesOfParts = new HashSet<>();
+		for (Part part : request.getParts()) {
+			ContentDisposition disposition = ContentDisposition.parse(part.getHeader(HttpHeaders.CONTENT_DISPOSITION));
+			if (disposition.getName() == null) {
+				throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
+			}
+			parts.add(new ReceivedPart(disposition.getName(), disposition.getFilename() != null));
+			namesOfParts.add(part.getName());
+		}
+		for (String name : request.getMultiFileMap().keySet()) {
+			if (!namesOfParts.contains(name)) {
+				parts.add(new ReceivedPart(name, true));
+			}
+		}
+		return parts;
 	}
 
 	private static MediaType parseContentType(HttpServletRequest request, MediaType supported)
@@ -373,11 +399,6 @@ final class HandlerInputs {
 			}
 		}
 		return parameters;
-	}
-
-	private static boolean isText(Part part) {
-		String disposition = part.getHeader(HttpHeaders.CONTENT_DISPOSITION);
-		return disposition == null || ContentDisposition.parse(disposition).getFilename() == null;
 	}
 
 	private static List<String> parseSegments(String pattern) {
@@ -559,6 +580,10 @@ final class HandlerInputs {
 			}
 			return format.test(values.getFirst()) ? Optional.empty() : Optional.of(formatError.apply(name));
 		}
+	}
+
+	// 받은 파트 하나의 보낸 이름과 파일 여부
+	private record ReceivedPart(String name, boolean file) {
 	}
 
 	// 형식 오류(C004)나 규칙 위반(C001) 하나
