@@ -382,7 +382,7 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 
 		PaymentRequestDto.Confirm request = new PaymentRequestDto.Confirm(
 			"payment-key",
-			pendingReservation.getReservationUid().toString(),
+			pendingReservation.getReservationUid(),
 			pendingReservation.getTotalPrice().intValue(),
 			paymentAttempt.paymentAttemptId());
 		ExecutorService executorService = Executors.newFixedThreadPool(2);

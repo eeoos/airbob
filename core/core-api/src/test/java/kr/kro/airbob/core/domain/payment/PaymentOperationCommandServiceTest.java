@@ -299,21 +299,6 @@ class PaymentOperationCommandServiceTest {
 		then(outboxWriter).shouldHaveNoInteractions();
 	}
 
-	@Test
-	void malformedOrderIdDoesNotAccessPersistence() {
-		PaymentRequestDto.Confirm malformed = new PaymentRequestDto.Confirm(
-			"pk", "not-a-uuid", 100_000, PAYMENT_ATTEMPT_ID);
-
-		assertThatThrownBy(() -> PaymentOperationResponseDto.Accepted
-			.from(service.requestConfirmation(malformed.toConfirmation(), GUEST_ID)))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE));
-
-		then(reservationRepository).shouldHaveNoInteractions();
-		then(inventoryManager).shouldHaveNoInteractions();
-		then(paymentOperationRepository).shouldHaveNoInteractions();
-	}
-
 	private void givenReservationLocks(Reservation reservation) {
 		given(reservationRepository.findByReservationUidWithLock(RESERVATION_UID))
 			.willReturn(Optional.of(reservation));
@@ -325,11 +310,11 @@ class PaymentOperationCommandServiceTest {
 
 	private PaymentRequestDto.Confirm request(String paymentKey, int amount) {
 		return new PaymentRequestDto.Confirm(
-			paymentKey, RESERVATION_UID.toString(), amount, PAYMENT_ATTEMPT_ID);
+			paymentKey, RESERVATION_UID, amount, PAYMENT_ATTEMPT_ID);
 	}
 
 	private PaymentRequestDto.Confirm request(UUID paymentAttemptId) {
-		return new PaymentRequestDto.Confirm("pk-one", RESERVATION_UID.toString(), 100_000, paymentAttemptId);
+		return new PaymentRequestDto.Confirm("pk-one", RESERVATION_UID, 100_000, paymentAttemptId);
 	}
 
 	private void requirePaymentAttempt(Reservation reservation) {

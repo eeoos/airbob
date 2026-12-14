@@ -545,7 +545,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 		ReservationResponseDto.PaymentAttemptReady freshAttempt = beginAttempt(freshReady);
 		PaymentRequestDto.Confirm oldTokenForFreshReservation = new PaymentRequestDto.Confirm(
 			"fresh-payment-with-old-token",
-			freshAttempt.orderId(),
+			UUID.fromString(freshAttempt.orderId()),
 			Math.toIntExact(freshAttempt.amount()),
 			declinedPayment.attempt().paymentAttemptId());
 
@@ -667,7 +667,7 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 		String paymentKey) {
 		return new PaymentRequestDto.Confirm(
 			paymentKey,
-			attempt.orderId(),
+			UUID.fromString(attempt.orderId()),
 			Math.toIntExact(attempt.amount()),
 			attempt.paymentAttemptId());
 	}

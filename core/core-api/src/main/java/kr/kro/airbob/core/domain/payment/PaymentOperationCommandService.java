@@ -34,7 +34,7 @@ public class PaymentOperationCommandService {
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public PaymentOperationReceipt requestConfirmation(PaymentConfirmation request, Long memberId) {
-		UUID reservationUid = parseReservationUid(request.orderId());
+		UUID reservationUid = request.orderId();
 		Reservation reservation = reservationReader.readByUidForUpdate(reservationUid);
 		if (!reservation.belongsToGuest(memberId)) {
 			throw new CoreException(ErrorType.RESERVATION_NOT_FOUND);
@@ -78,13 +78,5 @@ public class PaymentOperationCommandService {
 			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 		return PaymentOperationReceipt.accepted(operation);
-	}
-
-	private UUID parseReservationUid(String orderId) {
-		try {
-			return UUID.fromString(orderId);
-		} catch (IllegalArgumentException e) {
-			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
-		}
 	}
 }
