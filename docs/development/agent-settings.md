@@ -11,7 +11,7 @@ Claude Code는 2.1.325 이상을 쓴다. 그 전 버전은 세션이 하위 폴�
 | `.env`, `.env.*`, `secrets/` 읽기 금지 | `settings.json`의 `permissions.deny`. 샌드박스 안의 명령에도 적용된다 | `/**` 기준이라 작업 폴더 밖의 파일도 막는다 |
 | `~/.ssh`, `~/.aws` 읽기 금지 | `settings.json`의 `permissions.deny`(Read 도구)와 `sandbox.filesystem.denyRead`(샌드박스 안의 명령) | 같은 프로필 |
 | 쓰기 범위 | 프로젝트 폴더(기본 허용)와 `sandbox.filesystem.allowWrite`의 `/tmp` | 쓰기 금지(`:read-only` 확장) |
-| `.codex/`는 마음대로 고치지 못함 | `settings.json`의 `permissions.ask`(Edit·Write 도구는 사용자에게 물음)와 `sandbox.filesystem.denyWrite`(샌드박스 안의 명령은 쓰지 못함) | 쓰기 금지 |
+| `.codex/`는 마음대로 고치지 못함 | `settings.json`의 `permissions.ask`(Edit·Write 도구는 사용자에게 물음. `Edit(.codex/**)`는 어느 깊이의 `.codex/`에도 맞아 메인 폴더 세션이 worktree의 `.codex/`를 고칠 때도 물음)와 `sandbox.filesystem.denyWrite`(샌드박스 안의 명령은 쓰지 못함) | 쓰기 금지 |
 | 네트워크 | `settings.json`의 `sandbox.network.allowedDomains`(GitHub, Maven·Gradle 레지스트리) | 샌드박스에서 도는 로컬 명령만 막음. 웹 검색 같은 Codex 자체 도구는 따로 설정되어 막지 않음 |
 | Java 파일을 고치면 포매팅과 컴파일 | `settings.json`의 `hooks.PostToolUse`, `hooks/compile-on-edit.sh` | 없음 |
 | 파일을 고친 세션은 끝내기 전 바뀐 영역의 테스트와 `spotlessCheck` | `settings.json`의 `hooks.Stop`, `hooks/test-before-stop.sh` | 없음 |
