@@ -1,5 +1,7 @@
 package kr.kro.airbob.core.api.controller;
 
+import java.nio.charset.StandardCharsets;
+
 import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,8 +41,11 @@ public class ApiErrorController implements ErrorController {
 	// 경로 설정은 Boot의 BasicErrorController·오류 페이지 등록과 같은 spring.web.error.path
 	// 오류 전달 없이 /error를 직접 부르면 없는 자원과 같은 404
 	// 경로와 예외 문구는 결제 키 같은 값을 담을 수 있어 로그에서 제외
+	// 요청 인코딩을 응답 쓰기 전에 UTF-8로 고정, Boot 문자 인코딩 필터는 ERROR 디스패치를 건너뜀
+	// Tomcat이 필터 전에 거절한 요청(TRACE 405, /WEB-INF 404)의 값 없는 charset이 응답 쓰기의 경로 해석에서 500을 내던 경로 차단
 	@RequestMapping("${spring.web.error.path:${error.path:/error}}")
 	public ResponseEntity<ApiResponse<?>> handleError(HttpServletRequest request) {
+		request.setCharacterEncoding(StandardCharsets.UTF_8);
 		Object statusAttribute = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
 		int status = statusAttribute instanceof Integer code ? code : 404;
 		ErrorType errorType = resolveErrorType(status);

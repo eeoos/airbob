@@ -119,7 +119,9 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 		FilterRegistrationBean<CorsFilter> bean = new FilterRegistrationBean<>(new CorsFilter(source));
 
 		// 인증 필터보다 먼저 실행되어 CORS 헤더를 발급
-		bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+		// 요청 인코딩을 UTF-8로 고정하는 Boot 문자 인코딩 필터(HIGHEST_PRECEDENCE) 다음 순서, CORS 경로 해석이 요청 인코딩을 씀
+		// 값 없는 charset(charset=, charset="")의 빈 인코딩 이름이 경로 해석에서 500을 내던 경로 차단
+		bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
 
 		return bean;
 	}
