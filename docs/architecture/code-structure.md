@@ -61,6 +61,7 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
 - **member**: 회원 생애주기(가입·탈퇴·프로필), 역할과 이력, 자격 증명. 비밀번호 해시 생성은 가입에서, 검증은 `Member.matchesPassword`에서 한다.
   auth는 `MemberReader`(`findActiveByEmail`, `readActiveForUpdate`)로 회원을 읽고, member의 Repository를 쓰지 않는다.
 - **웹 보안**(`core.api.security`): 세션 필터는 세션을 확인해 `UserContext`를 채우고, 그다음 관리자 인가 필터(`AdminAuthFilter`)가 `MemberService.isActiveAdmin`으로 관리자 경로를 막는다. 둘 다 Spring MVC 앞의 서블릿 필터라 핸들러 조회 단계의 오류(405·413 등)보다 먼저다.
+  세션 필터는 공개 GET 경로의 지원하지 않는 메서드를 `core.api.input.ApiRouteCatalog`(매핑에서 뽑은 경로별 지원 메서드)로 판정해 세션 없이도 MVC의 405로 넘긴다.
   세션 쿠키 이름과 속성은 `SessionCookie`가 정한다.
 - 탈퇴 시 세션 무효화는 member가 소유한 포트(`SessionInvalidator`)를 auth의 `SessionWriter`가 구현한다.
 
@@ -205,6 +206,7 @@ airbob/
 kr.kro.airbob
 ├─ core.api.config                         앱 설정
 ├─ core.api.security                       세션 인증 필터, 관리자 인가 필터, @CurrentMemberId
+├─ core.api.input                          입력 관문(핸들러 실행 전 경로·쿼리 원문 검사), 경로별 지원 메서드
 ├─ core.api.controller                     전역 예외 처리, 공통 웹 설정
 ├─ core.api.controller.v1.<도메인>         Controller
 │   ├─ request/                            요청 DTO (toXxx()로 도메인 입력을 만든다)
