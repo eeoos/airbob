@@ -140,6 +140,16 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("Tomcat이 검색 쿼리를 해석하지 못한 매개변수 해석 실패는 400(C004)이고 그 쿼리 값을 로그에 남기지 않는다")
+	void doesNotLogUnparsableSearchQueryValues(CapturedOutput output) throws Exception {
+		RawResponse response = send("GET /api/v1/search/accommodations?destination=" + SECRET + "%zz", "");
+
+		assertError(response, 400, "C004");
+		assertThat(output).contains("Request parameters could not be parsed").doesNotContain(SECRET);
+		then(accommodationSearchService).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("JSON 본문 API에 보낸 boundary 없는 multipart는 로그인 없이 보내도 해석하지 않고 415(C011)로 응답한다")
 	void rejectsMultipartOnJsonApi() throws Exception {
 		assertError(send("POST /api/v1/auth/login", "x", "Content-Type: multipart/form-data"), 415, "C011");
@@ -299,6 +309,26 @@ class InputParsingHttpTest extends ContextTest {
 
 		assertThat(response.status()).as(response.body()).isEqualTo(200);
 		then(commonCodeService).should().getCodes("AMENITY_TYPE");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"/api/v1/common-codes/AMENITY_TYPE||200",
+		"/api/v1/common-codes/AMENITY_TYPE|x|400",
+		"/api/v1/accommodations/1/reviews||200", "/api/v1/accommodations/1/reviews|x|400"})
+	@DisplayName("공개 GET의 HEAD는 빈 본문·1바이트 본문 모두 같은 GET과 같은 상태·Content-Type이고 응답 본문은 0바이트다")
+	void answersHeadLikeGetWithAndWithoutBody(String path, String body, int status) throws Exception {
+		given(reviewService.getReviews(eq(1L), any(), eq(ReviewSortType.LATEST)))
+			.willReturn(new ReviewPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+		String sent = body == null ? "" : body;
+
+		RawResponse get = send("GET " + path, sent);
+		RawResponse head = send("HEAD " + path, sent);
+
+		assertThat(get.status()).as(get.body()).isEqualTo(status);
+		assertThat(get.body()).isNotEmpty();
+		assertThat(head.status()).isEqualTo(get.status());
+		assertThat(head.contentType()).isEqualTo(get.contentType());
+		assertThat(head.body()).isEmpty();
 	}
 
 	@ParameterizedTest

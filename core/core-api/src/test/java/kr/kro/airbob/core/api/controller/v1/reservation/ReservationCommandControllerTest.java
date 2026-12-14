@@ -461,13 +461,14 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidIdempotencyKeys")
-		@DisplayName("Idempotency-Key가 없거나 두 번 오거나 8~128자의 영문자·숫자·.·_·:·- 조합이 아니면 본문 검증 전에 서비스 호출 없이 400(C001)과 Idempotency-Key 항목으로 거절한다")
+		@DisplayName("Idempotency-Key가 없거나 두 번 오거나 8~128자의 영문자·숫자·.·_·:·- 조합이 아니면 본문 검증 전에 서비스 호출 없이 Retry-After 없는 400(C001)과 Idempotency-Key 항목으로 거절한다")
 		void rejectsInvalidIdempotencyKey(String label, List<String> keys) throws Exception {
 			MockHttpServletRequestBuilder request = post(RESERVATIONS).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{}");
 			keys.forEach(key -> request.header("Idempotency-Key", key));
 
 			documentError(mockMvc.perform(request)
+				.andExpect(header().doesNotExist("Retry-After"))
 				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("Idempotency-Key"))),
 				ErrorType.INVALID_INPUT_VALUE,

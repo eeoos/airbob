@@ -580,11 +580,11 @@ class InputGateContractTest extends ControllerDocsTest {
 	}
 
 	@TestFactory
-	@DisplayName("JSON 본문 API는 application/json의 매개변수 없음·charset=UTF-8 하나(이름·값의 대소문자, 값의 따옴표 무관)를 받아 본문을 읽는다")
+	@DisplayName("JSON 본문 API는 application/json의 매개변수 없음(빈 매개변수 자리 포함)·charset=UTF-8 하나(이름·값의 대소문자, 값의 따옴표 무관)를 받아 본문을 읽는다")
 	Stream<DynamicTest> acceptsUtf8JsonContentTypes() {
 		List<String> contentTypes = List.of(MediaType.APPLICATION_JSON_VALUE, "application/json;charset=UTF-8",
 			"application/json; charset=utf-8", "Application/JSON; charset=\"UTF-8\"",
-			"application/json; Charset=UTF-8");
+			"application/json; Charset=UTF-8", "application/json;");
 		return findApis().stream()
 			.filter(Api::jsonBody)
 			.flatMap(api -> contentTypes.stream().map(contentType -> dynamicTest(
