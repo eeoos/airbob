@@ -26,16 +26,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
-import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
-import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.servlet.autoconfigure.MultipartAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebServerAutoConfiguration;
 import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
-import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -43,24 +38,21 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import kr.kro.airbob.ContextTest;
-import kr.kro.airbob.core.api.config.ClockConfiguration;
-import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
-import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
-import kr.kro.airbob.core.api.security.SessionAuthFilter;
-import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
-import kr.kro.airbob.core.domain.auth.SessionReader;
-import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
+import kr.kro.airbob.core.api.controller.ControllerTestApplication;
+import kr.kro.airbob.core.api.controller.MockedServices;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewService;
 import tools.jackson.databind.ObjectMapper;
 
+/**
+ * 운영 MVC 설정(WebMvcConfiguration의 multipart 해석기, 입력 관문)과 서블릿 multipart 한도로 띄운 내장 Tomcat의 이미지 업로드 한도 확인
+ * 파일당 10MiB, 파트 50개, 선언한 요청 전체 20MiB
+ */
 @SpringBootTest(classes = ReviewUploadHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@MockedServices
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ReviewUploadHttpTest extends ContextTest {
 
@@ -73,9 +65,9 @@ class ReviewUploadHttpTest extends ContextTest {
 	int port;
 	@Autowired
 	ObjectMapper mapper;
-	@MockitoBean
+	@Autowired
 	ReviewService reviewService;
-	@MockitoBean
+	@Autowired
 	ReviewImageService reviewImageService;
 	@MockitoBean
 	RedisTemplate<String, Object> redis;
@@ -159,22 +151,8 @@ class ReviewUploadHttpTest extends ContextTest {
 	}
 
 	@Configuration(proxyBeanMethods = false)
-	@ImportAutoConfiguration({PropertyPlaceholderAutoConfiguration.class,
-		TomcatServletWebServerAutoConfiguration.class,
-		DispatcherServletAutoConfiguration.class, WebMvcAutoConfiguration.class, MultipartAutoConfiguration.class,
-		JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
-	@Import({ReviewController.class, ApiControllerAdvice.class, ApiRouteCatalog.class, SessionAuthFilter.class,
-		SessionAuthenticationService.class, SessionReader.class, SessionRedisRepository.class, ClockConfiguration.class,
-		CurrentMemberIdArgumentResolver.class})
-	static class Application {
-		@Bean
-		WebMvcConfigurer memberIdResolver(CurrentMemberIdArgumentResolver resolver) {
-			return new WebMvcConfigurer() {
-				@Override
-				public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
-					resolvers.add(resolver);
-				}
-			};
-		}
-	}
+	@ImportAutoConfiguration({TomcatServletWebServerAutoConfiguration.class, DispatcherServletAutoConfiguration.class,
+		MultipartAutoConfiguration.class})
+	@Import(ControllerTestApplication.class)
+	static class Application {}
 }

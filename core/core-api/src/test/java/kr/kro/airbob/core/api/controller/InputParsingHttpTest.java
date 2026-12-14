@@ -334,6 +334,24 @@ class InputParsingHttpTest extends ContextTest {
 		then(wishlistService).shouldHaveNoInteractions();
 	}
 
+	// PR6(커서)·PR7(검색 쿼리)이 이 둘을 입력 관문의 쿼리 단계로 옮기면 본문이 있어도 C010·C004로 바뀜
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"/api/v1/accommodations/1/reviews?cursor=x|C010|cursor",
+		"/api/v1/search/accommodations?adultOccupancy=abc|C004|adultOccupancy"})
+	@DisplayName("PR6·PR7에서 바뀜: 지금은 풀 수 없는 커서(C010)와 검색 조건의 형 오류(C004)를 인자 해석에서 판정해 본문 없는 API의 본문 거절보다 늦고, 본문이 함께 오면 400(C001)·error.data null이다")
+	void judgesCursorAndSearchQueryAfterBodyUntilPr6AndPr7(String target, String code, String field)
+		throws Exception {
+		RawResponse withoutBody = send("GET " + target, "");
+		RawResponse withBody = send("GET " + target, "x");
+
+		assertError(withoutBody, 400, code);
+		assertThat(mapper.readTree(withoutBody.body()).at("/error/data/0/field").asString()).isEqualTo(field);
+		assertError(withBody, 400, "C001");
+		assertThat(mapper.readTree(withBody.body()).at("/error/data").isNull()).isTrue();
+		then(reviewService).shouldHaveNoInteractions();
+		then(accommodationSearchService).shouldHaveNoInteractions();
+	}
+
 	@Test
 	@DisplayName("본문 없는 API에 Content-Length 없이 chunked로 보낸 본문도 1바이트 이상이면 400(C001)이다")
 	void rejectsChunkedBodiesOnBodylessApi() throws Exception {
