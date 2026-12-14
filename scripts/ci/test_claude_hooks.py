@@ -1,4 +1,4 @@
-"""Claude Code 훅(.claude/hooks)의 표시 파일, 체크아웃 순회, 검사 기록 확인.
+"""Claude Code 훅(.claude/hooks)의 표시 파일, 체크아웃 순회, 검사 기록 확인
 
 임시 Git 저장소와 worktree에서 훅을 실행하고, gradlew는 호출 위치만 기록하는 가짜로 바꿈
 """
@@ -12,8 +12,8 @@ import unittest
 HOOKS = Path(__file__).resolve().parents[2] / '.claude' / 'hooks'
 SOURCE = 'core/core-api/src/main/java/kr/kro/airbob/core/domain/x/A.java'
 TEST = 'core/core-api/src/test/java/kr/kro/airbob/core/domain/x/ATest.java'
-# 편집 훅의 포매팅·컴파일(spotlessApply)은 항상 성공. Stop 훅의 검사는 호출 위치를 기록하고,
-# 체크아웃 루트의 gradle-exit 파일이 종료 코드(없으면 0)
+# 편집 훅의 포매팅·컴파일(spotlessApply)은 항상 성공
+# Stop 훅의 검사는 호출 위치를 기록하고, 체크아웃 루트의 gradle-exit 파일이 종료 코드(없으면 0)
 FAKE_GRADLEW = ('#!/bin/bash\n[ "$2" = spotlessApply ] && exit 0\necho "$PWD" >> "$GRADLE_LOG"\n'
                 'exit "$(cat gradle-exit 2>/dev/null || echo 0)"\n')
 
@@ -56,7 +56,10 @@ class HookTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def stop(self, session='s1'):
-        """Stop 훅 실행. 막으면 이유, 아니면 None과 이번에 Gradle을 실행한 체크아웃 목록 반환"""
+        """Stop 훅 실행
+
+        막으면 이유, 아니면 None과 이번에 Gradle을 실행한 체크아웃 목록 반환
+        """
         self.log.write_text('')
         result = self.run_hook('test-before-stop.sh', {'session_id': session})
         self.assertEqual(result.returncode, 0, result.stderr)
