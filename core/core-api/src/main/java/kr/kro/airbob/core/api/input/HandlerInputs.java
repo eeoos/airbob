@@ -92,13 +92,13 @@ final class HandlerInputs {
 				if (!segmentVariables.contains(name)) {
 					throw new IllegalStateException("Path variable " + name + " is not in " + pattern);
 				}
-				pathRules.put(name, pathRuleOf(parameter));
+				pathRules.put(name, toPathRule(parameter));
 			} else if (MultipartResolutionDelegate.isMultipartArgument(parameter)) {
 				multipart = true;
 			} else if (query != null) {
-				queryRules.put(nameOf(query.name(), query.value(), parameter), queryRuleOf(parameter));
+				queryRules.put(nameOf(query.name(), query.value(), parameter), toQueryRule(parameter));
 			} else if (cursor != null) {
-				queryRules.put(cursor.sizeParam(), integerRule(
+				queryRules.put(cursor.sizeParam(), createIntegerRule(
 					name -> ErrorField.ofNotIntegerBetween(name, MIN_PAGE_SIZE, cursor.maxSize())));
 				queryRules.put(cursor.cursorParam(), NAME_ONLY);
 			} else if (parameter.hasParameterAnnotation(ModelAttribute.class)
@@ -129,7 +129,7 @@ final class HandlerInputs {
 			if (rule == null) {
 				literalParameter |= raw.indexOf(';') >= 0;
 			} else if (raw.indexOf(';') >= 0) {
-				violations.add(Violation.unreadable(ErrorField.ofPathParameter(variable)));
+				violations.add(new Violation(ErrorType.INVALID_TYPE_VALUE, ErrorField.ofPathParameter(variable)));
 			} else {
 				rule.check(variable, decodePathSegment(raw)).ifPresent(violations::add);
 			}
@@ -159,9 +159,9 @@ final class HandlerInputs {
 		parameters.forEach((name, values) -> {
 			ValueRule rule = queryRules.get(name);
 			if (rule == null) {
-				violations.add(Violation.invalid(ErrorField.ofUnknownParameter(name)));
+				violations.add(new Violation(ErrorType.INVALID_INPUT_VALUE, ErrorField.ofUnknownParameter(name)));
 			} else if (rule != NAME_ONLY && values.size() > 1) {
-				violations.add(Violation.unreadable(ErrorField.ofRepeatedParameter(name)));
+				violations.add(new Violation(ErrorType.INVALID_TYPE_VALUE, ErrorField.ofRepeatedParameter(name)));
 			} else {
 				rule.check(name, values.getFirst()).ifPresent(violations::add);
 			}
@@ -207,10 +207,10 @@ final class HandlerInputs {
 			.collect(Collectors.toCollection(ArrayList::new));
 	}
 
-	private static ValueRule pathRuleOf(MethodParameter parameter) {
+	private static ValueRule toPathRule(MethodParameter parameter) {
 		Class<?> type = parameter.getParameterType();
 		if (type == Long.class || type == long.class) {
-			return identifierRule();
+			return createIdentifierRule();
 		}
 		if (type == UUID.class) {
 			return new ValueRule(RequestValueFormat::isUuid, name -> ErrorField.ofTypeMismatch(name, UUID.class),
@@ -229,13 +229,13 @@ final class HandlerInputs {
 			+ parameter.getParameterName() + ", declare Long, UUID, or String with @PathFormat");
 	}
 
-	private static ValueRule queryRuleOf(MethodParameter parameter) {
+	private static ValueRule toQueryRule(MethodParameter parameter) {
 		Class<?> type = parameter.getParameterType();
 		if (type == Long.class || type == long.class) {
-			return identifierRule();
+			return createIdentifierRule();
 		}
 		if (type == Integer.class || type == int.class) {
-			return integerRule(name -> ErrorField.ofTypeMismatch(name, Integer.class));
+			return createIntegerRule(name -> ErrorField.ofTypeMismatch(name, Integer.class));
 		}
 		if (type.isEnum()) {
 			Set<String> names = Arrays.stream(type.getEnumConstants())
@@ -248,12 +248,12 @@ final class HandlerInputs {
 	}
 
 	// 경로·쿼리의 Long은 ID: 64비트 10진 정수, 0 이하는 규칙 위반
-	private static ValueRule identifierRule() {
+	private static ValueRule createIdentifierRule() {
 		return new ValueRule(value -> RequestValueFormat.parseLong(value).isPresent(),
 			name -> ErrorField.ofTypeMismatch(name, Long.class), true);
 	}
 
-	private static ValueRule integerRule(Function<String, ErrorField> formatError) {
+	private static ValueRule createIntegerRule(Function<String, ErrorField> formatError) {
 		return new ValueRule(value -> RequestValueFormat.parseInt(value).isPresent(), formatError, false);
 	}
 
@@ -303,24 +303,17 @@ final class HandlerInputs {
 
 		Optional<Violation> check(String name, String value) {
 			if (value == null || !format.test(value)) {
-				return Optional.of(Violation.unreadable(formatError.apply(name)));
+				return Optional.of(new Violation(ErrorType.INVALID_TYPE_VALUE, formatError.apply(name)));
 			}
 			if (identifier && RequestValueFormat.parseLong(value).getAsLong() <= 0) {
-				return Optional.of(Violation.invalid(ErrorField.ofNotPositive(name)));
+				return Optional.of(new Violation(ErrorType.INVALID_INPUT_VALUE, ErrorField.ofNotPositive(name)));
 			}
 			return Optional.empty();
 		}
 	}
 
+	// 형식 오류(C004)나 규칙 위반(C001) 하나
 	private record Violation(ErrorType errorType, ErrorField field) {
-
-		static Violation unreadable(ErrorField field) {
-			return new Violation(ErrorType.INVALID_TYPE_VALUE, field);
-		}
-
-		static Violation invalid(ErrorField field) {
-			return new Violation(ErrorType.INVALID_INPUT_VALUE, field);
-		}
 
 		boolean isUnreadable() {
 			return errorType == ErrorType.INVALID_TYPE_VALUE;

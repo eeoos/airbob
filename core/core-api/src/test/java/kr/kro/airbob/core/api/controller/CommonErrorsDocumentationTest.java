@@ -346,7 +346,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			if (query != null && !MultipartResolutionDelegate.isMultipartArgument(parameter)) {
 				String name = !query.name().isEmpty() ? query.name()
 					: !query.value().isEmpty() ? query.value() : parameter.getParameterName();
-				queries.put(name, QueryKind.of(parameter.getParameterType()));
+				queries.put(name, QueryKind.from(parameter.getParameterType()));
 			} else if (cursor != null) {
 				queries.put(cursor.sizeParam(), QueryKind.INTEGER);
 			}
@@ -539,7 +539,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 				parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 				String name = !variable.name().isEmpty() ? variable.name()
 					: !variable.value().isEmpty() ? variable.value() : parameter.getParameterName();
-				variables.put(name, PathKind.of(parameter));
+				variables.put(name, PathKind.from(parameter));
 			}
 		}
 		return variables;
@@ -593,7 +593,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			this.situation = situation;
 		}
 
-		static PathKind of(MethodParameter parameter) {
+		static PathKind from(MethodParameter parameter) {
 			Class<?> type = parameter.getParameterType();
 			if (type == Long.class || type == long.class) {
 				return ID;
@@ -623,7 +623,7 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			this.malformed = malformed;
 		}
 
-		static QueryKind of(Class<?> type) {
+		static QueryKind from(Class<?> type) {
 			if (type == Long.class || type == long.class) {
 				return ID;
 			}
