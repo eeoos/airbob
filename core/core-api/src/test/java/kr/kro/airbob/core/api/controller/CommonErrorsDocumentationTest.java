@@ -192,11 +192,12 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			}
 			errors.add(toRow(ErrorType.INVALID_INPUT_VALUE,
 				"등록되지 않은 필드(member_id 같은 회원 ID 필드 포함), error.data의 field에 보낸 키 그대로"));
-			String wrongValue = Boolean.class.equals(property.getPrimaryType().getRawClass()) ? "\"true\"" : "true";
+			// 원소의 형이 어떤 필드든 읽지 못하는 값, 목록 필드는 객체 하나를 받지 않음
+			String wrongValue = property.getPrimaryType().isCollectionLikeType() ? "{}" : "[{}]";
 			expectBodyFieldError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"" + name + "\":" + wrongValue + "}"), ErrorType.INVALID_TYPE_VALUE, name);
 			errors.add(toRow(ErrorType.INVALID_TYPE_VALUE,
-				"값을 그 필드의 형으로 읽지 못함(JSON 형이 다름, 정수 자리의 소수·문자열, 자료형 범위를 넘는 정수, 표기가 다른 날짜·시각·UUID·enum, 문자열이 아닌 자리의 빈 문자열), error.data에 그 필드"));
+				"값을 그 필드의 형으로 읽지 못함(JSON 형이 다름, 정수 자리의 소수, 자료형 범위를 넘는 정수, 표기가 다른 날짜·시각·UUID·enum, 문자열이 아닌 자리의 빈 문자열), error.data에 그 필드"));
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
 				ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
 			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 ``text/plain``으로 보냄"));

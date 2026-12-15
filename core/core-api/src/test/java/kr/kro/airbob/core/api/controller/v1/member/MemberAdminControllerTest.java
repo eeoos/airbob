@@ -97,15 +97,15 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest
-		@ValueSource(strings = {"1", "0", "\"1\"", "\"UNKNOWN\"", "\"admin\"", "\" ADMIN \"", "\"\""})
-		@DisplayName("역할이 MEMBER·ADMIN과 글자 그대로 같은 문자열이 아니면 숫자를 선언 순서로 바꾸는 식으로 받지 않고 400(C004)과 role 항목으로 거절한다")
+		@ValueSource(strings = {"1", "0", "\"1\"", "\"UNKNOWN\"", "\"admin\"", "\"\""})
+		@DisplayName("역할이 MEMBER·ADMIN이 아니면 숫자를 선언 순서로 바꾸는 식으로 받지 않고 400(C004)과 role 항목으로 거절한다")
 		void rejectsUnreadableRole(String role) throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"role\":" + role + ",\"reason\":\"역할 변경\"}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("role")))
 				.andExpect(jsonPath("$.error.data[0].reason").value(is("다음 중 하나여야 합니다: MEMBER, ADMIN"))),
 				ErrorType.INVALID_TYPE_VALUE,
-				"역할이 MEMBER·ADMIN과 글자 그대로 같은 문자열이 아님(숫자·숫자 문자열·소문자·앞뒤 공백 포함), error.data에 role");
+				"역할이 MEMBER·ADMIN이 아님(숫자·숫자 문자열·소문자 포함), error.data에 role");
 
 			then(memberAdminService).shouldHaveNoInteractions();
 		}

@@ -13,12 +13,10 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.type.LogicalType;
 
 /**
  * JSON 요청 본문 읽기 전용 변환기
@@ -37,11 +35,13 @@ public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageC
 	}
 
 	/**
-	 * 공유 매퍼에 엄격 설정을 더한 읽기 매퍼의 변환기
-	 * 거절: 첫 값 뒤의 내용, 한 객체의 같은 키, 등록되지 않은 필드, 목록 자리의 값 하나
-	 * 거절: 정수 자리의 소수·지수·문자열·불리언, 문자열 자리의 숫자·불리언, 불리언 자리의 숫자·문자열
-	 * 거절: 문자열이 아닌 자리의 빈 문자열·공백 문자열(null로 바꾸지 않음)
-	 * 시각·날짜·시간·UUID·enum의 표기는 StrictJsonValueModule
+	 * 공유 매퍼에 엄격 설정을 더한 읽기 매퍼의 변환기, Jackson이 제공하는 설정만 사용
+	 * 막는 것은 받으면 값이 바뀌거나 조용히 빠지는 입력
+	 * 등록되지 않은 필드(cancelAmount가 버려져 전액 취소), 같은 키(뒤 값이 이김), 첫 값 뒤의 내용
+	 * 정수 자리의 소수·지수(5.9가 5), 문자열이 아닌 자리의 빈 문자열·공백 문자열(null이 되어 생략과 같아짐)
+	 * enum 자리의 숫자(1이 ADMIN), 목록 자리의 값 하나(전체 교체)
+	 * 시각이 붙은 날짜(UTC 15시를 보내면 한국 날짜와 하루 차이), 날짜 자리의 숫자, 24:00(00:00으로 바뀜), defaultLeniency(false)
+	 * 같은 뜻으로 읽히는 표기(숫자 문자열, 문자열 자리의 숫자, enum·날짜의 앞뒤 공백 등)는 Jackson 기본값대로 받음
 	 * 표준 밖 문법(주석, 작은따옴표, 끝 쉼표, NaN, 앞자리 0)은 Jackson 기본값 그대로 거절
 	 * 중첩 깊이(500)·숫자 길이(1000자) 한도도 Jackson 기본값
 	 */
@@ -50,23 +50,10 @@ public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageC
 			.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
 			.disable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY, DeserializationFeature.ACCEPT_FLOAT_AS_INT)
 			.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-			.disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
 			.enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
 			.withCoercionConfigDefaults(config -> config.setAcceptBlankAsEmpty(false)
 				.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))
-			.withCoercionConfig(LogicalType.Textual, config -> config
-				.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
-				.setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
-				.setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
-			.withCoercionConfig(LogicalType.Integer, config -> config
-				.setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
-				.setCoercion(CoercionInputShape.String, CoercionAction.Fail)
-				.setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
-			.withCoercionConfig(LogicalType.Boolean, config -> config
-				.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
-				.setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
-				.setCoercion(CoercionInputShape.String, CoercionAction.Fail))
-			.addModule(new StrictJsonValueModule())
+			.defaultLeniency(false)
 			.build());
 	}
 

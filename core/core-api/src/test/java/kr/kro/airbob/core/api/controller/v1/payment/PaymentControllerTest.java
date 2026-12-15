@@ -92,12 +92,10 @@ class PaymentControllerTest extends ControllerDocsTest {
 			return Stream.of(
 				Arguments.of("소수 금액", CONFIRM_BODY.replace("190000", "190000.9"), "amount"),
 				Arguments.of("지수 금액", CONFIRM_BODY.replace("190000", "1.9e5"), "amount"),
-				Arguments.of("문자열 금액", CONFIRM_BODY.replace("190000", "\"190000\""), "amount"),
 				Arguments.of("32비트 정수를 넘는 금액", CONFIRM_BODY.replace("190000", "2147483648"), "amount"),
-				Arguments.of("숫자 결제 키", CONFIRM_BODY.replace("\"" + PAYMENT_KEY + "\"", "12345"), "payment_key"),
+				Arguments.of("배열 결제 키", CONFIRM_BODY.replace("\"" + PAYMENT_KEY + "\"", "[\"" + PAYMENT_KEY + "\"]"),
+					"payment_key"),
 				Arguments.of("UUID가 아닌 시도 ID", CONFIRM_BODY.replace(PAYMENT_ATTEMPT_ID, "invalid"),
-					"payment_attempt_id"),
-				Arguments.of("Base64 시도 ID", CONFIRM_BODY.replace(PAYMENT_ATTEMPT_ID, "Ej5FZ+ibEtOkVkJmFBdAAA=="),
 					"payment_attempt_id"),
 				Arguments.of("UUID가 아닌 주문 ID", CONFIRM_BODY.replace(ORDER_ID, "not-a-uuid"), "order_id"),
 				Arguments.of("짧은 표기의 주문 ID", CONFIRM_BODY.replace(ORDER_ID, "1-1-1-1-1"), "order_id"),
@@ -142,7 +140,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 						fieldWithPath("order_id").description(
 							"결제 시도 발급 응답의 order_id(예약 UID). 8-4-4-4-12 꼴의 UUID 문자열(대소문자 무관), 아니면 400(C004), 그 UUID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약이면 404(R001)"),
 						fieldWithPath("amount").description(
-							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647의 JSON 정수(소수·지수·문자열은 400(C004)), 예약과 다르면 400(C001)"),
+							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647의 정수(소수·지수는 400(C004)), 예약과 다르면 400(C001)"),
 						fieldWithPath("payment_attempt_id")
 							.description("결제 시도 발급 응답의 payment_attempt_id. 8-4-4-4-12 꼴의 UUID 문자열(대소문자 무관)")),
 					successResponse(
@@ -185,7 +183,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
 				ErrorType.INVALID_TYPE_VALUE,
-				"금액이 32비트를 넘거나 JSON 정수가 아님(소수·지수·문자열), 결제 키가 문자열이 아님, 주문 ID·시도 ID가 8-4-4-4-12 꼴 UUID가 아님, error.data에 그 필드");
+				"금액이 32비트를 넘거나 정수가 아님(소수·지수), 결제 키가 문자열이 아님, 주문 ID·시도 ID가 8-4-4-4-12 꼴 UUID가 아님, error.data에 그 필드");
 
 			then(paymentOperationCommandService).shouldHaveNoInteractions();
 		}

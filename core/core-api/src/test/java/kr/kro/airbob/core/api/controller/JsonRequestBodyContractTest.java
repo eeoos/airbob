@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import kr.kro.airbob.core.domain.member.MemberService;
+import kr.kro.airbob.core.domain.review.ReviewService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
@@ -73,6 +74,9 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 
 	@Autowired
 	private WishlistService wishlistService;
+
+	@Autowired
+	private ReviewService reviewService;
 
 	@Autowired
 	private ApplicationContext context;
@@ -130,8 +134,6 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 			Arguments.of("정수 자리의 소수점 0", HttpMethod.POST, REVIEWS, "{\"rating\":5.0,\"content\":\"a\"}", "rating"),
 			Arguments.of("정수 자리의 지수", HttpMethod.POST, CONFIRM, "{" + VALID_CONFIRM.replace("10000", "1e4")
 				+ ",\"payment_attempt_id\":\"" + RESERVATION_UID + "\"}", "amount"),
-			Arguments.of("정수 자리의 숫자 문자열", HttpMethod.POST, REVIEWS, "{\"rating\":\"4\",\"content\":\"a\"}",
-				"rating"),
 			Arguments.of("정수 자리의 불리언", HttpMethod.PATCH, QUANTITY, "{\"total_quantity\":true}", "total_quantity"),
 			Arguments.of("32비트를 넘는 정수", HttpMethod.POST, CODES,
 				"{\"code\":\"X1\",\"name\":\"x\",\"sort_order\":2147483648}", "sort_order"),
@@ -142,21 +144,14 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 			Arguments.of("소수 기대 버전", HttpMethod.POST, RECONCILIATION, "{\"expected_version\":7.9}",
 				"expected_version"),
 			// 문자열·불리언
-			Arguments.of("문자열 자리의 숫자", HttpMethod.POST, CONFIRM, "{\"payment_key\":12345,\"order_id\":\""
-				+ RESERVATION_UID + "\",\"amount\":1,\"payment_attempt_id\":\"" + RESERVATION_UID + "\"}",
-				"payment_key"),
-			Arguments.of("문자열 자리의 불리언", HttpMethod.POST, SIGNUP,
-				"{\"nickname\":true,\"email\":\"a@example.invalid\",\"password\":\"password1\"}", "nickname"),
-			Arguments.of("불리언 자리의 문자열", HttpMethod.POST, GROUPS,
-				"{\"group_code\":\"X\",\"group_name\":\"x\",\"is_active\":\"false\"}", "is_active"),
-			Arguments.of("불리언 자리의 숫자", HttpMethod.POST, GROUPS,
-				"{\"group_code\":\"X\",\"group_name\":\"x\",\"is_active\":1}", "is_active"),
+			Arguments.of("문자열 자리의 배열", HttpMethod.POST, WISHLISTS, "{\"name\":[\"여행\"]}", "name"),
+			Arguments.of("불리언 자리의 다른 문자열", HttpMethod.POST, GROUPS,
+				"{\"group_code\":\"X\",\"group_name\":\"x\",\"is_active\":\"no\"}", "is_active"),
 			// enum
 			Arguments.of("역할 자리의 숫자", HttpMethod.PATCH, ROLE, "{\"role\":1,\"reason\":\"x\"}", "role"),
 			Arguments.of("역할 자리의 숫자 문자열", HttpMethod.PATCH, ROLE, "{\"role\":\"1\",\"reason\":\"x\"}", "role"),
 			Arguments.of("허용값 밖 역할", HttpMethod.PATCH, ROLE, "{\"role\":\"OWNER\",\"reason\":\"x\"}", "role"),
 			Arguments.of("소문자 역할", HttpMethod.PATCH, ROLE, "{\"role\":\"admin\",\"reason\":\"x\"}", "role"),
-			Arguments.of("앞뒤 공백 역할", HttpMethod.PATCH, ROLE, "{\"role\":\" ADMIN \",\"reason\":\"x\"}", "role"),
 			Arguments.of("할인 종류 자리의 숫자", HttpMethod.PATCH, COUPON, "{\"discount_type\":0}", "discount_type"),
 			Arguments.of("사유 코드 자리의 숫자", HttpMethod.POST, MARK_NOT_PAID,
 				"{\"expected_version\":7,\"reason_code\":0,\"evidence_reference\":\"incident/ABC-123\"}",
@@ -165,11 +160,6 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 				"{\"expected_version\":7,\"reason_code\":\"OTHER\",\"evidence_reference\":\"incident/ABC-123\"}",
 				"reason_code"),
 			// 시각
-			Arguments.of("시각 자리의 epoch 초", HttpMethod.POST, COUPONS,
-				"{" + VALID_CREATE_COUPON + ",\"issue_start_at\":1893456000}", "issue_start_at"),
-			Arguments.of("시각 자리의 1e300", HttpMethod.PATCH, COUPON, "{\"usable_from\":1e300}", "usable_from"),
-			Arguments.of("시각 자리의 숫자 문자열", HttpMethod.PATCH, COUPON, "{\"usable_from\":\"1893456000\"}",
-				"usable_from"),
 			Arguments.of("오프셋 없는 시각", HttpMethod.PATCH, COUPON, "{\"issue_end_at\":\"2027-01-01T00:00:00\"}",
 				"issue_end_at"),
 			Arguments.of("콜론 없는 오프셋", HttpMethod.PATCH, COUPON, "{\"issue_end_at\":\"2027-01-01T00:00:00+0900\"}",
@@ -182,8 +172,6 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 				"issue_end_at"),
 			Arguments.of("T 대신 공백", HttpMethod.PATCH, COUPON, "{\"issue_end_at\":\"2027-01-01 00:00:00Z\"}",
 				"issue_end_at"),
-			Arguments.of("소문자 t·z", HttpMethod.PATCH, COUPON, "{\"issue_end_at\":\"2027-01-01t00:00:00z\"}",
-				"issue_end_at"),
 			Arguments.of("초 없는 시각", HttpMethod.PATCH, COUPON, "{\"issue_end_at\":\"2027-01-01T00:00Z\"}",
 				"issue_end_at"),
 			Arguments.of("10자리 소수 초", HttpMethod.PATCH, COUPON,
@@ -191,8 +179,6 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 			// 날짜
 			Arguments.of("날짜 자리의 숫자", HttpMethod.POST, QUOTES, "{" + VALID_QUOTE + ",\"check_in_date\":20270110}",
 				"check_in_date"),
-			Arguments.of("날짜 자리의 배열", HttpMethod.POST, QUOTES,
-				"{" + VALID_QUOTE + ",\"check_in_date\":[2027,1,10]}", "check_in_date"),
 			Arguments.of("시각이 붙은 날짜", HttpMethod.POST, QUOTES,
 				"{" + VALID_QUOTE + ",\"check_in_date\":\"2027-01-10T10:00:00\"}", "check_in_date"),
 			Arguments.of("자릿수가 다른 날짜", HttpMethod.POST, QUOTES,
@@ -206,8 +192,6 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 				"check_in_time"),
 			Arguments.of("오프셋이 붙은 시간", HttpMethod.PATCH, ACCOMMODATION, "{\"check_in_time\":\"15:00+09:00\"}",
 				"check_in_time"),
-			Arguments.of("시간 자리의 배열", HttpMethod.PATCH, ACCOMMODATION, "{\"check_in_time\":[15,0]}",
-				"check_in_time"),
 			Arguments.of("시간 자리의 숫자", HttpMethod.PATCH, ACCOMMODATION, "{\"check_out_time\":1100}",
 				"check_out_time"),
 			// UUID
@@ -216,8 +200,6 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 				"{\"quote_uid\":\"00000000000000000000000000000001\"}", "quote_uid"),
 			Arguments.of("중괄호 UUID", HttpMethod.POST, CHECKOUT,
 				"{\"quote_uid\":\"{00000000-0000-0000-0000-000000000001}\"}", "quote_uid"),
-			Arguments.of("Base64 UUID", HttpMethod.POST, CHECKOUT, "{\"quote_uid\":\"Ej5FZ+ibEtOkVkJmFBdAAA==\"}",
-				"quote_uid"),
 			// 문자열이 아닌 자리의 빈 문자열
 			Arguments.of("금액 자리의 빈 문자열", HttpMethod.POST, CANCEL,
 				"{\"cancel_reason\":\"일정 변경\",\"cancel_amount\":\"\"}", "cancel_amount"),
@@ -277,6 +259,20 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 			.andExpect(jsonPath("$.error.data[0].field").value(is(field)));
 
 		expectNoServiceCall();
+	}
+
+	@Test
+	@DisplayName("정수 자리의 숫자 문자열과 문자열 자리의 숫자처럼 같은 뜻으로 읽히는 값은 그 형으로 바꿔 서비스에 넘긴다")
+	void readsOtherFormsOfTheSameValue() throws Exception {
+		given(wishlistService.createWishlist("2027", MEMBER_ID)).willReturn(1L);
+		given(reviewService.createReview(1L, 4, "본문", MEMBER_ID)).willReturn(1L);
+
+		mockMvc.perform(request(HttpMethod.POST, WISHLISTS).content("{\"name\":2027}")).andExpect(status().isCreated());
+		mockMvc.perform(request(HttpMethod.POST, REVIEWS).content("{\"rating\":\"4\",\"content\":\"본문\"}"))
+			.andExpect(status().isCreated());
+
+		then(wishlistService).should().createWishlist("2027", MEMBER_ID);
+		then(reviewService).should().createReview(1L, 4, "본문", MEMBER_ID);
 	}
 
 	@ParameterizedTest(name = "{0}")

@@ -203,14 +203,14 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"7.9", "7.0", "7e0", "\"7\"", "\"\"", "9223372036854775808"})
-		@DisplayName("기대 버전이 64비트 JSON 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 expected_version 항목으로 거절한다")
+		@ValueSource(strings = {"7.9", "7.0", "7e0", "\"\"", "9223372036854775808"})
+		@DisplayName("기대 버전이 64비트 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 expected_version 항목으로 거절한다")
 		void rejectsNonIntegerVersion(String version) throws Exception {
 			documentError(mockMvc.perform(post(RECONCILIATION, OPERATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"expected_version\":" + version + "}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("expected_version"))),
 				ErrorType.INVALID_TYPE_VALUE,
-				"expected_version이 64비트를 넘거나 JSON 정수가 아님(소수·지수·문자열), error.data에 expected_version");
+				"expected_version이 64비트를 넘거나 정수가 아님(소수·지수·빈 문자열), error.data에 expected_version");
 
 			then(commandService).shouldHaveNoInteractions();
 		}
@@ -327,12 +327,12 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("unreadableMarks")
-		@DisplayName("사유가 정의된 이름과 글자 그대로 같지 않거나 버전이 JSON 정수가 아니면 선언 순서 등으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		@DisplayName("사유가 정의된 이름이 아니거나 버전이 정수가 아니면 선언 순서 등으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
 		void rejectsUnreadableValue(String label, String body, String field) throws Exception {
 			documentError(mockMvc.perform(post(MARK_NOT_PAID, OPERATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(jsonPath("$.error.data[0].field").value(is(field))), ErrorType.INVALID_TYPE_VALUE,
-				"사유가 정의된 이름과 글자 그대로 같지 않음(숫자·소문자 포함), 버전이 JSON 정수가 아님, error.data에 그 필드");
+				"사유가 정의된 이름이 아님(숫자·소문자 포함), 버전이 정수가 아님(소수 포함), error.data에 그 필드");
 
 			then(commandService).shouldHaveNoInteractions();
 		}

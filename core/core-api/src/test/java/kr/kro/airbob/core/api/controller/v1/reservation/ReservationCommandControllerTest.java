@@ -159,11 +159,9 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				Arguments.of("자릿수가 다른 날짜", base.replace("2027-01-10", "2027-1-5"), "check_in_date"),
 				Arguments.of("시각이 붙은 날짜", base.replace("2027-01-10", "2027-01-10T10:00:00"), "check_in_date"),
 				Arguments.of("숫자 날짜", base.replace("\"2027-01-12\"", "20270112"), "check_out_date"),
-				Arguments.of("배열 날짜", base.replace("\"2027-01-12\"", "[2027,1,12]"), "check_out_date"),
 				Arguments.of("숫자가 아닌 숙소 ID", base.replace("101", "\"abc\""), "accommodation_id"),
 				Arguments.of("소수 숙소 ID", base.replace("101", "101.9"), "accommodation_id"),
-				Arguments.of("소수 인원", base.replace("\"guest_count\":2", "\"guest_count\":2.9"), "guest_count"),
-				Arguments.of("문자열 인원", base.replace("\"guest_count\":2", "\"guest_count\":\"2\""), "guest_count"));
+				Arguments.of("소수 인원", base.replace("\"guest_count\":2", "\"guest_count\":2.9"), "guest_count"));
 		}
 
 		static Stream<Arguments> serviceErrors() {
@@ -248,7 +246,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(QUOTES).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
 				ErrorType.INVALID_TYPE_VALUE,
-				"날짜가 YYYY-MM-DD 문자열의 실제 날짜가 아님(숫자·배열·시각이 붙은 값 포함), 숙소 ID·인원·쿠폰 ID가 JSON 정수가 아님(소수·문자열), error.data에 그 필드");
+				"날짜가 YYYY-MM-DD 문자열의 실제 날짜가 아님(숫자·시각이 붙은 값 포함), 숙소 ID·인원·쿠폰 ID가 정수가 아님(소수 포함), error.data에 그 필드");
 
 			then(reservationQuoteService).shouldHaveNoInteractions();
 		}
@@ -470,14 +468,13 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"not-a-uuid", "1-1-1-1-1", "00000000000000000000000000000001",
-			"Ej5FZ+ibEtOkVkJmFBdAAA==", ""})
+		@ValueSource(strings = {"not-a-uuid", "1-1-1-1-1", "00000000000000000000000000000001", ""})
 		@DisplayName("견적 UID가 8-4-4-4-12 꼴 UUID가 아니면 다른 UUID로 바꿔 찾지 않고 서비스 호출 없이 400(C004)과 quote_uid 항목으로 거절한다")
 		void rejectsUnreadableQuoteUid(String quoteUid) throws Exception {
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"quote_uid\":\"" + quoteUid + "\"}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("quote_uid"))), ErrorType.INVALID_TYPE_VALUE,
-				"견적 UID가 8-4-4-4-12 꼴 UUID 문자열이 아님(짧은 표기·하이픈 없음·Base64·빈 문자열), error.data에 quote_uid");
+				"견적 UID가 8-4-4-4-12 꼴 UUID 문자열이 아님(짧은 표기·하이픈 없음·빈 문자열), error.data에 quote_uid");
 
 			then(reservationCheckoutService).shouldHaveNoInteractions();
 		}
@@ -743,14 +740,14 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"190000.9", "190000.0", "1.9e5", "\"190000\"", "\"\"", "\"  \"", "9223372036854775808"})
-		@DisplayName("취소 금액이 64비트 JSON 정수가 아니면 소수점 아래를 버리거나 빈 문자열을 생략(전액 취소)으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 cancel_amount 항목으로 거절한다")
+		@ValueSource(strings = {"190000.9", "190000.0", "1.9e5", "\"\"", "\"  \"", "9223372036854775808"})
+		@DisplayName("취소 금액이 64비트 정수가 아니면 소수점 아래를 버리거나 빈 문자열을 생략(전액 취소)으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 cancel_amount 항목으로 거절한다")
 		void rejectsNonIntegerAmount(String amount) throws Exception {
 			documentError(mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"cancel_reason\":\"여행 일정 변경\",\"cancel_amount\":" + amount + "}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("cancel_amount"))), ErrorType.INVALID_TYPE_VALUE,
-				"취소 금액이 64비트를 넘거나 JSON 정수가 아님(소수·지수·문자열·빈 문자열), error.data에 cancel_amount");
+				"취소 금액이 64비트를 넘거나 정수가 아님(소수·지수·빈 문자열), error.data에 cancel_amount");
 
 			then(paymentCancellationCommandService).shouldHaveNoInteractions();
 		}
