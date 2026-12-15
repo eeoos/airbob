@@ -53,6 +53,22 @@ class RequestBodyJsonHttpMessageConverterTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"count", "active"})
+	@DisplayName("정수·불리언 자리의 문자열 \"null\"(앞뒤 공백 포함)은 생략(null)으로 바꾸지 않고 거절하고 JSON null은 그대로 읽는다")
+	void rejectsNullTextOutsideStrings(String field) {
+		assertRejected("{\"" + field + "\":\"null\"}");
+		assertRejected("{\"" + field + "\":\" null \"}");
+		assertThat(read("{\"" + field + "\":null}")).isEqualTo(read("{}"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"2", "-1", "1", "0"})
+	@DisplayName("불리언 자리의 숫자는 0이 아니면 모두 true로 읽지 않고 거절한다")
+	void rejectsNumbersForBooleans(String value) {
+		assertRejected("{\"active\":" + value + "}");
+	}
+
+	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = {"count", "active", "at", "date", "time", "id", "role", "names"})
 	@DisplayName("문자열이 아닌 자리의 빈 문자열과 공백 문자열은 생략(null)으로 바꾸지 않고 거절한다")
 	void rejectsBlankStringsOutsideStrings(String field) {

@@ -203,6 +203,8 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 			// 문자열이 아닌 자리의 빈 문자열
 			Arguments.of("금액 자리의 빈 문자열", HttpMethod.POST, CANCEL,
 				"{\"cancel_reason\":\"일정 변경\",\"cancel_amount\":\"\"}", "cancel_amount"),
+			Arguments.of("금액 자리의 문자열 null", HttpMethod.POST, CANCEL,
+				"{\"cancel_reason\":\"일정 변경\",\"cancel_amount\":\"null\"}", "cancel_amount"),
 			Arguments.of("평점 자리의 공백 문자열", HttpMethod.POST, REVIEWS, "{\"rating\":\"  \",\"content\":\"a\"}",
 				"rating"),
 			Arguments.of("버전 자리의 빈 문자열", HttpMethod.POST, RECONCILIATION, "{\"expected_version\":\"\"}",

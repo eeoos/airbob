@@ -13,10 +13,12 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.type.LogicalType;
 
 /**
  * JSON 요청 본문 읽기 전용 변환기
@@ -39,6 +41,8 @@ public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageC
 	 * 막는 것은 받으면 값이 바뀌거나 조용히 빠지는 입력
 	 * 등록되지 않은 필드(cancelAmount가 버려져 전액 취소), 같은 키(뒤 값이 이김), 첫 값 뒤의 내용
 	 * 정수 자리의 소수·지수(5.9가 5), 문자열이 아닌 자리의 빈 문자열·공백 문자열(null이 되어 생략과 같아짐)
+	 * 정수·불리언 자리의 문자열 "null"(null이 되어 생략과 같아짐), 불리언 자리의 숫자(0이 아니면 모두 true)
+	 * 스칼라 사이의 변환을 끄고 문자열을 정수·불리언으로 읽는 것만 다시 허용("4", "true")
 	 * enum 자리의 숫자(1이 ADMIN), 목록 자리의 값 하나(전체 교체)
 	 * 시각이 붙은 날짜(UTC 15시를 보내면 한국 날짜와 하루 차이), 날짜 자리의 숫자, 24:00(00:00으로 바뀜), defaultLeniency(false)
 	 * 같은 뜻으로 읽히는 표기(숫자 문자열, 문자열 자리의 숫자, enum·날짜의 앞뒤 공백 등)는 Jackson 기본값대로 받음
@@ -51,8 +55,13 @@ public class RequestBodyJsonHttpMessageConverter extends JacksonJsonHttpMessageC
 			.disable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY, DeserializationFeature.ACCEPT_FLOAT_AS_INT)
 			.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
 			.enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
+			.disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
 			.withCoercionConfigDefaults(config -> config.setAcceptBlankAsEmpty(false)
 				.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))
+			.withCoercionConfig(LogicalType.Integer, config -> config
+				.setCoercion(CoercionInputShape.String, CoercionAction.TryConvert))
+			.withCoercionConfig(LogicalType.Boolean, config -> config
+				.setCoercion(CoercionInputShape.String, CoercionAction.TryConvert))
 			.defaultLeniency(false)
 			.build());
 	}
