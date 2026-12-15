@@ -66,7 +66,7 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("memberId").description("역할을 바꿀 대상 회원 ID. 요청자는 세션으로 정함")),
 					requestFields(
-						fieldWithPath("role").description("바꿀 역할. `MEMBER`(일반 회원) 또는 `ADMIN`(관리자)와 글자 그대로 같은 문자열"),
+						fieldWithPath("role").description("바꿀 역할. `MEMBER`(일반 회원) 또는 `ADMIN`(관리자)"),
 						fieldWithPath("reason").description("변경 사유. 앞뒤 공백을 지운 뒤 1~255자, 같은 역할을 다시 요청할 때도 필수")),
 					successResponse(
 						fieldWithPath("member_id").description("역할 변경 대상 회원 ID"),

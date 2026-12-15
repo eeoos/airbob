@@ -312,7 +312,7 @@ class PaymentOperationAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("expected_version").description(
 							"수동 확인 목록의 version. 0 이상의 JSON 정수, 다르면 409(P006)이므로 목록을 다시 조회"),
 						fieldWithPath("reason_code").description(
-							"미결제를 확인한 증거의 분류. PROVIDER_PAYMENT_NOT_FOUND·PROVIDER_DASHBOARD_VERIFIED_NOT_PAID·SETTLEMENT_REPORT_VERIFIED_NOT_PAID 중 하나와 글자 그대로 같은 문자열. 숫자·소문자·그 밖의 이름은 400(C004)"),
+							"미결제를 확인한 증거의 분류. PROVIDER_PAYMENT_NOT_FOUND·PROVIDER_DASHBOARD_VERIFIED_NOT_PAID·SETTLEMENT_REPORT_VERIFIED_NOT_PAID 중 하나. 숫자·소문자·그 밖의 이름은 400(C004)"),
 						fieldWithPath("evidence_reference").description(
 							"내부 사건·조사 문서 참조. 영문자·숫자와 _ - / : . ,만, 공백 없이 1~256자. 결제 키·개인정보·결제사 응답은 넣지 않음")),
 					successResponse(

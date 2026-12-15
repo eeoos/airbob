@@ -138,7 +138,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 						fieldWithPath("payment_key").description(
 							"결제창에서 받은 결제 키. 최대 200자, 누락되거나 공백만 있으면 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함)"),
 						fieldWithPath("order_id").description(
-							"결제 시도 발급 응답의 order_id(예약 UID). 8-4-4-4-12 꼴의 UUID 문자열(대소문자 무관), 아니면 400(C004), 그 UUID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약이면 404(R001)"),
+							"결제 시도 발급 응답의 order_id(예약 UID). 8-4-4-4-12 꼴의 UUID 문자열(대소문자 무관), UUID로 읽지 못하면 400(C004), 그 UUID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약이면 404(R001)"),
 						fieldWithPath("amount").description(
 							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647의 정수(소수·지수는 400(C004)), 예약과 다르면 400(C001)"),
 						fieldWithPath("payment_attempt_id")
@@ -183,7 +183,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
 				ErrorType.INVALID_TYPE_VALUE,
-				"금액이 32비트를 넘거나 정수가 아님(소수·지수), 결제 키가 문자열이 아님, 주문 ID·시도 ID가 8-4-4-4-12 꼴 UUID가 아님, error.data에 그 필드");
+				"금액이 32비트를 넘거나 정수가 아님(소수·지수), 결제 키가 배열·객체임, 주문 ID·시도 ID를 UUID로 읽지 못함, error.data에 그 필드");
 
 			then(paymentOperationCommandService).shouldHaveNoInteractions();
 		}

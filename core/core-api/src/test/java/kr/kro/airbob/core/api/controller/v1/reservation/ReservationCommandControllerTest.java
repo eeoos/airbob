@@ -474,7 +474,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"quote_uid\":\"" + quoteUid + "\"}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("quote_uid"))), ErrorType.INVALID_TYPE_VALUE,
-				"견적 UID가 8-4-4-4-12 꼴 UUID 문자열이 아님(짧은 표기·하이픈 없음·빈 문자열), error.data에 quote_uid");
+				"견적 UID를 UUID로 읽지 못함(짧은 표기·하이픈 없음·빈 문자열), error.data에 quote_uid");
 
 			then(reservationCheckoutService).shouldHaveNoInteractions();
 		}
@@ -701,7 +701,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 							.description(
 								"취소 사유. 1~200자, 누락되거나 공백만 있으면 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함)"),
 						fieldWithPath("cancel_amount").optional().type(JsonFieldType.NUMBER).description(
-							"취소 금액. 생략·null이면 전액. 보내면 1 이상이고, 새 취소에서는 현재 결제 잔액 전액이어야 함(부분 취소 미지원). 진행 중·완료된 취소의 재요청에서는 기존 작업의 금액과 같아야 하고 다르면 409(P006), 생략하면 사유만 비교. 0원 예약은 생략·null. JSON 정수만 받고 소수·문자열·빈 문자열은 400(C004)")),
+							"취소 금액. 생략·null이면 전액. 보내면 1 이상이고, 새 취소에서는 현재 결제 잔액 전액이어야 함(부분 취소 미지원). 진행 중·완료된 취소의 재요청에서는 기존 작업의 금액과 같아야 하고 다르면 409(P006), 생략하면 사유만 비교. 0원 예약은 생략·null. 정수로 보내며 소수·빈 문자열은 400(C004)")),
 					responseHeaders(headerWithName("Location").optional()
 						.description("비동기 취소 작업의 상태 조회 URL. 0원 예약처럼 작업 없이 끝나면 없음")),
 					emptySuccessResponse()));

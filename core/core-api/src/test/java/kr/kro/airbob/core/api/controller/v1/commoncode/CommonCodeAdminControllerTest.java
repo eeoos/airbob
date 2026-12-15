@@ -480,7 +480,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(jsonPath("$.error.data[0].field").value(is(field))), ErrorType.INVALID_TYPE_VALUE,
-				"정렬 값이 32비트를 넘거나 정수가 아님(소수 포함), is_active가 true·false로 읽히지 않음, 코드가 문자열이 아님, error.data에 그 필드");
+				"정렬 값이 32비트를 넘거나 정수가 아님(소수 포함), is_active가 true·false로 읽히지 않음, 코드가 배열·객체임, error.data에 그 필드");
 
 			then(commonCodeAdminService).shouldHaveNoInteractions();
 		}
