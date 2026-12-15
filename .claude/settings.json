@@ -11,20 +11,6 @@
       "Edit(.codex/**)"
     ]
   },
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/compile-on-edit.sh\"",
-            "timeout": 180
-          }
-        ]
-      }
-    ]
-  },
   "sandbox": {
     "enabled": true,
     "filesystem": {

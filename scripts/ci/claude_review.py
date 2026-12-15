@@ -96,10 +96,10 @@ def criteria_text(repo, criteria, path):
 # 검사기 수정은 규칙 원문과 대조해 리뷰하고 다른 PR은 자기 규칙과 diff에 쓸 자리를 지키려는 목적
 # 이 목록은 컨벤션의 "규칙을 바꿀 때" 표와 함께 유지
 # 파일 단위로 맞춤: 루트 build.gradle은 검사 말고는 거의 바뀌지 않아 포함
-# gradle/libs.versions.toml(포매터 버전)과 .claude/settings.json(훅 등록)은 의존성·권한 변경 PR 대부분에 컨벤션이 실려 제외
+# gradle/libs.versions.toml(포매터 버전)은 의존성 변경 PR 대부분에 컨벤션이 실려 제외
 CONVENTION = 'docs/development/coding-convention.md'
 CONVENTION_PATHS = tuple(pr_report.glob_regex(glob) for glob in (
-    CONVENTION, '.claude/rules/java-conventions.md', 'build.gradle', 'config/formatter/**', '.claude/hooks/**',
+    CONVENTION, '.claude/rules/java-conventions.md', 'build.gradle', 'config/formatter/**',
     'core/core-api/src/test/java/kr/kro/airbob/architecture/**',
     'core/core-api/src/test/java/kr/kro/airbob/testsupport/SharedContainersCleanupExtensionTest.java',
     'scripts/ci/commit_messages.py', 'scripts/ci/test_commit_messages.py'))

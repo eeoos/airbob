@@ -5,7 +5,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 
 | 영역 | 기준 | 강제하는 장치 |
 |---|---|---|
-| 포매팅·import | 아래 [포매팅](#포매팅) | 편집 훅의 자동 정리, CI의 `spotlessCheck` |
+| 포매팅·import | 아래 [포매팅](#포매팅) | CI의 `spotlessCheck` |
 | 계층·의존 | [코드 구조](../architecture/code-structure.md) | ArchUnit(`core/core-api/src/test/java/kr/kro/airbob/architecture`) |
 | 코드 규칙 | 아래 [코드 규칙](#코드-규칙) | ArchUnit `CodingRulesTest`, 테스트의 단언 API 제한은 Spotless |
 | 이름 | 아래 [이름](#이름) | ArchUnit `NamingRulesTest`·`TestNamingRulesTest`, 테스트 메서드 이름은 Spotless, 나머지는 리뷰 |
@@ -69,7 +69,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 
 | 시점 | 장치 | 동작 |
 |---|---|---|
-| Claude Code가 Java 파일을 편집한 직후 | `.claude/hooks/compile-on-edit.sh` | 그 파일만 `spotlessApply`로 포매팅한 뒤 소스셋을 컴파일한다. 이 모드는 와일드카드 import 같은 lint를 검사하지 않는다 |
+| push 전 | `CLAUDE.md`의 규칙 | 에이전트가 `./gradlew spotlessApply`로 포매팅하고 `./gradlew build`를 통과시킨다 |
 | PR CI | `ci.yml`의 app 잡(`./gradlew build`) | `spotlessCheck`가 실패하면 필수 검사 `CI result`가 실패한다 |
 
 ### 사람이 편집할 때

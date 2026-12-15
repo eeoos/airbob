@@ -9,7 +9,8 @@ state. Write the README, `docs/`, and `scripts/README.md` in Korean.
 - Do not change the formatter XML or the `eclipse-formatter` version; upgrading the formatter follows
   `docs/development/coding-convention.md` (a formatting-only commit).
 - Do not narrow `./gradlew test`; CI runs it as the full test run.
-- Before pushing code changes, pass the full `./gradlew build`. No hook runs the tests for you.
+- Before pushing code changes, run `./gradlew spotlessApply` and pass the full `./gradlew build`. No hook formats,
+  compiles, or tests for you.
 
 ## Module and package structure
 
