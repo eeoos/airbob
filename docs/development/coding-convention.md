@@ -69,7 +69,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 
 | 시점 | 장치 | 동작 |
 |---|---|---|
-| push 전 | `CLAUDE.md`의 규칙 | 에이전트가 `./gradlew spotlessApply`로 포매팅하고 `./gradlew build`를 통과시킨다 |
+| push 전 | `CLAUDE.md`의 규칙 | 에이전트가 `./gradlew spotlessApply`로 포매팅한 결과를 커밋하고, 커밋하지 않은 변경이 없는 상태에서 `./gradlew build`를 통과시킨다 |
 | PR CI | `ci.yml`의 app 잡(`./gradlew build`). `scripts/ci/scope.py`가 고를 때만 돌고, `docs/`, `CLAUDE.md`, `.claude/rules/`만 바뀌면 돌지 않는다 | `spotlessCheck`가 실패하면 필수 검사 `CI result`가 실패한다 |
 
 ### 사람이 편집할 때
