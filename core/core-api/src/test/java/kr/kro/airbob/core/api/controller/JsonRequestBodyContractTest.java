@@ -363,6 +363,17 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 		expectNoServiceCall();
 	}
 
+	@Test
+	@DisplayName("서버가 모르는 charset 이름이면 본문이 비어도 Content-Type을 해석하지 못해 415(C011)이다")
+	void rejectsEmptyBodyWithUnknownCharset() throws Exception {
+		mockMvc.perform(request(HttpMethod.POST, WISHLISTS).contentType("application/json;charset=X-UNKNOWN"))
+			.andExpect(status().isUnsupportedMediaType())
+			.andExpect(jsonPath("$.error.code").value(is(ErrorType.UNSUPPORTED_MEDIA_TYPE.getCode().name())))
+			.andExpect(jsonPath("$.error.data").value(nullValue()));
+
+		expectNoServiceCall();
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {"application/json", "application/json;charset=UTF-8", "application/json;charset=utf-8",
 		"application/json;charset=UTF8"})
