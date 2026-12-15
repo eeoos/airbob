@@ -1,7 +1,6 @@
 package kr.kro.airbob.core.api.security;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Set;
 
@@ -49,8 +48,6 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 	// X-Source-System 헤더는 시스템 출처(BATCH·PAYMENT_OPERATION) 위조와 열 길이(30자) 초과 위험이 있어 미사용
 	// 출처를 보내는 클라이언트가 없어 허용 목록은 API 하나
 	private static final String SOURCE_SYSTEM = "API";
-	// 이력 client_ip 열 길이(VARCHAR(45))
-	private static final int MAX_CLIENT_IP_LENGTH = 45;
 
 	public SessionAuthFilter(SessionAuthenticationService sessionAuthenticationService, ObjectMapper objectMapper) {
 		this.sessionAuthenticationService = sessionAuthenticationService;
@@ -112,22 +109,9 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 
 	// 이력 기록용 클라이언트 IP
 	// nginx가 접속 주소로 덮어쓰는 X-Real-IP만 사용(X-Forwarded-For는 클라이언트가 첫 값을 정할 수 있어 미사용)
-	// IP 하나가 아니거나 이력 열 길이(45자)를 넘으면 접속 주소
+	// 운영에서 밖으로 열린 입구는 nginx뿐이라 값은 검사하지 않음, nginx 없이 실행하면 접속 주소
 	private static String resolveClientIp(HttpServletRequest request) {
 		String realIp = request.getHeader("X-Real-IP");
-		if (realIp != null && realIp.length() <= MAX_CLIENT_IP_LENGTH && isIpLiteral(realIp)) {
-			return realIp;
-		}
-		return request.getRemoteAddr();
-	}
-
-	// 이름 조회 없이 IPv4·IPv6 표기만 판정
-	private static boolean isIpLiteral(String value) {
-		try {
-			InetAddress.ofLiteral(value);
-			return true;
-		} catch (IllegalArgumentException e) {
-			return false;
-		}
+		return realIp != null ? realIp : request.getRemoteAddr();
 	}
 }

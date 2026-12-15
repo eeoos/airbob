@@ -61,30 +61,6 @@ class SessionAuthFilterRequestInfoTest {
 		assertThat(userInfo.get().clientIp()).isEqualTo("203.0.113.7");
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"", "not-an-ip", "198.51.100.1, 203.0.113.7", "2001:db8::1 ",
-		"2001:db8:0:0:0:0:0:1%very-long-interface-name-0"})
-	@DisplayName("X-Real-IP가 IP 하나가 아니거나 45자를 넘으면 접속 주소를 기록한다")
-	void fallsBackToRemoteAddressForInvalidRealIp(String realIp) throws Exception {
-		MockHttpServletRequest request = authenticated("PATCH", "/api/v1/accommodations/1");
-		request.addHeader("X-Real-IP", realIp);
-
-		filter.doFilter(request, new MockHttpServletResponse(), chain);
-
-		assertThat(userInfo.get().clientIp()).isEqualTo(REMOTE_ADDRESS);
-	}
-
-	@Test
-	@DisplayName("IPv6 주소의 X-Real-IP도 그대로 기록한다")
-	void acceptsIpv6RealIp() throws Exception {
-		MockHttpServletRequest request = authenticated("PATCH", "/api/v1/accommodations/1");
-		request.addHeader("X-Real-IP", "2001:db8::1");
-
-		filter.doFilter(request, new MockHttpServletResponse(), chain);
-
-		assertThat(userInfo.get().clientIp()).isEqualTo("2001:db8::1");
-	}
-
 	@Test
 	@DisplayName("X-Real-IP 없이 X-Forwarded-For가 쉼표뿐이어도 예외 없이 접속 주소를 기록한다")
 	void ignoresCommaOnlyForwardedFor() throws Exception {
