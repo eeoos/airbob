@@ -9,6 +9,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
@@ -280,7 +281,7 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("invalidUtf8Bodies")
-	@DisplayName("UTF-8로 해석되지 않는 본문은 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	@DisplayName("JSON 해석기가 읽지 못하는 바이트가 든 본문은 서비스 호출 없이 400(C001)이고 error.data는 null이다")
 	void rejectsInvalidUtf8(String label, byte[] body) throws Exception {
 		mockMvc.perform(request(HttpMethod.POST, WISHLISTS).content(body))
 			.andExpect(status().isBadRequest())
@@ -301,32 +302,8 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 		byte[] afterValue = new byte[object.length + 1];
 		System.arraycopy(object, 0, afterValue, 0, object.length);
 		afterValue[object.length] = (byte)0xFF;
-		return Stream.of(Arguments.of("문자열 안의 0xFF", inValue), Arguments.of("닫는 괄호 뒤의 0xFF", afterValue));
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("nonUtf8Signups")
-	@DisplayName("charset 없이 보낸 가입 본문의 바이트가 UTF-8이 아니면 서비스 호출 없이 400(C001)이고 error.data는 null이다")
-	void rejectsNonUtf8Signup(String label, byte[] body) throws Exception {
-		mockMvc.perform(request(HttpMethod.POST, SIGNUP).content(body))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
-			.andExpect(jsonPath("$.error.data").value(nullValue()));
-
-		expectNoServiceCall();
-	}
-
-	static Stream<Arguments> nonUtf8Signups() {
-		String signup = "{\"nickname\":\"%s\",\"email\":\"docs@example.invalid\",\"password\":\"example-password\"}";
-		byte[] utf16 = signup.formatted("여행자").getBytes(StandardCharsets.UTF_16BE);
-		byte[] withBom = new byte[utf16.length + 2];
-		withBom[0] = (byte)0xFE;
-		withBom[1] = (byte)0xFF;
-		System.arraycopy(utf16, 0, withBom, 2, utf16.length);
-		return Stream.of(
-			Arguments.of("BOM 있는 UTF-16", withBom),
-			Arguments.of("닉네임 안의 과잉 길이 C0 AF",
-				signup.formatted("a\u00C0\u00AFb").getBytes(StandardCharsets.ISO_8859_1)));
+		return Stream.of(Arguments.of("문자열 안의 0xFF", inValue), Arguments.of("닫는 괄호 뒤의 0xFF", afterValue),
+			Arguments.of("EUC-KR로 보낸 여행", "{\"name\":\"여행\"}".getBytes(Charset.forName("EUC-KR"))));
 	}
 
 	@ParameterizedTest(name = "{0}")

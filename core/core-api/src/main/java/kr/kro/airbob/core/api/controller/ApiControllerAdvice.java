@@ -69,7 +69,6 @@ public class ApiControllerAdvice {
 	// 문자열이 아닌 자리의 빈 문자열)은 C004와 그 필드의 JSON 경로
 	// 문법·구조 오류(깨진 JSON, 빈 본문, 최상위가 객체가 아님, 뒤에 붙은 내용, 같은 키, 깊이·숫자 길이 한도)는
 	// C001과 null인 error.data
-	// UTF-8이 아닌 본문은 변환기가 해석 전에 Jackson 원인 없이 거절, 같은 C001과 null
 	// 보낸 키와 거절 값은 사용자 입력이라 로그에서 제외, 로그는 등록된 이름의 경로와 예외 종류만
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	protected ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {

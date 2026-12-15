@@ -160,14 +160,14 @@ class OciDeploymentContractTest {
 	}
 
 	@Test
-	@DisplayName("nginx는 이미지 업로드 두 경로만 본문을 21m까지, 나머지는 2m까지 받고 X-Real-IP를 접속 주소로 덮어쓴다")
+	@DisplayName("nginx는 이미지 업로드 두 경로만 본문을 21m까지, 나머지는 1m까지 받고 X-Real-IP를 접속 주소로 덮어쓴다")
 	void limitsRequestBodiesByPathAndOverwritesRealIp() throws IOException {
 		String site = read("docker/nginx/conf.d/default.conf");
 		String apiLocation = site.substring(site.indexOf("    location / {", site.indexOf("listen 443 ssl;")));
 
 		assertThat(apiLocation)
 			.contains("proxy_set_header X-Real-IP $remote_addr;")
-			.containsPattern("(?m)^        client_max_body_size 2m;$")
+			.containsPattern("(?m)^        client_max_body_size 1m;$")
 			.containsPattern("location ~ \\^/api/v1/\\(accommodations\\|reviews\\)/\\[\\^/\\]\\+/images\\$ \\{\\s+"
 				+ "client_max_body_size 21m;\\s+proxy_pass http://app;\\s");
 		assertThat(read("docker/nginx/nginx.conf")).doesNotContain("client_max_body_size");

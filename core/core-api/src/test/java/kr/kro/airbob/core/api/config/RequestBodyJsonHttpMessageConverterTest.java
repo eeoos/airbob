@@ -3,31 +3,22 @@ package kr.kro.airbob.core.api.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.mock.http.MockHttpInputMessage;
 
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -38,7 +29,7 @@ import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * JSON 요청 본문 읽기 매퍼의 값 표기와 본문 크기 한도
+ * JSON 요청 본문 읽기 매퍼의 값 표기
  * 받는 표기와 거절하는 표기의 경계 사례, 거절은 형 불일치 예외(응답 400 C004)
  */
 @DisplayName("JSON 요청 본문 읽기 매퍼")
@@ -53,7 +44,6 @@ class RequestBodyJsonHttpMessageConverterTest {
 	private static final RequestBodyJsonHttpMessageConverter CONVERTER = RequestBodyJsonHttpMessageConverter.from(
 		SHARED_MAPPER);
 	private static final JsonMapper MAPPER = CONVERTER.getMapper();
-	private static final int MAX = RequestBodyJsonHttpMessageConverter.MAX_BODY_BYTES;
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', value = {
@@ -176,100 +166,9 @@ class RequestBodyJsonHttpMessageConverterTest {
 			.isEqualTo(new Values(null, null, null, null, null, 5, null, null, List.of("WIFI")));
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("nonUtf8Bodies")
-	@DisplayName("UTF-8이 아닌 바이트가 든 본문(다른 인코딩, 과잉 길이·서로게이트·범위 밖·잘린 다중 바이트, 0x00)은 해석 전에 읽기 실패로 거절한다")
-	void rejectsBodiesThatAreNotUtf8(String label, byte[] body) {
-		assertThatThrownBy(() -> CONVERTER.read(ResolvableType.forClass(Values.class), message(body, -1), null))
-			.isInstanceOf(HttpMessageNotReadableException.class);
-	}
-
-	static Stream<Arguments> nonUtf8Bodies() {
-		String json = "{\"name\":\"a\"}";
-		return Stream.of(
-			Arguments.of("BOM 있는 UTF-16BE", concat(bytes(0xFE, 0xFF), json.getBytes(StandardCharsets.UTF_16BE))),
-			Arguments.of("BOM 없는 UTF-16LE", json.getBytes(StandardCharsets.UTF_16LE)),
-			Arguments.of("BOM 없는 UTF-32BE", json.getBytes(Charset.forName("UTF-32BE"))),
-			Arguments.of("문자열 안의 과잉 길이 C0 AF", inName(bytes(0xC0, 0xAF))),
-			Arguments.of("서로게이트 ED A0 80", inName(bytes(0xED, 0xA0, 0x80))),
-			Arguments.of("U+10FFFF 초과 F4 90 80 80", inName(bytes(0xF4, 0x90, 0x80, 0x80))),
-			Arguments.of("끝에서 잘린 다중 바이트", concat(json.getBytes(StandardCharsets.UTF_8), bytes(0xEA, 0xB0))),
-			Arguments.of("문자열 밖의 0x00", concat(json.getBytes(StandardCharsets.UTF_8), bytes(0x00))));
-	}
-
 	@Test
-	@DisplayName("한글·이모지가 든 UTF-8 본문은 그대로 읽는다")
-	void readsUtf8Text() throws IOException {
-		assertThat(CONVERTER.read(ResolvableType.forClass(Values.class),
-			message("{\"name\":\"한글😀\"}".getBytes(StandardCharsets.UTF_8), -1), null))
-			.isEqualTo(new Values(null, null, null, null, null, null, "한글😀", null, null));
-	}
-
-	@Test
-	@DisplayName("UTF-8 BOM(EF BB BF)으로 시작하는 본문은 유효한 UTF-8이라 BOM을 건너뛰고 읽는다")
-	void readsUtf8BodyStartingWithBom() throws IOException {
-		assertThat(CONVERTER.read(ResolvableType.forClass(Values.class),
-			message(concat(bytes(0xEF, 0xBB, 0xBF), "{\"name\":\"a\"}".getBytes(StandardCharsets.UTF_8)), -1), null))
-			.isEqualTo(new Values(null, null, null, null, null, null, "a", null, null));
-	}
-
-	private static byte[] bytes(int... values) {
-		byte[] bytes = new byte[values.length];
-		for (int index = 0; index < values.length; index++) {
-			bytes[index] = (byte)values[index];
-		}
-		return bytes;
-	}
-
-	private static byte[] concat(byte[] first, byte[] second) {
-		byte[] joined = Arrays.copyOf(first, first.length + second.length);
-		System.arraycopy(second, 0, joined, first.length, second.length);
-		return joined;
-	}
-
-	// {"name":"a<바이트>b"}
-	private static byte[] inName(byte[] invalid) {
-		return concat(concat("{\"name\":\"a".getBytes(StandardCharsets.UTF_8), invalid),
-			"b\"}".getBytes(StandardCharsets.UTF_8));
-	}
-
-	@Test
-	@DisplayName("본문은 1MiB(1,048,576바이트)까지 해석하고 Content-Length 없이 1바이트라도 넘으면 해석 전에 413(C012)으로 거절한다")
-	void readsBodiesUpToOneMebibyte() throws IOException {
-		assertThat(CONVERTER.read(ResolvableType.forClass(Values.class), message(padded(MAX), -1), null))
-			.isEqualTo(new Values(null, null, null, null, null, 1, null, null, null));
-
-		assertThatThrownBy(() -> CONVERTER.read(ResolvableType.forClass(Values.class), message(padded(MAX + 1), -1),
-			null))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REQUEST_BODY_TOO_LARGE));
-	}
-
-	@Test
-	@DisplayName("Content-Length가 1MiB를 넘으면 본문을 읽지 않고 413(C012)으로 거절한다")
-	void rejectsDeclaredOversizedBodiesWithoutReadingThem() {
-		HttpInputMessage unreadable = new HttpInputMessage() {
-			@Override
-			public InputStream getBody() {
-				throw new AssertionError("body must not be read");
-			}
-
-			@Override
-			public HttpHeaders getHeaders() {
-				HttpHeaders headers = new HttpHeaders();
-				headers.setContentLength(MAX + 1);
-				return headers;
-			}
-		};
-
-		assertThatThrownBy(() -> CONVERTER.read(ResolvableType.forClass(Values.class), unreadable, null))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REQUEST_BODY_TOO_LARGE));
-	}
-
-	@Test
-	@DisplayName("UTF-8이 아닌 charset을 선언하면 Content-Length가 1MiB를 넘어도 본문을 읽지 않고 415(C011)로 거절한다")
-	void rejectsNonUtf8CharsetBeforeSizeAndBody() {
+	@DisplayName("UTF-8이 아닌 charset을 선언하면 본문을 읽지 않고 415(C011)로 거절한다")
+	void rejectsNonUtf8CharsetBeforeReadingBody() {
 		HttpInputMessage unreadable = new HttpInputMessage() {
 			@Override
 			public InputStream getBody() {
@@ -280,7 +179,6 @@ class RequestBodyJsonHttpMessageConverterTest {
 			public HttpHeaders getHeaders() {
 				HttpHeaders headers = new HttpHeaders();
 				headers.setContentType(MediaType.parseMediaType("application/json;charset=ISO-8859-1"));
-				headers.setContentLength(MAX + 1);
 				return headers;
 			}
 		};
@@ -288,24 +186,6 @@ class RequestBodyJsonHttpMessageConverterTest {
 		assertThatThrownBy(() -> CONVERTER.read(ResolvableType.forClass(Values.class), unreadable, null))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNSUPPORTED_MEDIA_TYPE));
-	}
-
-	// {"count":1} 뒤를 공백으로 채워 정확히 size바이트로 맞춘 본문
-	private static byte[] padded(int size) {
-		byte[] body = new byte[size];
-		Arrays.fill(body, (byte)' ');
-		byte[] json = "{\"count\":1}".getBytes(StandardCharsets.US_ASCII);
-		System.arraycopy(json, 0, body, 0, json.length);
-		return body;
-	}
-
-	private static HttpInputMessage message(byte[] body, long contentLength) {
-		MockHttpInputMessage message = new MockHttpInputMessage(body);
-		message.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-		if (contentLength >= 0) {
-			message.getHeaders().setContentLength(contentLength);
-		}
-		return message;
 	}
 
 	private static Values read(String body) {
