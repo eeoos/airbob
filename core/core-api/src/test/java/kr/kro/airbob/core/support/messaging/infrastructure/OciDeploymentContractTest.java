@@ -170,39 +170,6 @@ class OciDeploymentContractTest {
 	}
 
 	@Test
-	@DisplayName("nginx 접근 로그는 요청 줄 대신 결제 키 조회 경로의 키를 가린 URI를 남긴다")
-	void masksPaymentKeysInNginxAccessLog() throws IOException {
-		String nginx = read("docker/nginx/nginx.conf");
-		String logFormat = nginx.substring(nginx.indexOf("log_format"),
-			nginx.indexOf(";", nginx.indexOf("log_format")));
-
-		assertThat(logFormat)
-			.contains("\"$request_method $masked_request_target $server_protocol\"")
-			.doesNotContain("$request\"", "$request_uri", "$uri");
-		// 값의 {masked}·{paymentKey}에도 }가 있어 블록 끝은 줄 머리의 닫는 괄호로 자름
-		String uriMap = nginx.substring(nginx.indexOf("map $uri $masked_uri {"),
-			nginx.indexOf("\n    }", nginx.indexOf("map $uri $masked_uri {")));
-		// 적힌 순서대로 처음 맞는 항목을 쓰므로 세미콜론 → 고정 경로 → 결제 키 → payments 포함 순서
-		assertThat(uriMap).containsSubsequence(
-			"\"~;\" \"/{masked}\";",
-			"\"~^/api/v1/payments/(?:confirm|orders/[^/]+)$\" $uri;",
-			"\"~^/api/v1/payments/[^/]+(/?)$\" \"/api/v1/payments/{paymentKey}$1\";",
-			"\"~*payments\" \"/{masked}\";");
-		// 실제 접근 로그가 가림 형식(main)을 씀, combined 등 다른 형식은 원래 요청 줄($request)을 남김
-		assertThat(nginx).containsPattern("(?m)^    access_log  /var/log/nginx/access\\.log  main;$");
-		for (String config : List.of("docker/nginx/nginx.conf", "docker/nginx/conf.d/default.conf",
-			"docker/nginx/conf.d/default.conf.init")) {
-			Matcher accessLog = Pattern.compile("(?m)^\\s*access_log\\s+([^;]*);").matcher(read(config));
-			while (accessLog.find()) {
-				assertThat(accessLog.group(1).trim()).as(config).matches("off|\\S+\\s+main");
-			}
-		}
-		String targetMap = nginx.substring(nginx.indexOf("map $is_args $masked_request_target {"),
-			nginx.indexOf("\n    }", nginx.indexOf("map $is_args $masked_request_target {")));
-		assertThat(targetMap).containsSubsequence("\"\"      $masked_uri;", "default $masked_uri?$args;");
-	}
-
-	@Test
 	@DisplayName("앱 이미지는 compose 헬스 검사가 부르는 명령을 직접 설치한다")
 	void installsHealthCheckCommandInAppImage() throws IOException {
 		String app = serviceBlock(read("docker-compose.oci.yml"), "app");

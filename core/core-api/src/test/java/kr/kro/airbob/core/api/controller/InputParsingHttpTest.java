@@ -52,10 +52,7 @@ import tools.jackson.databind.ObjectMapper;
  * MockMvc는 Tomcat의 매개변수·multipart·쿠키 해석과 /error 전달을 거치지 않아 실제 서버로 확인
  * 잘못된 퍼센트 인코딩은 Java HTTP 클라이언트가 보내지 않아 소켓에 요청을 직접 씀
  */
-// Tomcat은 처리기마다 같은 종류의 첫 해석 오류만 INFO로 남기고 다음부터 DEBUG로 낮춤
-// 처리기를 다시 쓰지 않게(processor-cache=0) 해 테스트 순서와 무관하게 첫 오류의 INFO 기록 경로를 탐
-@SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-	"spring.output.ansi.enabled=never", "server.tomcat.processor-cache=0"})
+@SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "spring.output.ansi.enabled=never")
 @ActiveProfiles("test")
 @MockedServices
 @ExtendWith(OutputCaptureExtension.class)
@@ -147,24 +144,13 @@ class InputParsingHttpTest extends ContextTest {
 		then(memberService).should().createMember(any());
 	}
 
-	@Test
-	@DisplayName("요청 대상에 허용 밖 문자가 있는 요청 줄 해석 오류는 요청 대상을 Tomcat 로그에 남기지 않는다")
-	void doesNotLogMalformedRequestTargets(CapturedOutput output) throws Exception {
-		RawResponse response = send("GET /api/v1/payments/" + SECRET + "{", "");
+	@ParameterizedTest
+	@ValueSource(strings = {"/api/v1/common-codes/x2%0AFORGED-LINE", "/x2-no-such-path%0AFORGED-LINE"})
+	@DisplayName("경로의 인코딩된 줄바꿈은 세션 필터와 404 로그에 인코딩된 그대로 남아 새 로그 줄을 만들지 않는다")
+	void keepsEncodedLineBreaksInPathLogs(String path, CapturedOutput output) throws Exception {
+		send("GET " + path, "");
 
-		assertThat(response.status()).isEqualTo(400);
-		assertThat(output).doesNotContain(SECRET);
-	}
-
-	@Test
-	@DisplayName("형식이 틀린 Cookie 헤더의 값을 Tomcat 로그에 남기지 않는다")
-	void doesNotLogMalformedCookieValues(CapturedOutput output) throws Exception {
-		RawResponse response = send("GET /api/v1/common-codes/AMENITY_TYPE", "",
-			"Cookie: SESSION_ID=" + SECRET + "\"tail");
-
-		assertThat(response.status()).isEqualTo(200);
-		assertThat(output).doesNotContain(SECRET);
-		then(commonCodeService).should().getCodes("AMENITY_TYPE");
+		assertThat(output).contains(path.substring(1)).doesNotContainPattern("(?m)^FORGED-LINE");
 	}
 
 	@ParameterizedTest

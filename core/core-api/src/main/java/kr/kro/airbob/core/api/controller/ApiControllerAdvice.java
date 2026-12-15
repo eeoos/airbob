@@ -173,15 +173,15 @@ public class ApiControllerAdvice {
 
 	@ExceptionHandler(NoResourceFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoResourceFoundException(NoResourceFoundException e) {
-		// 경로에 결제 키 같은 값이 섞일 수 있어 경로는 남기지 않음, 같은 요청은 nginx 접근 로그에 가린 경로로 남음
-		log.info("No Resource Found");
+		// 퍼센트 인코딩된 그대로의 경로라 줄바꿈이 로그 줄을 만들지 않음
+		log.info("No Resource Found: {}", e.getResourcePath());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
 			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}
 
 	@ExceptionHandler(NoHandlerFoundException.class)
 	public ResponseEntity<ApiResponse<?>> handleNoHandlerFoundException(NoHandlerFoundException e) {
-		log.info("No Handler Found: method={}", e.getHttpMethod());
+		log.info("No Handler Found: method={}, path={}", e.getHttpMethod(), e.getRequestURL());
 		return new ResponseEntity<>(ApiResponse.error(ErrorType.RESOURCE_NOT_FOUND),
 			ErrorType.RESOURCE_NOT_FOUND.getStatus());
 	}

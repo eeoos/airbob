@@ -1,7 +1,5 @@
 package kr.kro.airbob.core.api.security;
 
-import static kr.kro.airbob.core.api.security.PaymentKeyLogMasking.maskRequestPath;
-
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.Arrays;
@@ -83,7 +81,7 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		// 인증 검사 로직
 		// 공개 경로도 아니고, 공개 GET 경로도 아닌데 memberId(인증)가 없으면 401
 		if (!isPublicPath && !isPublicGet && memberId == null) {
-			log.warn("[SessionAuthFilter] Authentication required (401): {} {}", method, maskRequestPath(request));
+			log.warn("[SessionAuthFilter] Authentication required (401): {} {}", method, path);
 			sendUnauthorizedError(response);
 			return;
 		}
@@ -91,10 +89,9 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 		try {
 			if (memberId != null) {
 				UserContext.set(new UserInfo(memberId, resolveClientIp(request), SOURCE_SYSTEM));
-				log.info("[SessionAuthFilter] Authenticated request (member {}): {} {}", memberId, method,
-					maskRequestPath(request));
+				log.info("[SessionAuthFilter] Authenticated request (member {}): {} {}", memberId, method, path);
 			} else {
-				log.info("[SessionAuthFilter] Public request: {} {}", method, maskRequestPath(request));
+				log.info("[SessionAuthFilter] Public request: {} {}", method, path);
 			}
 			filterChain.doFilter(request, response);
 		} finally {
