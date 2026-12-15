@@ -9,8 +9,6 @@ public record CouponCampaignCursorData(
 	@Override
 	public void validate() {
 		CursorPayload.super.validate();
-		if (lastIssueStartAt == null) {
-			throw new IllegalArgumentException("쿠폰 캠페인 커서 경계 값이 유효하지 않습니다.");
-		}
+		CursorPayload.validateBoundaryTime(lastIssueStartAt);
 	}
 }
