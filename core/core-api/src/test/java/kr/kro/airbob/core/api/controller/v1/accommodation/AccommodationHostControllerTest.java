@@ -173,7 +173,6 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> unreadableUpdates() {
 			return Stream.of(
 				Arguments.of("시간 형식이 아닌 체크인 시간", "{\"check_in_time\":\"3pm\"}", "check_in_time"),
-				Arguments.of("배열 체크인 시간", "{\"check_in_time\":[15,0]}", "check_in_time"),
 				Arguments.of("빈 체크아웃 시간", "{\"check_out_time\":\"\"}", "check_out_time"),
 				Arguments.of("숫자가 아닌 기본 요금", "{\"base_price\":\"abc\"}", "base_price"),
 				Arguments.of("소수 기본 요금", "{\"base_price\":100000.5}", "base_price"),
@@ -318,7 +317,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 					.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
 				ErrorType.INVALID_TYPE_VALUE,
-				"값을 그 형으로 읽지 못함(HH:mm·HH:mm:ss가 아닌 시간, JSON 정수가 아닌 요금·개수, 객체·목록 자리의 다른 값), error.data에 그 필드");
+				"값을 그 형으로 읽지 못함(HH:mm·HH:mm:ss가 아닌 시간, 정수가 아닌 요금·개수, 객체·목록 자리의 다른 값), error.data에 그 필드");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
 		}

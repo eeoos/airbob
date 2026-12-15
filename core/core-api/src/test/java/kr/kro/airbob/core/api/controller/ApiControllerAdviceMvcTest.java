@@ -420,8 +420,8 @@ class ApiControllerAdviceMvcTest {
 			Arguments.of("{\"amenity_infos\":[{\"count\":1},{\"count\":1.5}]}", "amenity_infos[1].count", integer),
 			Arguments.of("{\"amenity_infos\":[{\"count\":2147483648}]}", "amenity_infos[0].count", integer),
 			Arguments.of("{\"amenity_infos\":[{\"count\":\"\"}]}", "amenity_infos[0].count", integer),
-			Arguments.of("{\"address_info\":{\"postal_code\":12345}}", "address_info.postal_code", "문자열이어야 합니다."),
-			Arguments.of("{\"nick_name\":true}", "nick_name", "문자열이어야 합니다."));
+			Arguments.of("{\"address_info\":{\"postal_code\":[\"04524\"]}}", "address_info.postal_code", "문자열이어야 합니다."),
+			Arguments.of("{\"nick_name\":{}}", "nick_name", "문자열이어야 합니다."));
 	}
 
 	@Test

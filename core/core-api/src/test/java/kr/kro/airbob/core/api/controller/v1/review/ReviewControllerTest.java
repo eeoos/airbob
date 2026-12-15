@@ -135,7 +135,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 					requestFields(
 						fieldWithPath("rating")
 							.description(
-								"평점. 1~5의 JSON 정수. 소수(5.0 포함)·지수·숫자 문자열은 거절"),
+								"평점. 1~5의 정수. 소수(5.0 포함)·지수는 거절"),
 						fieldWithPath("content").description(contentDescription())),
 					successResponse(fieldWithPath("id").description("만든 리뷰 ID. 수정·삭제·이미지 API의 reviewId에 사용"))));
 		}
@@ -155,13 +155,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"5.9", "5.0", "5e0", "\"5\"", "\"5.9\"", "\"abc\"", "\"\"", "true"})
-		@DisplayName("평점이 JSON 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 rating 항목으로 거절한다")
+		@ValueSource(strings = {"5.9", "5.0", "5e0", "\"5.9\"", "\"abc\"", "\"\"", "true"})
+		@DisplayName("평점이 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 rating 항목으로 거절한다")
 		void rejectsNonIntegerRating(String rating) throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"rating\":" + rating + ",\"content\":\"본문\"}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("rating"))), ErrorType.INVALID_TYPE_VALUE,
-				"평점이 JSON 정수가 아님(소수·지수·문자열·빈 문자열), error.data에 rating");
+				"평점이 정수가 아님(소수·지수·빈 문자열), error.data에 rating");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -238,18 +238,18 @@ class ReviewControllerTest extends ControllerDocsTest {
 						fieldWithPath("content").description(contentDescription() + ". 평점만 바꿀 때도 기존 본문을 보냄"),
 						fieldWithPath("rating").optional().type(JsonFieldType.NUMBER)
 							.description(
-								"바꿀 평점. 1~5의 JSON 정수, 생략하거나 null이면 유지. 소수(5.0 포함)·지수·숫자 문자열은 거절")),
+								"바꿀 평점. 1~5의 정수, 생략하거나 null이면 유지. 소수(5.0 포함)·지수는 거절")),
 					successResponse(fieldWithPath("id").description("수정한 리뷰 ID"))));
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"5.9", "5.0", "5e0", "\"5\"", "\"5.9\"", "\"abc\"", "\"\"", "true"})
-		@DisplayName("평점이 JSON 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 rating 항목으로 거절한다")
+		@ValueSource(strings = {"5.9", "5.0", "5e0", "\"5.9\"", "\"abc\"", "\"\"", "true"})
+		@DisplayName("평점이 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 rating 항목으로 거절한다")
 		void rejectsNonIntegerRating(String rating) throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"content\":\"수정 본문\",\"rating\":" + rating + "}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("rating"))), ErrorType.INVALID_TYPE_VALUE,
-				"평점이 JSON 정수가 아님(소수·지수·문자열·빈 문자열), error.data에 rating");
+				"평점이 정수가 아님(소수·지수·빈 문자열), error.data에 rating");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}

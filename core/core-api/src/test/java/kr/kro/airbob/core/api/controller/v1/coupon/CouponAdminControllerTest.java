@@ -82,15 +82,13 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 			Arguments.of("오프셋 없는 시각", "{\"issue_end_at\":\"2027-01-01T00:30:00\"}", "issue_end_at"),
 			Arguments.of("날짜만 있는 시각", "{\"issue_end_at\":\"2027-01-01\"}", "issue_end_at"),
 			Arguments.of("콜론 없는 오프셋", "{\"issue_end_at\":\"2027-01-01T00:30:00+0900\"}", "issue_end_at"),
-			Arguments.of("epoch 초 시각", "{\"issue_start_at\":1893456000}", "issue_start_at"),
-			Arguments.of("1e300 시각", "{\"usable_from\":1e300}", "usable_from"),
 			Arguments.of("없는 할인 종류", "{\"discount_type\":\"UNKNOWN\"}", "discount_type"),
 			Arguments.of("숫자 할인 종류", "{\"discount_type\":0}", "discount_type"),
 			Arguments.of("소문자 할인 종류", "{\"discount_type\":\"percentage\"}", "discount_type"),
 			Arguments.of("32비트를 넘는 수량", "{\"total_quantity\":2147483648}", "total_quantity"),
 			Arguments.of("숫자가 아닌 할인 값", "{\"discount_value\":\"abc\"}", "discount_value"),
 			Arguments.of("소수 할인 값", "{\"discount_value\":10.5}", "discount_value"),
-			Arguments.of("문자열 활성 여부", "{\"is_active\":\"true\"}", "is_active"));
+			Arguments.of("true·false가 아닌 활성 여부", "{\"is_active\":\"yes\"}", "is_active"));
 	}
 
 	private static String fieldErrorSituation() {
@@ -99,8 +97,8 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 	}
 
 	private static String unreadableSituation() {
-		return "값을 그 형으로 읽지 못함(오프셋 없거나 표기가 다른 시각, 숫자 시각, 정의되지 않았거나 숫자·소문자인 할인 종류, "
-			+ "32비트를 넘거나 JSON 정수가 아닌 숫자, 불리언이 아닌 활성 여부), error.data에 그 필드";
+		return "값을 그 형으로 읽지 못함(오프셋 없거나 표기가 다른 시각, 정의되지 않았거나 숫자·소문자인 할인 종류, "
+			+ "32비트를 넘거나 정수가 아닌 숫자, true·false로 읽히지 않는 활성 여부), error.data에 그 필드";
 	}
 
 	@Nested
@@ -440,14 +438,14 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"1.9", "1.0", "1e2", "\"1\"", "\"abc\"", "\"\"", "2147483648", "true"})
-		@DisplayName("수량이 32비트 JSON 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 total_quantity 항목으로 거절한다")
+		@ValueSource(strings = {"1.9", "1.0", "1e2", "\"abc\"", "\"\"", "2147483648", "true"})
+		@DisplayName("수량이 32비트 정수가 아니면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 total_quantity 항목으로 거절한다")
 		void rejectsNonIntegerQuantity(String quantity) throws Exception {
 			documentError(mockMvc.perform(patch(QUANTITY, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"total_quantity\":" + quantity + "}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("total_quantity"))),
 				ErrorType.INVALID_TYPE_VALUE,
-				"수량이 32비트를 넘거나 JSON 정수가 아님(소수·지수·문자열·빈 문자열), error.data에 total_quantity");
+				"수량이 32비트를 넘거나 정수가 아님(소수·지수·빈 문자열), error.data에 total_quantity");
 
 			then(couponService).shouldHaveNoInteractions();
 		}

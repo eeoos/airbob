@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,7 +13,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,7 +21,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -62,7 +59,6 @@ import kr.kro.airbob.testsupport.SharedContainers;
 class ApplicationServerStartupTest extends ContextTest {
 
 	private static final String ALLOWED_ORIGIN = "http://localhost:3000";
-	private static final int JSON_BODY_LIMIT = 1024 * 1024;
 
 	private static final String DATABASE_NAME = "airbobdb_server_startup";
 	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase(DATABASE_NAME);
@@ -171,72 +167,6 @@ class ApplicationServerStartupTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("1MiB를 넘는 JSON 본문을 관리자 경로에 보내면 일반 회원은 413 대신 403, 관리자는 413을 받는다")
-	void rejectsMemberOnAdminPathBeforeJsonBodySizeCheck() throws Exception {
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, role, updated_at)
-			VALUES (30, 'JSON 본문 회원', 'ACTIVE', 'MEMBER', NOW(6)), (31, 'JSON 본문 관리자', 'ACTIVE', 'ADMIN', NOW(6))
-			""");
-		String memberSession = UUID.randomUUID().toString();
-		String adminSession = UUID.randomUUID().toString();
-		sessions.saveSession(memberSession, 30L);
-		sessions.saveSession(adminSession, 31L);
-		try {
-			// 본문 크기는 본문 인자를 읽을 때 판정하므로 본문까지 모두 보냄
-			assertThat(postJson("/api/v1/admin/coupons", memberSession, loginBody(JSON_BODY_LIMIT + 1), false))
-				.startsWith("HTTP/1.1 403")
-				.contains("\"code\":\"M006\"");
-			assertThat(postJson("/api/v1/admin/coupons", adminSession, loginBody(JSON_BODY_LIMIT + 1), false))
-				.startsWith("HTTP/1.1 413")
-				.contains("\"code\":\"C012\"");
-		} finally {
-			sessions.deleteSession(memberSession);
-			sessions.deleteSession(adminSession);
-		}
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@CsvSource(delimiter = '|', value = {
-		"세션 없음|false|POST|application/json|401|M004",
-		"관리자, 지원하지 않는 PUT|true|PUT|application/json|405|C002",
-		"관리자, text/plain 본문|true|POST|text/plain|415|C011"})
-	@DisplayName("1MiB를 넘는 본문을 관리자 경로에 보내도 401(세션 없음)·405(지원하지 않는 메서드)·415(JSON이 아닌 Content-Type)가 413보다 먼저이고 캠페인을 만들지 않는다")
-	void answersEarlierFailuresBeforeJsonBodySizeCheck(String label, boolean admin, String method,
-		String contentType, int status, String code) throws Exception {
-		jdbc.update("""
-			INSERT IGNORE INTO member (id, nickname, status, role, updated_at)
-			VALUES (40, '순서 확인 관리자', 'ACTIVE', 'ADMIN', NOW(6))
-			""");
-		String adminSession = UUID.randomUUID().toString();
-		sessions.saveSession(adminSession, 40L);
-		try {
-			// 본문 크기는 본문 인자를 읽을 때 판정하므로 본문까지 모두 보냄
-			assertThat(send(method, "/api/v1/admin/coupons", admin ? adminSession : null, contentType,
-				loginBody(JSON_BODY_LIMIT + 1), false))
-				.startsWith("HTTP/1.1 " + status)
-				.contains("\"code\":\"" + code + "\"");
-			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Integer.class)).isZero();
-		} finally {
-			sessions.deleteSession(adminSession);
-		}
-	}
-
-	@Test
-	@DisplayName("JSON 본문은 1MiB(1,048,576바이트)까지 읽고 1바이트라도 넘으면 Content-Length로 보내든 chunked로 보내든 413(C012)으로 답한다")
-	void limitsJsonBodiesToOneMebibyte() throws IOException {
-		// 공개 로그인 API, 한도 안의 본문은 빈 이메일·비밀번호의 필드 검증까지 가서 400(C001)
-		for (boolean chunked : List.of(false, true)) {
-			assertThat(postJson("/api/v1/auth/login", null, loginBody(JSON_BODY_LIMIT), chunked))
-				.startsWith("HTTP/1.1 400")
-				.contains("\"code\":\"C001\"");
-			assertThat(postJson("/api/v1/auth/login", null, loginBody(JSON_BODY_LIMIT + 1), chunked))
-				.startsWith("HTTP/1.1 413")
-				.containsPattern("(?im)^Content-Type: application/json")
-				.contains("\"code\":\"C012\"");
-		}
-	}
-
-	@Test
 	@DisplayName("앱 전체에서도 Tomcat이 앱 전에 거절한 경로와 /error로 보낸 오류를 HTML 대신 공통 봉투로 응답한다")
 	void answersContainerErrorsWithTheEnvelope() throws IOException {
 		assertThat(rawResponse("GET /api/v1/payments/%zz HTTP/1.0\r\n\r\n"))
@@ -256,15 +186,15 @@ class ApplicationServerStartupTest extends ContextTest {
 	void answersEmptyCharsetsWithoutServerError(String charset, CapturedOutput output) throws IOException {
 		String contentType = "text/plain; " + charset;
 
-		assertThat(send("GET", "/api/v1/common-codes/AMENITY_TYPE", null, contentType, new byte[0], false))
+		assertThat(sendWithContentType("GET", "/api/v1/common-codes/AMENITY_TYPE", contentType))
 			.startsWith("HTTP/1.1 200");
-		assertThat(send("GET", "/api/v1/members/wishlists", null, contentType, new byte[0], false))
+		assertThat(sendWithContentType("GET", "/api/v1/members/wishlists", contentType))
 			.startsWith("HTTP/1.1 401")
 			.contains("\"code\":\"M004\"");
-		assertThat(send("TRACE", "/api/v1/common-codes/AMENITY_TYPE", null, contentType, new byte[0], false))
+		assertThat(sendWithContentType("TRACE", "/api/v1/common-codes/AMENITY_TYPE", contentType))
 			.startsWith("HTTP/1.1 405")
 			.contains("\"code\":\"C002\"");
-		assertThat(send("GET", "/WEB-INF/web.xml", null, contentType, new byte[0], false))
+		assertThat(sendWithContentType("GET", "/WEB-INF/web.xml", contentType))
 			.startsWith("HTTP/1.1 404")
 			.contains("\"code\":\"R000\"");
 		assertThat(output).doesNotContain("IllegalCharsetNameException", "Unhandled exception occurred");
@@ -301,46 +231,13 @@ class ApplicationServerStartupTest extends ContextTest {
 		}
 	}
 
-	// 로그인 본문 뒤를 공백으로 채워 정확히 size바이트로 맞춘 JSON
-	private static byte[] loginBody(int size) {
-		byte[] body = new byte[size];
-		Arrays.fill(body, (byte)' ');
-		byte[] json = "{\"email\":\"\",\"password\":\"\"}".getBytes(StandardCharsets.US_ASCII);
-		System.arraycopy(json, 0, body, 0, json.length);
-		return body;
-	}
-
-	// 본문을 Content-Length 또는 chunked(64KiB 조각)로 모두 보낸 뒤 연결이 닫힐 때까지 응답을 읽음
-	// 세션 ID가 null이면 쿠키 없이 보냄
-	private String postJson(String path, String sessionId, byte[] body, boolean chunked) throws IOException {
-		return send("POST", path, sessionId, "application/json", body, chunked);
-	}
-
-	private String send(String method, String path, String sessionId, String contentType, byte[] body,
-		boolean chunked) throws IOException {
-		try (Socket socket = new Socket("127.0.0.1", port)) {
-			socket.setSoTimeout(10000);
-			OutputStream output = socket.getOutputStream();
-			output.write((method + " " + path + " HTTP/1.1\r\n"
-				+ "Host: 127.0.0.1:" + port + "\r\n"
-				+ (sessionId == null ? "" : "Cookie: SESSION_ID=" + sessionId + "\r\n")
-				+ "Content-Type: " + contentType + "\r\n"
-				+ (chunked ? "Transfer-Encoding: chunked\r\n" : "Content-Length: " + body.length + "\r\n")
-				+ "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-			if (!chunked) {
-				output.write(body);
-			} else {
-				for (int offset = 0; offset < body.length; offset += 65536) {
-					int length = Math.min(65536, body.length - offset);
-					output.write((Integer.toHexString(length) + "\r\n").getBytes(StandardCharsets.US_ASCII));
-					output.write(body, offset, length);
-					output.write("\r\n".getBytes(StandardCharsets.US_ASCII));
-				}
-				output.write("0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
-			}
-			output.flush();
-			return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		}
+	// 본문 없이 Content-Type만 선언한 요청을 보낸 뒤 연결이 닫힐 때까지 응답을 읽음
+	private String sendWithContentType(String method, String path, String contentType) throws IOException {
+		return rawResponse(method + " " + path + " HTTP/1.1\r\n"
+			+ "Host: 127.0.0.1:" + port + "\r\n"
+			+ "Content-Type: " + contentType + "\r\n"
+			+ "Content-Length: 0\r\n"
+			+ "Connection: close\r\n\r\n");
 	}
 
 	// 헤더만 보내 본문 크기 한도 판정을 받음

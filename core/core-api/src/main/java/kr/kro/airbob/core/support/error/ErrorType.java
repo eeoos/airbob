@@ -22,6 +22,7 @@ public enum ErrorType {
 	CURSOR_DECODING_ERROR(HttpStatus.BAD_REQUEST, ErrorCode.C010, "유효하지 않은 커서입니다.", LogLevel.INFO),
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.C011, "지원하지 않는 요청 Content-Type입니다.",
 		LogLevel.INFO),
+	// nginx가 앱 전에 답하는 오류, 앱은 던지지 않고 nginx 설정의 코드·문구와 같음만 테스트로 확인
 	REQUEST_BODY_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.C012, "요청 본문은 1MiB를 넘을 수 없습니다.", LogLevel.INFO),
 	RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.R000, "리소스를 찾을 수 없습니다.", LogLevel.INFO),
 	SEARCH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.SE001, "검색 서비스를 일시적으로 사용할 수 없습니다.", LogLevel.WARN),
