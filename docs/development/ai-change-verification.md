@@ -23,7 +23,7 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 
 | 단계 | 장치 | 종류 | 실패하면 |
 |---|---|---|---|
-| push 전 | `./gradlew build`: 모든 모듈의 테스트, REST Docs, ArchUnit, `spotlessCheck`. 강제하는 장치는 없고 에이전트가 `CLAUDE.md`의 규칙을 따른다. 거르면 PR CI가 같은 빌드로 잡는다 | 테스트 | 고친 뒤 push한다 |
+| push 전 | `./gradlew build`: 모든 모듈의 테스트, REST Docs, ArchUnit, `spotlessCheck`. 강제하는 장치는 없고 에이전트가 `CLAUDE.md`의 규칙을 따른다. 코드가 바뀐 PR은 PR CI가 같은 빌드를 다시 돌린다(`scripts/ci/scope.py`가 고름) | 테스트 | 고친 뒤 push한다 |
 | push 전 | Codex 리뷰(`.claude/skills/pr-ai-review`): 작성자와 계열이 다른 모델이 브랜치 diff를 [리뷰 기준](code-review.md)에 따라 리뷰한다 | 리뷰 | 작성자가 지적을 검증해 고치거나 사유를 남긴다 |
 | PR CI | `scripts/ci/contracts.py`: 적용된 Flyway 마이그레이션의 수정·삭제 | 계약 검사 | CI 실패 |
 | PR CI | `scripts/ci/commit_messages.py`: PR의 머지가 아닌 커밋의 제목 형식([코딩 컨벤션](coding-convention.md#커밋-메시지)) | 계약 검사 | CI 실패 |
