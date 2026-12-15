@@ -52,7 +52,10 @@ import tools.jackson.databind.ObjectMapper;
  * MockMvc는 Tomcat의 매개변수·multipart·쿠키 해석과 /error 전달을 거치지 않아 실제 서버로 확인
  * 잘못된 퍼센트 인코딩은 Java HTTP 클라이언트가 보내지 않아 소켓에 요청을 직접 씀
  */
-@SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "spring.output.ansi.enabled=never")
+// Tomcat은 처리기마다 같은 종류의 첫 해석 오류만 INFO로 남기고 다음부터 DEBUG로 낮춤
+// 처리기를 다시 쓰지 않게(processor-cache=0) 해 테스트 순서와 무관하게 첫 오류의 INFO 기록 경로를 탐
+@SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+	"spring.output.ansi.enabled=never", "server.tomcat.processor-cache=0"})
 @ActiveProfiles("test")
 @MockedServices
 @ExtendWith(OutputCaptureExtension.class)
@@ -142,6 +145,37 @@ class InputParsingHttpTest extends ContextTest {
 		assertThat(response.contentType()).startsWith("application/json");
 		assertThat(mapper.readTree(response.body()).at("/result").asString()).isEqualTo("SUCCESS");
 		then(memberService).should().createMember(any());
+	}
+
+	@Test
+	@DisplayName("허용 밖 문자가 있는 요청 대상은 쿼리 값을 Tomcat 로그에 남기지 않고 400으로 거절한다")
+	void doesNotLogMalformedRequestTargets(CapturedOutput output) throws Exception {
+		RawResponse response = send("GET /api/v1/search/accommodations?destination=" + SECRET + "&amenityTypes[]=WIFI",
+			"");
+
+		assertThat(response.status()).isEqualTo(400);
+		assertThat(output).doesNotContain(SECRET);
+	}
+
+	@Test
+	@DisplayName("제어 문자가 섞인 Cookie 헤더는 헤더 줄을 Tomcat 로그에 남기지 않고 400으로 거절한다")
+	void doesNotLogMalformedHeaderLines(CapturedOutput output) throws Exception {
+		RawResponse response = send("GET /api/v1/common-codes/AMENITY_TYPE", "",
+			"Cookie: SESSION_ID=" + SECRET + "\u0001");
+
+		assertThat(response.status()).isEqualTo(400);
+		assertThat(output).doesNotContain(SECRET);
+	}
+
+	@Test
+	@DisplayName("쉼표로 이어 형식이 틀린 Cookie 헤더의 세션 ID를 Tomcat 로그에 남기지 않는다")
+	void doesNotLogMalformedCookieValues(CapturedOutput output) throws Exception {
+		RawResponse response = send("GET /api/v1/common-codes/AMENITY_TYPE", "",
+			"Cookie: theme=dark, SESSION_ID=" + SECRET);
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(output).doesNotContain(SECRET);
+		then(commonCodeService).should().getCodes("AMENITY_TYPE");
 	}
 
 	@ParameterizedTest

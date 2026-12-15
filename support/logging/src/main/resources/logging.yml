@@ -10,6 +10,14 @@ management.tracing.exemplars.include: none
 # 받은 traceparent 헤더가 샘플링됐다고 표시하면 그 결정을 따라 기록
 management.tracing.sampling.probability: 0.0
 
+# 형식이 틀린 Cookie 헤더를 Tomcat 쿠키 파서가 값째 INFO로 남기는 로그 차단
+# 쿠키를 쉼표로 이으면(theme=dark, SESSION_ID=값) 유효한 세션 ID까지 남음
+logging.level.org.apache.tomcat.util.http.parser.Cookie: WARN
+
+# 요청 줄·헤더 해석 오류를 Tomcat이 요청 대상이나 헤더 줄째 INFO로 남기는 로그 차단
+# 제어 문자가 섞인 Cookie 헤더면 세션 ID가, 인코딩하지 않은 대괄호가 든 요청이면 쿼리 전체가 남음
+logging.level.org.apache.coyote.http11.Http11Processor: WARN
+
 # 배포 프로필별 로그 수준
 
 ---
