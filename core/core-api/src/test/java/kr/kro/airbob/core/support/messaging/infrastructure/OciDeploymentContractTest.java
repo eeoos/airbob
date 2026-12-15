@@ -20,11 +20,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.core.support.response.ApiResponse;
-import tools.jackson.databind.PropertyNamingStrategies;
-import tools.jackson.databind.json.JsonMapper;
-
 class OciDeploymentContractTest {
 
 	private static final List<String> DEPLOYMENT_SCRIPTS = List.of(
@@ -174,101 +169,15 @@ class OciDeploymentContractTest {
 	}
 
 	@Test
-	@DisplayName("nginx가 앱 전에 거절한 요청은 내부 오류 위치에서 앱 공통 봉투와 같은 JSON으로 답하고 앱 응답은 가로채지 않는다")
-	void answersNginxRejectionsWithTheApiEnvelope() throws IOException {
-		String site = read("docker/nginx/conf.d/default.conf");
-		String apiServer = site.substring(site.indexOf("listen 443 ssl;"));
-		JsonMapper mapper = JsonMapper.builderWithJackson2Defaults()
-			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
-		// nginx 오류 상태 → 응답 상태와 ErrorType, 494(헤더 크기 초과)는 400으로 답함
-		// 405만 named location, 나머지는 내부 URI 위치
-		// nginx가 스스로 만든 5xx(앱이 내려간 502, 읽기 시간 초과 504 등)도 C003, 앱이 보낸 5xx는 그대로 통과
-		Map<Integer, Map.Entry<Integer, ErrorType>> errorPages = Map.ofEntries(
-			Map.entry(400, Map.entry(400, ErrorType.INVALID_TYPE_VALUE)),
-			Map.entry(494, Map.entry(400, ErrorType.INVALID_INPUT_VALUE)),
-			Map.entry(404, Map.entry(404, ErrorType.RESOURCE_NOT_FOUND)),
-			Map.entry(413, Map.entry(413, ErrorType.REQUEST_BODY_TOO_LARGE)),
-			Map.entry(414, Map.entry(414, ErrorType.INVALID_INPUT_VALUE)),
-			Map.entry(500, Map.entry(500, ErrorType.INTERNAL_SERVER_ERROR)),
-			Map.entry(501, Map.entry(501, ErrorType.INTERNAL_SERVER_ERROR)),
-			Map.entry(502, Map.entry(502, ErrorType.INTERNAL_SERVER_ERROR)),
-			Map.entry(503, Map.entry(503, ErrorType.INTERNAL_SERVER_ERROR)),
-			Map.entry(504, Map.entry(504, ErrorType.INTERNAL_SERVER_ERROR)),
-			Map.entry(505, Map.entry(505, ErrorType.INTERNAL_SERVER_ERROR)));
-
-		assertThat(errorPages).allSatisfy((nginxStatus, response) -> {
-			String uri = "/__errors/" + nginxStatus + ".json";
-			assertThat(apiServer)
-				.containsPattern("(?m)^    error_page " + nginxStatus + " " + Pattern.quote(uri) + ";$");
-			// HTTP/2는 넘친 본문을 버리지 않아 오류 위치에서 본문 크기를 다시 보면 기본 413 HTML이 나감
-			assertThat(apiServer).contains("    location = " + uri + " {\n"
-				+ "        internal;\n"
-				+ "        client_max_body_size 0;\n"
-				+ "        default_type application/json;\n"
-				+ "        return " + response.getKey() + " '"
-				+ mapper.writeValueAsString(ApiResponse.error(response.getValue())) + "';\n"
-				+ "    }");
-		});
-		// TRACE는 경로를 읽은 뒤 거절돼 named location으로 보내면 원래 메서드와 경로가 접근 로그에 남음
-		// named location은 원래 경로의 확장자를 그대로 가져가 types를 비워야 default_type(JSON)이 쓰임
-		assertThat(apiServer).containsPattern("(?m)^    error_page 405 @method_not_allowed;$")
-			.contains("    location @method_not_allowed {\n"
-				+ "        types { }\n"
-				+ "        client_max_body_size 0;\n"
-				+ "        default_type application/json;\n"
-				+ "        return 405 '" + mapper.writeValueAsString(ApiResponse.error(ErrorType.METHOD_NOT_ALLOWED))
-				+ "';\n"
-				+ "    }")
-			.doesNotContain("/__errors/405.json");
-		assertThat(Pattern.compile("(?m)^    error_page ").matcher(apiServer).results())
-			.hasSize(errorPages.size() + 1);
-		// 이미지 업로드 두 경로의 413은 앱 multipart 한도와 같은 I009
-		// error_page를 정의한 location은 바깥 error_page를 물려받지 않아 server의 나머지 오류 응답을 모두 다시 적음
-		String uploadLocation = apiServer.substring(apiServer.indexOf("location ~ ^/api/v1/(accommodations|reviews)"),
-			apiServer.indexOf("\n        }", apiServer.indexOf("location ~ ^/api/v1/(accommodations|reviews)")));
-		List<String> serverErrorPages = Pattern.compile("(?m)^    (error_page .*;)$").matcher(apiServer).results()
-			.map(match -> match.group(1))
-			.toList();
-		List<String> uploadErrorPages = Pattern.compile("(?m)^            (error_page .*;)$").matcher(uploadLocation)
-			.results()
-			.map(match -> match.group(1))
-			.toList();
-		assertThat(uploadErrorPages).containsExactlyElementsOf(serverErrorPages.stream()
-			.map(line -> line.equals("error_page 413 /__errors/413.json;")
-				? "error_page 413 /__errors/413-upload.json;" : line)
-			.toList());
-		assertThat(apiServer).contains("    location = /__errors/413-upload.json {\n"
-			+ "        internal;\n"
-			+ "        client_max_body_size 0;\n"
-			+ "        default_type application/json;\n"
-			+ "        return 413 '" + mapper.writeValueAsString(ApiResponse.error(ErrorType.UPLOAD_SIZE_EXCEEDED))
-			+ "';\n"
-			+ "    }");
-		// 주석이 아닌 지시어만 검사, 켜면 앱이 보낸 400·413 같은 응답까지 nginx 본문으로 바뀜
-		assertThat(site).doesNotContainPattern("(?m)^\\s*proxy_intercept_errors");
-	}
-
-	@Test
-	@DisplayName("nginx 접근 로그는 요청 줄 대신 결제 키 조회 경로의 키를 가린 URI를 남기고 오류 위치로 내부 이동해도 원래 메서드와 가린 요청 대상을 남긴다")
+	@DisplayName("nginx 접근 로그는 요청 줄 대신 결제 키 조회 경로의 키를 가린 URI를 남긴다")
 	void masksPaymentKeysInNginxAccessLog() throws IOException {
 		String nginx = read("docker/nginx/nginx.conf");
 		String logFormat = nginx.substring(nginx.indexOf("log_format"),
 			nginx.indexOf(";", nginx.indexOf("log_format")));
 
 		assertThat(logFormat)
-			.contains("\"$access_log_method $access_log_target $server_protocol\"")
+			.contains("\"$request_method $masked_request_target $server_protocol\"")
 			.doesNotContain("$request\"", "$request_uri", "$uri");
-		// 담아 둔 값이 없으면 기록할 때의 메서드와 가린 요청 대상
-		assertThat(nginx)
-			.contains("map $request_method $access_log_method {\n        default $request_method;\n    }")
-			.contains(
-				"map $masked_request_target $access_log_target {\n        default $masked_request_target;\n    }");
-		// 443 서버는 오류 위치로 내부 이동하기 전의 값을 담고, 이동 뒤 다시 도는 단계에서는 덮어쓰지 않음
-		String site = read("docker/nginx/conf.d/default.conf");
-		assertThat(site.substring(site.indexOf("listen 443 ssl;"))).contains("    if ($uri !~ \"^/__errors/\") {\n"
-			+ "        set $access_log_method $request_method;\n"
-			+ "        set $access_log_target $masked_request_target;\n"
-			+ "    }");
 		// 값의 {masked}·{paymentKey}에도 }가 있어 블록 끝은 줄 머리의 닫는 괄호로 자름
 		String uriMap = nginx.substring(nginx.indexOf("map $uri $masked_uri {"),
 			nginx.indexOf("\n    }", nginx.indexOf("map $uri $masked_uri {")));
