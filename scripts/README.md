@@ -43,7 +43,7 @@ B 데이터셋 복원·개발 환경 인수 도구(`*-growth-b-*.py`)와 AWS 성
   - 찾지 못함·조회 실패·다운로드 실패도 구분해 표시한다.
 - [ci/claude_review.py](ci/claude_review.py): `claude-review.yml`이 PR을 Claude로 리뷰하고 결과를 새 댓글로 단다.
   - git에서 리뷰 기준, `CLAUDE.md`, 바뀐 경로에 해당하는 `.claude/rules`, PR 설명, 커밋, diff, 바뀐 파일을 모은다.
-    - 검사기(Spotless 설정, ArchUnit 규칙, 커밋 검사기, 훅)나 규칙 문서를 바꾼 PR에는 [코딩 컨벤션](../docs/development/coding-convention.md)도 싣는다(`CONVENTION_PATHS`). 다른 PR에는 싣지 않는다.
+    - 검사기(Spotless 설정, ArchUnit 규칙, 커밋 검사기)나 규칙 문서를 바꾼 PR에는 [코딩 컨벤션](../docs/development/coding-convention.md)도 싣는다(`CONVENTION_PATHS`). 다른 PR에는 싣지 않는다.
     - 기준과 규칙은 워크플로가 실행되는 main 커밋(`--criteria`)에서 읽는다. PR의 head나 base에서는 읽지 않아, PR이 자기를 리뷰할 기준을 약하게 바꿀 수 없다. 기준을 바꾸는 PR은 머지된 뒤부터 적용된다.
     - 워크플로(`workflow_run`)가 main의 이 스크립트를 실행하고, PR 커밋은 git 객체로만 읽는다. PR 설명은 GitHub API로 읽는다.
     - 지시와 기준·규칙은 시스템 프롬프트에, PR(제목과 설명, 커밋, diff, 바뀐 파일)은 리뷰할 자료로 사용자 메시지에 넣는다. PR 안의 문장이 기준처럼 읽히지 않게 하기 위해서다.
@@ -63,7 +63,6 @@ B 데이터셋 복원·개발 환경 인수 도구(`*-growth-b-*.py`)와 AWS 성
 - 게시: main의 `pr-report.yml`
 
 `scripts/ci/test_*.py`는 `scope` 잡에서 매번 실행된다. 그중 [ci/test_workflows.py](ci/test_workflows.py)는 모든 GitHub Action의 SHA 고정, CI result의 검사 요구, CD가 테스트한 JAR·이미지 다이제스트로 배포하고 OCI 배포는 워크플로 토큰으로 GHCR만 읽는지, 빌드가 실패했을 때 JUnit XML을 올리는 단계의 실행 조건과 수집 경로를 확인한다.
-[ci/test_claude_hooks.py](ci/test_claude_hooks.py)는 CI 스크립트가 아니라 Claude Code 훅(`.claude/hooks`)의 표시 파일, 체크아웃 순회, 검사 기록을 임시 저장소와 가짜 `gradlew`로 확인한다([Claude Code·Codex 설정 위치](../docs/development/agent-settings.md#worktree에서)).
 
 PR과 main 배포는 같은 CI 정의를 사용한다. 전체 흐름은 [CI·CD 안내](../docs/operations/oci-deployment-runbook.md#ci와-cd의-역할)를 따른다.
 

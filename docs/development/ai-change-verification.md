@@ -10,11 +10,11 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 ## 검증 흐름
 
 ```
-편집 ─ 컴파일 훅 ─ 응답 종료 전 테스트 훅 ─ Codex 리뷰 ─ PR CI ─ PR 점검 보고서·Claude 리뷰 ─ CI result(필수) ─ main CD
-       (로컬)       (로컬, 변경 영역)       (로컬, push 전) (계약 검사, 빌드·테스트, ArchUnit, REST Docs)
+편집 ─ 전체 빌드 ─ Codex 리뷰 ─ PR CI ─ PR 점검 보고서·Claude 리뷰 ─ CI result(필수) ─ main CD
+       (로컬, push 전) (로컬, push 전) (계약 검사, 빌드·테스트, ArchUnit, REST Docs)
 ```
 
-- 로컬 훅은 에이전트가 편집할 때마다 바로 실패를 돌려준다. 그래서 컴파일 오류나 깨진 테스트가 PR까지 가지 않는다.
+- push 전 전체 빌드가 컴파일 오류, 깨진 테스트, 포매팅 위반을 잡는다.
 - 기계로 확인할 수 없는 결함은 두 단계 AI 리뷰가 찾는다. 먼저 작성자와 계열이 다른 Codex가 push 전에 보고, PR을 연 뒤 Claude가 다시 본다. 방식과 판정은 [AI 리뷰 기록](ai-review-log.md)에 있다.
 - PR CI는 사람과 AI의 변경을 구분하지 않고 같은 검사를 한다.
 - main CD는 같은 CI 정의를 다시 실행한 뒤에만 배포한다.
@@ -23,8 +23,7 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 
 | 단계 | 장치 | 종류 | 실패하면 |
 |---|---|---|---|
-| 편집 직후 | `.claude/hooks/compile-on-edit.sh`: 편집한 Java 파일을 Spotless로 포매팅하고, 그 파일이 속한 모듈의 소스셋을 컴파일한다. 파일이 속한 체크아웃(워크트리 포함)에서 돈다 | 테스트 | 에이전트에 컴파일 오류를 돌려준다 |
-| 응답 종료 전 | `.claude/hooks/test-before-stop.sh`: 편집 도구로 파일을 고친 세션만, 그 세션이 고친 체크아웃(워크트리 포함)마다 커밋하지 않은 변경이 있는 영역의 테스트와 ArchUnit, 바뀐 모듈의 `spotlessCheck`(포매팅 설정이 바뀌면 모든 모듈)를 실행한다. 직전 검사와 같은 코드 상태는 다시 검사하지 않는다([설정 위치](agent-settings.md#worktree에서)) | 테스트 | 에이전트가 작업을 끝내지 못한다 |
+| push 전 | `./gradlew build`: 모든 모듈의 테스트, REST Docs, ArchUnit, `spotlessCheck`. 강제하는 장치는 없고 에이전트가 `CLAUDE.md`의 규칙을 따른다. 코드가 바뀐 PR은 PR CI가 같은 빌드를 다시 돌린다(`scripts/ci/scope.py`가 고름) | 테스트 | 고친 뒤 push한다 |
 | push 전 | Codex 리뷰(`.claude/skills/pr-ai-review`): 작성자와 계열이 다른 모델이 브랜치 diff를 [리뷰 기준](code-review.md)에 따라 리뷰한다 | 리뷰 | 작성자가 지적을 검증해 고치거나 사유를 남긴다 |
 | PR CI | `scripts/ci/contracts.py`: 적용된 Flyway 마이그레이션의 수정·삭제 | 계약 검사 | CI 실패 |
 | PR CI | `scripts/ci/commit_messages.py`: PR의 머지가 아닌 커밋의 제목 형식([코딩 컨벤션](coding-convention.md#커밋-메시지)) | 계약 검사 | CI 실패 |
@@ -39,7 +38,7 @@ airbob의 코드 변경과 PR 상당수는 AI 코딩 에이전트(Claude Code)�
 | PR 댓글 | Claude 리뷰(`.github/workflows/claude-review-request.yml` → `claude-review.yml`, `scripts/ci/claude_review.py`, main의 코드와 기준으로): 초안이 아닌 PR에 `claude-review` 라벨을 붙일 때 리뷰하고 요약 댓글을 단다. 작성자가 PR을 만들 때 붙인다 | 리뷰 | 표시만 한다. 작성자가 검증해 [AI 리뷰 기록](ai-review-log.md)에 판정을 남긴다 |
 
 에이전트가 따를 영역 불변식은 `CLAUDE.md`와 `.claude/rules/*.md`에 둔다. 위 장치들은 그 불변식 중 기계로 확인할 수 있는 부분을 강제한다.
-에이전트 도구의 읽기·쓰기 제한, 훅의 설정 위치, 받아들인 한계는 [Claude Code·Codex 설정 위치](agent-settings.md)에 있다.
+에이전트 도구의 읽기·쓰기 제한의 설정 위치와 받아들인 한계는 [Claude Code·Codex 설정 위치](agent-settings.md)에 있다.
 PR 보고서의 구조는 [실행 도구 안내](../../scripts/README.md#ci-검사-선택과-결과)를 본다.
 
 ## 실제로 잡거나 바로잡은 사례 (2026-11)

@@ -73,7 +73,7 @@ configure(subprojects.findAll { it.subprojects.isEmpty() }) {
 
 	// 템플릿처럼 JUnit 태그로 테스트를 나눠 실행하는 태스크
 	// context: 스프링 컨텍스트나 Testcontainers 컨테이너를 띄우는 테스트, develop: 외부 시스템이 필요한 테스트, restdocs: 문서 테스트(core-api)
-	// test(build·CI·Stop 훅)는 develop과 restdocs 말고 모두 실행, 아래 태스크는 check에 연결하지 않음
+	// test(build·CI)는 develop과 restdocs 말고 모두 실행, 아래 태스크는 check에 연결하지 않음
 	tasks.named('test') {
 		useJUnitPlatform {
 			excludeTags 'develop'
