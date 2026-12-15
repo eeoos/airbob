@@ -2,7 +2,7 @@
 
 요청 경로는 `/api/v1`로 시작한다. 요청·응답 JSON 필드는 `snake_case`이며, URL의 쿼리와 경로 변수 이름은 [API 문서](https://api.airbob.cloud/docs/index.html)에 적힌 이름 그대로 사용한다. 예를 들어 검색의 `minPrice`, 리뷰의 `sortType`, 예약 목록의 `filterType`은 JSON 필드 이름 규칙으로 바꾸지 않는다.
 
-JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. `charset`은 생략하거나 `UTF-8`(`utf-8`·`UTF8` 같은 별칭 포함)로 적는다. 그 밖의 charset을 적으면 본문을 읽지 않고 415/C011이다. 다만 본문이 비어 있으면 charset이 UTF-8이 아니어도 본문 누락으로 400/C001이다. 서버가 모르는 charset 이름이면 Content-Type을 해석하지 못해 본문이 비어도 415/C011이다. 본문이 필요 없는 API에는 본문을 보내지 않는다. 보내도 서버는 읽지 않고 무시한다. 예외로 `multipart/` Content-Type은 API를 고르기 전에 해석하므로, 본문이 없는 API여도 boundary가 없는 등 multipart로 해석하지 못하면 400/C001이다. 선언한 boundary가 본문에 없으면 파트가 없는 multipart로 읽어 다른 본문처럼 무시한다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다.
+JSON 본문을 받는 API는 `Content-Type: application/json`으로 요청한다. `charset`은 생략하거나 `UTF-8`(`utf-8`·`UTF8` 같은 별칭 포함)로 적는다. 그 밖의 charset을 적으면 본문을 읽지 않고 415/C011이다. 다만 본문이 비어 있으면 charset이 UTF-8이 아니어도 본문 누락으로 400/C001이다. 서버가 모르는 charset 이름이면 Content-Type을 해석하지 못해 본문이 비어도 415/C011이다. 본문이 필요 없는 API에는 본문을 보내지 않는다. 보내도 서버는 읽지 않고 무시한다. 예외로 `multipart/` Content-Type은 API를 고르기 전에 해석하므로, 본문이 없는 API여도 boundary가 없는 등 multipart로 해석하지 못하면 400/C001이다. 선언한 boundary가 본문에 없으면 파트가 없는 multipart로 읽어 다른 본문처럼 무시한다. multipart 본문의 일반 값은 쿼리와 함께 요청 매개변수가 되므로, 쿼리와 같은 이름이면 본문 값을 첫 값으로 쓴다. 응답 형식은 늘 `application/json`이다. 서버는 `Accept`를 보지 않으므로, JSON을 허용하지 않는 `Accept`를 보내도 406 없이 같은 JSON으로 응답한다.
 
 ## JSON 본문
 
@@ -37,7 +37,7 @@ JSON 본문은 형이 정확히 맞아야 받는다. 서버는 다른 형의 값
 - 경로의 숫자 ID가 0 이하면 그런 리소스가 없으므로 대상을 찾는 API는 404다. 대상이 없어도 성공하는 최근 본 숙소 삭제는 200이다.
 - UUID 경로 변수(예약 `reservationUid`, 주문 `orderId`, 결제 작업 `operationId`)는 8-4-4-4-12 표준 표기만 받는다(대소문자 무관, 앞뒤 공백은 지움). 짧은 표기(`1-1-1-1-1`)나 첫 묶음이 8자리를 넘는 값처럼 표준 표기가 아니면 조회 없이 400/C004이고 `error.data`에 그 이름 한 항목을 담는다.
 - 정의되지 않은 쿼리 매개변수와 multipart 파트는 무시한다.
-- 값 하나를 받는 쿼리 매개변수를 여러 번 보내면 첫 값을 쓴다. 첫 값이 비었거나 형식이 틀리면 뒤 값과 관계없이 그 오류다. 검색의 `destination`처럼 문자열로 받는 값은 예외로 보낸 값들을 쉼표로 이어 하나로 읽는다.
+- 값 하나를 받는 쿼리 매개변수를 여러 번 보내면 첫 값만 쓰고, 첫 값이 비었거나 틀려도 뒤 값으로 대신하지 않는다. 검색의 `destination`처럼 문자열로 받는 값은 예외로 보낸 값들을 쉼표로 이어 하나로 읽는다.
 
 ## 인증과 권한
 
