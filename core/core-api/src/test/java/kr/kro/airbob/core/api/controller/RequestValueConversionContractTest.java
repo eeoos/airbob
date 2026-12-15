@@ -165,6 +165,26 @@ class RequestValueConversionContractTest extends ControllerDocsTest {
 		then(wishlistService).shouldHaveNoInteractions();
 	}
 
+	@Test
+	@DisplayName("여러 번 보낸 정수 쿼리의 첫 값이 비면 선택 래퍼 형은 생략(null), 원시 형은 형 오류(C004)이고 뒤 값으로 대신하지 않는다")
+	void doesNotReplaceEmptyFirstValueWithLaterOne() throws Exception {
+		signInAsAdmin();
+		willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(wishlistService)
+			.getMembership(MEMBER_ID, 1L, null);
+
+		mockMvc.perform(
+			get(URI.create("/api/v1/members/wishlists/membership?accommodationId=1&wishlistId=&wishlistId=42"))
+				.cookie(SESSION))
+			.andExpect(status().isNotFound());
+		expectTypeMismatch(
+			mockMvc.perform(get(URI.create("/api/v1/admin/payment-operations/manual-review?limit=&limit=20"))
+				.cookie(SESSION)),
+			"limit");
+
+		then(wishlistService).should().getMembership(MEMBER_ID, 1L, null);
+		then(manualReviewQueryService).shouldHaveNoInteractions();
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = {"minPrice=0x10", "maxPrice=1%202", "adultOccupancy=%232", "minPrice=1,2"})
 	@DisplayName("검색 조건의 정수가 10진 정수가 아니면 서비스 호출 없이 400(C004)과 그 쿼리 이름이다")
