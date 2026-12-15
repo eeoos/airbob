@@ -28,7 +28,7 @@ public class ApiErrorController implements ErrorController {
 	 * 앱의 413(multipart 한도 초과 I009)은 예외 처리기가, JSON 본문 1MiB 초과는 nginx가 직접 답해 여기를 거치지 않음
 	 * 여기로 오는 413은 컨테이너가 스스로 정한 본문 한도뿐이고 그 한도는 업로드(multipart) 쪽이라 I009 유지
 	 */
-	public static ErrorType resolveErrorType(int status) {
+	private static ErrorType resolveErrorType(int status) {
 		return switch (status) {
 			case 404 -> ErrorType.RESOURCE_NOT_FOUND;
 			case 405 -> ErrorType.METHOD_NOT_ALLOWED;

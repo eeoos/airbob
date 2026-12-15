@@ -17,7 +17,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -38,7 +37,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import kr.kro.airbob.ContextTest;
-import kr.kro.airbob.core.api.config.ContainerErrorReportCustomizer;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
 import kr.kro.airbob.core.domain.member.MemberService;
@@ -154,7 +152,7 @@ class InputParsingHttpTest extends ContextTest {
 	void doesNotLogMalformedRequestTargets(CapturedOutput output) throws Exception {
 		RawResponse response = send("GET /api/v1/payments/" + SECRET + "{", "");
 
-		assertError(response, 400, "C004");
+		assertThat(response.status()).isEqualTo(400);
 		assertThat(output).doesNotContain(SECRET);
 	}
 
@@ -170,41 +168,14 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"/api/v1/payments/%zz", "/api/v1/payments/%00", "/api/v1/payments/a%2Fb",
-		"/api/v1/payments/%", "/api/v1/pay{ments"})
-	@DisplayName("앱에 닿기 전 Tomcat이 거절한 경로 인코딩·요청 줄 오류도 HTML 대신 공통 봉투의 400(C004)으로 응답한다")
-	void answersMalformedPathWithEnvelope(String path) throws Exception {
+	@ValueSource(strings = {"/api/v1/payments/" + SECRET + "%zz", "/api/v1/payments/" + SECRET + "%2Fb",
+		"/api/v1/pay{ments" + SECRET})
+	@DisplayName("앱에 닿기 전 Tomcat이 거절한 경로의 기본 400 응답은 요청 경로·예외 문구·서버 버전을 담지 않는다")
+	void answersMalformedPathWithoutInternals(String path) throws Exception {
 		RawResponse response = send("GET " + path, "");
 
-		assertError(response, 400, "C004");
-		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
-		assertThat(response.body()).doesNotContainIgnoringCase("tomcat").doesNotContain("<").doesNotContain("URI");
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = {"헤더", "요청 줄"})
-	@DisplayName("요청 줄과 헤더를 합친 크기가 한도(8KB)를 넘으면 HTML 대신 공통 봉투의 400(C001)으로 응답한다")
-	void answersOversizedHeadersWithEnvelope(String part) throws Exception {
-		String padding = "a".repeat(9000);
-		RawResponse response = part.equals("헤더")
-			? send("GET /api/v1/common-codes/AMENITY_TYPE", "", "X-Padding: " + padding)
-			: send("GET /api/v1/common-codes/" + padding, "");
-
-		assertError(response, 400, "C001");
-		assertThat(mapper.readTree(response.body()).at("/error/data").isNull()).isTrue();
-		then(commonCodeService).shouldHaveNoInteractions();
-	}
-
-	@ParameterizedTest(name = "{1}")
-	@CsvSource({"HTTP/2.5, 505", "HTTP/1.1, 501"})
-	@DisplayName("Tomcat이 요청 줄·전송 방식에서 거절한 5xx도 상태를 그대로 두고 공통 봉투의 C003으로 응답한다")
-	void answersContainerServerErrorsWithEnvelope(String version, int status) throws Exception {
-		String transferEncoding = status == 501 ? "Transfer-Encoding: gzip\r\n" : "";
-		RawResponse response = sendRaw("POST /api/v1/auth/login " + version + "\r\nHost: 127.0.0.1\r\n"
-			+ transferEncoding + "Connection: close\r\n\r\n");
-
-		assertError(response, status, "C003");
-		then(authService).shouldHaveNoInteractions();
+		assertThat(response.status()).isEqualTo(400);
+		assertThat(response.body()).doesNotContainIgnoringCase("tomcat").doesNotContain(SECRET, "Exception", "URI");
 	}
 
 	@Test
@@ -294,6 +265,6 @@ class InputParsingHttpTest extends ContextTest {
 	@Configuration(proxyBeanMethods = false)
 	@ImportAutoConfiguration({TomcatServletWebServerAutoConfiguration.class, DispatcherServletAutoConfiguration.class,
 		MultipartAutoConfiguration.class, ErrorMvcAutoConfiguration.class})
-	@Import({ControllerTestApplication.class, ApiErrorController.class, ContainerErrorReportCustomizer.class})
+	@Import({ControllerTestApplication.class, ApiErrorController.class})
 	static class Application {}
 }

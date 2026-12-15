@@ -167,13 +167,12 @@ class ApplicationServerStartupTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("앱 전체에서도 Tomcat이 앱 전에 거절한 경로와 /error로 보낸 오류를 HTML 대신 공통 봉투로 응답한다")
-	void answersContainerErrorsWithTheEnvelope() throws IOException {
+	@DisplayName("앱 전체에서도 /error로 보낸 오류는 공통 봉투로, Tomcat이 앱 전에 거절한 경로는 내부 정보 없는 기본 400으로 응답한다")
+	void answersContainerErrorsWithoutInternals() throws IOException {
 		assertThat(rawResponse("GET /api/v1/payments/%zz HTTP/1.0\r\n\r\n"))
 			.startsWith("HTTP/1.1 400")
-			.containsPattern("(?im)^Content-Type: application/json")
-			.contains("\"code\":\"C004\"")
-			.doesNotContain("<html");
+			.doesNotContainIgnoringCase("tomcat")
+			.doesNotContain("payments", "Exception");
 		assertThat(rawResponse("GET /WEB-INF/web.xml HTTP/1.0\r\n\r\n"))
 			.startsWith("HTTP/1.1 404")
 			.contains("\"code\":\"R000\"")
