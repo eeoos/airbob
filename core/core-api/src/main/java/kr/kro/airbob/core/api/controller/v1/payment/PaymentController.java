@@ -41,17 +41,6 @@ public class PaymentController {
 			paymentOperationCommandService.requestConfirmation(request.toConfirmation(), memberId)));
 	}
 
-	@GetMapping("/v1/payments/{paymentKey}")
-	public ApiResponse<PaymentResponseDto.PaymentInfo> getPaymentByPaymentKey(
-		@PathVariable
-		String paymentKey,
-		@CurrentMemberId
-		Long memberId) {
-		PaymentResponseDto.PaymentInfo response = PaymentResponseDto.PaymentInfo.from(
-			paymentQueryService.getPaymentByPaymentKey(paymentKey, memberId));
-		return ApiResponse.success(response);
-	}
-
 	@GetMapping("/v1/payments/orders/{orderId}")
 	public ApiResponse<PaymentResponseDto.PaymentInfo> getPaymentByOrderId(
 		@PathVariable

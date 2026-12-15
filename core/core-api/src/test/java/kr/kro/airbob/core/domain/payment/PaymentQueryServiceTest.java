@@ -41,7 +41,6 @@ class PaymentQueryServiceTest {
 	private Reservation reservation;
 	private Payment payment;
 	private Long memberId;
-	private String paymentKey;
 	private String orderId;
 
 	@BeforeEach
@@ -50,7 +49,6 @@ class PaymentQueryServiceTest {
 			new PaymentReader(paymentRepository), new PaymentTransactionReader(paymentTransactionRepository));
 		reservationUid = UUID.randomUUID();
 		memberId = 1L;
-		paymentKey = "pk_test_123";
 		orderId = reservationUid.toString();
 
 		guest = Member.builder()
@@ -69,7 +67,7 @@ class PaymentQueryServiceTest {
 
 		payment = Payment.builder()
 			.id(2L)
-			.paymentKey(paymentKey)
+			.paymentKey("pk_test_123")
 			.orderId(orderId)
 			.amount(100_000L)
 			.balanceAmount(100_000L)
@@ -78,55 +76,6 @@ class PaymentQueryServiceTest {
 			.approvedAt(Instant.parse("2026-08-17T00:00:00Z"))
 			.reservation(reservation)
 			.build();
-	}
-
-	@Nested
-	@DisplayName("getPaymentByPaymentKey 테스트")
-	class GetPaymentByPaymentKeyTest {
-
-		@Test
-		@DisplayName("결제키로 소유자의 결제 상세를 조회한다")
-		void returnsOwnerPaymentDetail() {
-			// given
-			given(paymentRepository.findByPaymentKey(paymentKey))
-				.willReturn(Optional.of(payment));
-
-			// when
-			PaymentResponseDto.PaymentInfo result = PaymentResponseDto.PaymentInfo
-				.from(paymentQueryService.getPaymentByPaymentKey(paymentKey, memberId));
-
-			// then
-			assertThat(result).isNotNull();
-		}
-
-		@Test
-		@DisplayName("Payment가 없으면 PAYMENT_NOT_FOUND로 거부한다")
-		void throwsWhenPaymentMissing() {
-			// given
-			given(paymentRepository.findByPaymentKey(paymentKey))
-				.willReturn(Optional.empty());
-
-			// when & then
-			assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(paymentKey, memberId))
-				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
-		}
-
-		@Test
-		@DisplayName("다른 회원의 결제는 없는 결제와 같은 PAYMENT_NOT_FOUND로 거부한다")
-		void throwsWhenNotOwner() {
-			// given
-			Long wrongMemberId = 999L;
-
-			given(paymentRepository.findByPaymentKey(paymentKey))
-				.willReturn(Optional.of(payment));
-
-			// when & then
-			assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(paymentKey, wrongMemberId))
-				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
-		}
-
 	}
 
 	@Nested

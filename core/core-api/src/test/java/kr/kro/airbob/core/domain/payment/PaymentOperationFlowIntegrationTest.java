@@ -726,9 +726,6 @@ class PaymentOperationFlowIntegrationTest {
 			RESERVATION_UID, new PaymentCancellation("남의 취소", AMOUNT), outsiderId))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_NOT_FOUND));
-		assertThatThrownBy(() -> paymentQueryService.getPaymentByPaymentKey(PAYMENT_KEY, outsiderId))
-			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));
 		assertThatThrownBy(() -> paymentQueryService.getPaymentByOrderId(RESERVATION_UID, outsiderId))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.PAYMENT_NOT_FOUND));

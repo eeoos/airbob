@@ -70,41 +70,13 @@ include::{snippets}/payment-operation/get/common-errors.adoc[]
 .오류
 include::{snippets}/payment-operation/get/error-codes.adoc[]
 
-[[payment-get-payment-by-payment-key]]
-=== 결제 키로 결제 조회
-
-`GET /api/v1/payments/{paymentKey}`
-
-예약 게스트 본인의 저장된 결제와 성공한 취소 이력을 조회한다. 기록이 없거나 다른 회원(숙소 호스트·관리자 포함)의 결제면 404(`P001`)다.
-이 응답의 ``status``는 저장된 결제 상태(``DONE``·``CANCELED`` 등)로, 결제 작업 상태와 다르다. 처리 중인 승인·취소는 <<payment-operation-get,결제 작업 상태 조회>>로 본다. 지금 취소 API는 전액 취소만 받지만 과거 부분 취소 원장도 읽는다.
-
-.요청
-include::{snippets}/payment/get-payment-by-payment-key/http-request.adoc[]
-
-.쿠키
-include::{snippets}/payment/get-payment-by-payment-key/request-cookies.adoc[]
-
-.경로 매개변수
-include::{snippets}/payment/get-payment-by-payment-key/path-parameters.adoc[]
-
-.응답
-include::{snippets}/payment/get-payment-by-payment-key/http-response.adoc[]
-
-.응답 필드
-include::{snippets}/payment/get-payment-by-payment-key/response-fields.adoc[]
-
-.공통 오류
-include::{snippets}/payment/get-payment-by-payment-key/common-errors.adoc[]
-
-.오류
-include::{snippets}/payment/get-payment-by-payment-key/error-codes.adoc[]
-
 [[payment-get-payment-by-order-id]]
 === 주문 ID로 결제 조회
 
 `GET /api/v1/payments/orders/{orderId}`
 
-결제 키 조회와 같은 응답을 ``order_id``(예약 UID)로 조회한다. 주문 ID가 UUID가 아니면 조회 없이 400(`C004`)이고, 대소문자는 가리지 않는다. 주문 ID는 결제 시도 ID·작업 ID와 다르다.
+예약 게스트 본인의 저장된 결제와 성공한 취소 이력을 ``order_id``(예약 UID)로 조회한다. 기록이 없거나 다른 회원(숙소 호스트·관리자 포함)의 결제면 404(`P001`)다. 주문 ID가 UUID가 아니면 조회 없이 400(`C004`)이고, 대소문자는 가리지 않는다. 주문 ID는 결제 시도 ID·작업 ID와 다르다.
+이 응답의 ``status``는 저장된 결제 상태(``DONE``·``CANCELED`` 등)로, 결제 작업 상태와 다르다. 처리 중인 승인·취소는 <<payment-operation-get,결제 작업 상태 조회>>로 본다. 지금 취소 API는 전액 취소만 받지만 과거 부분 취소 원장도 읽는다.
 
 .요청
 include::{snippets}/payment/get-payment-by-order-id/http-request.adoc[]
