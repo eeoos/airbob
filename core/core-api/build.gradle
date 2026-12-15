@@ -260,7 +260,7 @@ tasks.named('check') {
 	dependsOn restDocsTest, restDocsCoverageTest, tasks.named('asciidoctor')
 }
 
-// 커버리지(JaCoCo)와 변이 테스트(PIT)는 손으로 부르는 태스크, check·CI·Stop 훅에 연결하지 않음
+// 커버리지(JaCoCo)와 변이 테스트(PIT)는 손으로 부르는 태스크, check·CI에 연결하지 않음
 // 로직 검증에서 도메인마다 테스트를 보강하기 전후로 비교, 사용법은 docs/development/coding-convention.md의 "테스트"
 
 // ./gradlew :core:core-api:jacocoTestReport

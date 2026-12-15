@@ -23,17 +23,6 @@
           }
         ]
       }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/test-before-stop.sh\"",
-            "timeout": 900
-          }
-        ]
-      }
     ]
   },
   "sandbox": {

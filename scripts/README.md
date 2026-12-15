@@ -63,7 +63,6 @@ B 데이터셋 복원·개발 환경 인수 도구(`*-growth-b-*.py`)와 AWS 성
 - 게시: main의 `pr-report.yml`
 
 `scripts/ci/test_*.py`는 `scope` 잡에서 매번 실행된다. 그중 [ci/test_workflows.py](ci/test_workflows.py)는 모든 GitHub Action의 SHA 고정, CI result의 검사 요구, CD가 테스트한 JAR·이미지 다이제스트로 배포하고 OCI 배포는 워크플로 토큰으로 GHCR만 읽는지, 빌드가 실패했을 때 JUnit XML을 올리는 단계의 실행 조건과 수집 경로를 확인한다.
-[ci/test_claude_hooks.py](ci/test_claude_hooks.py)는 CI 스크립트가 아니라 Claude Code 훅(`.claude/hooks`)의 표시 파일, 체크아웃 순회, 검사 기록을 임시 저장소와 가짜 `gradlew`로 확인한다([Claude Code·Codex 설정 위치](../docs/development/agent-settings.md#worktree에서)).
 
 PR과 main 배포는 같은 CI 정의를 사용한다. 전체 흐름은 [CI·CD 안내](../docs/operations/oci-deployment-runbook.md#ci와-cd의-역할)를 따른다.
 

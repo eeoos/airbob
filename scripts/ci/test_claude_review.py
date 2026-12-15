@@ -102,7 +102,7 @@ class RequestTests(unittest.TestCase):
 
     def test_the_paths_that_enforce_or_copy_the_convention(self):
         for path, sent in (('build.gradle', True), ('config/formatter/naver-eclipse-formatter.xml', True),
-                           ('.claude/hooks/test-before-stop.sh', True), ('.claude/rules/java-conventions.md', True),
+                           ('.claude/hooks/compile-on-edit.sh', True), ('.claude/rules/java-conventions.md', True),
                            ('core/core-api/src/test/java/kr/kro/airbob/architecture/CodingRulesTest.java', True),
                            ('core/core-api/src/test/java/kr/kro/airbob/testsupport/'
                             'SharedContainersCleanupExtensionTest.java', True),

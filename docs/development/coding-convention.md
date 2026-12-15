@@ -5,7 +5,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 
 | 영역 | 기준 | 강제하는 장치 |
 |---|---|---|
-| 포매팅·import | 아래 [포매팅](#포매팅) | 편집 훅의 자동 정리, Stop 훅과 CI의 `spotlessCheck` |
+| 포매팅·import | 아래 [포매팅](#포매팅) | 편집 훅의 자동 정리, CI의 `spotlessCheck` |
 | 계층·의존 | [코드 구조](../architecture/code-structure.md) | ArchUnit(`core/core-api/src/test/java/kr/kro/airbob/architecture`) |
 | 코드 규칙 | 아래 [코드 규칙](#코드-규칙) | ArchUnit `CodingRulesTest`, 테스트의 단언 API 제한은 Spotless |
 | 이름 | 아래 [이름](#이름) | ArchUnit `NamingRulesTest`·`TestNamingRulesTest`, 테스트 메서드 이름은 Spotless, 나머지는 리뷰 |
@@ -26,7 +26,7 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 | 고칠 곳 | 언제 |
 |---|---|
 | 이 문서 | 언제나. 규칙, 이유, 도입할 때 관행, 강제 방식, 맨 위 표 |
-| 강제 장치 | 기계가 막는 규칙일 때. Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 Stop 훅(`.claude/hooks/test-before-stop.sh`)의 경로 조건과 CI의 검사 선택(`scripts/ci/scope.py`)도 본다. 검사 파일을 새로 만들거나 기존 테스트를 강제 장치로 쓰면 `scripts/ci/claude_review.py`의 `CONVENTION_PATHS`에도 더한다 |
+| 강제 장치 | 기계가 막는 규칙일 때. Spotless는 루트 `build.gradle`, ArchUnit은 `architecture` 패키지의 규칙과 픽스처 테스트, 커밋 메시지는 `scripts/ci/commit_messages.py`와 그 테스트. 검사를 돌리는 범위를 바꾸면 CI의 검사 선택(`scripts/ci/scope.py`)도 본다. 검사 파일을 새로 만들거나 기존 테스트를 강제 장치로 쓰면 `scripts/ci/claude_review.py`의 `CONVENTION_PATHS`에도 더한다 |
 | `.claude/rules/java-conventions.md` | 리뷰만 보는 Java 규칙일 때. 기계 검사로 옮긴 규칙은 여기서 뺀다 |
 | 그 도구를 가리키는 문서: `docs/development/code-review.md`, `docs/development/ai-change-verification.md`, 커밋 검사기면 `.claude/rules/deploy-ci.md`·`scripts/README.md` | 검사 도구를 새로 들이거나 빼거나 바꿀 때만. 이 문서들은 도구 이름과 실행 방법만 적는다 |
 | `CLAUDE.md` | 포매터를 올리는 절차나 ArchUnit 동결 저장소를 다루는 규칙이 바뀔 때만. 검사 도구의 목록과 실행 방법은 적지 않는다 |
@@ -70,7 +70,6 @@ airbob 코드의 규칙을 영역별로 모은 문서다. 규칙마다 그것을
 | 시점 | 장치 | 동작 |
 |---|---|---|
 | Claude Code가 Java 파일을 편집한 직후 | `.claude/hooks/compile-on-edit.sh` | 그 파일만 `spotlessApply`로 포매팅한 뒤 소스셋을 컴파일한다. 이 모드는 와일드카드 import 같은 lint를 검사하지 않는다 |
-| Claude Code가 응답을 마치기 전 | `.claude/hooks/test-before-stop.sh` | 편집 도구로 파일을 고친 세션에서 바뀐 모듈의 `spotlessCheck`를 테스트와 함께 실행한다. 포매팅 설정(루트 `build.gradle`, `gradle/libs.versions.toml`, `config/formatter/`)이 바뀌면 모든 모듈을 검사한다. 실행 조건은 [Claude Code·Codex 설정 위치](agent-settings.md#worktree에서)에 있다 |
 | PR CI | `ci.yml`의 app 잡(`./gradlew build`) | `spotlessCheck`가 실패하면 필수 검사 `CI result`가 실패한다 |
 
 ### 사람이 편집할 때
@@ -120,7 +119,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
   - JodaTime 금지: 의존성이 없다.
   - 옛 날짜·시간 클래스 금지: JDBC에 값을 넘기는 `java.sql.Timestamp`·`Date` 사용이 정당하다.
   - 사용 중단 API 금지: 라이브러리 클래스를 가져오지 않아 JDK API의 사용 중단 표시를 볼 수 없다.
-- **실행.** `./gradlew :core:core-api:test --tests 'kr.kro.airbob.architecture*'`로 몇 초 안에 끝난다. Stop 훅은 편집 도구로 파일을 고친 세션에서 core-api의 main이나 test, 클라이언트 모듈이나 `tests/*` 모듈의 main 코드가 바뀌면 이 테스트를 실행한다.
+- **실행.** `./gradlew :core:core-api:test --tests 'kr.kro.airbob.architecture*'`로 몇 초 안에 끝난다.
 
 ## 이름
 
@@ -247,7 +246,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
     - 컨텍스트 키(속성, 목 빈, 가져오는 설정)가 46가지라 같은 키는 `@SpringBootTest` 8개와 JPA 2개뿐이었다. 공유 컨테이너 뒤로 `@SpringBootTest` 하나는 약 1초에 뜬다. 같은 키 8개만 걷어도 283초가 275초로, 측정 잡음 수준이었다.
     - 클래스 단위 선언 53개(두 진입점 51개, 공유 컨테이너를 쓰지 않는 업로드 HTTP 테스트 2개)를 모두 걷으면 캐시된 컨텍스트(최대 31개)가 연결 풀(10개씩)을 쥔 채 남아 MySQL `Too many connections`로 80개가 실패하고 테스트 힙(1g)이 찼다.
     - 캐시를 8개로 줄이면 연결은 버텼지만 힙이 찼고, 앱의 메모리 상태가 클래스 사이로 샜다. 공통 코드 관리 테스트가 비활성화한 코드가 조회 캐시(`CommonCodeReader`의 Caffeine, TTL 1분)에 남아 다음 클래스가 실패했다.
-- **테스트를 태그로 나누는 이유.** 템플릿(team-dodn/spring-boot-java-template)처럼 태그로 나눠 돌린다. `./gradlew unitTest`는 스프링 컨텍스트도 컨테이너도 띄우지 않는 테스트만(Docker 없이 실행), `contextTest`는 둘 중 하나를 띄우는 테스트만, `developTest`는 외부 시스템이 필요한 테스트(`develop` 태그, 지금은 없음)만 돌린다. `test`(build·CI·Stop 훅)는 지금처럼 `develop`과 `restdocs` 말고 모두 돌리고, 새 태스크는 `check`에 연결하지 않는다.
+- **테스트를 태그로 나누는 이유.** 템플릿(team-dodn/spring-boot-java-template)처럼 태그로 나눠 돌린다. `./gradlew unitTest`는 스프링 컨텍스트도 컨테이너도 띄우지 않는 테스트만(Docker 없이 실행), `contextTest`는 둘 중 하나를 띄우는 테스트만, `developTest`는 외부 시스템이 필요한 테스트(`develop` 태그, 지금은 없음)만 돌린다. `test`(build·CI)는 지금처럼 `develop`과 `restdocs` 말고 모두 돌리고, 새 태스크는 `check`에 연결하지 않는다.
   - 템플릿의 `context`는 스프링 컨텍스트 테스트만 뜻하지만, airbob에는 스프링 없이 Testcontainers만 쓰는 테스트(마이그레이션 검증 등)가 있어 함께 묶었다. 그래야 `unitTest`가 Docker 없이 빨리 도는 테스트로 남는다(2026-12-07 사용자 결정).
   - 태그를 빠뜨리면 컨텍스트나 컨테이너 테스트가 조용히 `unitTest`에 섞이므로 ArchUnit이 막는다. 검사 범위는 core-api의 test이고(다른 모듈의 테스트는 지금 컨텍스트·컨테이너를 쓰지 않는다), 태그는 JUnit과 같은 방식으로 읽는다. 상위 클래스의 태그와 `@Tags` 컨테이너를 포함하고, 감싸는 클래스의 태그는 `@Nested` 클래스와 테스트를 실행하지 않는 중첩 클래스(익명 컨테이너 클래스, 설정 도우미)만 받는다. 따로 실행되는 정적 중첩 테스트 클래스는 받지 않는다. 공통 설정을 담은 합성 어노테이션 선언은 대상이 아니고, 그 어노테이션을 쓰는 테스트가 대상이다(메타 어노테이션까지 본다).
   - 규칙의 시험은 `TestClassificationRulesFixtureTest`가 맡는다. 검사하는 슬라이스와 컨텍스트 클래스마다의 누락, 코드에서 띄우는 컨테이너, 태그를 직접·컨테이너·상속으로 단 경우, 감싸는 클래스의 태그를 받는 경우와 받지 않는 경우, 문서 테스트 제외, 합성 어노테이션을 쓰는 테스트를 본다.
@@ -257,7 +256,7 @@ main 코드 규칙은 ArchUnit `CodingRulesTest`(`core/core-api/src/test/java/kr
       - 테스트 메서드 없이 `@Nested` 자식만 가진 정적 중첩 클래스: 도우미로 보고 바깥 태그를 적용하지만, 실행 가능한 정적 중첩 클래스이면 JUnit은 따로 실행한다.
       - `@Test`를 붙여 만든 합성 어노테이션만 쓰는 정적 중첩 클래스: 같은 이유로 바깥 태그를 적용한다.
       - `@Nested`를 붙여 만든 합성 어노테이션을 쓴 내부 클래스에 알아보는 테스트 메서드가 있으면 바깥 태그를 받지 못한 것으로 판정한다. `static` 클래스에 직접 붙인 `@Nested`는 받은 것으로 판정한다. JUnit은 둘 다 반대다.
-- **커버리지와 변이 테스트를 손으로 돌리는 이유.** 로직 검증(명세에서 테스트를 만들어 기존 로직의 결함을 찾는 작업)에서 도메인마다 테스트를 보강하기 전후를 비교하려고 core-api에 두 태스크를 두었다. 결과를 사람이 읽고 판단하는 측정이라 `check`·CI·Stop 훅에는 연결하지 않는다(2026-12-10 사용자 결정).
+- **커버리지와 변이 테스트를 손으로 돌리는 이유.** 로직 검증(명세에서 테스트를 만들어 기존 로직의 결함을 찾는 작업)에서 도메인마다 테스트를 보강하기 전후를 비교하려고 core-api에 두 태스크를 두었다. 결과를 사람이 읽고 판단하는 측정이라 `check`·CI에는 연결하지 않는다(2026-12-10 사용자 결정).
   - `./gradlew :core:core-api:jacocoTestReport`는 `test`와 `restDocsTest`를 JaCoCo 에이전트와 함께 다시 돌려 `core/core-api/build/reports/jacoco/test/`에 HTML·CSV 보고서를 쓴다. 에이전트는 이 태스크를 부른 실행에서만 붙는다. 2026-12-11 실측에서 에이전트를 붙여도 `unitTest`·`contextTest` 시간 차이는 측정 오차 안이었다. 문서 테스트는 서비스를 목으로 바꿔 도메인 수치는 그대로 두고, API 계층(컨트롤러, 요청·응답 DTO, 예외 처리)과 공통 입력 검증(`support.validation`) 수치를 올린다.
   - `./gradlew :core:core-api:pitest -Pdomain=<도메인>`은 `kr.kro.airbob.core.domain.<도메인>`의 코드를 조금씩 바꾼 변이(조건 반전, 반환값 교체, 호출 제거 등)를 만들고 테스트가 그 변이에서 실패하는지 본다. 살아남은 변이는 그 동작을 지키는 테스트가 없다는 신호다. 보고서는 `core/core-api/build/reports/pitest/<도메인>/`에 쓰고, 도메인 없이 부르면 거부한다(core-api 전체는 몇 시간 걸린다).
     - 변이를 잡을 테스트는 컨텍스트 테스트를 포함한 전체다(`develop`·`restdocs` 제외, 2026-12-11 사용자 결정). 단위 테스트만 쓰면 단위 테스트가 없는 wishlist는 변이 65개를 하나도 잡지 못했다(컨텍스트 포함 62개). MySQL 통합 테스트로만 검증되는 코드(저장소 구현, 재고 행 잠금)도 "테스트 없음"으로 나온다. 도메인 테스트 패키지로 좁히면 다른 패키지 테스트가 잡던 변이를 놓쳤다(컨텍스트 포함 wishlist 62개 → 58개). 대신 오래 걸린다. 2026-12-11 로컬에서 wishlist는 7분, reservation은 38분 걸렸다(reservation 변이 673개 중 테스트 실패로 잡은 것(`KILLED`): 단위만 415개, 컨텍스트 포함 577개). PIT 요약의 잡은 수에는 시간 초과(`TIMED_OUT`, 이 측정에서 30개)가 들어 있어, 전후를 비교할 때는 둘을 나눠 본다.
