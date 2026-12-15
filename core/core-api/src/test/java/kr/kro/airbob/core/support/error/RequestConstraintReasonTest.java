@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.MessageInterpolator;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.metadata.BeanDescriptor;
 import jakarta.validation.metadata.ConstraintDescriptor;
 import jakarta.validation.metadata.ContainerElementTypeDescriptor;
@@ -66,6 +67,12 @@ class RequestConstraintReasonTest {
 				Locale.ENGLISH);
 			assertThat(HANGUL.matcher(reason).find()).as(constraint + " 한국어 사유: " + reason).isTrue();
 			assertThat(reason).as(constraint.toString()).doesNotContain(REJECTED_SECRET, "{", "$");
+			assertThat(reason).as(constraint + " 상한 없는 Size나 protocol 없는 URL은 DTO에 문구 필요")
+				.doesNotContain(String.valueOf(Integer.MAX_VALUE)).doesNotStartWith(" ");
+			if (constraint.descriptor().getAnnotation() instanceof Size
+				&& !CharSequence.class.isAssignableFrom(constraint.valueType())) {
+				assertThat(reason).as(constraint + " 목록 크기는 DTO 문구에 개로 적음").contains("개");
+			}
 		});
 	}
 
@@ -108,21 +115,23 @@ class RequestConstraintReasonTest {
 		for (Class<?> type : requestTypes()) {
 			BeanDescriptor bean = VALIDATOR_FACTORY.getValidator().getConstraintsForClass(type);
 			bean.getConstraintDescriptors().forEach(descriptor -> constraints.add(
-				new Constraint(type, "(class)", descriptor)));
+				new Constraint(type, "(class)", type, descriptor)));
 			for (PropertyDescriptor property : bean.getConstrainedProperties()) {
 				property.getConstraintDescriptors().forEach(descriptor -> constraints.add(
-					new Constraint(type, property.getPropertyName(), descriptor)));
-				containerElementConstraints(property.getConstrainedContainerElementTypes()).forEach(
-					descriptor -> constraints.add(new Constraint(type, property.getPropertyName() + "[]", descriptor)));
+					new Constraint(type, property.getPropertyName(), property.getElementClass(), descriptor)));
+				containerElements(property.getConstrainedContainerElementTypes()).forEach(
+					element -> element.getConstraintDescriptors().forEach(descriptor -> constraints.add(
+						new Constraint(type, property.getPropertyName() + "[]", element.getElementClass(),
+							descriptor))));
 			}
 		}
 		return constraints;
 	}
 
-	private static Stream<ConstraintDescriptor<?>> containerElementConstraints(
+	private static Stream<ContainerElementTypeDescriptor> containerElements(
 		Set<ContainerElementTypeDescriptor> elements) {
-		return elements.stream().flatMap(element -> Stream.concat(element.getConstraintDescriptors().stream(),
-			containerElementConstraints(element.getConstrainedContainerElementTypes())));
+		return elements.stream().flatMap(element -> Stream.concat(Stream.of(element),
+			containerElements(element.getConstrainedContainerElementTypes())));
 	}
 
 	/**
@@ -200,7 +209,7 @@ class RequestConstraintReasonTest {
 		}
 	}
 
-	private record Constraint(Class<?> owner, String property, ConstraintDescriptor<?> descriptor) {
+	private record Constraint(Class<?> owner, String property, Class<?> valueType, ConstraintDescriptor<?> descriptor) {
 
 		@Override
 		public String toString() {

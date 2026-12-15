@@ -299,13 +299,14 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("편의시설이 100개를 넘으면 항목마다의 오류를 쌓지 않고 개수 오류 하나로 400(C001) 응답한다")
 		void rejectsTooManyAmenitiesWithoutValidatingItems() throws Exception {
-			mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\" \",\"amenity_infos\":[" + "{},".repeat(100) + "{}]}"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code", is("C001")))
-				.andExpect(jsonPath("$.error.data.length()", is(1)))
-				.andExpect(jsonPath("$.error.data[0].field", is("amenity_infos")))
-				.andExpect(jsonPath("$.error.data[0].reason", is("100개 이하여야 합니다.")));
+			documentError(
+				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"name\":\" \",\"amenity_infos\":[" + "{},".repeat(100) + "{}]}"))
+					.andExpect(jsonPath("$.error.data.length()", is(1)))
+					.andExpect(jsonPath("$.error.data[0].field", is("amenity_infos")))
+					.andExpect(jsonPath("$.error.data[0].reason", is("100개 이하여야 합니다."))),
+				ErrorType.INVALID_INPUT_VALUE,
+				"편의시설 100개 초과(다른 항목은 검증하지 않고 error.data에 amenity_infos 한 항목)");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
 		}
