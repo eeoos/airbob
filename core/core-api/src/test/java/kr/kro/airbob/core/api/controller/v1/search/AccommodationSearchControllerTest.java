@@ -67,6 +67,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 
 	static Stream<Arguments> invalidFilters() {
 		return Stream.of(
+			Arguments.of("100자를 넘는 목적지", "destination=" + "a".repeat(101)),
 			Arguments.of("음수 최소 가격", "minPrice=-1"),
 			Arguments.of("최대 가격보다 큰 최소 가격", "minPrice=100&maxPrice=99"),
 			Arguments.of("음수 성인 수", "adultOccupancy=-1"),
@@ -125,7 +126,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 					.description("선택. 로그인 응답으로 받은 세션 ID, 유효하면 is_in_wishlist에 찜 여부 반영")),
 				queryParameters(
 					parameterWithName("destination").optional().description(
-						"목적지 텍스트. 도시·구/군·도로·상세 주소·국가·숙소 이름·설명에서 검색, 공백만이면 생략과 같음. 목적지와 지도 좌표 4개가 모두 없으면 빈 결과"),
+						"목적지 텍스트, 최대 100자. 도시·구/군·도로·상세 주소·국가·숙소 이름·설명에서 검색, 공백만이면 생략과 같음. 목적지와 지도 좌표 4개가 모두 없으면 빈 결과"),
 					parameterWithName("minPrice").optional()
 						.description("1박 기본 가격 최솟값(포함). 0 이상의 32비트 정수, 통화 변환·할인·수수료 미반영"),
 					parameterWithName("maxPrice").optional()
@@ -266,7 +267,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 	@DisplayName("가격·인원·날짜·지도 좌표가 맞지 않으면 검색 없이 400(C001)으로 거절한다")
 	void rejectsInvalidFilters(String label, String query) throws Exception {
 		documentError(mockMvc.perform(get(SEARCH + "?" + query)), ErrorType.INVALID_INPUT_VALUE,
-			"음수 가격·인원, 최소 가격 > 최대 가격, 날짜 한쪽만 있음·체크아웃이 체크인 이후가 아님, 지도 좌표 일부만 있음·범위 밖·유한하지 않음·위쪽 위도 < 아래쪽 위도");
+			"100자를 넘는 목적지, 음수 가격·인원, 최소 가격 > 최대 가격, 날짜 한쪽만 있음·체크아웃이 체크인 이후가 아님, 지도 좌표 일부만 있음·범위 밖·유한하지 않음·위쪽 위도 < 아래쪽 위도");
 
 		then(accommodationSearchService).shouldHaveNoInteractions();
 	}

@@ -6,6 +6,7 @@ import java.util.List;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.search.AccommodationSearchCondition;
 import kr.kro.airbob.core.domain.search.AccommodationSearchPage;
 import lombok.AccessLevel;
@@ -22,6 +23,8 @@ public class AccommodationSearchRequestDto {
 	@Setter
 	public static class Condition {
 
+		// 낱말이 많은 긴 검색어는 Elasticsearch의 절 개수 한도를 넘어 503이 됨(200자부터 실패 확인)
+		@Size(max = 100)
 		private String destination;
 
 		@Min(0)
