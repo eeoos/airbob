@@ -36,7 +36,7 @@ public class AccommodationRequestDto {
 
 		@Valid AddressRequestDto.AddressInfo addressInfo,
 
-		@Size(max = AMENITY_INFOS_MAX_SIZE, groups = ListSizeFirst.ListSize.class) List<@NotNull @Valid AmenityInfo> amenityInfos,
+		@Size(max = AMENITY_INFOS_MAX_SIZE, groups = ListSizeFirst.ListSize.class, message = "{max}개 이하여야 합니다.") List<@NotNull @Valid AmenityInfo> amenityInfos,
 
 		@Valid PolicyRequestDto.OccupancyPolicyInfo occupancyPolicyInfo,
 

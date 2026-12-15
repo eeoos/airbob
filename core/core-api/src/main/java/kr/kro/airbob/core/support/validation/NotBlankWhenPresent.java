@@ -17,7 +17,7 @@ import jakarta.validation.Payload;
 	ElementType.RECORD_COMPONENT})
 @Retention(RetentionPolicy.RUNTIME)
 public @interface NotBlankWhenPresent{
-	String message() default "값이 있으면 공백만으로 구성할 수 없습니다.";
+	String message() default "공백일 수 없습니다.";
 
 	Class<?>[] groups() default {};
 

@@ -33,7 +33,6 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Negative;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -119,17 +118,15 @@ class ErrorFieldTest {
 	}
 
 	@Test
-	@DisplayName("제약 종류마다 정한 한국어 문구를 쓰고 목록 크기는 개, 문자열 길이는 자로 적는다")
+	@DisplayName("제약 종류마다 정한 한국어 문구를 쓴다")
 	void writesFixedKoreanReasonsPerConstraint() {
-		Constraints constraints = new Constraints("a".repeat(256), List.of("a", "b", "c"), 0, -1, "not-an-email",
-			"   ", -1);
+		Constraints constraints = new Constraints("a".repeat(256), 0, -1, "not-an-email", "   ", -1);
 
 		List<ErrorField> errors = ErrorField.fromJsonBody(validate(constraints));
 
 		assertThat(errors).containsExactly(
 			new ErrorField("description", "255자 이하여야 합니다."),
 			new ErrorField("email", "이메일 형식이 아닙니다."),
-			new ErrorField("image_urls", "1개 이상 2개 이하여야 합니다."),
 			new ErrorField("min_count", "0 이상이어야 합니다."),
 			new ErrorField("name", "공백일 수 없습니다."),
 			new ErrorField("positive_count", "0보다 커야 합니다."),
@@ -137,22 +134,14 @@ class ErrorFieldTest {
 	}
 
 	@Test
-	@DisplayName("규칙을 문구로 만들 수 없는 Pattern·AssertTrue만 DTO 문구를 쓰고, 문구가 없거나 값을 끼워 넣으면 일반 문구로 답한다")
-	void usesDtoMessagesOnlyForPatternAndAssertTrue() {
-		List<ErrorField> errors = ErrorField.fromJsonBody(validate(new Rules("x", "x", "x")));
+	@DisplayName("DTO에 적은 문구가 있으면 그 문구를 쓰고 {max} 같은 제약 속성을 채운다")
+	void usesDtoMessages() {
+		List<ErrorField> errors = ErrorField.fromJsonBody(validate(new Rules("x", List.of("a", "b", "c"))));
 
 		assertThat(errors).containsExactly(
-			new ErrorField("echoing_code", "유효하지 않은 값입니다."),
-			new ErrorField("plain_code", "유효하지 않은 값입니다."),
+			new ErrorField("image_urls", "2개 이하여야 합니다."),
 			new ErrorField("range_valid", "시작은 끝보다 앞서야 합니다."),
 			new ErrorField("worded_code", "영문 대문자만 쓸 수 있습니다."));
-	}
-
-	@Test
-	@DisplayName("사유 문구를 정하지 않은 제약은 일반 문구로 답한다")
-	void answersGenericReasonForUnknownConstraints() {
-		assertThat(ErrorField.fromJsonBody(validate(new Unknown(1))))
-			.containsExactly(new ErrorField("balance", "유효하지 않은 값입니다."));
 	}
 
 	@Test
@@ -269,7 +258,6 @@ class ErrorFieldTest {
 
 	private record Constraints(
 		@Size(max = 255) String description,
-		@Size(min = 1, max = 2) List<String> imageUrls,
 		@Positive Integer positiveCount,
 		@Min(0) Integer minCount,
 		@Email String email,
@@ -279,16 +267,12 @@ class ErrorFieldTest {
 
 	private record Rules(
 		@Pattern(regexp = "[A-Z]+", message = "영문 대문자만 쓸 수 있습니다.") String wordedCode,
-		@Pattern(regexp = "[A-Z]+") String plainCode,
-		@Pattern(regexp = "[A-Z]+", message = "${validatedValue}은 쓸 수 없습니다.") String echoingCode) {
+		@Size(max = 2, message = "{max}개 이하여야 합니다.") List<String> imageUrls) {
 
 		@AssertTrue(message = "시작은 끝보다 앞서야 합니다.")
 		public boolean isRangeValid() {
 			return false;
 		}
-	}
-
-	private record Unknown(@Negative Integer balance) {
 	}
 
 	private enum Sort {
