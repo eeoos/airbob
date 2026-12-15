@@ -36,7 +36,7 @@ public class AccommodationSearchController {
 	// 검색 조건 바인딩을 선언한 필드로 제한
 	// 인덱스 표기(amenityTypes[300])는 바인더가 목록을 자동으로 늘리다 한도(256)를 넘어 500을 내서 차단
 	// @ModelAttribute가 함께 읽는 같은 이름의 HTTP 헤더도 차단
-	// 같은 필드의 변형 표기(!destination, destination[])는 아직 바인딩됨, 등록되지 않은 쿼리 거절(결정 J3) 때 쿼리 이름을 직접 검사
+	// 같은 필드의 변형 표기(!destination, destination[])는 Spring 바인딩 규칙대로 그 필드에 바인딩, 등록되지 않은 쿼리 이름은 무시
 	@InitBinder
 	void bindQueryFieldsOnly(ExtendedServletRequestDataBinder binder) {
 		binder.setAllowedFields(QUERY_FIELDS);

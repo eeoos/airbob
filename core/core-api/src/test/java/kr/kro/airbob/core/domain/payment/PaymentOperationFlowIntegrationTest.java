@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -65,7 +66,6 @@ import kr.kro.airbob.core.api.controller.v1.payment.PaymentController;
 import kr.kro.airbob.core.api.controller.v1.payment.PaymentOperationController;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
@@ -216,7 +216,7 @@ class PaymentOperationFlowIntegrationTest {
 		PaymentController paymentController = new PaymentController(commandService, null);
 		PaymentOperationController operationController = new PaymentOperationController(queryService);
 		mockMvc = MockMvcBuilders.standaloneSetup(paymentController, operationController)
-			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
 			.build();
@@ -320,6 +320,19 @@ class PaymentOperationFlowIntegrationTest {
 			List.of(AccommodationSearchRefreshRequestedV1.DESCRIPTOR.eventType()));
 		assertLedgerType(operationUid, PaymentTransactionType.CONFIRM);
 		assertOperationPrivacy(operationUid, "SUCCEEDED");
+	}
+
+	@Test
+	@DisplayName("대문자로 쓴 주문 ID의 재요청도 같은 예약 UID로 읽어 기존 작업을 응답한다")
+	void uppercaseOrderIdReplaysTheExistingOperation() throws Exception {
+		MvcResult first = accept(ownerId, status().isAccepted());
+
+		MvcResult uppercase = acceptWithOrderId(ownerId, RESERVATION_UID.toString().toUpperCase(Locale.ROOT),
+			status().isAccepted());
+
+		assertThat(acceptedOperationUid(uppercase)).isEqualTo(acceptedOperationUid(first));
+		assertThat(operationRepository.count()).isOne();
+		assertThat(executionOutboxes()).hasSize(1);
 	}
 
 	@Test
@@ -747,9 +760,27 @@ class PaymentOperationFlowIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(objectMapper.writeValueAsString(new PaymentRequestDto.Confirm(
 					PAYMENT_KEY,
-					RESERVATION_UID.toString(),
+					RESERVATION_UID,
 					Math.toIntExact(AMOUNT),
 					paymentAttemptId))))
+				.andExpect(expectedStatus)
+				.andReturn();
+		} finally {
+			UserContext.clear();
+		}
+	}
+
+	// 주문 ID 표기를 그대로 보내려고 JSON 직접 작성
+	private MvcResult acceptWithOrderId(
+		long memberId,
+		String orderId,
+		org.springframework.test.web.servlet.ResultMatcher expectedStatus) throws Exception {
+		UserContext.set(new UserInfo(memberId));
+		try {
+			return mockMvc.perform(post("/api/v1/payments/confirm")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"payment_key\":\"" + PAYMENT_KEY + "\",\"order_id\":\"" + orderId + "\",\"amount\":"
+					+ AMOUNT + ",\"payment_attempt_id\":\"" + PAYMENT_ATTEMPT_ID + "\"}"))
 				.andExpect(expectedStatus)
 				.andReturn();
 		} finally {

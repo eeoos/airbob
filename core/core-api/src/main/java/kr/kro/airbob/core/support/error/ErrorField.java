@@ -48,14 +48,6 @@ public record ErrorField(String field, String reason) {
 	static final String BLANK_REASON = "공백일 수 없습니다.";
 	static final String GENERIC_REASON = "유효하지 않은 값입니다.";
 	static final String UNKNOWN_FIELD_REASON = "등록되지 않은 필드입니다.";
-	static final String UNKNOWN_PARAMETER_REASON = "등록되지 않은 매개변수입니다.";
-	static final String REPEATED_PARAMETER_REASON = "한 번만 보낼 수 있습니다.";
-	static final String POSITIVE_REASON = "0보다 커야 합니다.";
-	static final String PATH_PARAMETER_REASON = "경로 매개변수(;)를 붙일 수 없습니다.";
-	static final String COMMON_CODE_IDENTIFIER_REASON = "영문자로 시작하고 영문자·숫자·밑줄(_)만 쓴 50자 이하여야 합니다.";
-	static final String PAYMENT_KEY_REASON = "공백이 없는 ASCII 문자 1자 이상 200자 이하여야 합니다.";
-	// 로그에서 등록되지 않은 매개변수의 보낸 이름 대신 쓰는 표식
-	private static final String UNREGISTERED_NAME_MARK = "(unregistered)";
 
 	// 앱 전체의 JSON 이름 규칙(spring.jackson.property-naming-strategy)과 같은 전략
 	private static final PropertyNamingStrategy JSON_NAMING = PropertyNamingStrategies.SNAKE_CASE;
@@ -111,51 +103,6 @@ public record ErrorField(String field, String reason) {
 		return new ErrorField(field, UNKNOWN_FIELD_REASON);
 	}
 
-	/** 경로·쿼리의 등록되지 않은 매개변수, field는 보낸 이름 그대로 */
-	public static ErrorField ofUnknownParameter(String field) {
-		return new ErrorField(field, UNKNOWN_PARAMETER_REASON);
-	}
-
-	/** 값 하나를 받는 쿼리가 두 번 이상 옴 */
-	public static ErrorField ofRepeatedParameter(String field) {
-		return new ErrorField(field, REPEATED_PARAMETER_REASON);
-	}
-
-	/** 0 이하인 ID */
-	public static ErrorField ofNotPositive(String field) {
-		return new ErrorField(field, POSITIVE_REASON);
-	}
-
-	/** 경로 변수에 붙인 ; 매개변수 */
-	public static ErrorField ofPathParameter(String field) {
-		return new ErrorField(field, PATH_PARAMETER_REASON);
-	}
-
-	/** 공통 코드 그룹·코드 식별자 형식이 아닌 경로 값 */
-	public static ErrorField ofNotCommonCodeIdentifier(String field) {
-		return new ErrorField(field, COMMON_CODE_IDENTIFIER_REASON);
-	}
-
-	/** 결제 키 형식이 아닌 경로 값 */
-	public static ErrorField ofNotPaymentKey(String field) {
-		return new ErrorField(field, PAYMENT_KEY_REASON);
-	}
-
-	/**
-	 * 로그 한 줄에 붙일 오류 data 표기
-	 * 등록되지 않은 매개변수 항목의 field는 사용자가 보낸 이름이라 표식으로 바꿈(가짜 로그 줄·입력 값 기록 방지)
-	 */
-	public static String toLogText(Object data) {
-		if (!(data instanceof List<?> items)) {
-			return String.valueOf(data);
-		}
-		return items.stream()
-			.map(item -> item instanceof ErrorField error && UNKNOWN_PARAMETER_REASON.equals(error.reason())
-				? new ErrorField(UNREGISTERED_NAME_MARK, error.reason()) : item)
-			.toList()
-			.toString();
-	}
-
 	/** 하한만 있는 정수 범위 위반 */
 	public static ErrorField ofAtLeast(String field, long min) {
 		return new ErrorField(field, describeAtLeast(min));
@@ -197,7 +144,7 @@ public record ErrorField(String field, String reason) {
 			return attributes.get("value") + " 이하여야 합니다.";
 		}
 		if (type == Positive.class) {
-			return POSITIVE_REASON;
+			return "0보다 커야 합니다.";
 		}
 		if (type == PositiveOrZero.class) {
 			return describeAtLeast(0);

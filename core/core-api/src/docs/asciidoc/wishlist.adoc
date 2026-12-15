@@ -153,7 +153,6 @@ include::{snippets}/wishlist/get-wishlists/error-codes.adoc[]
 ``is_in_any_wishlist``는 ``wishlistId``와 관계없이 내 활성 목록 전체에서 따로 계산한다.
 ``wishlistId``가 없거나 삭제됐거나 다른 회원의 목록이면 ``target_wishlist_found``는 false, ``target_wishlist_contains``는 null이다.
 없는 숙소와 게시 상태가 아닌 숙소는 저장되지 않은 상태로 응답한다. 두 경우 모두 404로 응답하지 않는다.
-이 경로에 ``PATCH``·``DELETE``(그 밖의 지원하지 않는 메서드와 사전 요청이 아닌 ``OPTIONS`` 포함)를 보내도 ``membership``을 위시리스트 ID로 읽지 않고 405(`C002`)로 응답하며 ``Allow``는 ``GET, HEAD``다.
 
 .요청
 include::{snippets}/wishlist-accommodation/get-membership/http-request.adoc[]

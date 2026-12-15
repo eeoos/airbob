@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.clearInvocations;
@@ -13,9 +14,11 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpMethod;
@@ -25,6 +28,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import kr.kro.airbob.core.domain.member.MemberService;
+import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 
@@ -65,6 +69,9 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 
 	@Autowired
 	private MemberService memberService;
+
+	@Autowired
+	private WishlistService wishlistService;
 
 	@Autowired
 	private ApplicationContext context;
@@ -299,9 +306,9 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("nonUtf8Signups")
-	@DisplayName("가입 본문의 바이트가 UTF-8이 아니면(선언한 문자 집합과 무관) 서비스 호출 없이 400(C001)이고 error.data는 null이다")
-	void rejectsNonUtf8Signup(String label, MediaType contentType, byte[] body) throws Exception {
-		mockMvc.perform(request(HttpMethod.POST, SIGNUP).contentType(contentType).content(body))
+	@DisplayName("charset 없이 보낸 가입 본문의 바이트가 UTF-8이 아니면 서비스 호출 없이 400(C001)이고 error.data는 null이다")
+	void rejectsNonUtf8Signup(String label, byte[] body) throws Exception {
+		mockMvc.perform(request(HttpMethod.POST, SIGNUP).content(body))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
 			.andExpect(jsonPath("$.error.data").value(nullValue()));
@@ -317,11 +324,68 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 		withBom[1] = (byte)0xFF;
 		System.arraycopy(utf16, 0, withBom, 2, utf16.length);
 		return Stream.of(
-			Arguments.of("BOM 있는 UTF-16", MediaType.APPLICATION_JSON, withBom),
-			Arguments.of("닉네임 안의 과잉 길이 C0 AF", MediaType.APPLICATION_JSON,
-				signup.formatted("a\u00C0\u00AFb").getBytes(StandardCharsets.ISO_8859_1)),
-			Arguments.of("ISO-8859-1로 선언하고 보낸 é", MediaType.parseMediaType("application/json;charset=ISO-8859-1"),
-				signup.formatted("caf\u00E9").getBytes(StandardCharsets.ISO_8859_1)));
+			Arguments.of("BOM 있는 UTF-16", withBom),
+			Arguments.of("닉네임 안의 과잉 길이 C0 AF",
+				signup.formatted("a\u00C0\u00AFb").getBytes(StandardCharsets.ISO_8859_1)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("nonUtf8Charsets")
+	@DisplayName("UTF-8이 아닌 charset을 선언한 JSON 본문은 바이트와 무관하게 서비스 호출 없이 415(C011)이고 error.data는 null이다")
+	void rejectsNonUtf8Charset(String label, String contentType, byte[] body) throws Exception {
+		mockMvc.perform(request(HttpMethod.POST, WISHLISTS).contentType(contentType).content(body))
+			.andExpect(status().isUnsupportedMediaType())
+			.andExpect(jsonPath("$.error.code").value(is(ErrorType.UNSUPPORTED_MEDIA_TYPE.getCode().name())))
+			.andExpect(jsonPath("$.error.data").value(nullValue()));
+
+		expectNoServiceCall();
+	}
+
+	static Stream<Arguments> nonUtf8Charsets() {
+		String wishlist = "{\"name\":\"caf\u00E9\"}";
+		return Stream.of(
+			Arguments.of("ISO-8859-1로 선언하고 UTF-8로 보낸 café(선언대로 읽으면 cafÃ©)", "application/json;charset=ISO-8859-1",
+				wishlist.getBytes(StandardCharsets.UTF_8)),
+			Arguments.of("ISO-8859-1로 선언하고 ISO-8859-1로 보낸 café", "application/json;charset=ISO-8859-1",
+				wishlist.getBytes(StandardCharsets.ISO_8859_1)),
+			Arguments.of("UTF-16BE로 선언하고 UTF-16BE로 보낸 café", "application/json;charset=UTF-16BE",
+				wishlist.getBytes(StandardCharsets.UTF_16BE)));
+	}
+
+	@Test
+	@DisplayName("UTF-8이 아닌 charset을 선언해도 본문이 비었으면 415가 아니라 본문 누락의 400(C001)이다")
+	void answersMissingBodyForEmptyBodyWithNonUtf8Charset() throws Exception {
+		mockMvc.perform(request(HttpMethod.POST, WISHLISTS).contentType("application/json;charset=ISO-8859-1"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
+			.andExpect(jsonPath("$.error.data").value(nullValue()));
+
+		expectNoServiceCall();
+	}
+
+	@Test
+	@DisplayName("서버가 모르는 charset 이름이면 본문이 비어도 Content-Type을 해석하지 못해 415(C011)이다")
+	void rejectsEmptyBodyWithUnknownCharset() throws Exception {
+		mockMvc.perform(request(HttpMethod.POST, WISHLISTS).contentType("application/json;charset=X-UNKNOWN"))
+			.andExpect(status().isUnsupportedMediaType())
+			.andExpect(jsonPath("$.error.code").value(is(ErrorType.UNSUPPORTED_MEDIA_TYPE.getCode().name())))
+			.andExpect(jsonPath("$.error.data").value(nullValue()));
+
+		expectNoServiceCall();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"application/json", "application/json;charset=UTF-8", "application/json;charset=utf-8",
+		"application/json;charset=UTF8"})
+	@DisplayName("charset이 없거나 UTF-8(별칭 포함)인 JSON 본문은 받아 café를 바꾸지 않고 서비스에 넘긴다")
+	void readsUtf8Charsets(String contentType) throws Exception {
+		given(wishlistService.createWishlist("caf\u00E9", MEMBER_ID)).willReturn(1L);
+
+		mockMvc.perform(request(HttpMethod.POST, WISHLISTS).contentType(contentType)
+			.content("{\"name\":\"caf\u00E9\"}".getBytes(StandardCharsets.UTF_8)))
+			.andExpect(status().isCreated());
+
+		then(wishlistService).should().createWishlist("caf\u00E9", MEMBER_ID);
 	}
 
 	private MockHttpServletRequestBuilder request(HttpMethod method, String uri) {

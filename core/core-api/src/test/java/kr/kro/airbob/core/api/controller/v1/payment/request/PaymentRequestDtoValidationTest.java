@@ -18,7 +18,7 @@ class PaymentRequestDtoValidationTest {
 	@DisplayName("결제키가 200자를 초과하면 거부한다")
 	void rejectsPaymentKeyLongerThan200Characters() {
 		PaymentRequestDto.Confirm request = new PaymentRequestDto.Confirm(
-			"p".repeat(201), UUID.randomUUID().toString(), 10_000, UUID.randomUUID());
+			"p".repeat(201), UUID.randomUUID(), 10_000, UUID.randomUUID());
 
 		assertThat(validator.validate(request))
 			.anyMatch(violation -> violation.getPropertyPath().toString().equals("paymentKey"));
@@ -28,7 +28,7 @@ class PaymentRequestDtoValidationTest {
 	@DisplayName("결제 시도 토큰이 없으면 거부한다")
 	void rejectsMissingPaymentAttemptToken() {
 		PaymentRequestDto.Confirm request = new PaymentRequestDto.Confirm(
-			"payment-key", UUID.randomUUID().toString(), 10_000, null);
+			"payment-key", UUID.randomUUID(), 10_000, null);
 
 		assertThat(validator.validate(request))
 			.anyMatch(violation -> violation.getPropertyPath().toString().equals("paymentAttemptId"));

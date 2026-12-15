@@ -15,7 +15,6 @@ import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.payment.request.PaymentRequestDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentResponseDto;
-import kr.kro.airbob.core.api.input.PathFormat;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.payment.PaymentOperationCommandService;
 import kr.kro.airbob.core.domain.payment.PaymentQueryService;
@@ -45,7 +44,6 @@ public class PaymentController {
 	@GetMapping("/v1/payments/{paymentKey}")
 	public ApiResponse<PaymentResponseDto.PaymentInfo> getPaymentByPaymentKey(
 		@PathVariable
-		@PathFormat(PathFormat.Kind.PAYMENT_KEY)
 		String paymentKey,
 		@CurrentMemberId
 		Long memberId) {

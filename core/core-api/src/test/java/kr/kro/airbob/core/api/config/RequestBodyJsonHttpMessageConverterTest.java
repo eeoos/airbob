@@ -267,6 +267,29 @@ class RequestBodyJsonHttpMessageConverterTest {
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.REQUEST_BODY_TOO_LARGE));
 	}
 
+	@Test
+	@DisplayName("UTF-8이 아닌 charset을 선언하면 Content-Length가 1MiB를 넘어도 본문을 읽지 않고 415(C011)로 거절한다")
+	void rejectsNonUtf8CharsetBeforeSizeAndBody() {
+		HttpInputMessage unreadable = new HttpInputMessage() {
+			@Override
+			public InputStream getBody() {
+				throw new AssertionError("body must not be read");
+			}
+
+			@Override
+			public HttpHeaders getHeaders() {
+				HttpHeaders headers = new HttpHeaders();
+				headers.setContentType(MediaType.parseMediaType("application/json;charset=ISO-8859-1"));
+				headers.setContentLength(MAX + 1);
+				return headers;
+			}
+		};
+
+		assertThatThrownBy(() -> CONVERTER.read(ResolvableType.forClass(Values.class), unreadable, null))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNSUPPORTED_MEDIA_TYPE));
+	}
+
 	// {"count":1} 뒤를 공백으로 채워 정확히 size바이트로 맞춘 본문
 	private static byte[] padded(int size) {
 		byte[] body = new byte[size];

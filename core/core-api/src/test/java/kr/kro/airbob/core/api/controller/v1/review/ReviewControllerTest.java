@@ -494,7 +494,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 					new ReviewItem(202, 3, "조용하고 좋았어요.", secondReviewedAt, "숙박객", null, List.of())),
 				new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).queryParam("size", "2"))
+			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("size", "2"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reviews[0].id").value(is(201)))
@@ -512,7 +512,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 					pathParameters(
 						parameterWithName("accommodationId").description("조회할 게시 숙소 ID. 없거나 게시 상태가 아니면 404(A001)")),
 					queryParameters(parameterWithName("sortType").optional().description(
-						"정렬. LATEST(기본, 작성 시각 내림차순, 같은 시각은 리뷰 ID 내림차순)·HIGHEST_RATING(높은 평점순)·LOWEST_RATING(낮은 평점순), 두 평점순은 평점이 같으면 작성 시각 내림차순 그다음 리뷰 ID 내림차순. 이름과 글자 그대로 같아야 함(소문자·앞뒤 공백·빈 값은 400(C004)). 바꾸면 cursor 없이 처음부터"))
+						"정렬. LATEST(기본, 작성 시각 내림차순, 같은 시각은 리뷰 ID 내림차순)·HIGHEST_RATING(높은 평점순)·LOWEST_RATING(낮은 평점순), 두 평점순은 평점이 같으면 작성 시각 내림차순 그다음 리뷰 ID 내림차순. 바꾸면 cursor 없이 처음부터"))
 						.and(cursorParameters()),
 					successResponse(
 						fieldWithPath("reviews[].id").description("리뷰 ID"),
@@ -542,8 +542,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 			given(reviewService.getReviews(eq(101L), any(), eq(sortType)))
 				.willReturn(new ReviewPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).queryParam("sortType", sortType.name())
-				.queryParam("cursor", encodeCursor(80L, lastCreatedAt, 4)).queryParam("size", "7"))
+			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("sortType", sortType.name())
+				.param("cursor", encodeCursor(80L, lastCreatedAt, 4)).param("size", "7"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.reviews").isArray())
 				.andExpect(jsonPath("$.data.reviews").isEmpty());
@@ -608,12 +608,11 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest
-		@ValueSource(strings = {"latest", "UNKNOWN", "", " LATEST"})
-		@DisplayName("sortType이 정렬 이름과 글자 그대로 같지 않으면 400(C004)으로 거절한다")
+		@ValueSource(strings = {"latest", "UNKNOWN"})
+		@DisplayName("sortType이 정렬 이름으로 변환되지 않으면 400(C004)으로 거절한다")
 		void rejectsUnknownSortType(String sortType) throws Exception {
-			documentError(mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).queryParam("sortType", sortType)),
-				ErrorType.INVALID_TYPE_VALUE,
-				"sortType이 LATEST·HIGHEST_RATING·LOWEST_RATING과 글자 그대로 같지 않음(소문자·앞뒤 공백·빈 값 포함)");
+			documentError(mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101).param("sortType", sortType)),
+				ErrorType.INVALID_TYPE_VALUE, "sortType이 LATEST·HIGHEST_RATING·LOWEST_RATING 중 하나로 변환되지 않음(대소문자 구분)");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}

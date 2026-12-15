@@ -295,7 +295,7 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest extends ContainerConte
 	private PaymentRequestDto.Confirm confirmationRequest() {
 		return new PaymentRequestDto.Confirm(
 			"boundary-payment-key",
-			pendingReservation.getReservationUid().toString(),
+			pendingReservation.getReservationUid(),
 			Math.toIntExact(PAYMENT_AMOUNT),
 			PAYMENT_ATTEMPT_ID);
 	}

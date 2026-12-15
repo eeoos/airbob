@@ -19,11 +19,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.restdocs.payload.JsonFieldType;
@@ -112,7 +115,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.payment.approved_at").value(is("2027-01-01T00:01:00Z")))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("reservationUid").description(
-						"체크아웃 응답의 reservation_uid. 해석할 수 없으면 404(R001)")),
+						"체크아웃 응답의 reservation_uid. UUID가 아니면 400(C004)")),
 					successResponse(
 						fieldWithPath("reservation_uid").description("예약 UID"),
 						fieldWithPath("reservation_code").description("화면에 표시하는 예약 코드. 경로에는 reservation_uid를 사용"),
@@ -240,7 +243,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("형식이 맞는 예약 UID를 UUID로 넘기고 서비스의 404(R001)를 응답한다")
+		@DisplayName("UUID로 읽은 예약 UID를 넘기고 서비스의 404(R001)를 응답한다")
 		void answersNotFound() throws Exception {
 			willThrow(new CoreException(ErrorType.RESERVATION_NOT_FOUND)).given(reservationQueryService)
 				.getMyReservationDetail(RESERVATION_UUID, MEMBER_ID);
@@ -250,11 +253,12 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("UUID가 아닌 예약 UID는 조회하지 않고 400(C004)과 reservationUid로 응답한다")
+		@DisplayName("UUID가 아닌 예약 UID는 조회하지 않고 400(C004)과 reservationUid 항목으로 응답한다")
 		void rejectsReservationUidThatIsNotUuid() throws Exception {
 			documentError(mockMvc.perform(get(RESERVATION, "not-a-uuid").cookie(SESSION))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid"))),
-				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 8-4-4-4-12 36자 UUID가 아님");
+				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 UUID 형식이 아님");
 
 			then(reservationQueryService).shouldHaveNoInteractions();
 		}
@@ -290,9 +294,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 						row(200L, RESERVATION_UID, ReservationStatus.CANCELLED, null, lastCreatedAt, null), now)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc
-				.perform(
-					get(RESERVATIONS).cookie(SESSION).queryParam("size", "2").queryParam("filterType", "CANCELLED"))
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "2").param("filterType", "CANCELLED"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.reservations[0].reservation_id").value(is(201)))
@@ -307,7 +309,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
 				.andDo(documentHandler(sessionCookie(),
 					queryParameters(cursorParameters()).and(parameterWithName("filterType").optional().description(
-						"UPCOMING·PAST·CANCELLED 중 하나와 글자 그대로 같은 값(소문자·앞뒤 공백·빈 값은 400(C004)). 생략하면 모든 상태. 이름은 filterType(filter_type은 등록되지 않은 이름으로 400(C001)), 바꾸면 cursor 없이 처음부터")),
+						"UPCOMING·PAST·CANCELLED(대소문자 구분, 앞뒤 공백은 무시). 생략하거나 빈 값이면 모든 상태. 이름은 filter_type이 아님, 바꾸면 cursor 없이 처음부터")),
 					successResponse(
 						fieldWithPath("reservations[].reservation_id").description(
 							"예약의 숫자 ID. 상세·보유·취소 경로에는 reservation_uid를 사용"),
@@ -335,8 +337,8 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 			given(reservationQueryService.getMyReservations(MEMBER_ID, request, ReservationFilterType.valueOf(filter)))
 				.willReturn(new GuestReservationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).queryParam("size", "50").queryParam("filterType", filter)
-				.queryParam("cursor", encode(new CursorData(201L, createdAt))))
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("size", "50").param("filterType", filter)
+				.param("cursor", encode(new CursorData(201L, createdAt))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.reservations").isArray())
 				.andExpect(jsonPath("$.data.reservations").isEmpty())
@@ -366,16 +368,21 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));
 		}
 
-		@ParameterizedTest(name = "[{index}] \"{0}\"")
-		@ValueSource(strings = {"", " UPCOMING ", "UPCOMING "})
-		@DisplayName("빈 filterType과 앞뒤 공백이 붙은 filterType은 조회 없이 400(C004)으로 거절한다")
-		void rejectsBlankAndPaddedFilter(String filter) throws Exception {
-			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).queryParam("filterType", filter))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_TYPE_VALUE.getCode().name())))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("filterType")));
+		static Stream<Arguments> lenientFilters() {
+			return Stream.of(Arguments.of("", null), Arguments.of(" UPCOMING ", ReservationFilterType.UPCOMING));
+		}
 
-			then(reservationQueryService).shouldHaveNoInteractions();
+		@ParameterizedTest(name = "[{index}] \"{0}\"")
+		@MethodSource("lenientFilters")
+		@DisplayName("빈 filterType은 필터 없음으로, 앞뒤 공백은 지우고 넘긴다")
+		void passesBlankAndPaddedFilter(String filter, ReservationFilterType expected) throws Exception {
+			var request = new CursorRequest.CursorPageRequest(CURSOR_DEFAULT_SIZE, null, null);
+			given(reservationQueryService.getMyReservations(MEMBER_ID, request, expected))
+				.willReturn(new GuestReservationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("filterType", filter)).andExpect(status().isOk());
+
+			then(reservationQueryService).should().getMyReservations(MEMBER_ID, request, expected);
 		}
 
 		@Test
@@ -391,22 +398,24 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("filter_type은 등록되지 않은 쿼리 이름이라 조회 없이 400(C001)과 그 이름으로 거절한다")
-		void rejectsSnakeCaseFilterName() throws Exception {
-			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).queryParam("filter_type", "CANCELLED"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("filter_type")));
+		@DisplayName("filter_type으로 보낸 필터는 읽지 않고 필터 없음으로 넘긴다")
+		void ignoresSnakeCaseFilterName() throws Exception {
+			var request = new CursorRequest.CursorPageRequest(CURSOR_DEFAULT_SIZE, null, null);
+			given(reservationQueryService.getMyReservations(MEMBER_ID, request, null))
+				.willReturn(new GuestReservationPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			then(reservationQueryService).shouldHaveNoInteractions();
+			mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("filter_type", "CANCELLED"))
+				.andExpect(status().isOk());
+
+			then(reservationQueryService).should().getMyReservations(MEMBER_ID, request, null);
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"unknown", "upcoming", "ALL", "0"})
+		@ValueSource(strings = {"unknown", "upcoming", "ALL"})
 		@DisplayName("정의되지 않은 필터는 조회 없이 400(C004)으로 거절한다")
 		void rejectsUnknownFilter(String filter) throws Exception {
-			documentError(mockMvc.perform(get(RESERVATIONS).cookie(SESSION).queryParam("filterType", filter)),
-				ErrorType.INVALID_TYPE_VALUE, "filterType이 UPCOMING·PAST·CANCELLED와 글자 그대로 같지 않음(소문자·앞뒤 공백·빈 값 포함)");
+			documentError(mockMvc.perform(get(RESERVATIONS).cookie(SESSION).param("filterType", filter)),
+				ErrorType.INVALID_TYPE_VALUE, "filterType이 UPCOMING·PAST·CANCELLED가 아님(대소문자 구분)");
 
 			then(reservationQueryService).shouldHaveNoInteractions();
 		}

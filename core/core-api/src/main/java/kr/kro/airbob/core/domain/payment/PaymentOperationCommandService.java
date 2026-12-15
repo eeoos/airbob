@@ -18,7 +18,6 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
-import kr.kro.airbob.core.support.validation.RequestValueFormat;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -35,12 +34,12 @@ public class PaymentOperationCommandService {
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public PaymentOperationReceipt requestConfirmation(PaymentConfirmation request, Long memberId) {
-		UUID reservationUid = parseReservationUid(request.orderId());
+		UUID reservationUid = request.orderId();
 		Reservation reservation = reservationReader.readByUidForUpdate(reservationUid);
 		if (!reservation.belongsToGuest(memberId)) {
 			throw new CoreException(ErrorType.RESERVATION_NOT_FOUND);
 		}
-		if (!reservation.matchesPaymentRequest(reservationUid, request.amount().longValue())) {
+		if (!reservation.matchesPaymentRequest(request.orderId(), request.amount().longValue())) {
 			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
 		}
 		reservation.validatePaymentAttempt(request.paymentAttemptId());
@@ -79,14 +78,5 @@ public class PaymentOperationCommandService {
 			throw new CoreException(ErrorType.PAYMENT_OPERATION_CONFLICT);
 		}
 		return PaymentOperationReceipt.accepted(operation);
-	}
-
-	// 주문 ID는 예약 UID, 8-4-4-4-12 36자만 읽고(짧은 표기를 다른 UUID로 바꿔 받지 않음) UUID 값으로 비교
-	// 대소문자만 다른 표기는 같은 값(결정 J9)
-	private UUID parseReservationUid(String orderId) {
-		if (!RequestValueFormat.isUuid(orderId)) {
-			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
-		}
-		return UUID.fromString(orderId);
 	}
 }

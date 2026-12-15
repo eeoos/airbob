@@ -17,7 +17,7 @@ public class PaymentRequestDto {
 
 	public record Confirm(
 		@NotBlank @Size(min = 1, max = 200) String paymentKey,
-		@NotBlank String orderId,
+		@NotNull UUID orderId,
 		@NotNull @Positive Integer amount,
 		@NotNull UUID paymentAttemptId) {
 		public PaymentConfirmation toConfirmation() {

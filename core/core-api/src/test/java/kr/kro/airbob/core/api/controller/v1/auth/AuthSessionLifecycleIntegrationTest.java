@@ -31,7 +31,6 @@ import org.testcontainers.containers.GenericContainer;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.config.RedisConfiguration;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.auth.AuthService;
@@ -105,11 +104,10 @@ class AuthSessionLifecycleIntegrationTest {
 		MemberService profiles = new MemberService(new MemberReader(members),
 			new MemberWriter(members, mock(MemberHistoryRepository.class), Clock.systemUTC()), sessionWriter);
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(authentication, profiles))
-			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
-			.addFilter(new SessionAuthFilter(new SessionAuthenticationService(new SessionReader(sessions)),
-				ApiRouteCatalog.from(Map.of()), mapper),
+			.addFilter(new SessionAuthFilter(new SessionAuthenticationService(new SessionReader(sessions)), mapper),
 				"/api/v1/*")
 			.build();
 	}

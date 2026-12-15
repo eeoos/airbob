@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -247,6 +248,26 @@ class ApplicationServerStartupTest extends ContextTest {
 			.startsWith("HTTP/1.1 404")
 			.contains("\"code\":\"R000\"")
 			.doesNotContain("timestamp");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"charset", "charset=", "charset=\"\""})
+	@DisplayName("값 없는 charset을 선언한 요청도 500 없이 공개 GET은 200, 세션 없는 요청은 401, Tomcat이 막은 TRACE는 405, /WEB-INF는 404이고 예외 로그를 남기지 않는다")
+	void answersEmptyCharsetsWithoutServerError(String charset, CapturedOutput output) throws IOException {
+		String contentType = "text/plain; " + charset;
+
+		assertThat(send("GET", "/api/v1/common-codes/AMENITY_TYPE", null, contentType, new byte[0], false))
+			.startsWith("HTTP/1.1 200");
+		assertThat(send("GET", "/api/v1/members/wishlists", null, contentType, new byte[0], false))
+			.startsWith("HTTP/1.1 401")
+			.contains("\"code\":\"M004\"");
+		assertThat(send("TRACE", "/api/v1/common-codes/AMENITY_TYPE", null, contentType, new byte[0], false))
+			.startsWith("HTTP/1.1 405")
+			.contains("\"code\":\"C002\"");
+		assertThat(send("GET", "/WEB-INF/web.xml", null, contentType, new byte[0], false))
+			.startsWith("HTTP/1.1 404")
+			.contains("\"code\":\"R000\"");
+		assertThat(output).doesNotContain("IllegalCharsetNameException", "Unhandled exception occurred");
 	}
 
 	@Test

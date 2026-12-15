@@ -94,9 +94,9 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 	@Autowired
 	private PaymentCancellationCommandService paymentCancellationCommandService;
 
-	private static PathParametersSnippet reservationUidParameter(String notFound) {
+	private static PathParametersSnippet reservationUidParameter() {
 		return pathParameters(
-			parameterWithName("reservationUid").description("예약 생성 응답의 reservation_uid. " + notFound));
+			parameterWithName("reservationUid").description("예약 생성 응답의 reservation_uid. UUID가 아니면 400(C004)"));
 	}
 
 	private static Arguments error(CoreException exception, ErrorType expected, String situation) {
@@ -538,7 +538,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.status").value(is("EXPIRED")))
 				.andExpect(jsonPath("$.data.released_now").value(is(true)))
 				.andExpect(jsonPath("$.data.server_time").value(is("2027-01-01T00:00:00Z")))
-				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없어도 404(R001)"),
+				.andDo(documentHandler(sessionCookie(), reservationUidParameter(),
 					responseHeaders(headerWithName("Cache-Control").description("no-store. 응답을 캐시하지 않음")),
 					successResponse(
 						fieldWithPath("reservation_uid").description("예약 UID"),
@@ -561,11 +561,12 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("UUID가 아닌 예약 UID는 보유를 찾지 않고 400(C004)과 reservationUid로 응답한다")
+		@DisplayName("UUID가 아닌 예약 UID는 보유를 찾지 않고 400(C004)과 reservationUid 항목으로 응답한다")
 		void rejectsReservationUidThatIsNotUuid() throws Exception {
-			documentError(mockMvc.perform(delete(HOLD, "1-1-1-1-1").cookie(SESSION))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid"))),
-				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 8-4-4-4-12 36자 UUID가 아님");
+			documentError(mockMvc.perform(delete(HOLD, "not-a-uuid").cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 UUID 형식이 아님");
 
 			then(reservationHoldCommandService).shouldHaveNoInteractions();
 		}
@@ -616,7 +617,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.remaining_seconds").value(is(900)))
 				.andExpect(jsonPath("$.data.server_time").value(is("2027-01-01T00:00:00Z")))
 				.andExpect(jsonPath("$.data.payment_attempt_started_at").doesNotExist())
-				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없어도 404(R001)"),
+				.andDo(documentHandler(sessionCookie(), reservationUidParameter(),
 					responseHeaders(headerWithName("Cache-Control").description("no-store. 응답을 캐시하지 않음")),
 					successResponse(
 						fieldWithPath("payment_attempt_id").description("결제 확인 요청에 보낼 시도 ID. 유효한 재호출에는 같은 값"),
@@ -629,11 +630,12 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("UUID가 아닌 예약 UID는 결제 시도를 발급하지 않고 400(C004)과 reservationUid로 응답한다")
+		@DisplayName("UUID가 아닌 예약 UID는 결제 시도를 발급하지 않고 400(C004)과 reservationUid 항목으로 응답한다")
 		void rejectsReservationUidThatIsNotUuid() throws Exception {
 			documentError(mockMvc.perform(post(PAYMENT_ATTEMPTS, "not-a-uuid").cookie(SESSION))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid"))),
-				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 8-4-4-4-12 36자 UUID가 아님");
+				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 UUID 형식이 아님");
 
 			then(reservationHoldCommandService).shouldHaveNoInteractions();
 		}
@@ -696,7 +698,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(header().string("Location", "/api/v1/payment-operations/" + operationUid))
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
-				.andDo(documentHandler(sessionCookie(), reservationUidParameter("해석할 수 없으면 400(C001)"),
+				.andDo(documentHandler(sessionCookie(), reservationUidParameter(),
 					requestFields(
 						fieldWithPath("cancel_reason")
 							.description(
@@ -781,12 +783,14 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("UUID가 아닌 예약 UID는 본문 검증보다 먼저 400(C004)과 reservationUid로 응답하고 취소를 접수하지 않는다")
+		@DisplayName("UUID가 아닌 예약 UID는 본문 검증보다 먼저 400(C004)과 reservationUid 항목으로 응답하고 취소를 접수하지 않는다")
 		void rejectsReservationUidThatIsNotUuid() throws Exception {
 			documentError(mockMvc.perform(post(RESERVATION, "not-a-uuid").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{}"))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid"))),
-				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 8-4-4-4-12 36자 UUID가 아님");
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("reservationUid")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "reservationUid가 UUID 형식이 아님");
 
 			then(paymentCancellationCommandService).shouldHaveNoInteractions();
 		}
@@ -795,8 +799,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(paymentCancellationCommandService).requestCancellation(any(), any(),
-				anyLong());
+			willThrow(exception).given(paymentCancellationCommandService).requestCancellation(any(), any(), anyLong());
 
 			documentError(mockMvc.perform(post(RESERVATION, RESERVATION_UID).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"cancel_reason\":\"여행 일정 변경\"}")), expected,

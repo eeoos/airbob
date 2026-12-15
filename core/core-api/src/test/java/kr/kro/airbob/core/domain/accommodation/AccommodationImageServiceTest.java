@@ -156,25 +156,40 @@ class AccommodationImageServiceTest {
 		return Stream.of(
 			Arguments.of(new MockMultipartFile("images", "empty.png", "image/png", new byte[0]),
 				ErrorType.EMPTY_IMAGE_FILE),
+			Arguments.of(new MockMultipartFile("images", "large.png", "image/png",
+				new byte[AccommodationImageService.MAX_IMAGE_SIZE + 1]), ErrorType.UPLOAD_SIZE_EXCEEDED),
 			Arguments.of(new MockMultipartFile("images", "image.jpg", "image/gif", new byte[] {1}),
 				ErrorType.INVALID_IMAGE_FORMAT));
 	}
 
 	@ParameterizedTest(name = "{1}")
 	@MethodSource("invalidImageFiles")
-	@DisplayName("빈 파일은 I007, jpeg·png가 아닌 파일은 I003으로 저장소 업로드 전에 거부한다")
-	void rejectInvalidImageFileBeforeUpload(MockMultipartFile file, ErrorType errorType) {
-		given(accommodationRepository.findByIdAndMemberIdAndStatusNot(1L, 2L, AccommodationStatus.DELETED))
-			.willReturn(Optional.of(accommodation(1L, null)));
-
+	@DisplayName("빈 파일은 400(I007), 10MiB 초과는 413(I009), jpeg·png가 아닌 파일은 400(I003)으로 숙소 조회(없는 숙소의 404 포함)와 저장소 업로드 전에 거부한다")
+	void rejectInvalidImageFileBeforeLookupAndUpload(MockMultipartFile file, ErrorType errorType) {
 		assertThatThrownBy(() -> accommodationImageService.uploadImages(1L, List.of(file), 2L))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(errorType));
 
+		then(accommodationRepository).shouldHaveNoInteractions();
 		then(s3ImageUploader).shouldHaveNoInteractions();
 		then(accommodationImageRepository).shouldHaveNoInteractions();
 		then(applicationEventPublisher).shouldHaveNoInteractions();
 		then(cacheInvalidationPublisher).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("뒤쪽 파일이 유효하지 않으면 숙소 조회와 앞쪽 파일 업로드 없이 거부한다")
+	void validatesEveryFileBeforeUploadingAnyFile() {
+		var valid = new MockMultipartFile("images", "room.png", "image/png", new byte[] {1});
+		var invalid = new MockMultipartFile("images", "invalid.txt", "text/plain", new byte[] {1});
+
+		assertThatThrownBy(() -> accommodationImageService.uploadImages(1L, List.of(valid, invalid), 2L))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_IMAGE_FORMAT));
+
+		then(accommodationRepository).shouldHaveNoInteractions();
+		then(s3ImageUploader).shouldHaveNoInteractions();
+		then(applicationEventPublisher).shouldHaveNoInteractions();
 	}
 
 	@Test

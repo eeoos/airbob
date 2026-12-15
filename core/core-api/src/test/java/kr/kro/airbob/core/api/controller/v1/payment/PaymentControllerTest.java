@@ -20,7 +20,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -53,8 +52,8 @@ class PaymentControllerTest extends ControllerDocsTest {
 	private static final String CONFIRM = "/api/v1/payments/confirm";
 	private static final String BY_PAYMENT_KEY = "/api/v1/payments/{paymentKey}";
 	private static final String BY_ORDER_ID = "/api/v1/payments/orders/{orderId}";
-	private static final String ORDER_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
-	private static final UUID ORDER_UID = UUID.fromString(ORDER_ID);
+	private static final String ORDER_ID = "00000000-0000-0000-0000-000000000020";
+	private static final UUID ORDER_UUID = UUID.fromString(ORDER_ID);
 	private static final String PAYMENT_ATTEMPT_ID = "00000000-0000-0000-0000-000000000030";
 	private static final UUID OPERATION_UID = UUID.fromString("00000000-0000-0000-0000-000000000040");
 	private static final String PAYMENT_KEY = "example-payment-key";
@@ -81,7 +80,6 @@ class PaymentControllerTest extends ControllerDocsTest {
 				Arguments.of("전각 공백만 있는 결제 키", CONFIRM_BODY.replace(PAYMENT_KEY, "\u3000")),
 				Arguments.of("201자 결제 키", CONFIRM_BODY.replace(PAYMENT_KEY, "p".repeat(201))),
 				Arguments.of("주문 ID 누락", CONFIRM_BODY.replace("\"order_id\":\"" + ORDER_ID + "\",", "")),
-				Arguments.of("공백만 있는 주문 ID", CONFIRM_BODY.replace(ORDER_ID, " ")),
 				Arguments.of("금액 누락", CONFIRM_BODY.replace("\"amount\":190000,", "")),
 				Arguments.of("금액 0", CONFIRM_BODY.replace("190000", "0")),
 				Arguments.of("음수 금액", CONFIRM_BODY.replace("190000", "-1")),
@@ -100,15 +98,19 @@ class PaymentControllerTest extends ControllerDocsTest {
 				Arguments.of("UUID가 아닌 시도 ID", CONFIRM_BODY.replace(PAYMENT_ATTEMPT_ID, "invalid"),
 					"payment_attempt_id"),
 				Arguments.of("Base64 시도 ID", CONFIRM_BODY.replace(PAYMENT_ATTEMPT_ID, "Ej5FZ+ibEtOkVkJmFBdAAA=="),
-					"payment_attempt_id"));
+					"payment_attempt_id"),
+				Arguments.of("UUID가 아닌 주문 ID", CONFIRM_BODY.replace(ORDER_ID, "not-a-uuid"), "order_id"),
+				Arguments.of("짧은 표기의 주문 ID", CONFIRM_BODY.replace(ORDER_ID, "1-1-1-1-1"), "order_id"),
+				Arguments.of("하이픈 없는 주문 ID", CONFIRM_BODY.replace(ORDER_ID, ORDER_ID.replace("-", "")), "order_id"),
+				Arguments.of("공백만 있는 주문 ID", CONFIRM_BODY.replace(ORDER_ID, " "), "order_id"));
 		}
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				error(new CoreException(ErrorType.INVALID_INPUT_VALUE), ErrorType.INVALID_INPUT_VALUE,
-					"주문 ID가 8-4-4-4-12 36자 UUID가 아님(짧은 표기·하이픈 없는 32자 포함), 금액이 본인 예약과 다름"),
+					"금액이 본인 예약과 다름"),
 				error(new CoreException(ErrorType.RESERVATION_NOT_FOUND), ErrorType.RESERVATION_NOT_FOUND,
-					"주문 ID(UUID 값)의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약"),
+					"주문 ID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약"),
 				error(new CoreException(ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID),
 					ErrorType.RESERVATION_PAYMENT_ATTEMPT_INVALID,
 					"발급된 결제 시도 ID와 다름"),
@@ -123,7 +125,8 @@ class PaymentControllerTest extends ControllerDocsTest {
 		@DisplayName("결제창의 결과를 서비스에 넘기고 202와 작업 ID, 상대 경로의 상태 조회 URL을 응답한다")
 		void confirmsPayment() throws Exception {
 			given(paymentOperationCommandService.requestConfirmation(
-				new PaymentConfirmation(PAYMENT_KEY, ORDER_ID, 190000, UUID.fromString(PAYMENT_ATTEMPT_ID)), MEMBER_ID))
+				new PaymentConfirmation(PAYMENT_KEY, ORDER_UUID, 190000, UUID.fromString(PAYMENT_ATTEMPT_ID)),
+				MEMBER_ID))
 				.willReturn(new PaymentOperationReceipt(OPERATION_UID, PaymentOperationStatus.QUEUED, false));
 
 			mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(CONFIRM_BODY))
@@ -137,7 +140,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 						fieldWithPath("payment_key").description(
 							"결제창에서 받은 결제 키. 최대 200자, 누락되거나 공백만 있으면 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함)"),
 						fieldWithPath("order_id").description(
-							"결제 시도 발급 응답의 order_id(예약 UID). 8-4-4-4-12 36자 UUID(대소문자 무관)를 예약 UID와 UUID 값으로 비교, 짧은 표기·하이픈 없는 32자 등 36자 UUID가 아니면 400(C001), 그 UUID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약이면 404(R001). 주문 ID 조회 경로의 형식 오류(400(C004))와 다름"),
+							"결제 시도 발급 응답의 order_id(예약 UID). 8-4-4-4-12 꼴의 UUID 문자열(대소문자 무관), 아니면 400(C004), 그 UUID의 예약이 없거나 다른 회원(숙소 호스트 포함)의 예약이면 404(R001)"),
 						fieldWithPath("amount").description(
 							"결제 시도 발급 응답의 amount와 같은 금액. 1~2147483647의 JSON 정수(소수·지수·문자열은 400(C004)), 예약과 다르면 400(C001)"),
 						fieldWithPath("payment_attempt_id")
@@ -161,6 +164,20 @@ class PaymentControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.status_url").value(is("/api/v1/payment-operations/" + OPERATION_UID)));
 		}
 
+		@Test
+		@DisplayName("대문자로 쓴 주문 ID도 같은 UUID로 읽어 서비스에 넘긴다")
+		void readsUppercaseOrderIdAsTheSameUuid() throws Exception {
+			UUID orderId = UUID.fromString("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+			given(paymentOperationCommandService.requestConfirmation(
+				new PaymentConfirmation(PAYMENT_KEY, orderId, 190000, UUID.fromString(PAYMENT_ATTEMPT_ID)), MEMBER_ID))
+				.willReturn(new PaymentOperationReceipt(OPERATION_UID, PaymentOperationStatus.QUEUED, false));
+
+			mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(CONFIRM_BODY.replace(ORDER_ID, "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D")))
+				.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.data.operation_id").value(is(OPERATION_UID.toString())));
+		}
+
 		@ParameterizedTest(name = "{0}")
 		@MethodSource("unreadableConfirmations")
 		@DisplayName("값을 그 형으로 읽지 못하면 소수점 아래를 버리는 식으로 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
@@ -168,7 +185,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
 				ErrorType.INVALID_TYPE_VALUE,
-				"금액이 32비트를 넘거나 JSON 정수가 아님(소수·지수·문자열), 결제 키가 문자열이 아님, 시도 ID가 8-4-4-4-12 꼴 UUID가 아님, error.data에 그 필드");
+				"금액이 32비트를 넘거나 JSON 정수가 아님(소수·지수·문자열), 결제 키가 문자열이 아님, 주문 ID·시도 ID가 8-4-4-4-12 꼴 UUID가 아님, error.data에 그 필드");
 
 			then(paymentOperationCommandService).shouldHaveNoInteractions();
 		}
@@ -179,7 +196,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		void rejectsInvalidConfirmation(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(CONFIRM).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"필드 누락, 공백만 있는 결제 키·주문 ID(String.isBlank() 기준), 201자 이상 결제 키, 금액이 1 미만, 요청 본문이 JSON null");
+				"필드 누락, 공백만 있는 결제 키(String.isBlank() 기준), 201자 이상 결제 키, 금액이 1 미만, 요청 본문이 JSON null");
 
 			then(paymentOperationCommandService).shouldHaveNoInteractions();
 		}
@@ -285,7 +302,7 @@ class PaymentControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("본인 결제를 성공한 취소 이력과 함께 응답한다")
 		void returnsPayment() throws Exception {
-			given(paymentQueryService.getPaymentByOrderId(ORDER_UID, MEMBER_ID)).willReturn(canceledPayment(
+			given(paymentQueryService.getPaymentByOrderId(ORDER_UUID, MEMBER_ID)).willReturn(canceledPayment(
 				List.of(new PaymentDetail.Cancellation(190000L, "여행 일정 변경", Instant.parse("2027-01-02T00:00:00Z")))));
 
 			mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION))
@@ -296,14 +313,14 @@ class PaymentControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.cancels[0].cancel_reason").value(is("여행 일정 변경")))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("orderId").description(
-						"결제 시도 발급 응답의 order_id(예약 UID). 8-4-4-4-12 36자 UUID(대소문자 무관), 아니면 조회 없이 400(C004)")),
+						"결제 시도 발급 응답의 order_id(예약 UID). UUID가 아니면 조회 없이 400(C004)")),
 					successResponse(paymentFields())));
 		}
 
 		@Test
 		@DisplayName("과거 원장의 빈 취소 금액·사유·시각은 null로 응답한다")
 		void returnsNullsForHistoricalCancellation() throws Exception {
-			given(paymentQueryService.getPaymentByOrderId(ORDER_UID, MEMBER_ID))
+			given(paymentQueryService.getPaymentByOrderId(ORDER_UUID, MEMBER_ID))
 				.willReturn(canceledPayment(List.of(new PaymentDetail.Cancellation(null, null, null))));
 
 			mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION))
@@ -314,11 +331,12 @@ class PaymentControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("UUID가 아닌 주문 ID는 조회하지 않고 400(C004)과 orderId로 응답한다")
+		@DisplayName("UUID가 아닌 주문 ID는 조회하지 않고 400(C004)과 orderId 항목으로 응답한다")
 		void rejectsOrderIdThatIsNotUuid() throws Exception {
 			documentError(mockMvc.perform(get(BY_ORDER_ID, "not-a-uuid").cookie(SESSION))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("orderId"))), ErrorType.INVALID_TYPE_VALUE,
-				"orderId가 8-4-4-4-12 36자 UUID가 아님");
+				.andExpect(jsonPath("$.error.data[0].field").value(is("orderId")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("UUID 형식이어야 합니다."))),
+				ErrorType.INVALID_TYPE_VALUE, "orderId가 UUID 형식이 아님");
 
 			then(paymentQueryService).shouldHaveNoInteractions();
 		}
@@ -326,19 +344,20 @@ class PaymentControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("대문자로 쓴 주문 ID도 같은 UUID 값으로 조회한다")
 		void readsUppercaseOrderIdAsTheSameUuid() throws Exception {
-			given(paymentQueryService.getPaymentByOrderId(ORDER_UID, MEMBER_ID)).willReturn(canceledPayment(List.of()));
+			UUID orderId = UUID.fromString("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+			given(paymentQueryService.getPaymentByOrderId(orderId, MEMBER_ID)).willReturn(canceledPayment(List.of()));
 
-			mockMvc.perform(get(BY_ORDER_ID, ORDER_ID.toUpperCase(Locale.ROOT)).cookie(SESSION))
+			mockMvc.perform(get(BY_ORDER_ID, "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D").cookie(SESSION))
 				.andExpect(status().isOk());
 
-			then(paymentQueryService).should().getPaymentByOrderId(ORDER_UID, MEMBER_ID);
+			then(paymentQueryService).should().getPaymentByOrderId(orderId, MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("kr.kro.airbob.core.api.controller.v1.payment.PaymentControllerTest#lookupErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(paymentQueryService).getPaymentByOrderId(ORDER_UID, MEMBER_ID);
+			willThrow(exception).given(paymentQueryService).getPaymentByOrderId(ORDER_UUID, MEMBER_ID);
 
 			documentError(mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION)), expected, situation);
 		}

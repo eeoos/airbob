@@ -19,7 +19,6 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -60,7 +59,6 @@ import kr.kro.airbob.core.api.controller.v1.reservation.ReservationHostControlle
 import kr.kro.airbob.core.api.controller.v1.reservation.request.ReservationRequestDto;
 import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto;
-import kr.kro.airbob.core.api.input.ApiRouteCatalog;
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
@@ -150,7 +148,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			.nickname("temporal-guest").build());
 		UserContext.set(new UserInfo(guest.getId()));
 		mvc = MockMvcBuilders.standaloneSetup(commandController, guestController, hostController)
-			.setControllerAdvice(new ApiControllerAdvice(ApiRouteCatalog.from(Map.of())))
+			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper)).build();
 	}

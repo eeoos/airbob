@@ -249,6 +249,18 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 			isNull());
 	}
 
+	@ParameterizedTest(name = "page={0} → page {1}")
+	@CsvSource({"0x2, 0", "'1 2', 0", "' 2', 0", "'2 ', 0", "+2, 2", "\uFF12, 2"})
+	@DisplayName("page는 경로·쿼리 정수와 따로 읽어 정수로 읽지 못하는 표기는 거절하지 않고 0쪽으로 본다")
+	void readsUnparsablePageAsFirstPage(String page, int expectedPage) throws Exception {
+		given(accommodationSearchService.getSearchResults(any(), any(), any())).willReturn(emptyPage());
+
+		mockMvc.perform(get(SEARCH).queryParam("page", page)).andExpect(status().isOk());
+
+		then(accommodationSearchService).should().getSearchResults(any(),
+			argThat(pageable -> pageable.getPageNumber() == expectedPage), isNull());
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("invalidFilters")
 	@DisplayName("가격·인원·날짜·지도 좌표가 맞지 않으면 검색 없이 400(C001)으로 거절한다")
