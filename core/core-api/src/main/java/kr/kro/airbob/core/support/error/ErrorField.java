@@ -152,6 +152,7 @@ public record ErrorField(String field, String reason) {
 		if (type == Email.class) {
 			return "이메일 형식이 아닙니다.";
 		}
+		// 지금 쓰는 @URL은 모두 https 전용(protocol = "https")
 		if (type == URL.class) {
 			return "https URL이어야 합니다.";
 		}

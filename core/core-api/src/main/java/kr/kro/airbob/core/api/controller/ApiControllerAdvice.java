@@ -65,10 +65,10 @@ public class ApiControllerAdvice {
 
 	// JSON 본문을 읽지 못함, 실패가 여럿이어도 Jackson이 던진 하나만 답함(어느 것인지는 정하지 않음)
 	// 등록되지 않은 필드는 C001과 등록된 부모의 JSON 이름 뒤에 보낸 키 그대로 이은 field
-	// 값을 그 필드의 형으로 읽지 못함(형 불일치, 자료형 범위를 넘는 정수, 표기가 다른 시각·날짜·시간·UUID·enum,
+	// 값을 그 필드의 형으로 읽지 못함(형 불일치, 자료형 범위를 넘는 정수, 시각·날짜·시간·UUID·enum으로 읽히지 않는 값,
 	// 문자열이 아닌 자리의 빈 문자열)은 C004와 그 필드의 JSON 경로
-	// 문법·구조 오류(깨진 JSON, 빈 본문, 최상위가 객체가 아님, 뒤에 붙은 내용, 같은 키, 깊이·숫자 길이 한도)는
-	// C001과 null인 error.data
+	// 문법·구조 오류(깨진 JSON, 빈 본문, 최상위가 객체가 아님, 뒤에 붙은 내용, 같은 키, 글자로 해석되지 않는
+	// 바이트, 깊이·숫자 길이 한도)는 C001과 null인 error.data
 	// 보낸 키와 거절 값은 사용자 입력이라 로그에서 제외, 로그는 등록된 이름의 경로와 예외 종류만
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	protected ResponseEntity<ApiResponse<?>> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {

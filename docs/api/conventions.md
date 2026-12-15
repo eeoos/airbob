@@ -72,7 +72,7 @@ JSON 본문은 아래 형식으로 보낸다. 서버는 받으면 값이 바뀌�
 
 ## 회원가입과 회원 역할 관리
 
-`POST /api/v1/members`는 로그인 없이 호출한다. `nickname`은 공백만 있는 값을 제외한 1~20자, `email`은 이메일 형식의 최대 255자, `password`는 공백만 있는 값을 제외한 8~20자로 모두 필수다. 선택 항목 `thumbnail_image_url`은 `https` URL만 받는 최대 255자이며 생략하거나 null을 보낼 수 있다. 스킴은 대소문자를 가리지 않는다. `http`·`javascript`·`data` 같은 다른 스킴, 상대 주소, 공백이 든 값은 400/C001이다. 빈 문자열은 받지만, 사진이 없으면 생략하거나 null로 보낸다. 호스트가 실제로 있는지는 확인하지 않는다.
+`POST /api/v1/members`는 로그인 없이 호출한다. `nickname`은 공백만 있는 값을 제외한 1~20자, `email`은 이메일 형식의 최대 255자, `password`는 공백만 있는 값을 제외한 8~20자로 모두 필수다. 선택 항목 `thumbnail_image_url`은 `https` URL만 받는 최대 255자이며 생략하거나 null을 보낼 수 있다. 스킴은 대소문자를 가리지 않는다. `http`·`javascript`·`data` 같은 다른 스킴, 상대 주소, 공백이 든 값은 400/C001이다. 빈 문자열은 받지만, 사진이 없으면 생략하거나 null로 보낸다. 호스트가 없는 `https:///a.png` 같은 주소는 걸러내지 않는다.
 
 ```json
 {"nickname":"여행자","email":"docs@example.invalid","password":"example-password","thumbnail_image_url":null}

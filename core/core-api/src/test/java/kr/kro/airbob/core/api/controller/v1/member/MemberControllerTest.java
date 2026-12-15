@@ -86,7 +86,7 @@ class MemberControllerTest extends ControllerDocsTest {
 						fieldWithPath("password").description("비밀번호. 8~20자, 공백만은 불가"),
 						fieldWithPath("thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description(
-								"회원 썸네일 URL. https URL만, 최대 255자, 생략하거나 null 가능")),
+								"회원 썸네일 URL. https URL만, 최대 255자, 생략하거나 null 가능. 빈 문자열도 받음")),
 					emptySuccessResponse()));
 
 			then(memberService).should().createMember(new NewMember("docs@example.invalid", "example-password", "여행자",
@@ -125,8 +125,8 @@ class MemberControllerTest extends ControllerDocsTest {
 		@NullSource
 		@ValueSource(strings = {"https://example.invalid/profile.jpg", "https://cdn.example.invalid",
 			"https://example.invalid:8443/a.png?size=1#top", "HTTPS://example.invalid/profile.jpg",
-			"https://user@example.invalid/a.png"})
-		@DisplayName("썸네일 URL은 null이거나 https URL이면 받는다(스킴은 대소문자 무관)")
+			"https://user@example.invalid/a.png", ""})
+		@DisplayName("썸네일 URL은 null이거나 빈 문자열이거나 https URL이면 받는다(스킴은 대소문자 무관)")
 		void acceptsHttpsThumbnail(String url) throws Exception {
 			mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
 				.content(objectMapper.writeValueAsString(withField("thumbnail_image_url", url))))
