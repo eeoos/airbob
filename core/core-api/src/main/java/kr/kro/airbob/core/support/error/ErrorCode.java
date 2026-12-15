@@ -12,7 +12,6 @@ public enum ErrorCode {
 	C009,
 	C010,
 	C011,
-	C012,
 	R000,
 	SE001,
 

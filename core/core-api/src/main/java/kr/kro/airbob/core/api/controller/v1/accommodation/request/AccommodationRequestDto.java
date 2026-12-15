@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequestDto.AmenityInfo;
 import kr.kro.airbob.core.domain.accommodation.AccommodationPatch;
 import kr.kro.airbob.core.domain.accommodation.AccommodationUpdate;
+import kr.kro.airbob.core.support.validation.ListSizeFirst;
 import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -20,6 +21,8 @@ import lombok.NoArgsConstructor;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class AccommodationRequestDto {
+
+	private static final int AMENITY_INFOS_MAX_SIZE = 100;
 
 	@Builder
 	public record Update(
@@ -33,7 +36,7 @@ public class AccommodationRequestDto {
 
 		@Valid AddressRequestDto.AddressInfo addressInfo,
 
-		List<@NotNull @Valid AmenityInfo> amenityInfos,
+		@Size(max = AMENITY_INFOS_MAX_SIZE, groups = ListSizeFirst.ListSize.class, message = "{max}개 이하여야 합니다.") List<@NotNull @Valid AmenityInfo> amenityInfos,
 
 		@Valid PolicyRequestDto.OccupancyPolicyInfo occupancyPolicyInfo,
 

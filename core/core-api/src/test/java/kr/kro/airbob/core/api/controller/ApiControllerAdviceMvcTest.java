@@ -285,7 +285,7 @@ class ApiControllerAdviceMvcTest {
 			.andExpect(jsonPath("$.error.code").value("C001"))
 			.andExpect(jsonPath("$.error.data.length()").value(1))
 			.andExpect(jsonPath("$.error.data[0].field").value("display_name"))
-			.andExpect(jsonPath("$.error.data[0].reason").value("32자 이상이어야 합니다."))
+			.andExpect(jsonPath("$.error.data[0].reason").value("32자 이상 64자 이하여야 합니다."))
 			.andExpect(jsonPath("$.error.data[0].value").doesNotExist())
 			.andExpect(content().string(not(containsString(HARMLESS_REJECTED_VALUE))));
 
@@ -648,7 +648,7 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	private record HarmlessValidationRequest(
-		@Size(min = 32) String displayName) {
+		@Size(min = 32, max = 64) String displayName) {
 	}
 
 	private record NestedValidationRequest(

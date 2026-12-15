@@ -31,37 +31,33 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-import jakarta.validation.metadata.ConstraintDescriptor;
 import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.PropertyNamingStrategy;
 
 /**
  * 응답 error.data 목록의 필드 오류 한 칸
- * 사유는 이 클래스가 제약 종류마다 정한 한국어 고정 문구, 허용 범위는 제약 속성 값
+ * 검증 위반의 사유는 ValidationMessages.properties와 DTO의 한국어 문구, 형 오류의 사유는 이 클래스가 정함
  * 요청 언어·서버 로케일과 무관하고 자바 이름·제약 이름·거절 값을 담지 않음
- * 규칙을 문구로 만들 수 없는 Pattern·AssertTrue만 DTO에 적은 문구를 씀
  */
 public record ErrorField(String field, String reason) {
 
 	static final String MISSING_REASON = "필수 입력 항목입니다.";
-	static final String BLANK_REASON = "공백일 수 없습니다.";
 	static final String GENERIC_REASON = "유효하지 않은 값입니다.";
 	static final String UNKNOWN_FIELD_REASON = "등록되지 않은 필드입니다.";
 
 	// 앱 전체의 JSON 이름 규칙(spring.jackson.property-naming-strategy)과 같은 전략
 	private static final PropertyNamingStrategy JSON_NAMING = PropertyNamingStrategies.SNAKE_CASE;
 
-	// 같은 단계의 위반이 여럿일 때 고르는 순서
+	// 한 필드의 위반이 여럿일 때 고르는 순서: 누락 → 공백 → 범위·길이 → 형식 → 그 밖
 	// 명시한 경계(Min·Max·Size)를 0 기준 제약보다 먼저
 	private static final List<Class<? extends Annotation>> CONSTRAINT_ORDER = List.of(NotNull.class,
 		NotBlank.class, NotBlankWhenPresent.class, Min.class, Max.class, Size.class, Positive.class,
 		PositiveOrZero.class, Email.class, URL.class, Pattern.class, AssertTrue.class);
 
 	private static final Comparator<FieldError> FIRST_VIOLATION = Comparator
-		.comparing(ErrorField::resolveStage)
-		.thenComparingInt(ErrorField::resolveConstraintOrder)
-		.thenComparing(error -> resolveReason(error));
+		.comparingInt(ErrorField::resolveConstraintOrder)
+		.thenComparing(ErrorField::resolveReason);
 
 	/**
 	 * JSON 본문(@RequestBody) 검증 오류 목록
@@ -118,50 +114,6 @@ public record ErrorField(String field, String reason) {
 		return new ErrorField(field, describeIntegerBetween(min, max));
 	}
 
-	/**
-	 * 제약 하나의 사유
-	 * 문구를 정하지 않은 제약은 일반 문구
-	 */
-	static String resolveReason(ConstraintDescriptor<?> descriptor, Object invalidValue) {
-		Class<? extends Annotation> type = descriptor.getAnnotation().annotationType();
-		Map<String, Object> attributes = descriptor.getAttributes();
-		if (type == NotNull.class) {
-			return MISSING_REASON;
-		}
-		if (type == NotBlank.class) {
-			return invalidValue == null ? MISSING_REASON : BLANK_REASON;
-		}
-		if (type == NotBlankWhenPresent.class) {
-			return BLANK_REASON;
-		}
-		if (type == Size.class) {
-			return describeSize((int)attributes.get("min"), (int)attributes.get("max"), resolveSizeUnit(invalidValue));
-		}
-		if (type == Min.class) {
-			return describeAtLeast((long)attributes.get("value"));
-		}
-		if (type == Max.class) {
-			return attributes.get("value") + " 이하여야 합니다.";
-		}
-		if (type == Positive.class) {
-			return "0보다 커야 합니다.";
-		}
-		if (type == PositiveOrZero.class) {
-			return describeAtLeast(0);
-		}
-		if (type == Email.class) {
-			return "이메일 형식이 아닙니다.";
-		}
-		// 지금 쓰는 @URL은 모두 https 전용(protocol = "https")
-		if (type == URL.class) {
-			return "https URL이어야 합니다.";
-		}
-		if (type == Pattern.class || type == AssertTrue.class) {
-			return resolveLiteralMessage(descriptor.getMessageTemplate());
-		}
-		return GENERIC_REASON;
-	}
-
 	private static List<ErrorField> collectFirstViolations(List<FieldError> errors, UnaryOperator<String> naming) {
 		return errors.stream()
 			.collect(Collectors.toMap(error -> naming.apply(error.getField()), error -> error,
@@ -177,37 +129,9 @@ public record ErrorField(String field, String reason) {
 			return error.contains(TypeMismatchException.class)
 				? describeType(error.unwrap(TypeMismatchException.class).getRequiredType()) : GENERIC_REASON;
 		}
-		if (!error.contains(ConstraintViolation.class)) {
-			return GENERIC_REASON;
-		}
-		ConstraintViolation<?> violation = error.unwrap(ConstraintViolation.class);
-		return resolveReason(violation.getConstraintDescriptor(), violation.getInvalidValue());
-	}
-
-	// 한 필드의 위반을 고르는 단계: 누락 → 형 → 공백 → 길이·범위 → 형식 → 그 밖
-	private static Stage resolveStage(FieldError error) {
-		if (error.isBindingFailure()) {
-			return Stage.TYPE;
-		}
-		if (!error.contains(ConstraintViolation.class)) {
-			return Stage.OTHER;
-		}
-		ConstraintViolation<?> violation = error.unwrap(ConstraintViolation.class);
-		Class<? extends Annotation> type = violation.getConstraintDescriptor().getAnnotation().annotationType();
-		if (type == NotNull.class || (type == NotBlank.class && violation.getInvalidValue() == null)) {
-			return Stage.MISSING;
-		}
-		if (type == NotBlank.class || type == NotBlankWhenPresent.class) {
-			return Stage.BLANK;
-		}
-		if (type == Size.class || type == Min.class || type == Max.class || type == Positive.class
-			|| type == PositiveOrZero.class) {
-			return Stage.RANGE;
-		}
-		if (type == Email.class || type == URL.class || type == Pattern.class) {
-			return Stage.FORMAT;
-		}
-		return Stage.OTHER;
+		// 위반 정보가 없는 오류의 기본 문구는 거절 값을 담을 수 있어 쓰지 않음
+		return error.contains(ConstraintViolation.class)
+			? error.unwrap(ConstraintViolation.class).getMessage() : GENERIC_REASON;
 	}
 
 	private static int resolveConstraintOrder(FieldError error) {
@@ -297,34 +221,5 @@ public record ErrorField(String field, String reason) {
 
 	private static String describeAtLeast(long min) {
 		return min + " 이상이어야 합니다.";
-	}
-
-	private static String describeSize(int min, int max, String unit) {
-		if (max == Integer.MAX_VALUE) {
-			return min + unit + " 이상이어야 합니다.";
-		}
-		if (min <= 0) {
-			return max + unit + " 이하여야 합니다.";
-		}
-		return min + unit + " 이상 " + max + unit + " 이하여야 합니다.";
-	}
-
-	// 문자열은 길이(자), 목록·배열은 크기(개)
-	private static String resolveSizeUnit(Object value) {
-		return value == null || value instanceof CharSequence ? "자" : "개";
-	}
-
-	// 값이나 속성을 끼워 넣는 문구({...}, ${...})는 쓰지 않음
-	private static String resolveLiteralMessage(String template) {
-		return template == null || template.isBlank() || template.contains("{") ? GENERIC_REASON : template;
-	}
-
-	private enum Stage {
-		MISSING,
-		TYPE,
-		BLANK,
-		RANGE,
-		FORMAT,
-		OTHER
 	}
 }

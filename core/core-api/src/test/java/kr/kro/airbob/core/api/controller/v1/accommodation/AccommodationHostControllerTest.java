@@ -247,7 +247,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("address_info.detail").optional().type(JsonFieldType.STRING)
 							.description("상세 주소. 최대 255자"),
 						fieldWithPath("amenity_infos").optional().type(JsonFieldType.ARRAY)
-							.description("편의시설 전체 교체. 배열만 받음(객체 하나는 불가), []이면 모두 삭제, null 원소는 불가"),
+							.description("편의시설 전체 교체. 최대 100개, 배열만 받음(객체 하나는 불가), []이면 모두 삭제, null 원소는 불가"),
 						fieldWithPath("amenity_infos[].name")
 							.description("AMENITY_TYPE 공통 코드의 활성 code(표시명 아님). 1~50자, 대문자로 맞춰 저장"),
 						fieldWithPath("amenity_infos[].count")
@@ -294,6 +294,31 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 			then(accommodationCommandService).should().updateAccommodation(101L,
 				new AccommodationUpdate(UNCHANGED.patch(), null, List.of(), null), MEMBER_ID);
+		}
+
+		@Test
+		@DisplayName("편의시설이 100개를 넘으면 항목마다의 오류를 쌓지 않고 개수 오류 하나로 400(C001) 응답한다")
+		void rejectsTooManyAmenitiesWithoutValidatingItems() throws Exception {
+			documentError(
+				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"name\":\" \",\"amenity_infos\":[" + "{},".repeat(100) + "{}]}"))
+					.andExpect(jsonPath("$.error.data.length()", is(1)))
+					.andExpect(jsonPath("$.error.data[0].field", is("amenity_infos")))
+					.andExpect(jsonPath("$.error.data[0].reason", is("100개 이하여야 합니다."))),
+				ErrorType.INVALID_INPUT_VALUE,
+				"편의시설 100개 초과(다른 항목은 검증하지 않고 error.data에 amenity_infos 한 항목)");
+
+			then(accommodationCommandService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("편의시설 100개까지는 받는다")
+		void acceptsUpToMaxAmenities() throws Exception {
+			String amenity = "{\"name\":\"WIFI\",\"count\":1}";
+
+			mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"amenity_infos\":[" + (amenity + ",").repeat(99) + amenity + "]}"))
+				.andExpect(status().isOk());
 		}
 
 		@ParameterizedTest(name = "{0}")
