@@ -1,10 +1,11 @@
 package kr.kro.airbob.core.api.controller.v1.member.request;
 
+import org.hibernate.validator.constraints.URL;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.member.NewMember;
-import kr.kro.airbob.core.support.validation.HttpsUrl;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -26,9 +27,9 @@ public class MemberRequestDto {
 		@NotBlank
 		@Size(min = 8, max = 20)
 		private String password;
-		// 호스트가 있는 https URL만, 허용 호스트 범위는 아직 정하지 않음
+		// 화면의 이미지 주소로 쓰여 https만(javascript:·data:·http: 거절), 허용 호스트 범위는 아직 정하지 않음
 		@Size(max = 255)
-		@HttpsUrl
+		@URL(protocol = "https")
 		private String thumbnailImageUrl;
 
 		public NewMember toNewMember() {
