@@ -109,7 +109,8 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 
 	// 이력 기록용 클라이언트 IP
 	// nginx가 접속 주소로 덮어쓰는 X-Real-IP만 사용(X-Forwarded-For는 클라이언트가 첫 값을 정할 수 있어 미사용)
-	// 운영에서 밖으로 열린 입구는 nginx뿐이라 값은 검사하지 않음, nginx 없이 실행하면 접속 주소
+	// 헤더가 없으면 접속 주소
+	// 운영에서 밖으로 열린 입구는 nginx뿐이라 값은 검사하지 않음, nginx 없이 실행하면 직접 보낸 값도 그대로 기록
 	private static String resolveClientIp(HttpServletRequest request) {
 		String realIp = request.getHeader("X-Real-IP");
 		return realIp != null ? realIp : request.getRemoteAddr();

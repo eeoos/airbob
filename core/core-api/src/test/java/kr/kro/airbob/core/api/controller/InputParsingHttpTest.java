@@ -54,6 +54,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 // Tomcat은 처리기마다 같은 종류의 첫 해석 오류만 INFO로 남기고 다음부터 DEBUG로 낮춤
 // 처리기를 다시 쓰지 않게(processor-cache=0) 해 테스트 순서와 무관하게 첫 오류의 INFO 기록 경로를 탐
+// 쿠키 해석 오류는 처리기가 아니라 JVM마다 첫 한 번만 INFO라 형식이 틀린 쿠키를 보내는 테스트는 하나만 둠
 @SpringBootTest(classes = InputParsingHttpTest.Application.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 	"spring.output.ansi.enabled=never", "server.tomcat.processor-cache=0"})
 @ActiveProfiles("test")
