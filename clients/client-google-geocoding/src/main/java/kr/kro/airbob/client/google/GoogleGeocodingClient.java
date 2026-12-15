@@ -1,16 +1,12 @@
 package kr.kro.airbob.client.google;
 
-import java.net.URI;
-
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * HTTP transport for the Google Geocoding API.
+ * Google Geocoding API의 HTTP 전송
  *
- * <p>It does not interpret outcomes. Callers decide what a non-{@code OK} status or an empty result
- * means. Transport failures and unreadable bodies surface as Spring's
- * {@link org.springframework.web.client.RestClientException}.
+ * 결과는 해석하지 않으며 {@code OK}가 아닌 상태와 빈 결과의 뜻은 호출하는 쪽이 결정
+ * 전송 실패와 읽을 수 없는 본문은 Spring의 {@link org.springframework.web.client.RestClientException}으로 전달
  */
 public class GoogleGeocodingClient {
 
@@ -25,15 +21,9 @@ public class GoogleGeocodingClient {
 	}
 
 	public GoogleGeocodeResponse geocode(String address) {
-		String url = UriComponentsBuilder.fromUri(URI.create(GEOCODING_API_URL))
-			.queryParam("address", address)
-			.queryParam("key", apiKey)
-			.queryParam("language", "ko")
-			.build()
-			.toUriString();
-
+		// 주소를 URI 변수로 넘겨 전부 인코딩, 문자열로 이어 붙이면 &·# 뒤가 잘리고 {}는 URI 변수로 읽혀 예외
 		return restClient.get()
-			.uri(url)
+			.uri(GEOCODING_API_URL + "?address={address}&key={key}&language=ko", address, apiKey)
 			.retrieve()
 			.body(GoogleGeocodeResponse.class);
 	}
