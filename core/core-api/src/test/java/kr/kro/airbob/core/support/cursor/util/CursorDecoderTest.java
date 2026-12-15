@@ -192,9 +192,9 @@ class CursorDecoderTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"-0001-12-31T23:59:59", "9999-12-31T23:59:59.9999995", "+10000-01-01T00:00:00",
-		"+999999999-12-31T23:59:59"})
-	@DisplayName("MySQL이 DATETIME으로 읽지 못하는 연도(음수, 반올림해 10000년이 되는 값 포함)가 든 커서를 종류와 관계없이 거부한다")
+	@ValueSource(strings = {"-0001-12-31T23:59:59", "0000-02-29T00:00:00", "0999-12-31T23:59:59.999999",
+		"1500-02-28T23:59:59.9999995", "9999-12-31T23:59:59.9999995", "+10000-01-01T00:00:00"})
+	@DisplayName("DATETIME(6)의 범위(1000~9999년, 마이크로초)를 벗어난 시각이 든 커서를 종류와 관계없이 거부한다")
 	void rejectsBoundaryTimeOutsideDatabaseRange(String time) {
 		assertBadRequestCursor(() -> cursorDecoder.decode(
 			encodeJson("{\"id\":17,\"last_created_at\":\"" + time + "\"}"), CursorData.class));
@@ -205,8 +205,8 @@ class CursorDecoderTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"0000-01-01T00:00:00", "9999-12-31T23:59:59.999999"})
-	@DisplayName("MySQL이 DATETIME으로 읽는 첫 시각과 마지막 시각이 든 커서는 받는다")
+	@ValueSource(strings = {"1000-01-01T00:00:00", "9999-12-31T23:59:59.999999"})
+	@DisplayName("DATETIME(6) 범위의 첫 시각과 마지막 시각이 든 커서는 받는다")
 	void acceptsBoundaryTimeInsideDatabaseRange(String time) {
 		assertThat(cursorDecoder.decode(
 			encodeJson("{\"id\":17,\"last_created_at\":\"" + time + "\"}"), CursorData.class))
