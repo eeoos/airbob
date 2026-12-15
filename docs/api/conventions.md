@@ -120,7 +120,7 @@ JSON 본문은 아래 형식으로 보낸다. 서버는 받으면 값이 바뀌�
 | base_price / currency | 양수 원 단위 요금 / KRW만 지원 |
 | address_info | 주소 전체 교체. postal_code·country·city·street 필수. 우편번호 최대 12자, 나머지 항목 최대 255자 |
 | occupancy_policy_info | 세 항목 모두 필수. max_occupancy ≥ 1, infant_occupancy·pet_occupancy ≥ 0 |
-| amenity_infos | 전체 교체. []는 모두 삭제. null 항목 거절, 코드 대문자 정규화 후 개수 합산, 0개 항목 제외. 합계가 정수 범위를 넘으면 400/C001(`field`는 `amenity_infos`) |
+| amenity_infos | 전체 교체. 최대 100개(넘으면 다른 항목은 검증하지 않고 400/C001과 `amenity_infos` 한 항목). []는 모두 삭제. null 항목 거절, 코드 대문자 정규화 후 개수 합산, 0개 항목 제외. 합계가 정수 범위를 넘으면 400/C001(`field`는 `amenity_infos`) |
 
 편의시설 요청의 `name`은 표시명이 아닌 공통 코드이고, 조회 응답에서는 같은 값을 `amenities[].type`으로 돌려준다. 주소와 인원 정책을 아직 설정하지 않은 초안은 관리 상세의 `address`·`policy` 객체 내부 값이 null이며 이미지·편의시설은 빈 배열이다. 통화가 저장되지 않은 숙소의 조회 응답 `currency`는 null일 수 있고 예약 계산에서는 KRW를 사용한다.
 

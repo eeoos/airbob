@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -16,7 +17,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
 import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
@@ -29,6 +29,7 @@ import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import kr.kro.airbob.core.support.validation.ListSizeFirst;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -55,7 +56,7 @@ public class AccommodationHostController {
 		@PathVariable
 		Long accommodationId,
 		@RequestBody
-		@Valid
+		@Validated(ListSizeFirst.class)
 		AccommodationRequestDto.Update request,
 		@CurrentMemberId
 		Long memberId) {
