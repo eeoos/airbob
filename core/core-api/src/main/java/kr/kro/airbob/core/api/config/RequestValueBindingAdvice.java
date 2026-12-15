@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.InitBinder;
  * 앞뒤 공백만 지우고 정수는 10진 표기(+·- 부호, 전각 숫자 포함), UUID는 8-4-4-4-12 표준 표기(대소문자 무관)만 받음
  * 다른 수나 다른 UUID로 읽히던 표기(사이 공백 1 2, 16진 0x10·#12, 짧은 UUID 1-1-1-1-1)는 형 오류 400(C004)
  * 지운 뒤 빈 값은 Spring 기본 편집기처럼 래퍼 형은 null(필수 값이면 누락), 원시 형은 형 오류
+ * 같은 이름의 값이 여럿이면 Spring 기본 변환처럼 첫 값만 같은 규칙으로 읽음
  * 변환 서비스(addFormatters)에 변환기를 더하면 그 변환기가 실패해도 기본 편집기(CustomNumberEditor, UUIDEditor)가 다시 읽어 받아 주므로 편집기 자체를 교체
  */
 @ControllerAdvice
@@ -59,6 +60,17 @@ public class RequestValueBindingAdvice {
 				return;
 			}
 			setValue(parser.apply(value));
+		}
+
+		// 같은 이름의 값 여럿(String[])은 첫 값만 읽음, 그대로 두면 Spring이 쉼표로 이어(1,2) setAsText에 넘겨 정상 값도 형 오류
+		// 첫 값이 형 오류면 Spring이 이 예외를 버리고 쉼표로 이은 값을 setAsText에 다시 넘기므로 형 오류(C004)는 그대로
+		@Override
+		public void setValue(Object value) {
+			if (value instanceof String[] values) {
+				setAsText(values.length == 0 ? null : values[0]);
+				return;
+			}
+			super.setValue(value);
 		}
 	}
 }

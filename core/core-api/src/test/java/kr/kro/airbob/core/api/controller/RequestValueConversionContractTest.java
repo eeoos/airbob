@@ -1,6 +1,9 @@
 package kr.kro.airbob.core.api.controller;
 
 import static org.hamcrest.Matchers.is;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -11,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -19,15 +23,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.payment.PaymentCancellation;
 import kr.kro.airbob.core.domain.payment.PaymentCancellationCommandService;
+import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewQueryService;
+import kr.kro.airbob.core.domain.payment.PaymentOperationManualReviewQueue;
 import kr.kro.airbob.core.domain.payment.PaymentOperationReceipt;
 import kr.kro.airbob.core.domain.payment.PaymentOperationStatus;
 import kr.kro.airbob.core.domain.payment.PaymentQueryService;
+import kr.kro.airbob.core.domain.search.AccommodationSearchPage;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -57,6 +65,9 @@ class RequestValueConversionContractTest extends ControllerDocsTest {
 
 	@Autowired
 	private PaymentCancellationCommandService paymentCancellationCommandService;
+
+	@Autowired
+	private PaymentOperationManualReviewQueryService manualReviewQueryService;
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = {"1%202", "0x10", "%2312", "99999999999999999999"})
@@ -114,8 +125,48 @@ class RequestValueConversionContractTest extends ControllerDocsTest {
 		then(wishlistService).shouldHaveNoInteractions();
 	}
 
+	@Test
+	@DisplayName("값 하나를 받는 정수 쿼리를 여러 번 보내면 쿼리 매개변수·검색 조건·원시 형 모두 첫 값을 읽어 서비스에 넘긴다")
+	void readsFirstOfDuplicatedIntegerQueries() throws Exception {
+		signInAsAdmin();
+		willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(wishlistService)
+			.getMembership(MEMBER_ID, 1L, null);
+		given(accommodationSearchService.getSearchResults(any(), any(), any()))
+			.willReturn(AccommodationSearchPage.empty(PageRequest.of(0, 18)));
+		given(manualReviewQueryService.getManualReviewQueue(10))
+			.willReturn(new PaymentOperationManualReviewQueue(List.of(), false));
+
+		mockMvc.perform(get(URI.create("/api/v1/members/wishlists/membership?accommodationId=1&accommodationId=2"))
+			.cookie(SESSION)).andExpect(status().isNotFound());
+		mockMvc.perform(get(URI.create("/api/v1/search/accommodations?minPrice=1&minPrice=2")))
+			.andExpect(status().isOk());
+		mockMvc.perform(get(URI.create("/api/v1/admin/payment-operations/manual-review?limit=10&limit=20"))
+			.cookie(SESSION)).andExpect(status().isOk());
+
+		then(wishlistService).should().getMembership(MEMBER_ID, 1L, null);
+		then(accommodationSearchService).should()
+			.getSearchResults(argThat(condition -> condition.minPrice() == 1), any(), isNull());
+		then(manualReviewQueryService).should().getManualReviewQueue(10);
+	}
+
+	@Test
+	@DisplayName("여러 번 보낸 정수 쿼리의 첫 값이 비었으면 누락(C001), 10진 정수가 아니면 형 오류(C004)이고 뒤 값으로 대신하지 않는다")
+	void judgesDuplicatedIntegerQueryByFirstValue() throws Exception {
+		mockMvc.perform(get(URI.create("/api/v1/members/wishlists/membership?accommodationId=&accommodationId=2"))
+			.cookie(SESSION))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error.code").value(is(ErrorType.INVALID_INPUT_VALUE.getCode().name())))
+			.andExpect(jsonPath("$.error.data[0].field").value(is("accommodationId")));
+		expectTypeMismatch(mockMvc.perform(
+			get(URI.create("/api/v1/members/wishlists/membership?accommodationId=0x10&accommodationId=1"))
+				.cookie(SESSION)),
+			"accommodationId");
+
+		then(wishlistService).shouldHaveNoInteractions();
+	}
+
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = {"minPrice=0x10", "maxPrice=1%202", "adultOccupancy=%232"})
+	@ValueSource(strings = {"minPrice=0x10", "maxPrice=1%202", "adultOccupancy=%232", "minPrice=1,2"})
 	@DisplayName("검색 조건의 정수가 10진 정수가 아니면 서비스 호출 없이 400(C004)과 그 쿼리 이름이다")
 	void rejectsSearchIntegersThatAreNotDecimal(String query) throws Exception {
 		expectTypeMismatch(mockMvc.perform(get(URI.create("/api/v1/search/accommodations?" + query))),
