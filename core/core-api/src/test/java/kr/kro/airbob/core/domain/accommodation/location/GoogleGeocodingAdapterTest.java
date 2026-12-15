@@ -7,12 +7,17 @@ import static org.mockito.Mockito.mock;
 
 import java.util.List;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.client.ResourceAccessException;
 
 import kr.kro.airbob.client.google.GoogleGeocodeResponse;
 import kr.kro.airbob.client.google.GoogleGeocodingClient;
 
+@ExtendWith(OutputCaptureExtension.class)
 class GoogleGeocodingAdapterTest {
 
 	private final GoogleGeocodingClient client = mock(GoogleGeocodingClient.class);
@@ -62,6 +67,22 @@ class GoogleGeocodingAdapterTest {
 		GeocodeResult result = new GoogleGeocodingAdapter(client, true).getCoordinates("서울");
 
 		assertThat(result.success()).isFalse();
+	}
+
+	@Test
+	@DisplayName("좌표를 찾지 못하거나 호출이 실패해도 주소를 로그에 남기지 않아 주소의 줄바꿈이 가짜 로그 줄을 만들지 않는다")
+	void omitsAddressFromFailureLogs(CapturedOutput output) {
+		String notFound = "없는 주소\nFORGED-LINE";
+		String unreachable = "서울\nFORGED-LINE";
+		GoogleGeocodeResponse zeroResults = response("ZERO_RESULTS", List.of());
+		given(client.geocode(notFound)).willReturn(zeroResults);
+		given(client.geocode(unreachable)).willThrow(new ResourceAccessException("connection refused"));
+		GoogleGeocodingAdapter adapter = new GoogleGeocodingAdapter(client, true);
+
+		adapter.getCoordinates(notFound);
+		adapter.getCoordinates(unreachable);
+
+		assertThat(output).contains("status=ZERO_RESULTS", "connection refused").doesNotContain("FORGED-LINE");
 	}
 
 	private static GoogleGeocodeResponse response(String status, List<GoogleGeocodeResponse.Result> results) {
