@@ -474,7 +474,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"quote_uid\":\"" + quoteUid + "\"}"))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("quote_uid"))), ErrorType.INVALID_TYPE_VALUE,
-				"견적 UID를 UUID로 읽지 못함(짧은 표기·하이픈 없음·빈 문자열), error.data에 quote_uid");
+				"견적 UID를 UUID로 읽지 못함(예: 1-1-1-1-1, 하이픈 없는 32자리 16진수, 빈 문자열), error.data에 quote_uid");
 
 			then(reservationCheckoutService).shouldHaveNoInteractions();
 		}
