@@ -29,10 +29,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
@@ -48,7 +45,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -99,32 +95,6 @@ class ApiControllerAdviceMvcTest {
 	@AfterEach
 	void stopCapturingLogs() {
 		adviceLogger.detachAppender(logs);
-	}
-
-	@Test
-	@DisplayName("없는 자원 404 로그는 결제 키 같은 값이 섞일 수 있는 경로를 남기지 않는다")
-	void omitsPathInNoResourceLog() {
-		String paymentKey = "tk_x2_secret_payment_key";
-
-		ResponseEntity<ApiResponse<?>> response = new ApiControllerAdvice().handleNoResourceFoundException(
-			new NoResourceFoundException(HttpMethod.GET, "/api/v1/payments%3Bv=1/" + paymentKey + "/",
-				"api/v1/payments;v=1/" + paymentKey));
-
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
-			.isEqualTo("No Resource Found");
-	}
-
-	@Test
-	@DisplayName("매핑이 없는 요청의 404 로그도 경로를 남기지 않는다")
-	void omitsPathInNoHandlerLogThroughMvc() throws Exception {
-		String paymentKey = "tk_x2_secret_payment_key";
-
-		mockMvc.perform(get(URI.create("/api/v1/%70ayments/" + paymentKey + "/")))
-			.andExpect(status().isNotFound());
-
-		assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage)
-			.isEqualTo("No Handler Found: method=GET");
 	}
 
 	@Test

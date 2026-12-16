@@ -29,6 +29,4 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 		UUID reservationUid);
 
 	Optional<Payment> findByOrderId(String orderId);
-
-	Optional<Payment> findByPaymentKey(String paymentKey);
 }

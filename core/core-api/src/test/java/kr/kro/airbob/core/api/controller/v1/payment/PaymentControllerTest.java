@@ -50,7 +50,6 @@ import kr.kro.airbob.core.support.error.ErrorType;
 class PaymentControllerTest extends ControllerDocsTest {
 
 	private static final String CONFIRM = "/api/v1/payments/confirm";
-	private static final String BY_PAYMENT_KEY = "/api/v1/payments/{paymentKey}";
 	private static final String BY_ORDER_ID = "/api/v1/payments/orders/{orderId}";
 	private static final String ORDER_ID = "00000000-0000-0000-0000-000000000020";
 	private static final UUID ORDER_UUID = UUID.fromString(ORDER_ID);
@@ -242,58 +241,6 @@ class PaymentControllerTest extends ControllerDocsTest {
 	}
 
 	@Nested
-	@DisplayName("결제 키로 결제 조회")
-	class GetPaymentByPaymentKeyTest {
-
-		@Test
-		@DisplayName("본인 결제를 성공한 취소 이력과 함께 응답한다")
-		void returnsPayment() throws Exception {
-			given(paymentQueryService.getPaymentByPaymentKey(PAYMENT_KEY, MEMBER_ID)).willReturn(canceledPayment(
-				List.of(new PaymentDetail.Cancellation(190000L, "여행 일정 변경", Instant.parse("2027-01-02T00:00:00Z")))));
-
-			mockMvc.perform(get(BY_PAYMENT_KEY, PAYMENT_KEY).cookie(SESSION))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
-				.andExpect(jsonPath("$.data.order_id").value(is(ORDER_ID)))
-				.andExpect(jsonPath("$.data.method").value(is("카드")))
-				.andExpect(jsonPath("$.data.total_amount").value(is(190000)))
-				.andExpect(jsonPath("$.data.balance_amount").value(is(0)))
-				.andExpect(jsonPath("$.data.status").value(is("CANCELED")))
-				.andExpect(jsonPath("$.data.requested_at").value(is("2027-01-01T00:00:01.123456Z")))
-				.andExpect(jsonPath("$.data.approved_at").value(is("2027-01-01T00:00:00Z")))
-				.andExpect(jsonPath("$.data.cancels[0].cancel_amount").value(is(190000)))
-				.andExpect(jsonPath("$.data.cancels[0].canceled_at").value(is("2027-01-02T00:00:00Z")))
-				.andDo(documentHandler(sessionCookie(),
-					pathParameters(parameterWithName("paymentKey").description("결제창에서 받은 결제 키")),
-					successResponse(paymentFields())));
-		}
-
-		@Test
-		@DisplayName("취소 이력이 없으면 빈 배열로 응답한다")
-		void returnsEmptyCancels() throws Exception {
-			given(paymentQueryService.getPaymentByPaymentKey(PAYMENT_KEY, MEMBER_ID)).willReturn(
-				new PaymentDetail(ORDER_ID, PAYMENT_KEY, PaymentMethod.CARD, 190000L, 190000L, PaymentStatus.DONE,
-					LocalDateTime.parse("2027-01-01T00:00:01"), Instant.parse("2027-01-01T00:00:00Z"), List.of()));
-
-			mockMvc.perform(get(BY_PAYMENT_KEY, PAYMENT_KEY).cookie(SESSION))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.status").value(is("DONE")))
-				.andExpect(jsonPath("$.data.balance_amount").value(is(190000)))
-				.andExpect(jsonPath("$.data.cancels").isArray())
-				.andExpect(jsonPath("$.data.cancels").isEmpty());
-		}
-
-		@ParameterizedTest(name = "{2}")
-		@MethodSource("kr.kro.airbob.core.api.controller.v1.payment.PaymentControllerTest#lookupErrors")
-		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(paymentQueryService).getPaymentByPaymentKey(PAYMENT_KEY, MEMBER_ID);
-
-			documentError(mockMvc.perform(get(BY_PAYMENT_KEY, PAYMENT_KEY).cookie(SESSION)), expected, situation);
-		}
-	}
-
-	@Nested
 	@DisplayName("주문 ID로 결제 조회")
 	class GetPaymentByOrderIdTest {
 
@@ -308,11 +255,34 @@ class PaymentControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.order_id").value(is(ORDER_ID)))
 				.andExpect(jsonPath("$.data.payment_key").value(is(PAYMENT_KEY)))
+				.andExpect(jsonPath("$.data.method").value(is("카드")))
+				.andExpect(jsonPath("$.data.total_amount").value(is(190000)))
+				.andExpect(jsonPath("$.data.balance_amount").value(is(0)))
+				.andExpect(jsonPath("$.data.status").value(is("CANCELED")))
+				.andExpect(jsonPath("$.data.requested_at").value(is("2027-01-01T00:00:01.123456Z")))
+				.andExpect(jsonPath("$.data.approved_at").value(is("2027-01-01T00:00:00Z")))
+				.andExpect(jsonPath("$.data.cancels[0].cancel_amount").value(is(190000)))
 				.andExpect(jsonPath("$.data.cancels[0].cancel_reason").value(is("여행 일정 변경")))
+				.andExpect(jsonPath("$.data.cancels[0].canceled_at").value(is("2027-01-02T00:00:00Z")))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("orderId").description(
 						"결제 시도 발급 응답의 order_id(예약 UID). UUID가 아니면 조회 없이 400(C004)")),
 					successResponse(paymentFields())));
+		}
+
+		@Test
+		@DisplayName("취소 이력이 없으면 빈 배열로 응답한다")
+		void returnsEmptyCancels() throws Exception {
+			given(paymentQueryService.getPaymentByOrderId(ORDER_UUID, MEMBER_ID)).willReturn(
+				new PaymentDetail(ORDER_ID, PAYMENT_KEY, PaymentMethod.CARD, 190000L, 190000L, PaymentStatus.DONE,
+					LocalDateTime.parse("2027-01-01T00:00:01"), Instant.parse("2027-01-01T00:00:00Z"), List.of()));
+
+			mockMvc.perform(get(BY_ORDER_ID, ORDER_ID).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.status").value(is("DONE")))
+				.andExpect(jsonPath("$.data.balance_amount").value(is(190000)))
+				.andExpect(jsonPath("$.data.cancels").isArray())
+				.andExpect(jsonPath("$.data.cancels").isEmpty());
 		}
 
 		@Test

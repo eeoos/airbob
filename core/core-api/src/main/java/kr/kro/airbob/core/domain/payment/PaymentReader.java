@@ -14,11 +14,6 @@ public class PaymentReader {
 
 	private final PaymentRepository paymentRepository;
 
-	public Payment readByPaymentKey(String paymentKey) {
-		return paymentRepository.findByPaymentKey(paymentKey)
-			.orElseThrow(() -> new CoreException(ErrorType.PAYMENT_NOT_FOUND));
-	}
-
 	public Payment readByOrderId(String orderId) {
 		return paymentRepository.findByOrderId(orderId)
 			.orElseThrow(() -> new CoreException(ErrorType.PAYMENT_NOT_FOUND));

@@ -67,7 +67,6 @@ class CurrentMemberIdControllerContractTest {
 			required(CouponController.class, "issueCoupon"),
 			required(CouponController.class, "getMyCoupons"),
 			required(PaymentController.class, "confirmPayment"),
-			required(PaymentController.class, "getPaymentByPaymentKey"),
 			required(PaymentController.class, "getPaymentByOrderId"),
 			required(PaymentOperationController.class, "get"),
 			required(RecentlyViewedController.class, "addRecentlyViewed"),

@@ -11,16 +11,12 @@ management.tracing.exemplars.include: none
 management.tracing.sampling.probability: 0.0
 
 # 형식이 틀린 Cookie 헤더를 Tomcat 쿠키 파서가 값째 INFO로 남기는 로그 차단
-# 쿠키 값(세션 ID 등) 노출 방지
+# 쿠키를 쉼표로 이으면(theme=dark, SESSION_ID=값) 유효한 세션 ID까지 남음
 logging.level.org.apache.tomcat.util.http.parser.Cookie: WARN
 
-# 요청 줄·헤더 해석 오류를 Tomcat이 요청 대상째 INFO로 남기는 로그 차단
-# 경로·쿼리의 결제 키 같은 값 노출 방지
+# 요청 줄·헤더 해석 오류를 Tomcat이 요청 대상이나 헤더 줄째 INFO로 남기는 로그 차단
+# 제어 문자가 섞인 Cookie 헤더면 세션 ID가, 인코딩하지 않은 대괄호가 든 요청이면 쿼리 전체가 남음
 logging.level.org.apache.coyote.http11.Http11Processor: WARN
-
-# 매핑이 없는 요청을 DispatcherServlet이 원래 URI째 WARN으로 남기는 로그 차단
-# 결제 키 같은 경로 값 노출 방지, 같은 요청은 nginx 접근 로그에 가린 경로로 남음
-logging.level.org.springframework.web.servlet.PageNotFound: ERROR
 
 # 배포 프로필별 로그 수준
 
