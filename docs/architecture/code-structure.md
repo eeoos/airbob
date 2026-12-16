@@ -148,13 +148,14 @@ auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`
 `SessionWriter`(세션 생성·삭제·회원 세션 전체 무효화), `SessionIssuer`(발급)를 쓴다.
 로그인은 비밀번호 비교를 트랜잭션 밖에서 하므로, `SessionIssuer.issue`는 Implement이지만 자기 트랜잭션에서 회원을 잠그고
 그 사이 탈퇴하거나 비밀번호가 바뀌지 않았는지 다시 확인한 뒤 세션을 만든다.
-image는 숙소·리뷰 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, S3 업로드·삭제(`S3ImageUploader`),
+image는 숙소·리뷰 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, 파일 검사(`ImageFileValidator`), S3 업로드·삭제(`S3ImageUploader`),
 트랜잭션 결과에 맞춘 저장소 정리(`ImageStorageTransactionEvents`와 리스너: 커밋 후 삭제, 롤백 후 업로드 객체 정리)가 `core.domain.image`에 있다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
 숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 둔다.
 그래서 image는 accommodation과 review에 의존하지 않는다. 공통 응답 DTO `ImageResponseDto`는 `core.api.controller.v1.image.response`에 있다.
 Business가 돌려주는 저장된 이미지는 도메인 레코드 `StoredImage`(ID, 조회 주소)이고, Controller가 `ImageResponseDto.ImageInfo.from(StoredImage)`로 응답을 만든다.
 review는 `ReviewService`(작성·수정·삭제·목록)와 `ReviewImageService`(이미지 업로드·삭제)가 `ReviewReader`·`ReviewWriter`와
-`ReviewImageReader`·`ReviewImageWriter`를 쓴다. 목록은 도메인 레코드 `ReviewItem`(QueryDSL `@QueryProjection`)의 커서 페이지 `ReviewPage`로 돌려주고,
+`ReviewImageReader`·`ReviewImageWriter`를 쓴다. 이미지 업로드는 파일 전송 동안 DB 연결을 잡지 않도록 트랜잭션 밖에서 보내고,
+저장할 때 리뷰를 잠그고 다시 확인한다. 목록은 도메인 레코드 `ReviewItem`(QueryDSL `@QueryProjection`)의 커서 페이지 `ReviewPage`로 돌려주고,
 Controller가 `ReviewResponseDto.ReviewInfos.from`으로 응답을 만든다. `ReviewReader`는 reservation이 소유한 포트 `ReservationReviewReader`도 구현한다.
 coupon은 관리 `CouponService`·`CouponStockPreparationService`, 조회 `CouponQueryService`, 발급 `CouponSkipLockedIssueService`가
 `CouponReader`(MySQL UTC 시각, 정책 `FOR UPDATE` 잠금, 발급 건수, 목록)와 `CouponWriter`(정책 저장·삭제, 재고 번호 추가·회수)를 쓴다.

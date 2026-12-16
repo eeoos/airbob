@@ -41,7 +41,8 @@ Domain Kafka adapters live beside their domain; reusable messaging contracts and
 
 - Redis is never reservation authority: there is no external distributed reservation lock or
   best-effort Redis hold.
-- Every accommodation-related mutation publishes `AccommodationSearchRefreshRequestedV1`.
+- Every accommodation-related mutation publishes `AccommodationSearchRefreshRequestedV1`, except a review
+  change that cannot move the review count or average (text only, same rating, or images).
 - Integration events are appended through the transactional outbox (`OutboxWriter`) inside the
   business transaction. See `.claude/rules/messaging.md`.
 
