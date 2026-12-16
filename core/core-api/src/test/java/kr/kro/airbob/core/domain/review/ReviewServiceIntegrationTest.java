@@ -381,8 +381,8 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@RepeatedTest(5)
-		@DisplayName("삭제하는 동안 같은 회원의 작성은 409(V004)이고, 삭제가 끝나면 바로 다시 쓸 수 있다")
-		void allowsRewritingOnceTheDeletionFinishes() throws Exception {
+		@DisplayName("삭제와 겹친 같은 회원의 작성은 409(V004)이거나 성공하고, 거절됐어도 다시 보내면 쓸 수 있다")
+		void allowsRewritingAroundTheDeletion() throws Exception {
 			long first = create();
 
 			List<String> outcomes = runConcurrently(List.of(() -> {
@@ -616,7 +616,6 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 
 		// 동시에 쓰는 회원은 반복마다 새 ID
 		// 초기화가 리뷰 행을 지운 회원 ID를 다시 쓰면 유일 키 검사가 그 주변 간격까지 잠가 교착 가능
-		// 서비스는 리뷰 행을 지우지 않고 DELETE 상태로 남기므로 테스트 초기화에서만 생기는 일
 		private static long nextMember = 5_000;
 
 		@Test

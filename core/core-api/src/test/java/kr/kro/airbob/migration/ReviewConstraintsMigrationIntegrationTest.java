@@ -208,7 +208,7 @@ class ReviewConstraintsMigrationIntegrationTest {
 		try (InputStream migration = getClass().getResourceAsStream(
 			"/db/migration/V39__enforce_review_constraints.sql")) {
 			String sql = new String(migration.readAllBytes(), StandardCharsets.UTF_8);
-			return Arrays.stream(sql.split(";\n")).filter(statement -> !statement.isBlank()).toList();
+			return Arrays.stream(sql.split(";\\R")).filter(statement -> !statement.isBlank()).toList();
 		}
 	}
 
