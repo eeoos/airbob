@@ -616,6 +616,46 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@RepeatedTest(5)
+		@DisplayName("집계가 없는 숙소의 첫 리뷰 여러 건이 동시에 들어와도 모두 저장되고 집계 하나로 합쳐진다")
+		void mergesConcurrentFirstReviews() throws Exception {
+			assertThat(runConcurrently(creationsByNewMembers(10))).containsOnly("created");
+
+			assertThat(reviewCount()).isEqualTo(10);
+			fixture.assertSummaryMatchesPublishedReviews(STAY);
+		}
+
+		@RepeatedTest(5)
+		@DisplayName("하나뿐인 리뷰를 지우는 사이에 새 리뷰들이 들어와도 모두 성공하고 집계는 새 리뷰와 같다")
+		void keepsNewReviewsWhileTheOnlyReviewIsDeleted() throws Exception {
+			long only = create();
+			List<Callable<String>> actions = creationsByNewMembers(4);
+			actions.add(() -> {
+				service.deleteReview(only, GUEST);
+				return "deleted";
+			});
+
+			assertThat(runConcurrently(actions)).containsExactly("created", "created", "created", "created",
+				"deleted");
+
+			fixture.assertSummaryMatchesPublishedReviews(STAY);
+		}
+
+		private List<Callable<String>> creationsByNewMembers(int count) {
+			List<Callable<String>> actions = new ArrayList<>();
+			for (int index = 0; index < count; index++) {
+				long member = 50 + index;
+				int rating = 1 + index % 5;
+				fixture.insertMember(member);
+				fixture.insertReservation(600 + index, member, STAY, "CONFIRMED", NOW);
+				actions.add(() -> {
+					service.createReview(STAY, rating, "작성", member);
+					return "created";
+				});
+			}
+			return actions;
+		}
+
+		@RepeatedTest(5)
 		@DisplayName("여러 회원의 작성·평점 수정·삭제가 겹쳐도 모두 성공하고 집계는 남은 게시 리뷰와 같다")
 		void keepsSummaryUnderMixedConcurrentChanges() throws Exception {
 			List<Callable<String>> actions = new ArrayList<>();
