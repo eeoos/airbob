@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -21,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationAmenityReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
+import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummary;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummaryReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.Address;
@@ -86,7 +88,7 @@ class AccommodationDocumentBuilderTest {
 	}
 
 	@Test
-	@DisplayName("예약 범위는 숙소 UID로 조회하고 병합, 중복 제거, 정렬 없이 날짜 범위로 변환한다")
+	@DisplayName("예약 범위는 숙소 UID로 조회하고 병합, 중복 제거, 정렬 없이 날짜 범위로, 리뷰 집계는 건수와 평균으로 변환한다")
 	void preserveEachReservationRangeFromUidProjection() {
 		UUID accommodationUid = UUID.fromString("8df7d116-42d1-44f4-87f5-ab87295caf23");
 		ReservationIndexingWindow window = new ReservationIndexingWindow(
@@ -136,6 +138,9 @@ class AccommodationDocumentBuilderTest {
 			.findActiveReservationRangesByAccommodationId(
 				accommodation.getId(), window.startInclusive(), window.endExclusive()))
 			.willReturn(projectedRanges);
+		given(reviewSummaryRepository.findByAccommodationAccommodationUid(accommodationUid))
+			.willReturn(Optional.of(AccommodationReviewSummary.builder()
+				.totalReviewCount(3).averageRating(new BigDecimal("4.33")).build()));
 
 		AccommodationDocument document = documentBuilder.buildAccommodationDocument(accommodationUid);
 
@@ -148,6 +153,8 @@ class AccommodationDocumentBuilderTest {
 				LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 13)));
 		assertThat(document.createdAt()).isEqualTo(Instant.parse("2026-08-01T09:00:00Z"));
 		assertThat(document.timeZoneId()).isEqualTo("Asia/Seoul");
+		assertThat(document.reviewCount()).isEqualTo(3);
+		assertThat(document.averageRating()).isEqualTo(4.33);
 		then(reservationRepository).should()
 			.findActiveReservationRangesByAccommodationId(
 				accommodation.getId(), window.startInclusive(), window.endExclusive());

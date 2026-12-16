@@ -7,17 +7,17 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.*;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -93,16 +93,26 @@ class ReviewUploadHttpTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("크기 한도 안에서 한 요청의 multipart 파트는 50개까지 받고 51개부터는 파트 수 한도에 걸려 413(I009)으로 응답한다")
-	void rejectsRequestsOverFiftyPartsAsUploadLimitExceeded() throws Exception {
-		int[] fiftyOne = new int[51];
-		Arrays.fill(fiftyOne, 1);
-		assertError(upload(fiftyOne), 413, "I009");
+	@DisplayName("파일 하나는 정확히 10MiB까지, 요청 전체는 구분자와 헤더를 합해 정확히 20MiB까지 받는다")
+	void acceptsExactSizeLimits() throws Exception {
+		assertThat(upload(10 * MIB).statusCode()).isEqualTo(201);
 
-		int[] fifty = new int[50];
-		Arrays.fill(fifty, 1);
-		assertThat(upload(fifty).statusCode()).isEqualTo(201);
-		then(reviewImageService).should().uploadReviewImages(eq(101L), argThat(files -> files.size() == 50), eq(10L));
+		int overhead = multipartBody(0, 0, 0).length;
+		int first = (20 * MIB - overhead) / 2;
+		byte[] exactRequest = multipartBody(0, first, 20 * MIB - overhead - first);
+		assertThat(exactRequest).hasSize(20 * MIB);
+		assertThat(send(exactRequest).statusCode()).isEqualTo(201);
+	}
+
+	@Test
+	@DisplayName("크기 한도 안에서 한 요청의 multipart 파트는 이름과 관계없이 50개까지 받고 51개부터는 파트 수 한도에 걸려 413(I009)으로 응답한다")
+	void rejectsRequestsOverFiftyPartsAsUploadLimitExceeded() throws Exception {
+		int[] tenImages = new int[10];
+		Arrays.fill(tenImages, 1);
+		assertError(send(multipartBody(41, tenImages)), 413, "I009");
+
+		assertThat(send(multipartBody(40, tenImages)).statusCode()).isEqualTo(201);
+		then(reviewImageService).should().uploadReviewImages(eq(101L), argThat(files -> files.size() == 10), eq(10L));
 	}
 
 	@Test
@@ -138,22 +148,35 @@ class ReviewUploadHttpTest extends ContextTest {
 		then(reviewImageService).shouldHaveNoInteractions();
 	}
 
-	private HttpResponse<String> upload(int... sizes) throws Exception {
-		List<BodyPublisher> parts = new ArrayList<>();
-		for (int index = 0; index < sizes.length; index++) {
-			parts.add(BodyPublishers.ofString("--" + BOUNDARY + "\r\n"
+	private HttpResponse<String> upload(int... imageSizes) throws Exception {
+		return send(multipartBody(0, imageSizes));
+	}
+
+	/** images 파트 여러 개와 서버가 무시하는 다른 이름의 파트로 이루어진 본문 */
+	private static byte[] multipartBody(int otherParts, int... imageSizes) throws IOException {
+		ByteArrayOutputStream body = new ByteArrayOutputStream();
+		for (int index = 0; index < imageSizes.length; index++) {
+			body.write(("--" + BOUNDARY + "\r\n"
 				+ "Content-Disposition: form-data; name=\"images\"; filename=\"image-" + index + ".png\"\r\n"
-				+ "Content-Type: image/png\r\n\r\n"));
-			parts.add(BodyPublishers.ofByteArray(new byte[sizes[index]]));
-			parts.add(BodyPublishers.ofString("\r\n"));
+				+ "Content-Type: image/png\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+			body.write(new byte[imageSizes[index]]);
+			body.write("\r\n".getBytes(StandardCharsets.US_ASCII));
 		}
-		parts.add(BodyPublishers.ofString("--" + BOUNDARY + "--\r\n"));
+		for (int index = 0; index < otherParts; index++) {
+			body.write(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"other\"\r\n\r\n1\r\n")
+				.getBytes(StandardCharsets.US_ASCII));
+		}
+		body.write(("--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.US_ASCII));
+		return body.toByteArray();
+	}
+
+	private HttpResponse<String> send(byte[] body) throws Exception {
 		HttpRequest request = HttpRequest
 			.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/reviews/101/images"))
 			.timeout(Duration.ofSeconds(15)).expectContinue(true)
 			.header("Cookie", "SESSION_ID=upload-contract-session")
 			.header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
-			.POST(BodyPublishers.concat(parts.toArray(BodyPublisher[]::new))).build();
+			.POST(BodyPublishers.ofByteArray(body)).build();
 		return client.send(request, HttpResponse.BodyHandlers.ofString());
 	}
 
