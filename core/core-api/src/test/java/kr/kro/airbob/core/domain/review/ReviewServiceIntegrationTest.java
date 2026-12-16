@@ -3,12 +3,14 @@ package kr.kro.airbob.core.domain.review;
 import static kr.kro.airbob.core.domain.review.ReviewTestFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -379,6 +381,32 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@RepeatedTest(5)
+		@DisplayName("삭제하는 동안 같은 회원의 작성은 409(V004)이고, 삭제가 끝나면 바로 다시 쓸 수 있다")
+		void allowsRewritingOnceTheDeletionFinishes() throws Exception {
+			long first = create();
+
+			List<String> outcomes = runConcurrently(List.of(() -> {
+				service.deleteReview(first, GUEST);
+				return "deleted";
+			}, () -> {
+				await().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(1)).atMost(Duration.ofSeconds(10))
+					.ignoreExceptionsMatching(this::isAlreadyReviewed)
+					.until(() -> create() > first);
+				return "created";
+			}));
+
+			assertThat(outcomes).containsExactly("deleted", "created");
+			assertThat(jdbc.queryForList("SELECT status FROM review ORDER BY id", String.class))
+				.containsExactly("DELETE", "PUBLISHED");
+			fixture.assertSummaryMatchesPublishedReviews(STAY);
+		}
+
+		private boolean isAlreadyReviewed(Throwable exception) {
+			return exception instanceof CoreException rejected
+				&& rejected.getErrorType() == ErrorType.REVIEW_ALREADY_EXISTS;
+		}
+
+		@RepeatedTest(5)
 		@DisplayName("수정과 삭제가 겹치면 수정은 성공하거나 404(V001)이고 리뷰는 삭제 상태로 끝난다")
 		void endsDeletedWhenRacingWithUpdate() throws Exception {
 			long id = create();
@@ -586,6 +614,11 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 	@DisplayName("평점 집계와 이벤트")
 	class SummaryTest {
 
+		// 동시에 쓰는 회원은 반복마다 새 ID
+		// 초기화가 리뷰 행을 지운 회원 ID를 다시 쓰면 유일 키 검사가 그 주변 간격까지 잠가 교착 가능
+		// 서비스는 리뷰 행을 지우지 않고 DELETE 상태로 남기므로 테스트 초기화에서만 생기는 일
+		private static long nextMember = 5_000;
+
 		@Test
 		@DisplayName("작성·평점 수정·삭제는 그 숙소의 집계에만 반영되고 네 화면이 같은 값을 보여 준다")
 		void showsTheSameSummaryOnEveryScreen() {
@@ -635,13 +668,16 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			assertThat(runConcurrently(actions)).containsExactly("created", "created", "created", "created",
 				"deleted");
 
+			assertThat(fixture.reviewStatus(only)).isEqualTo("DELETE");
+			assertThat(jdbc.queryForList("SELECT rating FROM review WHERE status = 'PUBLISHED' AND member_id <> ? "
+				+ "ORDER BY rating", Integer.class, GUEST)).containsExactly(1, 2, 3, 4);
 			fixture.assertSummaryMatchesPublishedReviews(STAY);
 		}
 
 		private List<Callable<String>> creationsByNewMembers(int count) {
 			List<Callable<String>> actions = new ArrayList<>();
 			for (int index = 0; index < count; index++) {
-				long member = 50 + index;
+				long member = nextMember++;
 				int rating = 1 + index % 5;
 				fixture.insertMember(member);
 				fixture.insertReservation(600 + index, member, STAY, "CONFIRMED", NOW);
@@ -658,7 +694,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		void keepsSummaryUnderMixedConcurrentChanges() throws Exception {
 			List<Callable<String>> actions = new ArrayList<>();
 			for (int index = 0; index < 9; index++) {
-				long member = 50 + index;
+				long member = nextMember++;
 				int rating = 1 + index % 5;
 				fixture.insertMember(member);
 				fixture.insertReservation(600 + index, member, STAY, "CONFIRMED", NOW);
@@ -694,9 +730,11 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			long id = create();
 			assertSummaryEventsRecorded();
 
+			List<Map<String, Object>> summary = jdbc.queryForList("SELECT * FROM accommodation_review_summary");
 			service.updateReview(id, "본문만 수정", null, GUEST);
 			service.updateReview(id, "같은 평점", 3, GUEST);
 			assertThat(events()).isEmpty();
+			assertThat(jdbc.queryForList("SELECT * FROM accommodation_review_summary")).isEqualTo(summary);
 
 			service.updateReview(id, null, 5, GUEST);
 			assertSummaryEventsRecorded();
@@ -783,6 +821,9 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			assertThat(events()).containsExactlyInAnyOrder(
 				"ACCOMMODATION_SEARCH_REFRESH_REQUESTED/" + fixture.accommodationUid(STAY),
 				"ACCOMMODATION_DETAIL_CACHE_INVALIDATION_REQUESTED/" + STAY);
+			assertThat(jdbc.queryForList("SELECT payload->>'$.payload.reason' FROM outbox "
+				+ "WHERE event_type = 'ACCOMMODATION_DETAIL_CACHE_INVALIDATION_REQUESTED'", String.class))
+				.containsExactly("REVIEW");
 			clearEvents();
 		}
 	}
