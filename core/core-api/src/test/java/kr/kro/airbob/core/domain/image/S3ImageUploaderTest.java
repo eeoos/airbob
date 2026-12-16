@@ -152,6 +152,25 @@ class S3ImageUploaderTest {
 		then(s3StorageClient).should().delete(key.getValue());
 	}
 
+	@Test
+	@DisplayName("파일을 보낸 뒤 스트림을 닫지 못하면 보낸 파일을 지우고 원인을 이은 UncheckedIOException을 던진다")
+	void removesTheFileWhenTheStreamCannotBeClosed() throws Exception {
+		InputStream content = mock(InputStream.class);
+		IOException closeFailure = new IOException("close failure");
+		MultipartFile file = mock(MultipartFile.class);
+		given(file.getContentType()).willReturn("image/png");
+		given(file.getInputStream()).willReturn(content);
+		willThrow(closeFailure).given(content).close();
+
+		assertThatThrownBy(() -> uploader.upload(file, "reviews/7"))
+			.isInstanceOf(UncheckedIOException.class)
+			.hasCause(closeFailure);
+
+		ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+		then(s3StorageClient).should().upload(key.capture(), any(InputStream.class), anyString(), anyLong());
+		then(s3StorageClient).should().delete(key.getValue());
+	}
+
 	private S3ImageUploader uploader() {
 		return new S3ImageUploader(s3StorageClient, true, BUCKET, CLOUDFRONT);
 	}
