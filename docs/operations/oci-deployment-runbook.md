@@ -160,6 +160,10 @@ docker-compose.oci.yml을 명시해서 다음 순서로 실행한다.
 connector가 RUNNING이 된 뒤에만 Kafka listener를 시작한다. 기존 airbob-app이나 nginx
 container가 없는 첫 배포도 같은 순서를 사용한다.
 
+V39는 리뷰 집계를 다시 만들지만 검색 갱신 이벤트를 남기지 않는다. V39가 처음 적용된 배포가
+끝나면 [전체 재색인](logstash-reindex.md)을 한 번 실행한다. 실행하지 않으면 정리된 숙소의 검색
+결과에 이전 리뷰 수와 평점이 남는다.
+
 V25는 기존 예약 행을 날짜 재고로 추측해 변환하지 않는 의도적인 hard cutover다. 최초
 cutover에서만 preflight는 이전 app/Nginx를 중지한 뒤 `reservation`이 0건인지 확인한다.
 V26 `accommodation_inventory_day`가 이미 존재하는 후속 배포는 정상 예약 데이터를 허용하고
