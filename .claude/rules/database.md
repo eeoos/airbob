@@ -54,3 +54,12 @@ paths:
   references `payment`; `payment_transaction.payment_id` is a logical reference, so ledger rows of deleted legacy
   payments stay. Older binaries keep running after V37 because they never write a duplicate order ID.
 - V38: drops V36.1's `idx_payment_order_id`; `uk_payment_order_id` covers the same column.
+- V39: moves the review rules that the code already keeps into the schema. `review.rating`/`content`/`member_id`/
+  `accommodation_id`/`created_at` and `review_image.review_id`/`image_url`/`created_at` become NOT NULL, the rating is
+  1–5 (`chk_review_rating`), the status is `PUBLISHED`/`DELETE` (`chk_review_status`; `HIDDEN` is gone from the code
+  too), and a member has at most one published review per accommodation (`uk_review_member_accommodation_published`,
+  whose last part is an expression that is NULL for deleted reviews, so those may repeat). That key starts with
+  `member_id` and replaces the index `FK_review_member_id`; the foreign key keeps its name. It first deletes, without
+  backup, the rows that break these rules (keeping the smallest ID of duplicated published reviews) and their image
+  links, then rebuilds `accommodation_review_summary` from the remaining published reviews. The search index and the
+  detail cache keep the old summary until their next refresh. Older binaries already obey the rules.

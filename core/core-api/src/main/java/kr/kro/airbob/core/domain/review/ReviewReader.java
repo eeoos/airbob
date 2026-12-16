@@ -26,7 +26,7 @@ public class ReviewReader implements ReservationReviewReader {
 
 	/**
 	 * 회원이 쓴 게시 리뷰
-	 * 없거나 다른 회원의 리뷰, 삭제·숨김 리뷰면 REVIEW_NOT_FOUND
+	 * 없거나 다른 회원의 리뷰, 삭제된 리뷰면 REVIEW_NOT_FOUND
 	 */
 	public Review readPublishedByAuthor(Long reviewId, Long memberId) {
 		return reviewRepository.findByIdAndAuthorId(reviewId, memberId)

@@ -406,12 +406,11 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 	@DisplayName("수정·삭제의 대상")
 	class TargetTest {
 
-		@ParameterizedTest
-		@ValueSource(strings = {"DELETE", "HIDDEN"})
-		@DisplayName("게시 상태가 아닌 본인 리뷰는 없는 리뷰와 같은 404(V001)이고 아무것도 바꾸지 않는다")
-		void rejectsUnpublishedReview(String status) {
+		@Test
+		@DisplayName("삭제된 본인 리뷰는 없는 리뷰와 같은 404(V001)이고 아무것도 바꾸지 않는다")
+		void rejectsDeletedReview() {
 			long id = create();
-			jdbc.update("UPDATE review SET status = ? WHERE id = ?", status, id);
+			jdbc.update("UPDATE review SET status = 'DELETE' WHERE id = ?", id);
 
 			assertChangesRejected(id, GUEST);
 		}
@@ -496,8 +495,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 				stored.add(review);
 				insertReview(review.id(), STAY, review.rating(), "PUBLISHED", review.reviewedAt());
 				insertReview(401 + index, OTHER_STAY, review.rating(), "PUBLISHED", review.reviewedAt());
-				insertReview(601 + index, STAY, review.rating(), index % 2 == 0 ? "DELETE" : "HIDDEN",
-					review.reviewedAt());
+				insertReview(601 + index, STAY, review.rating(), "DELETE", review.reviewedAt());
 			}
 			for (long image = 303; image > 300; image--) {
 				insertImage(image, 210);

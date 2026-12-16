@@ -48,7 +48,7 @@ public class ReviewResponseDto {
 				review.id(),
 				review.rating(),
 				review.content(),
-				review.reviewedAt() == null ? null : review.reviewedAt().toInstant(ZoneOffset.UTC),
+				review.reviewedAt().toInstant(ZoneOffset.UTC),
 				new MemberResponseDto.MemberInfo(review.reviewerNickname(), review.reviewerThumbnailImageUrl()),
 				review.images().stream().map(ImageResponseDto.ImageInfo::from).toList());
 		}
