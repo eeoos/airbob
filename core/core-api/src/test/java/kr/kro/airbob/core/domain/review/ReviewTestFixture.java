@@ -15,38 +15,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import kr.kro.airbob.core.api.config.ClockConfiguration;
-import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
-import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.domain.accommodation.AccommodationAmenityReader;
-import kr.kro.airbob.core.domain.accommodation.AccommodationDetailReader;
-import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
-import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummaryReader;
-import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummaryWriter;
-import kr.kro.airbob.core.domain.accommodation.cache.messaging.outbox.OutboxAccommodationDetailCacheInvalidationPublisher;
-import kr.kro.airbob.core.domain.image.ImageStorageTransactionEventListener;
-import kr.kro.airbob.core.domain.image.S3ImageUploader;
-import kr.kro.airbob.core.domain.member.MemberReader;
-import kr.kro.airbob.core.domain.reservation.ReservationQueryService;
-import kr.kro.airbob.core.domain.reservation.ReservationReader;
-import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
-import kr.kro.airbob.core.domain.search.AccommodationDocumentBuilder;
-import kr.kro.airbob.core.domain.search.messaging.outbox.OutboxAccommodationSearchRefreshPublisher;
-import kr.kro.airbob.core.domain.wishlist.WishlistReader;
-import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
-import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
-import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
 import kr.kro.airbob.core.support.error.CoreException;
-import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
-import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
 
 /**
- * 리뷰 서비스 통합 테스트(실제 MySQL)의 빈 구성과 데이터
+ * 리뷰 서비스 통합 테스트(실제 MySQL)의 데이터와 공통 단언
  * 게스트 셋(10, 20, 40), 호스트 30, 게시 숙소 둘(101, 102), 게스트 10이 방금 체크아웃한 101 예약(501)으로 시작
  */
 class ReviewTestFixture {
@@ -175,26 +149,6 @@ class ReviewTestFixture {
 				outcomes.add(future.get(20, TimeUnit.SECONDS));
 			}
 			return outcomes;
-		}
-	}
-
-	@TestConfiguration(proxyBeanMethods = false)
-	@Import({ClockConfiguration.class, JpaAuditingConfiguration.class, QueryDslConfiguration.class,
-		ReviewService.class, ReviewImageService.class,
-		ReviewReader.class, ReviewWriter.class, ReviewImageReader.class, ReviewImageWriter.class,
-		MemberReader.class, AccommodationReader.class, ReservationReader.class,
-		AccommodationReviewSummaryWriter.class, AccommodationReviewSummaryReader.class,
-		CursorPageInfoCreator.class, CursorEncoder.class, CursorDecoder.class,
-		S3ImageUploader.class, ImageStorageTransactionEventListener.class,
-		OutboxAccommodationSearchRefreshPublisher.class, OutboxAccommodationDetailCacheInvalidationPublisher.class,
-		JpaOutboxWriter.class, IntegrationEventCodec.class,
-		AccommodationDetailReader.class, AccommodationDocumentBuilder.class, AccommodationAmenityReader.class,
-		BookingWindowProvider.class, WishlistReader.class, ReservationQueryService.class})
-	static class ReviewTestConfiguration {
-
-		@Bean
-		ReviewTestFixture reviewTestFixture(JdbcTemplate jdbc) {
-			return new ReviewTestFixture(jdbc);
 		}
 	}
 }

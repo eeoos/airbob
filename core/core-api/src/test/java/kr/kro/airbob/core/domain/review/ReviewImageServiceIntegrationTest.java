@@ -35,8 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -44,26 +43,24 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.client.s3.S3StorageClient;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @DisplayName("리뷰 이미지 명세 시나리오(MySQL)")
-@ContainerDataJpaTest(showSql = false)
+@SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false", "accommodation.detail-cache.enabled=false"})
+@MockElasticsearchAndS3
 @ActiveProfiles("test")
-@ImportAutoConfiguration(JacksonAutoConfiguration.class)
-@Import(ReviewTestFixture.ReviewTestConfiguration.class)
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
-class ReviewImageServiceIntegrationTest {
+@Import(ReviewTestFixture.class)
+class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 
 	private static final String CLOUDFRONT = "dummy_cloudfront.cloudfront.net/";
 

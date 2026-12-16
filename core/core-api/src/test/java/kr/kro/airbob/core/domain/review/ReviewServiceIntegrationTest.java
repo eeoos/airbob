@@ -31,17 +31,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.client.s3.S3StorageClient;
 import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
@@ -59,15 +57,14 @@ import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 @DisplayName("리뷰 명세 시나리오(MySQL)")
-@ContainerDataJpaTest(showSql = false)
+@SpringBootTest(properties = {"spring.cloud.aws.s3.enabled=false", "accommodation.detail-cache.enabled=false"})
+@MockElasticsearchAndS3
 @ActiveProfiles("test")
-@ImportAutoConfiguration(JacksonAutoConfiguration.class)
-@Import(ReviewTestFixture.ReviewTestConfiguration.class)
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
-class ReviewServiceIntegrationTest {
+@Import(ReviewTestFixture.class)
+class ReviewServiceIntegrationTest extends ContainerContextTest {
 
 	@Autowired
 	ReviewService service;
