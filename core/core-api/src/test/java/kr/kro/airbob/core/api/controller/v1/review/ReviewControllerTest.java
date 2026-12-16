@@ -541,7 +541,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 							.description("작성자의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("reviews[].reviewer.thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description("작성자의 현재 프로필 이미지. 없으면 null"),
-						fieldWithPath("reviews[].images").description("첨부 이미지. 없으면 빈 배열, 표시 순서는 보장하지 않음"),
+						fieldWithPath("reviews[].images").description("첨부 이미지. 없으면 빈 배열, 이미지 ID 오름차순"),
 						fieldWithPath("reviews[].images[].id").description("이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
 						fieldWithPath("reviews[].images[].image_url").description("이미지 주소"))
 						.andWithPrefix("data.", pageInfoFields())));
