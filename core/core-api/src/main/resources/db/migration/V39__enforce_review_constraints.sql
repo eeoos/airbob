@@ -58,32 +58,27 @@ FROM review
 WHERE status = 'PUBLISHED'
 GROUP BY accommodation_id;
 
--- 외래 키가 걸린 열은 NULL 허용을 바꿀 수 없어 외래 키를 지웠다가 같은 이름으로 다시 검
+-- 중간에 끊겨도 처음부터 다시 실행할 수 있게 외래 키는 지우지 않고, 다시 실행할 수 없는 변경은 마지막 ALTER 하나에 모음
+-- NOT NULL은 CHECK 추가(테이블 복사)와 한 ALTER에 두면 외래 키 열이라 거절되므로 INPLACE로 먼저 바꿈
 ALTER TABLE review_image
-  DROP FOREIGN KEY FK_review_image_review_id;
+  MODIFY created_at datetime(6) NOT NULL,
+  MODIFY review_id bigint NOT NULL,
+  MODIFY image_url varchar(255) NOT NULL,
+  ALGORITHM = INPLACE;
 
-ALTER TABLE review
-  DROP FOREIGN KEY FK_review_accommodation_id,
-  DROP FOREIGN KEY FK_review_member_id;
-
--- MySQL에는 조건부 유일 키가 없어 게시 리뷰만 1, 나머지는 NULL인 식을 키에 넣음(NULL끼리는 겹쳐도 됨)
--- 새 유일 키가 member_id로 시작해 회원 외래 키의 인덱스를 겸하므로 FK_review_member_id 인덱스는 삭제
 ALTER TABLE review
   MODIFY rating int NOT NULL,
   MODIFY accommodation_id bigint NOT NULL,
   MODIFY created_at datetime(6) NOT NULL,
   MODIFY member_id bigint NOT NULL,
   MODIFY content text NOT NULL,
+  ALGORITHM = INPLACE;
+
+-- MySQL에는 조건부 유일 키가 없어 게시 리뷰만 1, 나머지는 NULL인 식을 키에 넣음(NULL끼리는 겹쳐도 됨)
+-- 새 유일 키가 member_id로 시작해 회원 외래 키의 인덱스를 겸하므로 FK_review_member_id 인덱스는 삭제
+ALTER TABLE review
   DROP KEY FK_review_member_id,
   ADD CONSTRAINT chk_review_rating CHECK (rating BETWEEN 1 AND 5),
   ADD CONSTRAINT chk_review_status CHECK (status COLLATE utf8mb4_0900_bin IN ('PUBLISHED', 'DELETE')),
   ADD UNIQUE KEY uk_review_member_accommodation_published
-    (member_id, accommodation_id, (CASE WHEN status = 'PUBLISHED' THEN 1 END)),
-  ADD CONSTRAINT FK_review_accommodation_id FOREIGN KEY (accommodation_id) REFERENCES accommodation (id),
-  ADD CONSTRAINT FK_review_member_id FOREIGN KEY (member_id) REFERENCES member (id);
-
-ALTER TABLE review_image
-  MODIFY created_at datetime(6) NOT NULL,
-  MODIFY review_id bigint NOT NULL,
-  MODIFY image_url varchar(255) NOT NULL,
-  ADD CONSTRAINT FK_review_image_review_id FOREIGN KEY (review_id) REFERENCES review (id);
+    (member_id, accommodation_id, (CASE WHEN status = 'PUBLISHED' THEN 1 END));

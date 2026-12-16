@@ -3,12 +3,16 @@ package kr.kro.airbob.migration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.flywaydb.core.Flyway;
@@ -35,6 +39,8 @@ class ReviewConstraintsMigrationIntegrationTest {
 		"airbobdb_review_constraints");
 	private static final SharedContainers.Database UNIQUE_DATABASE = SharedContainers.createDatabase(
 		"airbobdb_review_published_unique");
+	private static final SharedContainers.Database INTERRUPTED_DATABASE = SharedContainers.createDatabase(
+		"airbobdb_review_constraints_interrupted");
 
 	@Test
 	@DisplayName("V39는 규칙을 어기는 옛 리뷰와 그 사진, 규칙을 어기는 사진을 지우고 나머지 행은 그대로 두며 집계를 남은 게시 리뷰로 다시 만든다")
@@ -160,6 +166,49 @@ class ReviewConstraintsMigrationIntegrationTest {
 				SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS
 				WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'review' AND COLUMN_NAME = 'member_id'
 				""")).containsExactly("INDEX_NAME=uk_review_member_accommodation_published;");
+		}
+	}
+
+	@Test
+	@DisplayName("V39가 마지막 문장 직전에 끊겨도 처음부터 다시 실행해 끝까지 적용한다")
+	void appliesAgainAfterInterruption() throws SQLException, IOException {
+		flyway(INTERRUPTED_DATABASE, "38").migrate();
+		try (Connection connection = connect(INTERRUPTED_DATABASE);
+			Statement statement = connection.createStatement()) {
+			insertMembersAndAccommodations(statement);
+			insertReview(statement, 1, "5", "10", "1", "'남길 리뷰'", "'PUBLISHED'", TIME);
+			insertReview(statement, 2, "5", "10", "1", "'겹친 리뷰'", "'PUBLISHED'", TIME);
+			insertImage(statement, 3, "1", "'https://image/kept'", TIME);
+			List<String> statements = v39Statements();
+			for (String sql : statements.subList(0, statements.size() - 1)) {
+				statement.execute(sql);
+			}
+		}
+
+		flyway(INTERRUPTED_DATABASE, "39").migrate();
+
+		try (Connection connection = connect(INTERRUPTED_DATABASE);
+			Statement statement = connection.createStatement()) {
+			assertThat(rows(statement, "SELECT id FROM review")).containsExactly("id=1;");
+			assertThat(rows(statement, "SELECT id FROM review_image")).containsExactly("id=3;");
+			assertThat(rows(statement, """
+				SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
+				WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('review', 'review_image')
+				  AND CONSTRAINT_TYPE <> 'PRIMARY KEY'
+				ORDER BY CONSTRAINT_NAME
+				""")).containsExactlyInAnyOrder("CONSTRAINT_NAME=chk_review_rating;",
+				"CONSTRAINT_NAME=chk_review_status;", "CONSTRAINT_NAME=FK_review_accommodation_id;",
+				"CONSTRAINT_NAME=FK_review_image_review_id;", "CONSTRAINT_NAME=FK_review_member_id;",
+				"CONSTRAINT_NAME=uk_review_member_accommodation_published;");
+		}
+	}
+
+	// V39 파일의 문장들, 주석에는 줄 끝 세미콜론이 없음
+	private List<String> v39Statements() throws IOException {
+		try (InputStream migration = getClass().getResourceAsStream(
+			"/db/migration/V39__enforce_review_constraints.sql")) {
+			String sql = new String(migration.readAllBytes(), StandardCharsets.UTF_8);
+			return Arrays.stream(sql.split(";\n")).filter(statement -> !statement.isBlank()).toList();
 		}
 	}
 

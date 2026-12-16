@@ -33,7 +33,8 @@ paths:
   `created_at` NOT NULL and limits `wishlist.status` to `ACTIVE`/`DELETED` (`chk_wishlist_status`). It first
   deletes, without backup, the rows that break these rules and the links of such wishlists (legacy data is
   reloaded after the refactoring), and drops and re-adds the three foreign keys under the same names because
-  MySQL cannot change the nullability of a column in a foreign key. Older binaries already obey the rules.
+  MySQL cannot change the nullability of a column in a foreign key in an ALTER that copies the table, such as one
+  that adds a CHECK (V39 avoids this with separate ALTERs). Older binaries already obey the rules.
 - V36: drops the unused denormalized `wishlist.accommodation_count` and `representative_accommodation_id` (from V3)
   with an explicit `ALGORITHM=INSTANT`, so the migration fails instead of rebuilding the table if MySQL cannot drop
   them instantly. Entities stopped mapping them in #300, so a binary from #300 on still passes `ddl-auto: validate`
@@ -61,5 +62,8 @@ paths:
   whose last part is an expression that is NULL for deleted reviews, so those may repeat). That key starts with
   `member_id` and replaces the index `FK_review_member_id`; the foreign key keeps its name. It first deletes, without
   backup, the rows that break these rules (keeping the smallest ID of duplicated published reviews) and their image
-  links, then rebuilds `accommodation_review_summary` from the remaining published reviews. The search index and the
-  detail cache keep the old summary until their next refresh. Older binaries already obey the rules.
+  links, then rebuilds `accommodation_review_summary` from the remaining published reviews. The foreign keys are never
+  dropped and everything that cannot run twice is in the last ALTER, so after a failure `flyway repair` and another
+  run are enough. V39 publishes no search refresh event: after it, run a full reindex
+  (`docs/operations/logstash-reindex.md`), or search keeps the old review counts and averages. The detail cache
+  expires by itself within 12 minutes. Older binaries already obey the rules.
