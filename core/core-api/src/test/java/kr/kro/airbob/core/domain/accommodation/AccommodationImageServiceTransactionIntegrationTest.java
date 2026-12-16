@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -107,10 +106,10 @@ class AccommodationImageServiceTransactionIntegrationTest {
 
 	@Test
 	@DisplayName("S3 업로드 성공 뒤 서비스 트랜잭션이 롤백되면 업로드 객체를 보상 삭제한다")
-	void cleansUpUploadedImageWhenServiceTransactionRollsBack() throws IOException {
+	void cleansUpUploadedImageWhenServiceTransactionRollsBack() {
 		Accommodation accommodation = accommodation();
 		MockMultipartFile imageFile = new MockMultipartFile(
-			"images", "image.jpg", "image/jpeg", new byte[] {1});
+			"images", "image.jpg", "image/jpeg", new byte[] {(byte)0xFF, (byte)0xD8, (byte)0xFF});
 		AccommodationImage savedImage = image(accommodation);
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNot(
 			ACCOMMODATION_ID, MEMBER_ID, AccommodationStatus.DELETED))

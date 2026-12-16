@@ -32,6 +32,7 @@ public class ReviewService {
 	private final ReviewReader reviewReader;
 	private final ReviewWriter reviewWriter;
 	private final ReviewImageReader reviewImageReader;
+	private final ReviewImageWriter reviewImageWriter;
 	private final MemberReader memberReader;
 	private final ReservationReader reservationReader;
 	private final AccommodationReader accommodationReader;
@@ -62,17 +63,17 @@ public class ReviewService {
 		return savedReview.getId();
 	}
 
-	/** 리뷰 본문을 바꾸고 리뷰 ID를 돌려준다. rating이 null이거나 지금과 같으면 평점은 그대로 둔다. */
+	/**
+	 * 본문과 평점 중 보낸 값만 바꾸고 리뷰 ID 반환
+	 * null이면 지금 값 유지, 평점이 지금과 같으면 집계와 이벤트도 그대로
+	 */
 	@Transactional
 	public Long updateReviewContent(Long reviewId, String content, Integer rating, Long memberId) {
-		Review review = lockReviewByIdAndAuthorId(reviewId, memberId);
+		Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
 
-		// 삭제·숨김 리뷰는 작성자에게도 없는 리뷰와 같은 404(V001)
-		if (review.getStatus() != ReviewStatus.PUBLISHED) {
-			throw new CoreException(ErrorType.REVIEW_NOT_FOUND);
+		if (content != null) {
+			review.updateContent(content);
 		}
-
-		review.updateContent(content);
 
 		// 평점 수정 시 요약(rating_sum/average) 원자적 반영 + 색인 갱신 이벤트
 		if (rating != null && !rating.equals(review.getRating())) {
@@ -88,17 +89,16 @@ public class ReviewService {
 		return review.getId();
 	}
 
+	/**
+	 * 리뷰를 삭제 상태로 바꾸고 집계에서 빼며, 리뷰의 이미지도 삭제
+	 * 이미 삭제된 리뷰는 조회에서 거절되어 다시 요청해도 집계를 두 번 빼지 않음
+	 */
 	@Transactional
 	public void deleteReview(Long reviewId, Long memberId) {
-		Review review = lockReviewByIdAndAuthorId(reviewId, memberId);
-
-		// 이미 삭제/숨김된 리뷰는 삭제 대상이 아니다.
-		// 가드가 없으면 재요청 시 removeReview 가 중복 호출되어 요약 집계가 어긋남
-		if (review.getStatus() != ReviewStatus.PUBLISHED) {
-			throw new CoreException(ErrorType.REVIEW_NOT_FOUND);
-		}
+		Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
 
 		review.deleteByUser();
+		reviewImageWriter.deleteAllByReviewId(reviewId);
 
 		updateReviewSummaryOnDelete(review.getAccommodation().getId(), review.getRating());
 
@@ -161,11 +161,6 @@ public class ReviewService {
 
 	private Member lockActiveMember(Long memberId) {
 		return memberReader.readActiveForUpdate(memberId);
-	}
-
-	private Review lockReviewByIdAndAuthorId(Long reviewId, Long memberId) {
-		// 요약이 커밋될 때까지 유지되는 같은 잠금 아래에서 현재 상태·평점 읽기
-		return reviewReader.readByAuthorForUpdate(reviewId, memberId);
 	}
 
 	private void updateReviewSummaryOnCreate(Accommodation accommodation, int rating) {

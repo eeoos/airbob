@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -71,6 +72,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 	private static final String IMAGE = IMAGES + "/{imageId}";
 	private static final String CONTENT = "숙소가 깨끗하고 교통이 편리했어요.";
 	private static final String IDEOGRAPHIC_SPACE = "　";
+	private static final String NO_BREAK_SPACE = "\\u00a0";
 	private static final String EMOJI = "😀";
 
 	@Autowired
@@ -85,7 +87,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 	}
 
 	private static String contentDescription() {
-		return "리뷰 본문. 빈 값·공백만은 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함), 1~1024자(이모지 등 일부 문자는 2자로 셈)";
+		return "리뷰 본문. 빈 값·공백만은 불가(전각 공백 같은 유니코드 공백 포함), 1~1024자(이모지 등 일부 문자는 2자로 셈)";
 	}
 
 	@Nested
@@ -102,6 +104,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of("6점", "{\"rating\":6,\"content\":\"본문\"}"),
 				Arguments.of("공백만 있는 본문", "{\"rating\":5,\"content\":\"  \"}"),
 				Arguments.of("전각 공백만 있는 본문", "{\"rating\":5,\"content\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
+				Arguments.of("줄 바꿈 없는 공백만 있는 본문", "{\"rating\":5,\"content\":\"" + NO_BREAK_SPACE + "\"}"),
 				Arguments.of("1025자 본문", "{\"rating\":5,\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("2자로 세는 이모지 513개", "{\"rating\":5,\"content\":\"" + EMOJI.repeat(513) + "\"}"),
 				Arguments.of("null 본문", "null"));
@@ -172,7 +175,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidReview(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"평점 누락·null·1~5 밖, 본문 누락·공백만(String.isBlank() 기준)·1024자 초과, 요청 본문이 JSON null");
+				"평점 누락·null·1~5 밖, 본문 누락·공백만(유니코드 공백 포함)·1024자 초과, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -205,12 +208,10 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> invalidUpdates() {
 			return Stream.of(
-				Arguments.of("빈 본문", "{}"),
-				Arguments.of("평점만 있음", "{\"rating\":3}"),
-				Arguments.of("null 본문 필드", "{\"content\":null}"),
 				Arguments.of("빈 본문 필드", "{\"content\":\"\"}"),
 				Arguments.of("공백만 있는 본문", "{\"content\":\" \"}"),
 				Arguments.of("전각 공백만 있는 본문", "{\"content\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
+				Arguments.of("줄 바꿈 없는 공백만 있는 본문", "{\"content\":\"" + NO_BREAK_SPACE + "\"}"),
 				Arguments.of("1025자 본문", "{\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("0점", "{\"content\":\"본문\",\"rating\":0}"),
 				Arguments.of("6점", "{\"content\":\"본문\",\"rating\":6}"),
@@ -235,7 +236,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.id").value(is(201)))
 				.andDo(documentHandler(sessionCookie(), pathParameters(reviewIdParameter()),
 					requestFields(
-						fieldWithPath("content").description(contentDescription() + ". 평점만 바꿀 때도 기존 본문을 보냄"),
+						fieldWithPath("content").optional().type(JsonFieldType.STRING)
+							.description(contentDescription() + ". 생략하거나 null이면 유지"),
 						fieldWithPath("rating").optional().type(JsonFieldType.NUMBER)
 							.description(
 								"바꿀 평점. 1~5의 정수, 생략하거나 null이면 유지. 소수(5.0 포함)·지수는 거절")),
@@ -282,12 +284,26 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
+		@CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+			"{\"rating\":3}|3", "{\"content\":null,\"rating\":3}|3", "{}|", "{\"content\":null,\"rating\":null}|"})
+		@DisplayName("본문을 생략하거나 null로 보내면 null로 넘겨 기존 본문을 유지하게 한다")
+		void passesOmittedContentAsNull(String body, Integer rating) throws Exception {
+			given(reviewService.updateReviewContent(201L, null, rating, MEMBER_ID)).willReturn(201L);
+
+			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.id").value(is(201)));
+
+			then(reviewService).should().updateReviewContent(201L, null, rating, MEMBER_ID);
+		}
+
+		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidUpdates")
-		@DisplayName("본문이 없거나 공백·길이·평점 범위가 맞지 않으면 서비스 호출 없이 400(C001)으로 거절한다")
+		@DisplayName("보낸 본문의 공백·길이나 평점 범위가 맞지 않으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidUpdate(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"본문 누락·null·빈 값·공백만(String.isBlank() 기준)·1024자 초과, 평점 1~5 밖, 요청 본문이 JSON null");
+				"본문 빈 값·공백만(유니코드 공백 포함)·1024자 초과, 평점 1~5 밖, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -361,11 +377,11 @@ class ReviewControllerTest extends ControllerDocsTest {
 					"리뷰가 없거나 다른 회원의 것, 삭제·숨김 상태"),
 				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
 				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
-					"파일 파트의 Content-Type이 image/jpeg·image/png가 아님"),
+					"파일 파트의 Content-Type이 image/jpeg·image/png가 아니거나 내용이 JPEG·PNG가 아님"),
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
 					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘거나 파트가 50개를 넘음(서버의 multipart 한도)"),
-				Arguments.of(new CoreException(ErrorType.IMAGE_UPLOAD_FAILED), ErrorType.IMAGE_UPLOAD_FAILED,
-					"업로드할 파일의 입력 스트림을 열지 못함"));
+				Arguments.of(new CoreException(ErrorType.IMAGE_LIMIT_EXCEEDED), ErrorType.IMAGE_LIMIT_EXCEEDED,
+					"이번 파일까지 더하면 리뷰의 이미지가 10장을 넘음"));
 		}
 
 		@Test
@@ -385,7 +401,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(), pathParameters(reviewIdParameter()),
 					requestParts(partWithName("images").description(
-						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 파트는 최대 50개")),
+						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 리뷰에 이미 있는 이미지까지 합해 최대 10장")),
 					successResponse(
 						fieldWithPath("uploaded_images[].id").description("이번에 추가한 이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
 						fieldWithPath("uploaded_images[].image_url").description("이미지 주소"))));
@@ -432,7 +448,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"경로의 리뷰가 없거나 다른 회원의 것(숙소 호스트 포함), 이미지보다 먼저 확인"),
+					"경로의 리뷰가 없거나 다른 회원의 것(숙소 호스트 포함), 삭제·숨김 상태, 이미지보다 먼저 확인"),
 				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND,
 					"본인 리뷰 경로지만 이미지가 없거나 다른 회원의 것, 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT,
@@ -444,7 +460,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본인 리뷰의 이미지 연결을 지우고 data를 null로 응답한다")
+		@DisplayName("본인 리뷰의 이미지를 지우고 data를 null로 응답한다")
 		void deletesImage() throws Exception {
 			mockMvc.perform(delete(IMAGE, 201, 301).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -525,7 +541,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 							.description("작성자의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("reviews[].reviewer.thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description("작성자의 현재 프로필 이미지. 없으면 null"),
-						fieldWithPath("reviews[].images").description("첨부 이미지. 없으면 빈 배열, 표시 순서는 보장하지 않음"),
+						fieldWithPath("reviews[].images").description("첨부 이미지. 없으면 빈 배열, 이미지 ID 오름차순"),
 						fieldWithPath("reviews[].images[].id").description("이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
 						fieldWithPath("reviews[].images[].image_url").description("이미지 주소"))
 						.andWithPrefix("data.", pageInfoFields())));

@@ -3,15 +3,18 @@ package kr.kro.airbob.core.domain.image;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -106,7 +110,7 @@ class S3ImageUploaderTest {
 	}
 
 	@Test
-	@DisplayName("업로드할 파일을 읽지 못하면 S3 키를 담은 IOException으로 원인을 잇고 로그는 남기지 않는다")
+	@DisplayName("업로드할 파일을 읽지 못하면 S3 키를 담은 UncheckedIOException으로 원인을 잇고 경고·오류 로그는 남기지 않는다")
 	void reportsTheKeyOfAnUnreadableUploadWithoutLogging() throws Exception {
 		MultipartFile file = mock(MultipartFile.class);
 		IOException readFailure = new IOException("stream closed");
@@ -119,14 +123,52 @@ class S3ImageUploaderTest {
 
 		try {
 			assertThatThrownBy(() -> uploader.upload(file, "accommodationInfos/1"))
-				.isInstanceOf(IOException.class)
+				.isInstanceOf(UncheckedIOException.class)
 				.hasMessageContaining("accommodationInfos/1/")
 				.hasCause(readFailure);
-			assertThat(logs.list).isEmpty();
+			assertThat(logs.list).noneMatch(event -> event.getLevel().isGreaterOrEqual(Level.WARN));
 		} finally {
 			uploaderLogger.detachAppender(logs);
 		}
-		then(s3StorageClient).shouldHaveNoInteractions();
+		then(s3StorageClient).should(never()).upload(anyString(), any(), anyString(), anyLong());
+	}
+
+	@Test
+	@DisplayName("저장소가 실패하면 스트림을 닫고, 저장됐을지 모를 그 파일을 지운 뒤 원래 예외를 그대로 던진다")
+	void closesTheStreamAndRemovesTheFileWhenTheStorageFails() throws Exception {
+		InputStream content = mock(InputStream.class);
+		IllegalStateException storageFailure = new IllegalStateException("storage failure");
+		MultipartFile file = mock(MultipartFile.class);
+		given(file.getContentType()).willReturn("image/png");
+		given(file.getInputStream()).willReturn(content);
+		willThrow(storageFailure).given(s3StorageClient)
+			.upload(anyString(), any(InputStream.class), anyString(), anyLong());
+
+		assertThatThrownBy(() -> uploader.upload(file, "reviews/7")).isSameAs(storageFailure);
+
+		then(content).should().close();
+		ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+		then(s3StorageClient).should().upload(key.capture(), any(InputStream.class), anyString(), anyLong());
+		then(s3StorageClient).should().delete(key.getValue());
+	}
+
+	@Test
+	@DisplayName("파일을 보낸 뒤 스트림을 닫지 못하면 보낸 파일을 지우고 원인을 이은 UncheckedIOException을 던진다")
+	void removesTheFileWhenTheStreamCannotBeClosed() throws Exception {
+		InputStream content = mock(InputStream.class);
+		IOException closeFailure = new IOException("close failure");
+		MultipartFile file = mock(MultipartFile.class);
+		given(file.getContentType()).willReturn("image/png");
+		given(file.getInputStream()).willReturn(content);
+		willThrow(closeFailure).given(content).close();
+
+		assertThatThrownBy(() -> uploader.upload(file, "reviews/7"))
+			.isInstanceOf(UncheckedIOException.class)
+			.hasCause(closeFailure);
+
+		ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+		then(s3StorageClient).should().upload(key.capture(), any(InputStream.class), anyString(), anyLong());
+		then(s3StorageClient).should().delete(key.getValue());
 	}
 
 	private S3ImageUploader uploader() {
