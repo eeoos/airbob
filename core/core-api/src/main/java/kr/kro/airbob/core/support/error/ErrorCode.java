@@ -8,7 +8,6 @@ public enum ErrorCode {
 	C003,
 	C004,
 	C005,
-	C006,
 	C009,
 	C010,
 	C011,
@@ -26,16 +25,13 @@ public enum ErrorCode {
 	M002,
 	M003,
 	M004,
-	M005,
 	M006,
 	M007,
 
 	// 숙소
 	A001,
-	A002,
 	A003,
 	A004,
-	A005,
 	A006,
 	A007,
 	A008,
@@ -48,7 +44,6 @@ public enum ErrorCode {
 	R005,
 	R006,
 	R007,
-	R008,
 	R009,
 	R010,
 	R011,
@@ -71,27 +66,19 @@ public enum ErrorCode {
 
 	// 결제
 	P001,
-	P002,
-	P003,
-	P004,
 	P005,
 	P006,
 	P007,
 
 	// 위시리스트
 	W001,
-	W002,
 	W003,
 	W004,
-	W005,
 
 	// 리뷰
 	V001,
-	V002,
 	V003,
 	V004,
-	V005,
-	V006,
 
 	// 쿠폰
 	CP001,
@@ -110,11 +97,8 @@ public enum ErrorCode {
 
 	// 이미지
 	I001,
-	I002,
 	I003,
 	I004,
-	I005,
 	I007,
-	I008,
 	I009
 }

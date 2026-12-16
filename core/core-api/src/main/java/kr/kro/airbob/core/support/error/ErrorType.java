@@ -17,7 +17,6 @@ public enum ErrorType {
 		LogLevel.ERROR),
 	INVALID_TYPE_VALUE(HttpStatus.BAD_REQUEST, ErrorCode.C004, "유효하지 않은 타입 값입니다.", LogLevel.INFO),
 	CURSOR_ENCODING_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.C005, "커서 인코딩 중 오류가 발생했습니다.", LogLevel.ERROR),
-	CURSOR_PAGE_SIZE_INVALID(HttpStatus.BAD_REQUEST, ErrorCode.C006, "유효하지 않은 커서 페이지 크기입니다.", LogLevel.INFO),
 	INVALID_INPUT(HttpStatus.BAD_REQUEST, ErrorCode.C009, "요청 ID와 리소스가 속한 ID가 일치하지 않습니다.", LogLevel.INFO),
 	CURSOR_DECODING_ERROR(HttpStatus.BAD_REQUEST, ErrorCode.C010, "유효하지 않은 커서입니다.", LogLevel.INFO),
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.C011, "지원하지 않는 요청 Content-Type입니다.",
@@ -35,16 +34,13 @@ public enum ErrorType {
 	EMAIL_DUPLICATION(HttpStatus.CONFLICT, ErrorCode.M002, "이미 존재하는 이메일입니다.", LogLevel.INFO),
 	INVALID_PASSWORD(HttpStatus.UNAUTHORIZED, ErrorCode.M003, "이메일 또는 비밀번호가 일치하지 않습니다.", LogLevel.INFO),
 	UNAUTHORIZED_ACCESS(HttpStatus.UNAUTHORIZED, ErrorCode.M004, "인증이 필요합니다.", LogLevel.INFO),
-	HOST_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.M005, "숙소에 대한 수정/삭제 권한이 없는 호스트입니다.", LogLevel.INFO),
 	ADMIN_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.M006, "관리자 권한이 필요합니다.", LogLevel.INFO),
 	MEMBER_ROLE_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, ErrorCode.M007, "자신의 관리자 권한은 회수할 수 없습니다.", LogLevel.INFO),
 
 	// 숙소
 	ACCOMMODATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.A001, "찾을 수 없거나 공개되지 않은 숙소입니다.", LogLevel.INFO),
-	ACCOMMODATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.A002, "숙소에 대한 접근 권한이 없습니다.", LogLevel.INFO),
 	ACCOMMODATION_NOT_PUBLISHED(HttpStatus.BAD_REQUEST, ErrorCode.A003, "게시된 상태의 숙소만 미게시할 수 있습니다.", LogLevel.INFO),
 	ACCOMMODATION_INVALID_TYPE(HttpStatus.BAD_REQUEST, ErrorCode.A004, "숙소 유형 코드가 유효하지 않습니다.", LogLevel.INFO),
-	ACCOMMODATION_INVALID_PRICE(HttpStatus.BAD_REQUEST, ErrorCode.A005, "숙소 가격이 유효하지 않습니다.", LogLevel.INFO),
 	ACCOMMODATION_IMAGE_COUNT_TOO_LOW(HttpStatus.BAD_REQUEST, ErrorCode.A006, "숙소 이미지가 최소 요구 개수 미만입니다.", LogLevel.INFO),
 	ACCOMMODATION_INVALID_AMENITY(HttpStatus.BAD_REQUEST, ErrorCode.A007, "편의시설 코드가 유효하지 않습니다.", LogLevel.INFO),
 	ACCOMMODATION_LOCATION_RESOLUTION_FAILED(HttpStatus.BAD_REQUEST, ErrorCode.A008, "숙소 위치의 좌표 또는 시간대를 확인할 수 없습니다.",
@@ -61,7 +57,6 @@ public enum ErrorType {
 	RESERVATION_STATE_CHANGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.R007,
 		"예약 상태를 변경하는 중 내부 서버 오류가 발생했습니다.",
 		LogLevel.ERROR),
-	RESERVATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.R008, "해당 예약에 대한 접근 권한이 없습니다.", LogLevel.INFO),
 	INVALID_RESERVATION_DATE(HttpStatus.BAD_REQUEST, ErrorCode.R009, "체크아웃 날짜는 체크인 날짜보다 이후여야 합니다.", LogLevel.INFO),
 	RESERVATION_OUTSIDE_BOOKING_WINDOW(HttpStatus.BAD_REQUEST, ErrorCode.R010, "예약 숙박일은 오늘부터 3개월 이내만 선택할 수 있습니다.",
 		LogLevel.INFO),
@@ -101,10 +96,6 @@ public enum ErrorType {
 
 	// 결제
 	PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.P001, "존재하지 않는 결제 정보입니다.", LogLevel.INFO),
-	TOSS_PAYMENT_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.P002, "Toss Payments 예외", LogLevel.ERROR),
-	TOSS_PAYMENT_RESPONSE_PARSING_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.P003, "토스페이먼츠 에러 응답 파싱 실패",
-		LogLevel.ERROR),
-	PAYMENT_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.P004, "해당 결제 정보에 대한 접근 권한이 없습니다.", LogLevel.INFO),
 	PAYMENT_OPERATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.P005, "존재하지 않는 결제 작업입니다.", LogLevel.INFO),
 	PAYMENT_OPERATION_CONFLICT(HttpStatus.CONFLICT, ErrorCode.P006, "기존 결제 작업과 요청 내용이 일치하지 않습니다.", LogLevel.INFO),
 	PAYMENT_OPERATION_EXECUTION_FENCE_UNAVAILABLE(
@@ -115,19 +106,13 @@ public enum ErrorType {
 
 	// 위시리스트
 	WISHLIST_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.W001, "위시리스트를 찾을 수 없습니다.", LogLevel.INFO),
-	WISHLIST_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.W002, "위시리스트에 대한 접근 권한이 없습니다.", LogLevel.INFO),
 	WISHLIST_ACCOMMODATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.W003, "저장한 숙소를 찾을 수 없습니다.", LogLevel.INFO),
 	WISHLIST_ACCOMMODATION_DUPLICATE(HttpStatus.CONFLICT, ErrorCode.W004, "이미 이 위시리스트에 저장한 숙소입니다.", LogLevel.INFO),
-	WISHLIST_ACCOMMODATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.W005, "위시리스트 항목에 대한 접근 권한이 없습니다.",
-		LogLevel.INFO),
 
 	// 리뷰
 	REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.V001, "존재하지 않는 리뷰입니다.", LogLevel.INFO),
-	REVIEW_SUMMARY_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.V002, "리뷰 요약 정보를 찾을 수 없습니다.", LogLevel.INFO),
 	REVIEW_CREATION_DENIED(HttpStatus.FORBIDDEN, ErrorCode.V003, "리뷰를 작성할 권한이 없습니다.", LogLevel.INFO),
 	REVIEW_ALREADY_EXISTS(HttpStatus.CONFLICT, ErrorCode.V004, "이미 리뷰를 작성했습니다.", LogLevel.INFO),
-	REVIEW_UPDATE_FORBIDDEN(HttpStatus.FORBIDDEN, ErrorCode.V005, "게시된 리뷰만 수정할 수 있습니다.", LogLevel.INFO),
-	REVIEW_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.V006, "해당 리뷰에 대한 권한이 없습니다.", LogLevel.INFO),
 
 	// 쿠폰
 	COUPON_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.CP001, "존재하지 않는 쿠폰입니다.", LogLevel.INFO),
@@ -150,12 +135,9 @@ public enum ErrorType {
 
 	// 이미지
 	IMAGE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.I001, "이미지 업로드 중 오류가 발생했습니다.", LogLevel.ERROR),
-	IMAGE_DELETE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.I002, "이미지 삭제 중 오류가 발생했습니다.", LogLevel.ERROR),
 	INVALID_IMAGE_FORMAT(HttpStatus.BAD_REQUEST, ErrorCode.I003, "지원하지 않는 이미지 형식입니다. (JPG, PNG만 가능합니다)", LogLevel.INFO),
 	IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.I004, "요청한 이미지를 찾을 수 없습니다.", LogLevel.INFO),
-	IMAGE_ACCESS_DENIED(HttpStatus.FORBIDDEN, ErrorCode.I005, "해당 이미지에 대한 권한이 없습니다.", LogLevel.INFO),
 	EMPTY_IMAGE_FILE(HttpStatus.BAD_REQUEST, ErrorCode.I007, "이미지 파일이 비어 있습니다.", LogLevel.INFO),
-	IMAGE_FILE_SIZE_EXCEEDED(HttpStatus.BAD_REQUEST, ErrorCode.I008, "이미지 파일 크기는 10MB를 초과할 수 없습니다.", LogLevel.INFO),
 	UPLOAD_SIZE_EXCEEDED(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.I009, "파일 또는 요청 전체의 업로드 허용 크기를 초과했습니다.",
 		LogLevel.INFO);
 
