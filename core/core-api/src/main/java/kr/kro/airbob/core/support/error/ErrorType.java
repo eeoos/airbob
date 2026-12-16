@@ -138,7 +138,8 @@ public enum ErrorType {
 	IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.I004, "요청한 이미지를 찾을 수 없습니다.", LogLevel.INFO),
 	EMPTY_IMAGE_FILE(HttpStatus.BAD_REQUEST, ErrorCode.I007, "이미지 파일이 비어 있습니다.", LogLevel.INFO),
 	UPLOAD_SIZE_EXCEEDED(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.I009, "파일 또는 요청 전체의 업로드 허용 크기를 초과했습니다.",
-		LogLevel.INFO);
+		LogLevel.INFO),
+	IMAGE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, ErrorCode.I010, "등록할 수 있는 이미지 수를 초과했습니다.", LogLevel.INFO);
 
 	private final HttpStatus status;
 	private final ErrorCode code;

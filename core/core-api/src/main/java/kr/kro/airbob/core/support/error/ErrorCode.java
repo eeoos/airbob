@@ -99,5 +99,6 @@ public enum ErrorCode {
 	I003,
 	I004,
 	I007,
-	I009
+	I009,
+	I010
 }

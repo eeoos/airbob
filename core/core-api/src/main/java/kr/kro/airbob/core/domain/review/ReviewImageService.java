@@ -23,6 +23,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ReviewImageService {
 
+	private static final int MAX_IMAGES_PER_REVIEW = 10;
+
 	private final ReviewReader reviewReader;
 	private final ReviewImageReader reviewImageReader;
 	private final ReviewImageWriter reviewImageWriter;
@@ -34,11 +36,11 @@ public class ReviewImageService {
 	 * 이미지를 저장소에 올려 리뷰에 붙이고 이번 요청으로 추가한 이미지 반환
 	 * 모든 파일의 빈 파일·크기·형식 검사를 리뷰 조회(작성자 확인)와 업로드 전에 마쳐, 하나라도 틀리면 아무것도 올리지 않음
 	 * 파일 전송은 트랜잭션 밖에서 해 몇 초 걸려도 DB 연결을 잡지 않음
-	 * 그사이 리뷰가 삭제될 수 있어, 저장할 때 리뷰를 잠그고 다시 확인
+	 * 그사이 리뷰가 삭제되거나 이미지가 늘 수 있어, 저장할 때 리뷰를 잠그고 다시 확인
 	 */
 	public List<StoredImage> uploadReviewImages(Long reviewId, List<MultipartFile> images, Long memberId) {
 		images.forEach(ImageFileValidator::validate);
-		validateUploadable(reviewId, memberId);
+		validateUploadable(reviewId, images.size(), memberId);
 		return attach(reviewId, transfer(images, "reviews/" + reviewId), memberId);
 	}
 
@@ -57,11 +59,12 @@ public class ReviewImageService {
 		reviewImageWriter.delete(image);
 	}
 
-	private void validateUploadable(Long reviewId, Long memberId) {
+	private void validateUploadable(Long reviewId, int addedCount, Long memberId) {
 		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 		transaction.setReadOnly(true);
 		transaction.executeWithoutResult(status -> {
 			reviewReader.readPublishedByAuthor(reviewId, memberId);
+			validateImageCount(reviewId, addedCount);
 		});
 	}
 
@@ -86,12 +89,19 @@ public class ReviewImageService {
 			return new TransactionTemplate(transactionManager).execute(status -> {
 				imageUrls.forEach(imageUrl -> applicationEventPublisher.publishEvent(new ImageUploaded(imageUrl)));
 				Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
+				validateImageCount(reviewId, imageUrls.size());
 				return reviewImageWriter.addAll(review, imageUrls);
 			});
 		} catch (CannotCreateTransactionException e) {
 			// 트랜잭션을 시작하지 못하면 롤백 이벤트도 없어 직접 삭제
 			imageUrls.forEach(s3ImageUploader::delete);
 			throw e;
+		}
+	}
+
+	private void validateImageCount(Long reviewId, int addedCount) {
+		if (reviewImageReader.countByReviewId(reviewId) + addedCount > MAX_IMAGES_PER_REVIEW) {
+			throw new CoreException(ErrorType.IMAGE_LIMIT_EXCEEDED);
 		}
 	}
 }

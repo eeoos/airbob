@@ -28,6 +28,10 @@ public class ReviewImageReader {
 			.orElseThrow(() -> new CoreException(ErrorType.IMAGE_NOT_FOUND));
 	}
 
+	public int countByReviewId(Long reviewId) {
+		return reviewImageRepository.countByReviewId(reviewId);
+	}
+
 	/**
 	 * 리뷰 ID별 이미지, 리뷰마다 이미지 ID 순서
 	 * 이미지가 없는 리뷰는 맵에 없음

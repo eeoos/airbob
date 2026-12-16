@@ -11,6 +11,8 @@ public interface ReviewImageRepository extends JpaRepository<ReviewImage, Long> 
 
 	Optional<ReviewImage> findByIdAndReviewAuthorId(Long id, Long authorId);
 
+	int countByReviewId(Long reviewId);
+
 	List<ReviewImage> findByReviewId(Long reviewId);
 
 	List<ReviewImage> findByReviewIdInOrderByIdAsc(List<Long> reviewIds);

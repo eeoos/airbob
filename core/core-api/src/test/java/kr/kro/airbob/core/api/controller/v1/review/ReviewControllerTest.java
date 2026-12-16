@@ -379,7 +379,9 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아니거나 내용이 JPEG·PNG가 아님"),
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
-					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘거나 파트가 50개를 넘음(서버의 multipart 한도)"));
+					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘거나 파트가 50개를 넘음(서버의 multipart 한도)"),
+				Arguments.of(new CoreException(ErrorType.IMAGE_LIMIT_EXCEEDED), ErrorType.IMAGE_LIMIT_EXCEEDED,
+					"이번 파일까지 더하면 리뷰의 이미지가 10장을 넘음"));
 		}
 
 		@Test
@@ -399,7 +401,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(), pathParameters(reviewIdParameter()),
 					requestParts(partWithName("images").description(
-						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 파트는 최대 50개")),
+						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 리뷰에 이미 있는 이미지까지 합해 최대 10장")),
 					successResponse(
 						fieldWithPath("uploaded_images[].id").description("이번에 추가한 이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
 						fieldWithPath("uploaded_images[].image_url").description("이미지 주소"))));

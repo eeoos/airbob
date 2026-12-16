@@ -9,6 +9,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.times;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -126,6 +128,42 @@ class ReviewImageServiceIntegrationTest {
 			assertThat(jdbc.queryForMap("SELECT * FROM review WHERE id = ?", reviewId)).isEqualTo(review);
 			fixture.assertSummaryMatchesPublishedReviews(STAY);
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox", Integer.class)).isZero();
+		}
+
+		@Test
+		@DisplayName("10장까지 받고, 넘게 되는 요청은 409(I010)로 거절하며 파일을 하나도 올리지 않는다")
+		void limitsImagesPerReview() {
+			service.uploadReviewImages(reviewId, images(9), GUEST);
+			assertRejected(() -> service.uploadReviewImages(reviewId, images(2), GUEST),
+				ErrorType.IMAGE_LIMIT_EXCEEDED);
+			service.uploadReviewImages(reviewId, images(1), GUEST);
+
+			assertRejected(() -> service.uploadReviewImages(reviewId, images(1), GUEST),
+				ErrorType.IMAGE_LIMIT_EXCEEDED);
+
+			assertStorageMatchesLinks(10);
+			then(storage).should(times(10)).upload(any(), any(), any(), anyLong());
+		}
+
+		@Test
+		@DisplayName("9장인 리뷰에 동시에 한 장씩 올리면 하나만 성공하고 하나는 409(I010)이며 그 파일은 지운다")
+		void limitsImagesOfConcurrentUploads() throws Exception {
+			service.uploadReviewImages(reviewId, images(9), GUEST);
+			CyclicBarrier bothTransferring = new CyclicBarrier(2);
+			onEachUpload(() -> await(bothTransferring));
+
+			assertThat(runConcurrently(List.of(this::uploadOne, this::uploadOne)))
+				.containsExactlyInAnyOrder("uploaded", "I010");
+
+			assertStorageMatchesLinks(10);
+		}
+
+		private void await(CyclicBarrier barrier) {
+			try {
+				barrier.await(10, TimeUnit.SECONDS);
+			} catch (Exception e) {
+				throw new IllegalStateException(e);
+			}
 		}
 
 		@Test
