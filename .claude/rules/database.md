@@ -33,7 +33,7 @@ paths:
   `created_at` NOT NULL and limits `wishlist.status` to `ACTIVE`/`DELETED` (`chk_wishlist_status`). It first
   deletes, without backup, the rows that break these rules and the links of such wishlists (legacy data is
   reloaded after the refactoring), and drops and re-adds the three foreign keys under the same names because
-  MySQL cannot change the nullability of a column in a foreign key in an ALTER that copies the table, such as one
+  MySQL cannot change a column in a foreign key from NULL to NOT NULL in an ALTER that copies the table, such as one
   that adds a CHECK (V39 avoids this with separate ALTERs). Older binaries already obey the rules.
 - V36: drops the unused denormalized `wishlist.accommodation_count` and `representative_accommodation_id` (from V3)
   with an explicit `ALGORITHM=INSTANT`, so the migration fails instead of rebuilding the table if MySQL cannot drop
@@ -63,7 +63,11 @@ paths:
   `member_id` and replaces the index `FK_review_member_id`; the foreign key keeps its name. It first deletes, without
   backup, the rows that break these rules (keeping the smallest ID of duplicated published reviews) and their image
   links, then rebuilds `accommodation_review_summary` from the remaining published reviews. The foreign keys are never
-  dropped and everything that cannot run twice is in the last ALTER, so after a failure `flyway repair` and another
-  run are enough. V39 publishes no search refresh event: after it, run a full reindex
-  (`docs/operations/logstash-reindex.md`), or search keeps the old review counts and averages. The detail cache
-  expires by itself within 12 minutes. Older binaries already obey the rules.
+  dropped and everything that cannot run twice is in the last ALTER, so after a failure before that ALTER commits,
+  `flyway repair` and another run are enough; if only the Flyway history write failed after it, compare the
+  constraints with the history first. The unique key also serves the member foreign key, so deleting a review
+  (`PUBLISHED` → `DELETE` changes the key) now takes a shared lock on the author's `member` row, after the write lock
+  on the review; a key starting with `accommodation_id` would lock the accommodation row instead. V39 publishes no
+  search refresh event: after it, run a full reindex (`docs/operations/logstash-reindex.md`), or search keeps the old
+  review counts and averages. The detail cache expires by itself within 12 minutes. Older binaries already obey the
+  rules.
