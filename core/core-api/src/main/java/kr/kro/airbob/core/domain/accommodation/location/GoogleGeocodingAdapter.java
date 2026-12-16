@@ -8,8 +8,8 @@ import kr.kro.airbob.client.google.GoogleGeocodingClient;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * HTTP transport lives in {@link GoogleGeocodingClient} (clients:client-google-geocoding); this adapter
- * owns the enabled switch, the {@code OK} status check, and mapping failures to {@link GeocodeResult#fail()}.
+ * HTTP 전송은 {@link GoogleGeocodingClient}(clients:client-google-geocoding) 담당
+ * 이 어댑터는 사용 여부 설정, {@code OK} 상태 확인, 실패를 {@link GeocodeResult#fail()}로 바꾸는 일 담당
  */
 @Component
 @Slf4j
@@ -40,11 +40,12 @@ public class GoogleGeocodingAdapter implements GeocodingGateway {
 
 				return buildGeocodeResult(result);
 			} else {
-				log.warn("Geocoding 실패: {}, status: {}", address, response != null ? response.getStatus() : "null");
+				// 주소는 호스트 입력이라 로그에서 제외, 주소의 줄바꿈이 가짜 로그 줄을 만들 수 있음
+				log.warn("Geocoding failed: status={}", response != null ? response.getStatus() : "null");
 				return GeocodeResult.fail();
 			}
 		} catch (Exception e) {
-			log.error("Geocoding API 호출 중 오류 발생: {}", address, e);
+			log.error("Geocoding API call failed", e);
 			return GeocodeResult.fail();
 		}
 	}

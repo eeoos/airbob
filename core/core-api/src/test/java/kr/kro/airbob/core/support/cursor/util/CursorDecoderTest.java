@@ -192,6 +192,28 @@ class CursorDecoderTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {"-0001-12-31T23:59:59", "0000-02-29T00:00:00", "0999-12-31T23:59:59.999999",
+		"1500-02-28T23:59:59.9999995", "9999-12-31T23:59:59.9999995", "+10000-01-01T00:00:00"})
+	@DisplayName("DATETIME(6)의 범위(1000~9999년, 마이크로초)를 벗어난 시각이 든 커서를 종류와 관계없이 거부한다")
+	void rejectsBoundaryTimeOutsideDatabaseRange(String time) {
+		assertBadRequestCursor(() -> cursorDecoder.decode(
+			encodeJson("{\"id\":17,\"last_created_at\":\"" + time + "\"}"), CursorData.class));
+		assertBadRequestCursor(() -> cursorDecoder.decode(
+			encodeJson("{\"id\":23,\"last_created_at\":\"" + time + "\",\"last_rating\":4}"), ReviewCursorData.class));
+		assertBadRequestCursor(() -> cursorDecoder.decode(
+			encodeJson("{\"id\":29,\"last_issue_start_at\":\"" + time + "\"}"), CouponCampaignCursorData.class));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"1000-01-01T00:00:00", "9999-12-31T23:59:59.999999"})
+	@DisplayName("DATETIME(6) 범위의 첫 시각과 마지막 시각이 든 커서는 받는다")
+	void acceptsBoundaryTimeInsideDatabaseRange(String time) {
+		assertThat(cursorDecoder.decode(
+			encodeJson("{\"id\":17,\"last_created_at\":\"" + time + "\"}"), CursorData.class))
+			.isEqualTo(new CursorData(17L, LocalDateTime.parse(time)));
+	}
+
+	@ParameterizedTest
 	@ValueSource(ints = {0, 6})
 	@DisplayName("1부터 5 사이가 아닌 리뷰 평점 커서를 거부한다")
 	void rejectsOutOfRangeReviewRating(int rating) {

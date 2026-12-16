@@ -46,6 +46,18 @@ class GoogleGeocodingClientTest {
 	}
 
 	@Test
+	@DisplayName("주소에 든 &·#·+·{}·줄바꿈도 인코딩해 주소 전체를 한 값으로 보낸다")
+	void encodesReservedCharactersInAddress() {
+		server.expect(requestTo("https://maps.googleapis.com/maps/api/geocode/json"
+			+ "?address=A%26key%3DB%20%23%2B%7Bx%7D%0AC&key=test-key&language=ko"))
+			.andRespond(withSuccess("{\"status\":\"ZERO_RESULTS\",\"results\":[]}", MediaType.APPLICATION_JSON));
+
+		client.geocode("A&key=B #+{x}\nC");
+
+		server.verify();
+	}
+
+	@Test
 	void nonOkStatusIsReturnedForTheCallerToInterpret() {
 		server.expect(requestTo(
 			"https://maps.googleapis.com/maps/api/geocode/json?address=nowhere&key=test-key&language=ko"))

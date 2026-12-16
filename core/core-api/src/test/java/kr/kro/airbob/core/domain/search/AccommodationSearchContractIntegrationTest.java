@@ -18,6 +18,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -92,6 +93,12 @@ class AccommodationSearchContractIntegrationTest {
 		request.setDestination("  ");
 		assertThat(search(request, new MapBounds(), 0, null).pageInfo().totalElements()).isZero();
 		then(wishlists).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("최대 길이(100자)의 목적지는 글자마다 낱말이 갈라져도 Elasticsearch 절 한도를 넘지 않아 이름에 1이 든 숙소를 찾는다")
+	void searchesDestinationOfMaximumLength() {
+		assertIds(search(request("a1".repeat(50)), new MapBounds(), 0, null), 1L);
 	}
 
 	@Test
