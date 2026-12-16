@@ -177,7 +177,7 @@ class ReviewServiceTest {
 		Review review = review(10L, 3, accommodation(), member());
 		given(reviewRepository.findByIdAndAuthorIdForUpdate(10L, 2L)).willReturn(Optional.of(review));
 
-		reviewService.updateReviewContent(10L, "수정한 내용", 5, 2L);
+		reviewService.updateReview(10L, "수정한 내용", 5, 2L);
 
 		then(summaryRepository).should().applyRatingChange(1L, 3, 5);
 		then(cacheInvalidationPublisher).should().publish(
@@ -194,7 +194,7 @@ class ReviewServiceTest {
 		Review review = review(10L, 3, accommodation(), member());
 		given(reviewRepository.findByIdAndAuthorIdForUpdate(10L, 2L)).willReturn(Optional.of(review));
 
-		reviewService.updateReviewContent(
+		reviewService.updateReview(
 			10L, "수정한 내용", requestedRating, 2L);
 
 		then(cacheInvalidationPublisher).shouldHaveNoInteractions();

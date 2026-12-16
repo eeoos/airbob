@@ -227,7 +227,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("본문과 평점을 넘기고 수정한 리뷰 ID를 응답한다")
 		void updatesContentAndRating() throws Exception {
-			given(reviewService.updateReviewContent(201L, "수정한 리뷰 내용입니다.", 1, MEMBER_ID)).willReturn(201L);
+			given(reviewService.updateReview(201L, "수정한 리뷰 내용입니다.", 1, MEMBER_ID)).willReturn(201L);
 
 			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"content\":\"수정한 리뷰 내용입니다.\",\"rating\":1}"))
@@ -260,13 +260,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("1024자 본문과 2자로 세는 이모지 512개 본문도 수정 요청으로 넘긴다")
 		void acceptsBoundaryContent() throws Exception {
 			for (String content : List.of("가".repeat(1024), EMOJI.repeat(512))) {
-				given(reviewService.updateReviewContent(201L, content, null, MEMBER_ID)).willReturn(201L);
+				given(reviewService.updateReview(201L, content, null, MEMBER_ID)).willReturn(201L);
 
 				mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 					.content(objectMapper.createObjectNode().put("content", content).toString()))
 					.andExpect(status().isOk());
 
-				then(reviewService).should().updateReviewContent(201L, content, null, MEMBER_ID);
+				then(reviewService).should().updateReview(201L, content, null, MEMBER_ID);
 			}
 		}
 
@@ -274,13 +274,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ValueSource(strings = {"{\"content\":\"수정 본문\"}", "{\"content\":\"수정 본문\",\"rating\":null}"})
 		@DisplayName("평점을 생략하거나 null로 보내면 null로 넘겨 기존 평점을 유지하게 한다")
 		void passesOmittedRatingAsNull(String body) throws Exception {
-			given(reviewService.updateReviewContent(201L, "수정 본문", null, MEMBER_ID)).willReturn(201L);
+			given(reviewService.updateReview(201L, "수정 본문", null, MEMBER_ID)).willReturn(201L);
 
 			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.id").value(is(201)));
 
-			then(reviewService).should().updateReviewContent(201L, "수정 본문", null, MEMBER_ID);
+			then(reviewService).should().updateReview(201L, "수정 본문", null, MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -288,13 +288,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 			"{\"rating\":3}|3", "{\"content\":null,\"rating\":3}|3", "{}|", "{\"content\":null,\"rating\":null}|"})
 		@DisplayName("본문을 생략하거나 null로 보내면 null로 넘겨 기존 본문을 유지하게 한다")
 		void passesOmittedContentAsNull(String body, Integer rating) throws Exception {
-			given(reviewService.updateReviewContent(201L, null, rating, MEMBER_ID)).willReturn(201L);
+			given(reviewService.updateReview(201L, null, rating, MEMBER_ID)).willReturn(201L);
 
 			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.id").value(is(201)));
 
-			then(reviewService).should().updateReviewContent(201L, null, rating, MEMBER_ID);
+			then(reviewService).should().updateReview(201L, null, rating, MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -312,7 +312,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(reviewService).updateReviewContent(201L, "수정 본문", null, MEMBER_ID);
+			willThrow(exception).given(reviewService).updateReview(201L, "수정 본문", null, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"content\":\"수정 본문\"}")), expected, situation);

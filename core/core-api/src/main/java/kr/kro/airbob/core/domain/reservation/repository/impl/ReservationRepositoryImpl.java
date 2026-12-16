@@ -63,19 +63,6 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 	}
 
 	@Override
-	public boolean existsCompletedReservationByGuest(Long accommodationId, Long memberId) {
-		Integer fetchFirst = queryFactory
-			.selectOne()
-			.from(reservation)
-			.where(
-				reservation.accommodation.id.eq(accommodationId),
-				reservation.guest.id.eq(memberId),
-				reviewableReservationStatus())
-			.fetchFirst();
-		return fetchFirst != null;
-	}
-
-	@Override
 	public boolean existsPastCompletedReservationByGuest(Long accommodationId, Long memberId, Instant now) {
 		Integer fetchFirst = queryFactory
 			.selectOne()

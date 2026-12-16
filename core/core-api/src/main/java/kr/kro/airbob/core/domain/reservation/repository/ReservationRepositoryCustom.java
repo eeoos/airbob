@@ -20,8 +20,6 @@ import kr.kro.airbob.core.domain.reservation.ReservationFilterType;
 public interface ReservationRepositoryCustom {
 	boolean existsFutureInventoryReservation(Long accommodationId, Instant now);
 
-	boolean existsCompletedReservationByGuest(Long accommodationId, Long memberId);
-
 	boolean existsPastCompletedReservationByGuest(Long accommodationId, Long memberId, Instant now);
 
 	List<ReservationDateRange> findActiveReservationRangesByAccommodationId(

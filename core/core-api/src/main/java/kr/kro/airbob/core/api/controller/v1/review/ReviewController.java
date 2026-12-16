@@ -63,7 +63,7 @@ public class ReviewController {
 		@CurrentMemberId
 		Long memberId) {
 		ReviewResponseDto.Update response = new ReviewResponseDto.Update(
-			reviewService.updateReviewContent(reviewId, request.content(), request.rating(), memberId));
+			reviewService.updateReview(reviewId, request.content(), request.rating(), memberId));
 		return ApiResponse.success(response);
 	}
 

@@ -207,7 +207,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			assertThat(firstPage().reviews().getFirst().content()).isEqualTo(content);
 
 			String longest = "가".repeat(1024);
-			service.updateReviewContent(id, longest, null, GUEST);
+			service.updateReview(id, longest, null, GUEST);
 			assertThat(firstPage().reviews().getFirst().content()).isEqualTo(longest);
 		}
 
@@ -258,10 +258,10 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		void keepsOmittedValues() {
 			long id = service.createReview(STAY, 5, "좋아요", GUEST);
 
-			service.updateReviewContent(id, null, 4, GUEST);
+			service.updateReview(id, null, 4, GUEST);
 			assertStored(id, 4, "좋아요");
 
-			service.updateReviewContent(id, "수정 본문", null, GUEST);
+			service.updateReview(id, "수정 본문", null, GUEST);
 			assertStored(id, 4, "수정 본문");
 			fixture.assertSummaryMatchesPublishedReviews(STAY);
 		}
@@ -274,7 +274,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			clearEvents();
 			moveTo(NOW.plusSeconds(60));
 
-			assertThat(service.updateReviewContent(id, null, null, GUEST)).isEqualTo(id);
+			assertThat(service.updateReview(id, null, null, GUEST)).isEqualTo(id);
 
 			assertThat(jdbc.queryForMap("SELECT * FROM review WHERE id = ?", id)).isEqualTo(before);
 			assertThat(events()).isEmpty();
@@ -289,7 +289,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			insertImage(302, id);
 			moveTo(NOW.plusSeconds(3600));
 
-			service.updateReviewContent(id, "수정 본문", 5, GUEST);
+			service.updateReview(id, "수정 본문", 5, GUEST);
 
 			assertThat(ids(page(STAY, null, 20, ReviewSortType.LATEST))).containsExactly(201L, id);
 			assertThat(ids(page(STAY, null, 20, ReviewSortType.HIGHEST_RATING))).containsExactly(id, 201L);
@@ -305,8 +305,8 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			service.createReview(STAY, 5, "다른 회원 리뷰", OTHER_GUEST);
 			long id = create();
 
-			service.updateReviewContent(id, "같은 수정", 5, GUEST);
-			service.updateReviewContent(id, "같은 수정", 5, GUEST);
+			service.updateReview(id, "같은 수정", 5, GUEST);
+			service.updateReview(id, "같은 수정", 5, GUEST);
 
 			assertStored(id, 5, "같은 수정");
 			fixture.assertSummaryMatchesPublishedReviews(STAY);
@@ -317,7 +317,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		void keepsSummaryEqualToTheLastStoredRating() throws Exception {
 			long id = create();
 			List<Callable<String>> actions = List.of(1, 2, 4, 5).stream().<Callable<String>>map(rating -> () -> {
-				service.updateReviewContent(id, "요청 " + rating, rating, GUEST);
+				service.updateReview(id, "요청 " + rating, rating, GUEST);
 				return "updated";
 			}).toList();
 
@@ -334,8 +334,8 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			long id = create();
 
 			assertThat(runConcurrently(List.of(
-				() -> String.valueOf(service.updateReviewContent(id, "본문만 수정", null, GUEST)),
-				() -> String.valueOf(service.updateReviewContent(id, null, 2, GUEST)))))
+				() -> String.valueOf(service.updateReview(id, "본문만 수정", null, GUEST)),
+				() -> String.valueOf(service.updateReview(id, null, 2, GUEST)))))
 				.containsOnly(String.valueOf(id));
 
 			assertStored(id, 2, "본문만 수정");
@@ -387,7 +387,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 
 			List<String> outcomes = runConcurrently(List.of(
 				() -> {
-					service.updateReviewContent(id, "마지막 수정", 1, GUEST);
+					service.updateReview(id, "마지막 수정", 1, GUEST);
 					return "updated";
 				},
 				() -> {
@@ -435,7 +435,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			long id = create();
 			fixture.changeAccommodationStatus(STAY, status);
 
-			service.updateReviewContent(id, "수정 본문", 1, GUEST);
+			service.updateReview(id, "수정 본문", 1, GUEST);
 			assertStored(id, 1, "수정 본문");
 			fixture.assertSummaryMatchesPublishedReviews(STAY);
 
@@ -448,7 +448,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			List<Map<String, Object>> reviews = jdbc.queryForList("SELECT * FROM review");
 			List<Map<String, Object>> summaries = jdbc.queryForList("SELECT * FROM accommodation_review_summary");
 
-			assertRejected(() -> service.updateReviewContent(reviewId, "거절될 수정", 1, requester),
+			assertRejected(() -> service.updateReview(reviewId, "거절될 수정", 1, requester),
 				ErrorType.REVIEW_NOT_FOUND);
 			assertRejected(() -> service.deleteReview(reviewId, requester), ErrorType.REVIEW_NOT_FOUND);
 
@@ -602,7 +602,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			long third = service.createReview(STAY, 4, "셋째 리뷰", THIRD_GUEST);
 			assertShownEverywhere(wishlistId, 3, "4.33");
 
-			service.updateReviewContent(third, null, 2, THIRD_GUEST);
+			service.updateReview(third, null, 2, THIRD_GUEST);
 			assertShownEverywhere(wishlistId, 3, "3.67");
 
 			service.deleteReview(first, GUEST);
@@ -635,7 +635,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 				long id = service.createReview(STAY, rating, "작성", member);
 				actions.add(() -> {
 					if (updates) {
-						service.updateReviewContent(id, null, rating == 1 ? 5 : 1, member);
+						service.updateReview(id, null, rating == 1 ? 5 : 1, member);
 					} else {
 						service.deleteReview(id, member);
 					}
@@ -656,11 +656,11 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			long id = create();
 			assertSummaryEventsRecorded();
 
-			service.updateReviewContent(id, "본문만 수정", null, GUEST);
-			service.updateReviewContent(id, "같은 평점", 3, GUEST);
+			service.updateReview(id, "본문만 수정", null, GUEST);
+			service.updateReview(id, "같은 평점", 3, GUEST);
 			assertThat(events()).isEmpty();
 
-			service.updateReviewContent(id, null, 5, GUEST);
+			service.updateReview(id, null, 5, GUEST);
 			assertSummaryEventsRecorded();
 
 			service.deleteReview(id, GUEST);
@@ -678,7 +678,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 
 			insertReview(201, STAY, 3, "PUBLISHED", NOW);
 			recalculateSummary(STAY);
-			assertThatThrownBy(() -> service.updateReviewContent(201L, null, 5, 1201L))
+			assertThatThrownBy(() -> service.updateReview(201L, null, 5, 1201L))
 				.isInstanceOf(IllegalStateException.class);
 			assertThatThrownBy(() -> service.deleteReview(201L, 1201L)).isInstanceOf(IllegalStateException.class);
 
