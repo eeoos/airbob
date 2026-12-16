@@ -96,7 +96,6 @@ public enum ErrorCode {
 	CP014,
 
 	// 이미지
-	I001,
 	I003,
 	I004,
 	I007,

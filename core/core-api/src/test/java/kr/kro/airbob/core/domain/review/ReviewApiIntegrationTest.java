@@ -336,7 +336,7 @@ class ReviewApiIntegrationTest {
 	void checksTheReviewBeforeImageMutations(String status) throws Exception {
 		long id = create();
 		var file = new org.springframework.mock.web.MockMultipartFile("images", "review.png", "image/png",
-			new byte[] {1});
+			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
 		given(uploader.upload(file, "reviews/" + id)).willReturn("https://example.invalid/review.png");
 		long imageId = imageService.uploadReviewImages(id, List.of(file), 10L).getFirst().id();
 		jdbc.update("UPDATE review SET status = ? WHERE id = ?", status, id);
@@ -373,7 +373,7 @@ class ReviewApiIntegrationTest {
 	@DisplayName("본인 리뷰 경로에 남의 이미지나 없는 이미지는 404(I004), 본인의 다른 리뷰 이미지는 400(C009)이다")
 	void distinguishesOthersImagesFromOwnImagesOfAnotherReview() throws Exception {
 		var file = new org.springframework.mock.web.MockMultipartFile("images", "review.png", "image/png",
-			new byte[] {1});
+			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
 		given(uploader.upload(any(), any())).willReturn("https://example.invalid/review.png");
 		long ownReview = create();
 		long ownImage = imageService.uploadReviewImages(ownReview, List.of(file), 10L).getFirst().id();

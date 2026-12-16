@@ -7,7 +7,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.*;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,12 +21,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockMultipartFile;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
@@ -61,10 +56,10 @@ class ReviewImageServiceTest {
 
 	@Test
 	@DisplayName("리뷰 이미지 업로드 결과에 저장된 이미지 ID와 URL을 반환한다")
-	void returnsUploadedImageIdsAndUrls() throws IOException {
+	void returnsUploadedImageIdsAndUrls() {
 		Review review = review(10L, 4, accommodation(), member());
 		MockMultipartFile image = new MockMultipartFile(
-			"images", "review.jpg", "image/jpeg", new byte[] {1});
+			"images", "review.jpg", "image/jpeg", new byte[] {(byte)0xFF, (byte)0xD8, (byte)0xFF});
 		ReviewImage savedImage = ReviewImage.builder()
 			.id(20L)
 			.review(review)
@@ -79,32 +74,6 @@ class ReviewImageServiceTest {
 
 		assertThat(response).containsExactly(
 			new StoredImage(20L, "https://cdn.example.com/review.jpg"));
-	}
-
-	@Test
-	@DisplayName("이미지를 읽지 못하면 원인을 이은 IMAGE_UPLOAD_FAILED를 던지고 서비스는 로그를 남기지 않는다")
-	void throwsUploadFailureWithItsCauseWithoutLogging() throws IOException {
-		Review review = review(10L, 4, accommodation(), member());
-		MockMultipartFile image = new MockMultipartFile(
-			"images", "review.jpg", "image/jpeg", new byte[] {1});
-		IOException readFailure = new IOException("unreadable upload");
-		given(reviewRepository.findByIdAndAuthorId(10L, 2L)).willReturn(Optional.of(review));
-		given(s3ImageUploader.upload(image, "reviews/10")).willThrow(readFailure);
-		Logger serviceLogger = (Logger)LoggerFactory.getLogger(ReviewImageService.class);
-		ListAppender<ILoggingEvent> logs = new ListAppender<>();
-		logs.start();
-		serviceLogger.addAppender(logs);
-
-		try {
-			assertThatThrownBy(() -> reviewImageService.uploadReviewImages(10L, List.of(image), 2L))
-				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.IMAGE_UPLOAD_FAILED))
-				.hasCause(readFailure);
-			assertThat(logs.list).isEmpty();
-		} finally {
-			serviceLogger.detachAppender(logs);
-		}
-		then(reviewImageRepository).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -129,7 +98,8 @@ class ReviewImageServiceTest {
 	@Test
 	@DisplayName("뒤쪽 파일이 유효하지 않으면 리뷰 조회와 앞쪽 파일 업로드 없이 거부한다")
 	void validatesEveryFileBeforeUploadingAnyFile() {
-		var valid = new MockMultipartFile("images", "review.png", "image/png", new byte[] {1});
+		var valid = new MockMultipartFile("images", "review.png", "image/png",
+			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
 		var invalid = new MockMultipartFile("images", "invalid.txt", "text/plain", new byte[] {1});
 		assertThatThrownBy(() -> reviewImageService.uploadReviewImages(10L, List.of(valid, invalid), 2L))
 			.isInstanceOfSatisfying(CoreException.class,
@@ -144,7 +114,7 @@ class ReviewImageServiceTest {
 			Arguments.of(new MockMultipartFile("images", "empty.png", "image/png", new byte[0]),
 				ErrorType.EMPTY_IMAGE_FILE),
 			Arguments.of(new MockMultipartFile("images", "large.png", "image/png",
-				new byte[ReviewImageService.MAX_IMAGE_SIZE + 1]), ErrorType.UPLOAD_SIZE_EXCEEDED),
+				new byte[10 * 1024 * 1024 + 1]), ErrorType.UPLOAD_SIZE_EXCEEDED),
 			Arguments.of(new MockMultipartFile("images", "image.jpg", "image/gif", new byte[] {1}),
 				ErrorType.INVALID_IMAGE_FORMAT));
 	}

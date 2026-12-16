@@ -1,6 +1,5 @@
 package kr.kro.airbob.core.domain.accommodation;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,6 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationSearchRefreshRequester;
+import kr.kro.airbob.core.domain.image.ImageFileValidator;
 import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageDeletionRequested;
 import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageUploaded;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
@@ -23,10 +23,6 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class AccommodationImageService {
-
-	public static final int MAX_IMAGE_SIZE = 10 * 1024 * 1024;
-	public static final String IMAGE_JPEG = "image/jpeg";
-	public static final String IMAGE_PNG = "image/png";
 
 	private final AccommodationReader accommodationReader;
 	private final AccommodationImageReader accommodationImageReader;
@@ -45,19 +41,13 @@ public class AccommodationImageService {
 		Long accommodationId,
 		List<MultipartFile> images,
 		Long memberId) {
-		images.forEach(this::validateImageFile);
+		images.forEach(ImageFileValidator::validate);
 		Accommodation accommodation = accommodationReader.readOwned(accommodationId, memberId);
 
 		List<String> imageUrls = new ArrayList<>();
 
 		for (MultipartFile image : images) {
-			String imageUrl;
-			try {
-				String dirName = "accommodationInfos/" + accommodationId;
-				imageUrl = s3ImageUploader.upload(image, dirName);
-			} catch (IOException e) {
-				throw new CoreException(ErrorType.IMAGE_UPLOAD_FAILED, e);
-			}
+			String imageUrl = s3ImageUploader.upload(image, "accommodationInfos/" + accommodationId);
 			// 이후 DB 저장이나 outbox 발행이 실패하면 방금 업로드한 객체를 롤백 시 정리한다.
 			applicationEventPublisher.publishEvent(new ImageUploaded(imageUrl));
 
@@ -97,21 +87,6 @@ public class AccommodationImageService {
 
 		cacheInvalidationPublisher.publish(
 			accommodationId, AccommodationDetailCacheInvalidationReason.IMAGE);
-	}
-
-	private void validateImageFile(MultipartFile file) {
-		if (file.isEmpty()) {
-			throw new CoreException(ErrorType.EMPTY_IMAGE_FILE);
-		}
-
-		if (file.getSize() > MAX_IMAGE_SIZE) {
-			throw new CoreException(ErrorType.UPLOAD_SIZE_EXCEEDED);
-		}
-
-		String contentType = file.getContentType();
-		if (contentType == null || (!contentType.equals(IMAGE_JPEG) && !contentType.equals(IMAGE_PNG))) {
-			throw new CoreException(ErrorType.INVALID_IMAGE_FORMAT);
-		}
 	}
 
 	private void publishReindexEventIfNeeded(

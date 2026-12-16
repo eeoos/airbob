@@ -3,15 +3,18 @@ package kr.kro.airbob.core.domain.image;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -106,7 +109,7 @@ class S3ImageUploaderTest {
 	}
 
 	@Test
-	@DisplayName("업로드할 파일을 읽지 못하면 S3 키를 담은 IOException으로 원인을 잇고 로그는 남기지 않는다")
+	@DisplayName("업로드할 파일을 읽지 못하면 S3 키를 담은 UncheckedIOException으로 원인을 잇고 로그는 남기지 않는다")
 	void reportsTheKeyOfAnUnreadableUploadWithoutLogging() throws Exception {
 		MultipartFile file = mock(MultipartFile.class);
 		IOException readFailure = new IOException("stream closed");
@@ -119,7 +122,7 @@ class S3ImageUploaderTest {
 
 		try {
 			assertThatThrownBy(() -> uploader.upload(file, "accommodationInfos/1"))
-				.isInstanceOf(IOException.class)
+				.isInstanceOf(UncheckedIOException.class)
 				.hasMessageContaining("accommodationInfos/1/")
 				.hasCause(readFailure);
 			assertThat(logs.list).isEmpty();
@@ -127,6 +130,21 @@ class S3ImageUploaderTest {
 			uploaderLogger.detachAppender(logs);
 		}
 		then(s3StorageClient).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("업로드에 쓴 파일 스트림은 저장소가 실패해도 닫는다")
+	void closesTheUploadStream() throws Exception {
+		InputStream content = mock(InputStream.class);
+		MultipartFile file = mock(MultipartFile.class);
+		given(file.getContentType()).willReturn("image/png");
+		given(file.getInputStream()).willReturn(content);
+		willThrow(new IllegalStateException("storage failure")).given(s3StorageClient)
+			.upload(anyString(), any(InputStream.class), anyString(), anyLong());
+
+		assertThatThrownBy(() -> uploader.upload(file, "reviews/7")).isInstanceOf(IllegalStateException.class);
+
+		then(content).should().close();
 	}
 
 	private S3ImageUploader uploader() {

@@ -1,6 +1,8 @@
 package kr.kro.airbob.core.domain.image;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.UUID;
@@ -38,17 +40,16 @@ public class S3ImageUploader {
 		this.cloudfrontDomain = cloudfrontDomain;
 	}
 
-	public String upload(MultipartFile multipartFile, String dirName) throws IOException {
+	public String upload(MultipartFile multipartFile, String dirName) {
 		requireWriteEnabled();
 
 		String s3FileName = dirName + "/" + UUID.randomUUID() + "." + resolveExtension(multipartFile.getContentType());
 
-		try {
-			s3StorageClient.upload(s3FileName, multipartFile.getInputStream(), multipartFile.getContentType(),
-				multipartFile.getSize());
+		try (InputStream content = multipartFile.getInputStream()) {
+			s3StorageClient.upload(s3FileName, content, multipartFile.getContentType(), multipartFile.getSize());
 		} catch (IOException e) {
-			// 로그는 경계(ApiControllerAdvice)에서 한 번만 남기고, 어느 객체였는지는 원인 메시지로 전달
-			throw new IOException("Failed to read the file to upload to S3: " + s3FileName, e);
+			// 로그는 경계(ApiControllerAdvice)에서 한 번만 남기고, 어느 객체였는지는 예외 메시지로 전달
+			throw new UncheckedIOException("Failed to read the file to upload to S3: " + s3FileName, e);
 		}
 		return cloudfrontDomain + "/" + s3FileName;
 	}

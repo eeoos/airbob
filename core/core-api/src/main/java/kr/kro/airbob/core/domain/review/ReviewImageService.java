@@ -1,6 +1,5 @@
 package kr.kro.airbob.core.domain.review;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -8,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import kr.kro.airbob.core.domain.image.ImageFileValidator;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -17,10 +17,6 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class ReviewImageService {
-
-	public static final int MAX_IMAGE_SIZE = 10 * 1024 * 1024;
-	public static final String IMAGE_JPEG = "image/jpeg";
-	public static final String IMAGE_PNG = "image/png";
 
 	private final ReviewReader reviewReader;
 	private final ReviewImageReader reviewImageReader;
@@ -33,18 +29,13 @@ public class ReviewImageService {
 	 */
 	@Transactional
 	public List<StoredImage> uploadReviewImages(Long reviewId, List<MultipartFile> images, Long memberId) {
-		images.forEach(this::validateImageFile);
+		images.forEach(ImageFileValidator::validate);
 		Review review = reviewReader.readPublishedByAuthor(reviewId, memberId);
 
 		List<String> imageUrls = new ArrayList<>();
 
 		for (MultipartFile image : images) {
-			try {
-				String dirName = "reviews/" + reviewId;
-				imageUrls.add(s3ImageUploader.upload(image, dirName));
-			} catch (IOException e) {
-				throw new CoreException(ErrorType.IMAGE_UPLOAD_FAILED, e);
-			}
+			imageUrls.add(s3ImageUploader.upload(image, "reviews/" + reviewId));
 		}
 
 		return reviewImageWriter.addAll(review, imageUrls);
@@ -66,18 +57,5 @@ public class ReviewImageService {
 		s3ImageUploader.delete(image.getImageUrl());
 
 		reviewImageWriter.delete(image);
-	}
-
-	private void validateImageFile(MultipartFile file) {
-		if (file.isEmpty()) {
-			throw new CoreException(ErrorType.EMPTY_IMAGE_FILE);
-		}
-		if (file.getSize() > MAX_IMAGE_SIZE) {
-			throw new CoreException(ErrorType.UPLOAD_SIZE_EXCEEDED);
-		}
-		String contentType = file.getContentType();
-		if (contentType == null || (!contentType.equals(IMAGE_JPEG) && !contentType.equals(IMAGE_PNG))) {
-			throw new CoreException(ErrorType.INVALID_IMAGE_FORMAT);
-		}
 	}
 }

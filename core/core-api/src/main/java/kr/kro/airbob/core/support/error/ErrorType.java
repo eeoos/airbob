@@ -134,7 +134,6 @@ public enum ErrorType {
 		LogLevel.INFO),
 
 	// 이미지
-	IMAGE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.I001, "이미지 업로드 중 오류가 발생했습니다.", LogLevel.ERROR),
 	INVALID_IMAGE_FORMAT(HttpStatus.BAD_REQUEST, ErrorCode.I003, "지원하지 않는 이미지 형식입니다. (JPG, PNG만 가능합니다)", LogLevel.INFO),
 	IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.I004, "요청한 이미지를 찾을 수 없습니다.", LogLevel.INFO),
 	EMPTY_IMAGE_FILE(HttpStatus.BAD_REQUEST, ErrorCode.I007, "이미지 파일이 비어 있습니다.", LogLevel.INFO),

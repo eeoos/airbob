@@ -5,7 +5,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.*;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +45,9 @@ import kr.kro.airbob.core.support.error.ErrorType;
 @DisplayName("숙소 이미지 서비스 단위 테스트")
 class AccommodationImageServiceTest {
 
+	private static final byte[] JPEG = {(byte)0xFF, (byte)0xD8, (byte)0xFF};
+	private static final byte[] PNG = {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+
 	@Mock
 	private AccommodationImageRepository accommodationImageRepository;
 	@Mock
@@ -73,12 +75,12 @@ class AccommodationImageServiceTest {
 
 	@Test
 	@DisplayName("이미지를 저장하고 가장 먼저 저장된 이미지를 썸네일로 지정한다")
-	void uploadImagesPersistsUrlsAndSetsFirstSavedImageAsThumbnail() throws IOException {
+	void uploadImagesPersistsUrlsAndSetsFirstSavedImageAsThumbnail() {
 		Accommodation accommodation = accommodation(1L, null);
 		MockMultipartFile firstFile = new MockMultipartFile(
-			"images", "first.jpg", "image/jpeg", new byte[] {1});
+			"images", "first.jpg", "image/jpeg", JPEG);
 		MockMultipartFile secondFile = new MockMultipartFile(
-			"images", "second.png", "image/png", new byte[] {2});
+			"images", "second.png", "image/png", PNG);
 		AccommodationImage savedFirst = image(10L, accommodation, "https://cdn.example.com/first.jpg");
 		AccommodationImage savedSecond = image(11L, accommodation, "https://cdn.example.com/second.png");
 
@@ -116,21 +118,21 @@ class AccommodationImageServiceTest {
 
 	@Test
 	@DisplayName("여러 이미지 업로드 중 실패해도 이미 업로드된 객체의 롤백 정리를 등록한다")
-	void registersRollbackCleanupBeforeLaterUploadFails() throws IOException {
+	void registersRollbackCleanupBeforeLaterUploadFails() {
 		Accommodation accommodation = accommodation(1L, null);
 		MockMultipartFile firstFile = new MockMultipartFile(
-			"images", "first.jpg", "image/jpeg", new byte[] {1});
+			"images", "first.jpg", "image/jpeg", JPEG);
 		MockMultipartFile secondFile = new MockMultipartFile(
-			"images", "second.jpg", "image/jpeg", new byte[] {2});
+			"images", "second.jpg", "image/jpeg", JPEG);
 		String firstImageUrl = "https://cdn.example.com/first.jpg";
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNot(
 			1L, 2L, AccommodationStatus.DELETED))
 			.willReturn(Optional.of(accommodation));
 		given(s3ImageUploader.upload(firstFile, "accommodationInfos/1"))
 			.willReturn(firstImageUrl);
-		IOException readFailure = new IOException("S3 unavailable");
+		IllegalStateException storageFailure = new IllegalStateException("S3 unavailable");
 		given(s3ImageUploader.upload(secondFile, "accommodationInfos/1"))
-			.willThrow(readFailure);
+			.willThrow(storageFailure);
 		Logger serviceLogger = (Logger)LoggerFactory.getLogger(AccommodationImageService.class);
 		ListAppender<ILoggingEvent> logs = new ListAppender<>();
 		logs.start();
@@ -139,9 +141,7 @@ class AccommodationImageServiceTest {
 		try {
 			assertThatThrownBy(() -> accommodationImageService.uploadImages(
 				1L, List.of(firstFile, secondFile), 2L))
-				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.IMAGE_UPLOAD_FAILED))
-				.hasCause(readFailure);
+				.isSameAs(storageFailure);
 			assertThat(logs.list).isEmpty();
 		} finally {
 			serviceLogger.detachAppender(logs);
@@ -157,7 +157,7 @@ class AccommodationImageServiceTest {
 			Arguments.of(new MockMultipartFile("images", "empty.png", "image/png", new byte[0]),
 				ErrorType.EMPTY_IMAGE_FILE),
 			Arguments.of(new MockMultipartFile("images", "large.png", "image/png",
-				new byte[AccommodationImageService.MAX_IMAGE_SIZE + 1]), ErrorType.UPLOAD_SIZE_EXCEEDED),
+				new byte[10 * 1024 * 1024 + 1]), ErrorType.UPLOAD_SIZE_EXCEEDED),
 			Arguments.of(new MockMultipartFile("images", "image.jpg", "image/gif", new byte[] {1}),
 				ErrorType.INVALID_IMAGE_FORMAT));
 	}
@@ -180,7 +180,7 @@ class AccommodationImageServiceTest {
 	@Test
 	@DisplayName("뒤쪽 파일이 유효하지 않으면 숙소 조회와 앞쪽 파일 업로드 없이 거부한다")
 	void validatesEveryFileBeforeUploadingAnyFile() {
-		var valid = new MockMultipartFile("images", "room.png", "image/png", new byte[] {1});
+		var valid = new MockMultipartFile("images", "room.png", "image/png", PNG);
 		var invalid = new MockMultipartFile("images", "invalid.txt", "text/plain", new byte[] {1});
 
 		assertThatThrownBy(() -> accommodationImageService.uploadImages(1L, List.of(valid, invalid), 2L))
@@ -233,12 +233,12 @@ class AccommodationImageServiceTest {
 
 	@Test
 	@DisplayName("게시된 숙소의 썸네일이 바뀌면 같은 트랜잭션에 재색인 이벤트를 저장한다")
-	void publishesReindexEventWhenPublishedThumbnailChanges() throws IOException {
+	void publishesReindexEventWhenPublishedThumbnailChanges() {
 		UUID accommodationUid = UUID.fromString("109cc081-b87d-4502-9a5e-7d7b65993056");
 		Accommodation accommodation = accommodation(
 			1L, accommodationUid, AccommodationStatus.PUBLISHED, null);
 		MockMultipartFile file = new MockMultipartFile(
-			"images", "first.jpg", "image/jpeg", new byte[] {1});
+			"images", "first.jpg", "image/jpeg", JPEG);
 		AccommodationImage saved = image(10L, accommodation, "https://cdn.example.com/first.jpg");
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNot(
 			1L, 2L, AccommodationStatus.DELETED)).willReturn(Optional.of(accommodation));
@@ -255,10 +255,10 @@ class AccommodationImageServiceTest {
 
 	@Test
 	@DisplayName("초안 숙소의 썸네일 변경은 게시 이벤트 전까지 색인 이벤트를 만들지 않는다")
-	void doesNotPublishReindexEventForDraftThumbnail() throws IOException {
+	void doesNotPublishReindexEventForDraftThumbnail() {
 		Accommodation accommodation = accommodation(1L, null);
 		MockMultipartFile file = new MockMultipartFile(
-			"images", "first.jpg", "image/jpeg", new byte[] {1});
+			"images", "first.jpg", "image/jpeg", JPEG);
 		AccommodationImage saved = image(10L, accommodation, "https://cdn.example.com/first.jpg");
 		given(accommodationRepository.findByIdAndMemberIdAndStatusNot(
 			1L, 2L, AccommodationStatus.DELETED)).willReturn(Optional.of(accommodation));
