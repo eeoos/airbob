@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -16,12 +17,12 @@ public class ReviewRequestDto {
 
 		@NotNull @Positive @Min(1) @Max(5) Integer rating,
 
-		@NotBlank @Size(min = 1, max = 1024) String content) {
+		@NotBlank @NotBlankWhenPresent @Size(min = 1, max = 1024) String content) {
 	}
 
 	public record Update(
 
-		@NotBlank @Size(min = 1, max = 1024) String content,
+		@NotBlankWhenPresent @Size(min = 1, max = 1024) String content,
 
 		@Min(1) @Max(5) Integer rating) {
 	}

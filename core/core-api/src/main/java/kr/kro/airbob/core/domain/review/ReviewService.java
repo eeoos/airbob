@@ -62,7 +62,10 @@ public class ReviewService {
 		return savedReview.getId();
 	}
 
-	/** 리뷰 본문을 바꾸고 리뷰 ID를 돌려준다. rating이 null이거나 지금과 같으면 평점은 그대로 둔다. */
+	/**
+	 * 본문과 평점 중 보낸 값만 바꾸고 리뷰 ID 반환
+	 * null이면 지금 값 유지, 평점이 지금과 같으면 집계와 이벤트도 그대로
+	 */
 	@Transactional
 	public Long updateReviewContent(Long reviewId, String content, Integer rating, Long memberId) {
 		Review review = lockReviewByIdAndAuthorId(reviewId, memberId);
@@ -72,7 +75,9 @@ public class ReviewService {
 			throw new CoreException(ErrorType.REVIEW_NOT_FOUND);
 		}
 
-		review.updateContent(content);
+		if (content != null) {
+			review.updateContent(content);
+		}
 
 		// 평점 수정 시 요약(rating_sum/average) 원자적 반영 + 색인 갱신 이벤트
 		if (rating != null && !rating.equals(review.getRating())) {

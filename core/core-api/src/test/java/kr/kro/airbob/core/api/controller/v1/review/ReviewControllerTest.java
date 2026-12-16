@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -71,6 +72,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 	private static final String IMAGE = IMAGES + "/{imageId}";
 	private static final String CONTENT = "숙소가 깨끗하고 교통이 편리했어요.";
 	private static final String IDEOGRAPHIC_SPACE = "　";
+	private static final String NO_BREAK_SPACE = "\\u00a0";
 	private static final String EMOJI = "😀";
 
 	@Autowired
@@ -85,7 +87,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 	}
 
 	private static String contentDescription() {
-		return "리뷰 본문. 빈 값·공백만은 불가(String.isBlank() 기준, 전각 공백 같은 유니코드 공백 포함), 1~1024자(이모지 등 일부 문자는 2자로 셈)";
+		return "리뷰 본문. 빈 값·공백만은 불가(전각 공백 같은 유니코드 공백 포함), 1~1024자(이모지 등 일부 문자는 2자로 셈)";
 	}
 
 	@Nested
@@ -102,6 +104,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of("6점", "{\"rating\":6,\"content\":\"본문\"}"),
 				Arguments.of("공백만 있는 본문", "{\"rating\":5,\"content\":\"  \"}"),
 				Arguments.of("전각 공백만 있는 본문", "{\"rating\":5,\"content\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
+				Arguments.of("줄 바꿈 없는 공백만 있는 본문", "{\"rating\":5,\"content\":\"" + NO_BREAK_SPACE + "\"}"),
 				Arguments.of("1025자 본문", "{\"rating\":5,\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("2자로 세는 이모지 513개", "{\"rating\":5,\"content\":\"" + EMOJI.repeat(513) + "\"}"),
 				Arguments.of("null 본문", "null"));
@@ -172,7 +175,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidReview(String label, String body) throws Exception {
 			documentError(mockMvc.perform(post(ACCOMMODATION_REVIEWS, 101).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"평점 누락·null·1~5 밖, 본문 누락·공백만(String.isBlank() 기준)·1024자 초과, 요청 본문이 JSON null");
+				"평점 누락·null·1~5 밖, 본문 누락·공백만(유니코드 공백 포함)·1024자 초과, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
@@ -205,12 +208,10 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> invalidUpdates() {
 			return Stream.of(
-				Arguments.of("빈 본문", "{}"),
-				Arguments.of("평점만 있음", "{\"rating\":3}"),
-				Arguments.of("null 본문 필드", "{\"content\":null}"),
 				Arguments.of("빈 본문 필드", "{\"content\":\"\"}"),
 				Arguments.of("공백만 있는 본문", "{\"content\":\" \"}"),
 				Arguments.of("전각 공백만 있는 본문", "{\"content\":\"" + IDEOGRAPHIC_SPACE + "\"}"),
+				Arguments.of("줄 바꿈 없는 공백만 있는 본문", "{\"content\":\"" + NO_BREAK_SPACE + "\"}"),
 				Arguments.of("1025자 본문", "{\"content\":\"" + "가".repeat(1025) + "\"}"),
 				Arguments.of("0점", "{\"content\":\"본문\",\"rating\":0}"),
 				Arguments.of("6점", "{\"content\":\"본문\",\"rating\":6}"),
@@ -235,7 +236,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.id").value(is(201)))
 				.andDo(documentHandler(sessionCookie(), pathParameters(reviewIdParameter()),
 					requestFields(
-						fieldWithPath("content").description(contentDescription() + ". 평점만 바꿀 때도 기존 본문을 보냄"),
+						fieldWithPath("content").optional().type(JsonFieldType.STRING)
+							.description(contentDescription() + ". 생략하거나 null이면 유지"),
 						fieldWithPath("rating").optional().type(JsonFieldType.NUMBER)
 							.description(
 								"바꿀 평점. 1~5의 정수, 생략하거나 null이면 유지. 소수(5.0 포함)·지수는 거절")),
@@ -282,12 +284,26 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
+		@CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+			"{\"rating\":3}|3", "{\"content\":null,\"rating\":3}|3", "{}|", "{\"content\":null,\"rating\":null}|"})
+		@DisplayName("본문을 생략하거나 null로 보내면 null로 넘겨 기존 본문을 유지하게 한다")
+		void passesOmittedContentAsNull(String body, Integer rating) throws Exception {
+			given(reviewService.updateReviewContent(201L, null, rating, MEMBER_ID)).willReturn(201L);
+
+			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.id").value(is(201)));
+
+			then(reviewService).should().updateReviewContent(201L, null, rating, MEMBER_ID);
+		}
+
+		@ParameterizedTest(name = "{0}")
 		@MethodSource("invalidUpdates")
-		@DisplayName("본문이 없거나 공백·길이·평점 범위가 맞지 않으면 서비스 호출 없이 400(C001)으로 거절한다")
+		@DisplayName("보낸 본문의 공백·길이나 평점 범위가 맞지 않으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsInvalidUpdate(String label, String body) throws Exception {
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE,
-				"본문 누락·null·빈 값·공백만(String.isBlank() 기준)·1024자 초과, 평점 1~5 밖, 요청 본문이 JSON null");
+				"본문 빈 값·공백만(유니코드 공백 포함)·1024자 초과, 평점 1~5 밖, 요청 본문이 JSON null");
 
 			then(reviewService).shouldHaveNoInteractions();
 		}
