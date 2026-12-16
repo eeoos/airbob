@@ -264,7 +264,7 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("invalidFilters")
-	@DisplayName("가격·인원·날짜·지도 좌표가 맞지 않으면 검색 없이 400(C001)으로 거절한다")
+	@DisplayName("목적지 길이·가격·인원·날짜·지도 좌표가 맞지 않으면 검색 없이 400(C001)으로 거절한다")
 	void rejectsInvalidFilters(String label, String query) throws Exception {
 		documentError(mockMvc.perform(get(SEARCH + "?" + query)), ErrorType.INVALID_INPUT_VALUE,
 			"100자를 넘는 목적지, 음수 가격·인원, 최소 가격 > 최대 가격, 날짜 한쪽만 있음·체크아웃이 체크인 이후가 아님, 지도 좌표 일부만 있음·범위 밖·유한하지 않음·위쪽 위도 < 아래쪽 위도");
