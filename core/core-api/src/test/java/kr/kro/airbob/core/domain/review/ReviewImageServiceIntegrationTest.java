@@ -266,11 +266,10 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 				.orTimeout(10, TimeUnit.SECONDS).join();
 		}
 
-		@ParameterizedTest
-		@ValueSource(strings = {"DELETE", "HIDDEN"})
-		@DisplayName("게시 상태가 아닌 본인 리뷰에는 파일을 보내기 전에 404(V001)로 거절한다")
-		void rejectsUnpublishedReview(String status) {
-			jdbc.update("UPDATE review SET status = ?", status);
+		@Test
+		@DisplayName("삭제된 본인 리뷰에는 파일을 보내기 전에 404(V001)로 거절한다")
+		void rejectsDeletedReview() {
+			jdbc.update("UPDATE review SET status = 'DELETE'");
 
 			assertRejected(() -> service.uploadReviewImages(reviewId, images(1), GUEST), ErrorType.REVIEW_NOT_FOUND);
 			assertStorageMatchesLinks(0);

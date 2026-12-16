@@ -9,12 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummary;
-import kr.kro.airbob.core.domain.accommodation.repository.querydsl.AccommodationReviewSummaryRepositoryCustom;
 
-public interface AccommodationReviewSummaryRepository extends JpaRepository<AccommodationReviewSummary, Long>,
-	AccommodationReviewSummaryRepositoryCustom {
-
-	Optional<AccommodationReviewSummary> findByAccommodationId(Long accommodationId);
+public interface AccommodationReviewSummaryRepository extends JpaRepository<AccommodationReviewSummary, Long> {
 
 	Optional<AccommodationReviewSummary> findByAccommodationAccommodationUid(UUID accommodationUid);
 

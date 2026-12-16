@@ -484,8 +484,9 @@ class ReservationPaymentReadQueryIntegrationTest {
 		jdbc.update("UPDATE reservation SET status = 'CONFIRMED', check_out_at = ? WHERE id = 40",
 			java.sql.Timestamp.from(NOW));
 		jdbc.update("""
-			INSERT INTO review (id, accommodation_id, member_id, rating, content, status, updated_at)
-			VALUES (70, 30, 20, 5, '본인 후기', ?, NOW(6)), (71, 30, 10, 4, '다른 회원 후기', 'PUBLISHED', NOW(6))
+			INSERT INTO review (id, accommodation_id, member_id, rating, content, status, created_at, updated_at)
+			VALUES (70, 30, 20, 5, '본인 후기', ?, NOW(6), NOW(6)),
+			       (71, 30, 10, 4, '다른 회원 후기', 'PUBLISHED', NOW(6), NOW(6))
 			""", status.name());
 		Statistics statistics = prepareMeasurement();
 

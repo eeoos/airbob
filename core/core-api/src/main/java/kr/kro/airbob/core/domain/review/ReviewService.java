@@ -48,14 +48,14 @@ public class ReviewService {
 	public Long createReview(Long accommodationId, int rating, String content, Long memberId) {
 
 		// 일관된 읽기 전에 이 작성자의 중복 확인과 저장을 직렬화
-		Member author = lockActiveMember(memberId);
+		Member author = memberReader.readActiveForUpdate(memberId);
 		Accommodation accommodation = accommodationReader.readReviewable(accommodationId);
 
 		validateReviewCreation(accommodation, memberId);
 
 		Review savedReview = reviewWriter.create(accommodation, author, rating, content);
 
-		updateReviewSummaryOnCreate(accommodation, rating);
+		summaryWriter.applyNewReview(accommodationId, rating);
 		searchRefreshPublisher.requestRefresh(accommodation.getAccommodationUid());
 		cacheInvalidationPublisher.publish(
 			accommodationId, AccommodationDetailCacheInvalidationReason.REVIEW);
@@ -68,7 +68,7 @@ public class ReviewService {
 	 * null이면 지금 값 유지, 평점이 지금과 같으면 집계와 이벤트도 그대로
 	 */
 	@Transactional
-	public Long updateReviewContent(Long reviewId, String content, Integer rating, Long memberId) {
+	public Long updateReview(Long reviewId, String content, Integer rating, Long memberId) {
 		Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
 
 		if (content != null) {
@@ -100,7 +100,7 @@ public class ReviewService {
 		review.deleteByUser();
 		reviewImageWriter.deleteAllByReviewId(reviewId);
 
-		updateReviewSummaryOnDelete(review.getAccommodation().getId(), review.getRating());
+		summaryWriter.removeReview(review.getAccommodation().getId(), review.getRating());
 
 		searchRefreshPublisher.requestRefresh(
 			review.getAccommodation().getAccommodationUid());
@@ -115,7 +115,9 @@ public class ReviewService {
 		ReviewSortType sortType) {
 
 		// 공개 상세와 같이 게시되지 않았거나 없는 숙소는 리뷰도 404(A001)
-		accommodationReader.readPublished(accommodationId);
+		if (!accommodationReader.existsPublished(accommodationId)) {
+			throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
+		}
 		Slice<ReviewItem> reviewSlice = reviewReader.readPublishedPage(accommodationId, cursorRequest, sortType);
 
 		List<ReviewItem> reviews = reviewSlice.getContent();
@@ -157,18 +159,5 @@ public class ReviewService {
 		if (reviewReader.hasPublishedReview(accommodationId, memberId)) {
 			throw new CoreException(ErrorType.REVIEW_ALREADY_EXISTS);
 		}
-	}
-
-	private Member lockActiveMember(Long memberId) {
-		return memberReader.readActiveForUpdate(memberId);
-	}
-
-	private void updateReviewSummaryOnCreate(Accommodation accommodation, int rating) {
-		// 원자적 upsert: 행이 없으면 INSERT, 있으면 증가. 동시성/첫 리뷰 PK 중복 모두 안전.
-		summaryWriter.applyNewReview(accommodation.getId(), rating);
-	}
-
-	private void updateReviewSummaryOnDelete(Long accommodationId, int rating) {
-		summaryWriter.removeReview(accommodationId, rating);
 	}
 }

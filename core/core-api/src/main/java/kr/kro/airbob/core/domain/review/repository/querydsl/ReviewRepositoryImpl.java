@@ -56,6 +56,7 @@ public class ReviewRepositoryImpl implements ReviewRepositoryCustom {
 		return new SliceImpl<>(content, pageable, hasNext);
 	}
 
+	/** 커서가 가리키는 리뷰의 다음부터, 커서의 시각과 평점은 풀 때 검사해 항상 있음(ReviewCursorData) */
 	private BooleanExpression getCursorCondition(
 		Long lastId,
 		LocalDateTime lastCreatedAt,
@@ -66,63 +67,25 @@ public class ReviewRepositoryImpl implements ReviewRepositoryCustom {
 			return null;
 		}
 
-		if (sortType == ReviewSortType.LATEST) {
-			return getLatestCursorCondition(lastId, lastCreatedAt);
-		} else if (sortType == ReviewSortType.HIGHEST_RATING) {
-			return getRatingCursorCondition(lastId, lastCreatedAt, lastRating, true); // 오름차순
-		} else if (sortType == ReviewSortType.LOWEST_RATING) {
-			return getRatingCursorCondition(lastId, lastCreatedAt, lastRating, false); // 내림차순
-		}
-
-		return null;
-	}
-
-	private BooleanExpression getLatestCursorCondition(Long lastId, LocalDateTime lastCreatedAt) {
-		if (lastCreatedAt == null) {
-			return review.id.lt(lastId);
-		}
-
-		return review.createdAt.lt(lastCreatedAt)
+		BooleanExpression afterInLatestOrder = review.createdAt.lt(lastCreatedAt)
 			.or(review.createdAt.eq(lastCreatedAt)
 				.and(review.id.lt(lastId)));
-	}
-
-	private BooleanExpression getRatingCursorCondition(
-		Long lastId,
-		LocalDateTime lastCreatedAt,
-		Integer lastRating,
-		boolean isHighestFirst) {
-
-		if (lastRating == null) {
-			return getLatestCursorCondition(lastId, lastCreatedAt);
-		}
-
-		BooleanExpression ratingCondition = isHighestFirst
-			? review.rating.lt(lastRating)
-			: review.rating.gt(lastRating);
-
-		BooleanExpression sameRatingCondition = review.rating.eq(lastRating);
-		if (lastCreatedAt != null) {
-			sameRatingCondition = sameRatingCondition.and(
-				review.createdAt.lt(lastCreatedAt)
-					.or(review.createdAt.eq(lastCreatedAt)
-						.and(review.id.lt(lastId))));
-		} else {
-			sameRatingCondition = sameRatingCondition.and(review.id.lt(lastId));
-		}
-
-		return ratingCondition.or(sameRatingCondition);
+		return switch (sortType) {
+			case LATEST -> afterInLatestOrder;
+			case HIGHEST_RATING -> review.rating.lt(lastRating)
+				.or(review.rating.eq(lastRating).and(afterInLatestOrder));
+			case LOWEST_RATING -> review.rating.gt(lastRating)
+				.or(review.rating.eq(lastRating).and(afterInLatestOrder));
+		};
 	}
 
 	private OrderSpecifier<?>[] getOrderSpecifiers(ReviewSortType sortType) {
-		if (sortType == ReviewSortType.LATEST) {
-			return new OrderSpecifier[] {review.createdAt.desc(), review.id.desc()};
-		} else if (sortType == ReviewSortType.HIGHEST_RATING) {
-			return new OrderSpecifier[] {review.rating.desc(), review.createdAt.desc(), review.id.desc()};
-		} else if (sortType == ReviewSortType.LOWEST_RATING) {
-			return new OrderSpecifier[] {review.rating.asc(), review.createdAt.desc(), review.id.desc()};
-		}
-
-		return new OrderSpecifier[] {review.createdAt.desc(), review.id.desc()};
+		return switch (sortType) {
+			case LATEST -> new OrderSpecifier[] {review.createdAt.desc(), review.id.desc()};
+			case HIGHEST_RATING ->
+				new OrderSpecifier[] {review.rating.desc(), review.createdAt.desc(), review.id.desc()};
+			case LOWEST_RATING ->
+				new OrderSpecifier[] {review.rating.asc(), review.createdAt.desc(), review.id.desc()};
+		};
 	}
 }

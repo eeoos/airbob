@@ -7,7 +7,7 @@ import com.querydsl.core.annotations.QueryProjection;
 
 import kr.kro.airbob.core.domain.image.StoredImage;
 
-/** 숙소 리뷰 목록의 한 항목. 작성 시각은 UTC이며 과거 데이터는 null일 수 있다. */
+/** 숙소 리뷰 목록의 한 항목, 작성 시각은 UTC */
 public record ReviewItem(
 	long id,
 	int rating,

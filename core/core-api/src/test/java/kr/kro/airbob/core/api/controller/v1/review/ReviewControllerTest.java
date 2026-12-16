@@ -119,7 +119,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.REVIEW_CREATION_DENIED), ErrorType.REVIEW_CREATION_DENIED,
 					"숙소 호스트 본인이거나, 이 숙소에 본인의 CONFIRMED·CANCELLATION_FAILED 예약이 없거나 체크아웃 시각 전"),
 				Arguments.of(new CoreException(ErrorType.REVIEW_ALREADY_EXISTS), ErrorType.REVIEW_ALREADY_EXISTS,
-					"이 숙소에 본인의 게시된 리뷰가 이미 있음(삭제·숨김 리뷰는 세지 않음)"));
+					"이 숙소에 본인의 게시된 리뷰가 이미 있음(삭제된 리뷰는 세지 않음)"));
 		}
 
 		@Test
@@ -221,13 +221,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"리뷰가 없거나 다른 회원의 것, 삭제·숨김 상태"));
+					"리뷰가 없거나 다른 회원의 것, 이미 삭제됨"));
 		}
 
 		@Test
 		@DisplayName("본문과 평점을 넘기고 수정한 리뷰 ID를 응답한다")
 		void updatesContentAndRating() throws Exception {
-			given(reviewService.updateReviewContent(201L, "수정한 리뷰 내용입니다.", 1, MEMBER_ID)).willReturn(201L);
+			given(reviewService.updateReview(201L, "수정한 리뷰 내용입니다.", 1, MEMBER_ID)).willReturn(201L);
 
 			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"content\":\"수정한 리뷰 내용입니다.\",\"rating\":1}"))
@@ -260,13 +260,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("1024자 본문과 2자로 세는 이모지 512개 본문도 수정 요청으로 넘긴다")
 		void acceptsBoundaryContent() throws Exception {
 			for (String content : List.of("가".repeat(1024), EMOJI.repeat(512))) {
-				given(reviewService.updateReviewContent(201L, content, null, MEMBER_ID)).willReturn(201L);
+				given(reviewService.updateReview(201L, content, null, MEMBER_ID)).willReturn(201L);
 
 				mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 					.content(objectMapper.createObjectNode().put("content", content).toString()))
 					.andExpect(status().isOk());
 
-				then(reviewService).should().updateReviewContent(201L, content, null, MEMBER_ID);
+				then(reviewService).should().updateReview(201L, content, null, MEMBER_ID);
 			}
 		}
 
@@ -274,13 +274,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@ValueSource(strings = {"{\"content\":\"수정 본문\"}", "{\"content\":\"수정 본문\",\"rating\":null}"})
 		@DisplayName("평점을 생략하거나 null로 보내면 null로 넘겨 기존 평점을 유지하게 한다")
 		void passesOmittedRatingAsNull(String body) throws Exception {
-			given(reviewService.updateReviewContent(201L, "수정 본문", null, MEMBER_ID)).willReturn(201L);
+			given(reviewService.updateReview(201L, "수정 본문", null, MEMBER_ID)).willReturn(201L);
 
 			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.id").value(is(201)));
 
-			then(reviewService).should().updateReviewContent(201L, "수정 본문", null, MEMBER_ID);
+			then(reviewService).should().updateReview(201L, "수정 본문", null, MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -288,13 +288,13 @@ class ReviewControllerTest extends ControllerDocsTest {
 			"{\"rating\":3}|3", "{\"content\":null,\"rating\":3}|3", "{}|", "{\"content\":null,\"rating\":null}|"})
 		@DisplayName("본문을 생략하거나 null로 보내면 null로 넘겨 기존 본문을 유지하게 한다")
 		void passesOmittedContentAsNull(String body, Integer rating) throws Exception {
-			given(reviewService.updateReviewContent(201L, null, rating, MEMBER_ID)).willReturn(201L);
+			given(reviewService.updateReview(201L, null, rating, MEMBER_ID)).willReturn(201L);
 
 			mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.id").value(is(201)));
 
-			then(reviewService).should().updateReviewContent(201L, null, rating, MEMBER_ID);
+			then(reviewService).should().updateReview(201L, null, rating, MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -312,7 +312,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(reviewService).updateReviewContent(201L, "수정 본문", null, MEMBER_ID);
+			willThrow(exception).given(reviewService).updateReview(201L, "수정 본문", null, MEMBER_ID);
 
 			documentError(mockMvc.perform(patch(REVIEW, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"content\":\"수정 본문\"}")), expected, situation);
@@ -344,12 +344,12 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("없거나 다른 회원의 리뷰, 이미 삭제·숨김 상태인 리뷰면 404(V001)로 응답한다")
+		@DisplayName("없거나 다른 회원의 리뷰, 이미 삭제된 리뷰면 404(V001)로 응답한다")
 		void rejectsUnavailableReview() throws Exception {
 			willThrow(new CoreException(ErrorType.REVIEW_NOT_FOUND)).given(reviewService).deleteReview(201L, MEMBER_ID);
 
 			documentError(mockMvc.perform(delete(REVIEW, 201).cookie(SESSION)), ErrorType.REVIEW_NOT_FOUND,
-				"리뷰가 없거나 다른 회원의 것, 이미 삭제·숨김 상태");
+				"리뷰가 없거나 다른 회원의 것, 이미 삭제됨");
 		}
 
 		@Test
@@ -374,7 +374,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"리뷰가 없거나 다른 회원의 것, 삭제·숨김 상태"),
+					"리뷰가 없거나 다른 회원의 것, 이미 삭제됨"),
 				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
 				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아니거나 내용이 JPEG·PNG가 아님"),
@@ -448,7 +448,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"경로의 리뷰가 없거나 다른 회원의 것(숙소 호스트 포함), 삭제·숨김 상태, 이미지보다 먼저 확인"),
+					"경로의 리뷰가 없거나 다른 회원의 것(숙소 호스트 포함), 이미 삭제됨, 이미지보다 먼저 확인"),
 				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND,
 					"본인 리뷰 경로지만 이미지가 없거나 다른 회원의 것, 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT,
@@ -533,10 +533,9 @@ class ReviewControllerTest extends ControllerDocsTest {
 					successResponse(
 						fieldWithPath("reviews[].id").description("리뷰 ID"),
 						fieldWithPath("reviews[].rating").description("현재 평점. 1~5"),
-						fieldWithPath("reviews[].content").optional().type(JsonFieldType.STRING)
-							.description("현재 본문. 과거 데이터는 null"),
-						fieldWithPath("reviews[].reviewed_at").optional().type(JsonFieldType.STRING)
-							.description("최초 작성 UTC 시각(마이크로초까지). 수정해도 바뀌지 않음, 과거 데이터는 null"),
+						fieldWithPath("reviews[].content").description("현재 본문"),
+						fieldWithPath("reviews[].reviewed_at")
+							.description("최초 작성 UTC 시각(마이크로초까지). 수정해도 바뀌지 않음"),
 						fieldWithPath("reviews[].reviewer.nickname").optional().type(JsonFieldType.STRING)
 							.description("작성자의 현재 닉네임. 과거 데이터는 null"),
 						fieldWithPath("reviews[].reviewer.thumbnail_image_url").optional().type(JsonFieldType.STRING)
@@ -585,16 +584,16 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본문·작성 시각·작성자 닉네임이 없는 과거 리뷰는 null로 응답한다")
-		void writesLegacyValuesAsNull() throws Exception {
+		@DisplayName("닉네임이 없는 과거 회원의 리뷰는 닉네임을 null로 응답한다")
+		void writesMissingNicknameAsNull() throws Exception {
 			given(reviewService.getReviews(eq(101L), any(), eq(ReviewSortType.LATEST))).willReturn(new ReviewPage(
-				List.of(new ReviewItem(203, 4, null, null, null, null, List.of())),
+				List.of(new ReviewItem(203, 4, CONTENT, LocalDateTime.parse("2027-01-09T08:00:00"), null, null,
+					List.of())),
 				new CursorResponse.PageInfo(false, null, 1)));
 
 			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.reviews[0].content").value(nullValue()))
-				.andExpect(jsonPath("$.data.reviews[0].reviewed_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.reviews[0].content").value(is(CONTENT)))
 				.andExpect(jsonPath("$.data.reviews[0].reviewer.nickname").value(nullValue()))
 				.andExpect(jsonPath("$.data.reviews[0].reviewer.thumbnail_image_url").value(nullValue()))
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));

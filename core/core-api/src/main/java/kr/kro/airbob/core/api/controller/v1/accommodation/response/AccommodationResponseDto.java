@@ -12,7 +12,6 @@ import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
 import kr.kro.airbob.core.api.controller.v1.member.response.MemberResponseDto;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
-import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummary;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetail;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
@@ -261,16 +260,6 @@ public class AccommodationResponseDto {
 				totalCount == null ? 0 : totalCount,
 				averageRating == null ? BigDecimal.ZERO : averageRating);
 		}
-
-		public static ReviewSummary of(AccommodationReviewSummary summary) {
-			if (summary == null) {
-				return of(null, null);
-			}
-			return of(
-				summary.getTotalReviewCount(),
-				summary.getAverageRating());
-		}
-
 	}
 
 	private static Instant toUtcInstant(LocalDateTime dateTime) {
