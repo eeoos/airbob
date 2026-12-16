@@ -53,7 +53,7 @@ class ReviewImageServiceTest {
 		reviewImageService = new ReviewImageService(new ReviewReader(reviewRepository),
 			new ReviewImageReader(reviewImageRepository),
 			new ReviewImageWriter(reviewImageRepository, applicationEventPublisher), s3ImageUploader,
-			applicationEventPublisher, transactionManager);
+			transactionManager);
 	}
 
 	@Test

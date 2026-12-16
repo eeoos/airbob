@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -109,7 +110,7 @@ class S3ImageUploaderTest {
 	}
 
 	@Test
-	@DisplayName("업로드할 파일을 읽지 못하면 S3 키를 담은 UncheckedIOException으로 원인을 잇고 로그는 남기지 않는다")
+	@DisplayName("업로드할 파일을 읽지 못하면 S3 키를 담은 UncheckedIOException으로 원인을 잇고 경고·오류 로그는 남기지 않는다")
 	void reportsTheKeyOfAnUnreadableUploadWithoutLogging() throws Exception {
 		MultipartFile file = mock(MultipartFile.class);
 		IOException readFailure = new IOException("stream closed");
@@ -125,26 +126,30 @@ class S3ImageUploaderTest {
 				.isInstanceOf(UncheckedIOException.class)
 				.hasMessageContaining("accommodationInfos/1/")
 				.hasCause(readFailure);
-			assertThat(logs.list).isEmpty();
+			assertThat(logs.list).noneMatch(event -> event.getLevel().isGreaterOrEqual(Level.WARN));
 		} finally {
 			uploaderLogger.detachAppender(logs);
 		}
-		then(s3StorageClient).shouldHaveNoInteractions();
+		then(s3StorageClient).should(never()).upload(anyString(), any(), anyString(), anyLong());
 	}
 
 	@Test
-	@DisplayName("업로드에 쓴 파일 스트림은 저장소가 실패해도 닫는다")
-	void closesTheUploadStream() throws Exception {
+	@DisplayName("저장소가 실패하면 스트림을 닫고, 저장됐을지 모를 그 파일을 지운 뒤 원래 예외를 그대로 던진다")
+	void closesTheStreamAndRemovesTheFileWhenTheStorageFails() throws Exception {
 		InputStream content = mock(InputStream.class);
+		IllegalStateException storageFailure = new IllegalStateException("storage failure");
 		MultipartFile file = mock(MultipartFile.class);
 		given(file.getContentType()).willReturn("image/png");
 		given(file.getInputStream()).willReturn(content);
-		willThrow(new IllegalStateException("storage failure")).given(s3StorageClient)
+		willThrow(storageFailure).given(s3StorageClient)
 			.upload(anyString(), any(InputStream.class), anyString(), anyLong());
 
-		assertThatThrownBy(() -> uploader.upload(file, "reviews/7")).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> uploader.upload(file, "reviews/7")).isSameAs(storageFailure);
 
 		then(content).should().close();
+		ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+		then(s3StorageClient).should().upload(key.capture(), any(InputStream.class), anyString(), anyLong());
+		then(s3StorageClient).should().delete(key.getValue());
 	}
 
 	private S3ImageUploader uploader() {

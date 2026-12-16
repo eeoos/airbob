@@ -2,17 +2,15 @@ package kr.kro.airbob.core.domain.review;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import kr.kro.airbob.core.domain.image.ImageFileValidator;
-import kr.kro.airbob.core.domain.image.ImageStorageTransactionEvents.ImageUploaded;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -29,7 +27,6 @@ public class ReviewImageService {
 	private final ReviewImageReader reviewImageReader;
 	private final ReviewImageWriter reviewImageWriter;
 	private final S3ImageUploader s3ImageUploader;
-	private final ApplicationEventPublisher applicationEventPublisher;
 	private final PlatformTransactionManager transactionManager;
 
 	/**
@@ -81,20 +78,23 @@ public class ReviewImageService {
 	}
 
 	/**
-	 * 저장이 롤백되면 올린 파일 삭제(ImageStorageTransactionEventListener)
-	 * 커밋 결과를 알 수 없는 실패에서는 연결이 저장됐을 수 있어 파일을 지우지 않음
+	 * 저장 코드가 끝나기 전에 실패하면 커밋되지 않은 것이 확실하므로 올린 파일 삭제
+	 * 끝난 뒤의 실패는 커밋됐는데 DB 응답만 잃었을 수 있어, 연결된 파일을 지우지 않도록 남김
 	 */
 	private List<StoredImage> attach(Long reviewId, List<String> imageUrls, Long memberId) {
+		AtomicBoolean saved = new AtomicBoolean();
 		try {
 			return new TransactionTemplate(transactionManager).execute(status -> {
-				imageUrls.forEach(imageUrl -> applicationEventPublisher.publishEvent(new ImageUploaded(imageUrl)));
 				Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
 				validateImageCount(reviewId, imageUrls.size());
-				return reviewImageWriter.addAll(review, imageUrls);
+				List<StoredImage> images = reviewImageWriter.addAll(review, imageUrls);
+				saved.set(true);
+				return images;
 			});
-		} catch (CannotCreateTransactionException e) {
-			// 트랜잭션을 시작하지 못하면 롤백 이벤트도 없어 직접 삭제
-			imageUrls.forEach(s3ImageUploader::delete);
+		} catch (RuntimeException e) {
+			if (!saved.get()) {
+				imageUrls.forEach(s3ImageUploader::delete);
+			}
 			throw e;
 		}
 	}

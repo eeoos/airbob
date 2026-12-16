@@ -37,6 +37,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
@@ -189,15 +191,17 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("두 번째 파일에서 저장소가 실패하면 먼저 올라간 파일을 지우고 이미지를 하나도 연결하지 않는다")
+		@DisplayName("두 번째 파일이 저장된 뒤 저장소 응답을 잃어도 이번에 올린 파일을 모두 지우고 이미지를 하나도 연결하지 않는다")
 		void removesUploadedFilesWhenLaterUploadFails() {
 			service.uploadReviewImages(reviewId, images(1), GUEST);
 			AtomicInteger uploads = new AtomicInteger();
-			onEachUpload(() -> {
+			willAnswer(invocation -> {
+				storedKeys.add(invocation.getArgument(0));
 				if (uploads.incrementAndGet() == 2) {
 					throw new IllegalStateException("storage failure");
 				}
-			});
+				return null;
+			}).given(storage).upload(any(), any(), any(), anyLong());
 
 			assertThatThrownBy(() -> service.uploadReviewImages(reviewId, images(3), GUEST))
 				.isInstanceOf(IllegalStateException.class).hasMessage("storage failure");
@@ -218,6 +222,32 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 				.isInstanceOf(IllegalStateException.class).hasMessage("database failure");
 
 			assertStorageMatchesLinks(1);
+		}
+
+		@Test
+		@DisplayName("이미지가 커밋됐는데 DB 응답만 잃으면 요청은 실패하지만 연결된 파일은 지우지 않는다")
+		void keepsFilesWhenTheCommitResponseIsLost() {
+			willAnswer(invocation -> {
+				Object saved = invocation.callRealMethod();
+				commitAndKillConnection();
+				return saved;
+			}).given(imageWriter).addAll(any(), any());
+
+			assertThatThrownBy(() -> service.uploadReviewImages(reviewId, images(2), GUEST))
+				.isInstanceOf(DataAccessException.class);
+
+			assertStorageMatchesLinks(2);
+		}
+
+		/** 지금 트랜잭션의 DB 연결에서 먼저 커밋하고 그 연결을 끊어, 이어지는 커밋 호출을 실패시킴 */
+		private void commitAndKillConnection() {
+			Long connectionId = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
+			jdbc.execute((ConnectionCallback<Void>)connection -> {
+				connection.commit();
+				return null;
+			});
+			CompletableFuture.runAsync(() -> jdbc.execute("KILL " + connectionId))
+				.orTimeout(10, TimeUnit.SECONDS).join();
 		}
 
 		@Test
