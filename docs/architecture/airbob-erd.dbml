@@ -1,11 +1,11 @@
-// Airbob ERD — Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키만 반영, V31~V33 변경은 미반영). history, failed_indexing_events, coupon_issue_unit_composite 제외.
+// Airbob ERD — Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약만 반영, V31~V33 변경은 미반영). history, failed_indexing_events, coupon_issue_unit_composite 제외.
 // 25 tables / 314 columns / 32 physical FKs / 3 logical references
 // 실선: DB 외래키. 점선(inactive): 코드에서 사용하는 논리 참조이며 DB 제약은 없다.
 // 시각화용 논리 참조가 포함되어 있으므로 운영 DB 생성 SQL로 사용하지 않는다.
 
 Project Airbob {
   database_type: 'MySQL'
-  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키만 반영, V31~V33 변경은 미반영). history, failed_indexing_events, coupon_issue_unit_composite 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
+  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약만 반영, V31~V33 변경은 미반영). history, failed_indexing_events, coupon_issue_unit_composite 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
 }
 
 // 회원
@@ -133,11 +133,11 @@ Table accommodation_amenity {
 
 Table review {
   id bigint [pk, increment, not null]
-  accommodation_id bigint
-  member_id bigint
-  rating int
-  created_at datetime(6)
-  content text
+  accommodation_id bigint [not null]
+  member_id bigint [not null]
+  rating int [not null]
+  created_at datetime(6) [not null]
+  content text [not null]
   updated_at datetime(6) [not null]
   status varchar(20) [not null]
   created_by bigint
@@ -145,17 +145,22 @@ Table review {
 
   indexes {
     accommodation_id [name: 'FK_review_accommodation_id']
-    member_id [name: 'FK_review_member_id']
+    (member_id, accommodation_id, `(case when (status = _utf8mb4\'PUBLISHED\') then 1 end)`) [unique, name: 'uk_review_member_accommodation_published']
   }
 
-  Note: '회원이 작성한 숙소 리뷰'
+  checks {
+    `(rating between 1 and 5)` [name: 'chk_review_rating']
+    `(status collate utf8mb4_0900_bin in (_utf8mb4\'PUBLISHED\',_utf8mb4\'DELETE\'))` [name: 'chk_review_status']
+  }
+
+  Note: '회원이 작성한 숙소 리뷰. 회원 한 명은 숙소 하나에 게시 리뷰를 하나만 가진다.'
 }
 
 Table review_image {
   id bigint [pk, increment, not null]
-  review_id bigint
-  created_at datetime(6)
-  image_url varchar(255)
+  review_id bigint [not null]
+  created_at datetime(6) [not null]
+  image_url varchar(255) [not null]
   updated_at datetime(6) [not null]
   created_by bigint
   updated_by bigint
@@ -645,9 +650,9 @@ Ref fk_reservation_quote_accommodation: reservation_quote.accommodation_id > acc
 Ref fk_reservation_quote_coupon: reservation_quote.coupon_id >? coupon.id [delete: no action, update: no action]
 Ref fk_reservation_quote_member: reservation_quote.member_id > member.id [delete: no action, update: no action]
 Ref fk_reservation_quote_reservation: reservation.id ?- reservation_quote.reservation_id [delete: no action, update: no action]
-Ref FK_review_accommodation_id: review.accommodation_id >? accommodation.id [delete: no action, update: no action]
-Ref FK_review_member_id: review.member_id >? member.id [delete: no action, update: no action]
-Ref FK_review_image_review_id: review_image.review_id >? review.id [delete: no action, update: no action]
+Ref FK_review_accommodation_id: review.accommodation_id > accommodation.id [delete: no action, update: no action]
+Ref FK_review_member_id: review.member_id > member.id [delete: no action, update: no action]
+Ref FK_review_image_review_id: review_image.review_id > review.id [delete: no action, update: no action]
 Ref FK_wishlist_member_id: wishlist.member_id > member.id [delete: no action, update: no action]
 Ref FK_wishlist_accommodation_accommodation_id: wishlist_accommodation.accommodation_id > accommodation.id [delete: no action, update: no action]
 Ref FK_wishlist_accommodation_wishlist_id: wishlist_accommodation.wishlist_id > wishlist.id [delete: no action, update: no action]
