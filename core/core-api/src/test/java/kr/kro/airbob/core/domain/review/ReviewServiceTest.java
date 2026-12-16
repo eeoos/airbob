@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
@@ -68,6 +69,8 @@ class ReviewServiceTest {
 	@Mock
 	private Clock clock;
 	@Mock
+	private ApplicationEventPublisher applicationEventPublisher;
+	@Mock
 	private AccommodationDetailCacheInvalidationPublisher cacheInvalidationPublisher;
 
 	private ReviewService reviewService;
@@ -75,7 +78,8 @@ class ReviewServiceTest {
 	@BeforeEach
 	void setUp() {
 		reviewService = new ReviewService(new ReviewReader(reviewRepository), new ReviewWriter(reviewRepository),
-			new ReviewImageReader(reviewImageRepository), memberReader,
+			new ReviewImageReader(reviewImageRepository),
+			new ReviewImageWriter(reviewImageRepository, applicationEventPublisher), memberReader,
 			new ReservationReader(reservationRepository), new AccommodationReader(accommodationRepository),
 			new AccommodationReviewSummaryWriter(summaryRepository), cursorPageInfoCreator, searchRefreshPublisher,
 			cacheInvalidationPublisher, clock);

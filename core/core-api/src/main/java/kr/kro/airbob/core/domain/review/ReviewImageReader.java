@@ -28,9 +28,12 @@ public class ReviewImageReader {
 			.orElseThrow(() -> new CoreException(ErrorType.IMAGE_NOT_FOUND));
 	}
 
-	/** 리뷰 ID별 이미지. 이미지가 없는 리뷰는 맵에 없다. */
+	/**
+	 * 리뷰 ID별 이미지, 리뷰마다 이미지 ID 순서
+	 * 이미지가 없는 리뷰는 맵에 없음
+	 */
 	public Map<Long, List<StoredImage>> readByReviewIds(List<Long> reviewIds) {
-		return reviewImageRepository.findAllByReviewIdIn(reviewIds).stream()
+		return reviewImageRepository.findByReviewIdInOrderByIdAsc(reviewIds).stream()
 			.collect(Collectors.groupingBy(
 				reviewImage -> reviewImage.getReview().getId(),
 				Collectors.mapping(StoredImage::from, Collectors.toList())));

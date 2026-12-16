@@ -446,7 +446,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"경로의 리뷰가 없거나 다른 회원의 것(숙소 호스트 포함), 이미지보다 먼저 확인"),
+					"경로의 리뷰가 없거나 다른 회원의 것(숙소 호스트 포함), 삭제·숨김 상태, 이미지보다 먼저 확인"),
 				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND,
 					"본인 리뷰 경로지만 이미지가 없거나 다른 회원의 것, 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT,
@@ -458,7 +458,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("본인 리뷰의 이미지 연결을 지우고 data를 null로 응답한다")
+		@DisplayName("본인 리뷰의 이미지를 지우고 data를 null로 응답한다")
 		void deletesImage() throws Exception {
 			mockMvc.perform(delete(IMAGE, 201, 301).cookie(SESSION))
 				.andExpect(status().isOk())
