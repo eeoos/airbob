@@ -73,6 +73,8 @@ class ExpiredReservationCleanupIntegrationTest {
 		jdbc.update("DELETE FROM reservation");
 		jdbc.update("DELETE FROM coupon");
 		jdbc.update("DELETE FROM accommodation");
+		jdbc.update("DELETE FROM address");
+		jdbc.update("DELETE FROM occupancy_policy");
 		jdbc.update("DELETE FROM member");
 	}
 
@@ -161,11 +163,20 @@ class ExpiredReservationCleanupIntegrationTest {
 			VALUES (10, 'cleanup-history@test.com', 'cleanup-history', 'MEMBER', 'ACTIVE', ?, ?)
 			""", CREATED_AT, CREATED_AT);
 		jdbc.update("""
+			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
+			VALUES (20, '대한민국', '서울', '양화로', '04000', 37.5, 127.0, ?)
+			""", CREATED_AT);
+		jdbc.update("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (20, 2, 0, 0, ?)
+			""", CREATED_AT);
+		jdbc.update("""
 			INSERT INTO accommodation (
 				id, member_id, check_in_time, check_out_time, accommodation_uid, status,
-				name, base_price, currency, time_zone_id, created_at, updated_at
+				name, base_price, currency, time_zone_id, created_at, updated_at, description, type,
+				address_id, occupancy_policy_id
 			) VALUES (20, 10, '15:00:00', '11:00:00', UUID_TO_BIN(?), 'PUBLISHED',
-				'cleanup-history', 100000, 'KRW', 'UTC', ?, ?)
+				'cleanup-history', 100000, 'KRW', 'UTC', ?, ?, '설명', 'HOUSE', 20, 20)
 			""", UUID.randomUUID().toString(), CREATED_AT, CREATED_AT);
 		for (long id = 1; id <= expiredCount; id++) {
 			insertReservationWithInventoryAndCoupon(id, "PAYMENT_PENDING", NOW);

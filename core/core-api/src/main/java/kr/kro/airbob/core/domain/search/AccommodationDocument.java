@@ -18,16 +18,16 @@ import lombok.Builder;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.annotation.JsonNaming;
 
-@Document(indexName = "accommodations", createIndex = false, writeTypeHint = WriteTypeHint.FALSE)
+@Document(indexName = "accommodations", createIndex = false, writeTypeHint = WriteTypeHint.FALSE, versionType = Document.VersionType.EXTERNAL_GTE)
 @Builder
 @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
 public record AccommodationDocument(
 
-	@Id String id, // ES Document ID (accommodationUid)
+	@Id String id, // ES 문서 ID(accommodationUid)
 
 	Long accommodationId,
 
-	// accommodation
+	// 숙소
 	@MultiField(mainField = @Field(type = FieldType.Text, analyzer = "nori"), otherFields = {
 		@InnerField(suffix = "english", type = FieldType.Text, analyzer = "standard")
 	}) String name,

@@ -37,8 +37,10 @@ public class AccommodationQueryService {
 
 	@Transactional(readOnly = true)
 	public AccommodationAvailability getAccommodationAvailability(Long accommodationId) {
-		String timeZoneId = accommodationReader.readPublishedTimeZoneId(accommodationId);
-		return availabilityReader.readAvailability(accommodationId, timeZoneId);
+		AccommodationBookingProjection accommodation = accommodationReader.readPublishedBookingProjection(
+			accommodationId);
+		return availabilityReader.readAvailability(accommodationId, accommodation.timeZoneId(),
+			accommodation.checkInTime());
 	}
 
 	@Transactional(readOnly = true)

@@ -14,7 +14,10 @@ import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
+import kr.kro.airbob.core.domain.accommodation.AccommodationBookingProjection;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
+import kr.kro.airbob.core.domain.accommodation.Address;
+import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
@@ -32,8 +35,8 @@ class AccommodationBookingProjectionRepositoryTest {
 	private MemberRepository memberRepository;
 
 	@Test
-	@DisplayName("게시 숙소의 시간대만 예약용 projection으로 조회한다")
-	void findsPublishedAccommodationTimeZoneOnly() {
+	@DisplayName("게시 숙소의 시간대와 체크인 시간만 예약용 projection으로 조회한다")
+	void findsPublishedAccommodationTimeZoneAndCheckInTimeOnly() {
 		Member host = memberRepository.save(Member.builder()
 			.email("booking-projection@test.com")
 			.nickname("booking-projection")
@@ -43,7 +46,7 @@ class AccommodationBookingProjectionRepositoryTest {
 
 		assertThat(accommodationRepository.findBookingProjectionByIdAndStatus(
 			published.getId(), AccommodationStatus.PUBLISHED))
-			.hasValueSatisfying(projection -> assertThat(projection.timeZoneId()).isEqualTo("America/New_York"));
+			.hasValue(new AccommodationBookingProjection("America/New_York", LocalTime.of(16, 30)));
 		assertThat(accommodationRepository.findBookingProjectionByIdAndStatus(
 			draft.getId(), AccommodationStatus.PUBLISHED))
 			.isEmpty();
@@ -56,8 +59,15 @@ class AccommodationBookingProjectionRepositoryTest {
 		return accommodationRepository.save(Accommodation.builder()
 			.member(host)
 			.name("booking-projection-" + status)
-			.checkInTime(LocalTime.of(15, 0))
+			.checkInTime(LocalTime.of(16, 30))
 			.checkOutTime(LocalTime.of(11, 0))
+			.currency("KRW")
+			.description("설명")
+			.type("HOUSE")
+			.basePrice(100_000L)
+			.address(Address.builder().country("대한민국").city("서울").street("양화로").postalCode("04000")
+				.latitude(37.5).longitude(126.9).build())
+			.occupancyPolicy(OccupancyPolicy.builder().maxOccupancy(2).infantOccupancy(0).petOccupancy(0).build())
 			.timeZoneId(timeZoneId)
 			.status(status)
 			.build());

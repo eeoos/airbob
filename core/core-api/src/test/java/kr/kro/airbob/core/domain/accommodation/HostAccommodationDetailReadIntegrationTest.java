@@ -46,6 +46,7 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @ContainerDataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @ActiveProfiles("test")
@@ -89,24 +90,27 @@ class HostAccommodationDetailReadIntegrationTest {
 			INSERT INTO address (id, country, state, city, district, street, detail, postal_code,
 				latitude, longitude, updated_at)
 			VALUES (40, '대한민국', '서울특별시', '서울', '마포구', '월드컵북로', '101호', '04000',
-				37.556, 126.923, NOW(6))
+				37.556, 126.923, NOW(6)),
+			       (41, '대한민국', '부산광역시', '부산', '해운대구', '해운대로', '202호', '48000',
+				35.163, 129.163, NOW(6))
 			""");
 		jdbc.update("""
 			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
-			VALUES (50, 4, 1, 0, NOW(6))
+			VALUES (50, 4, 1, 0, NOW(6)), (51, 8, 3, 2, NOW(6))
 			""");
 		jdbc.update(
 			"""
 				INSERT INTO accommodation (id, member_id, accommodation_uid, name, description, type, base_price,
-					currency, address_id, occupancy_policy_id, status, check_in_time, check_out_time, time_zone_id, updated_at)
+					currency, address_id, occupancy_policy_id, status, check_in_time, check_out_time, time_zone_id,
+					created_at, updated_at)
 				VALUES (31, 202, UUID_TO_BIN(UUID()), '합정 테스트 숙소', '조용한 숙소', 'APARTMENT',
-					125000, 'KRW', 40, 50, 'DRAFT', '15:00:00', '11:00:00', 'Asia/Seoul', NOW(6)),
+					125000, 'KRW', 40, 50, 'DRAFT', '15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), NOW(6)),
 				       (32, 203, UUID_TO_BIN(UUID()), '다른 숙소', '다른 내용', 'HOUSE', 90000,
-					'KRW', null, null, 'PUBLISHED', '16:00:00', '12:00:00', 'Asia/Seoul', NOW(6))
+					'KRW', 41, 51, 'PUBLISHED', '16:00:00', '12:00:00', 'Asia/Seoul', NOW(6), NOW(6))
 				""");
 		jdbc.update("""
-			INSERT INTO accommodation_image (id, accommodation_id, image_url, updated_at)
-			VALUES (301, 31, '/room-301.png', NOW(6)), (400, 32, '/other-room.png', NOW(6))
+			INSERT INTO accommodation_image (id, accommodation_id, image_url, created_at, updated_at)
+			VALUES (301, 31, '/room-301.png', NOW(6), NOW(6)), (400, 32, '/other-room.png', NOW(6), NOW(6))
 			""");
 		jdbc.update("""
 			INSERT INTO accommodation_amenity (id, accommodation_id, amenity_code, count, updated_at)
@@ -116,7 +120,7 @@ class HostAccommodationDetailReadIntegrationTest {
 
 	@ParameterizedTest
 	@EnumSource(value = AccommodationStatus.class, names = "DELETED", mode = EnumSource.Mode.EXCLUDE)
-	@DisplayName("삭제 전 상태(초안·게시·게시 중단)의 본인 숙소는 편집기 계약 그대로 준다")
+	@DisplayName("삭제 전 상태(초안·게시·게시 중단)의 본인 숙소는 그 상태를 담아 편집기 계약 그대로 준다")
 	void preservesOwnedEditorContractForEveryExistingStatus(AccommodationStatus status) throws Exception {
 		jdbc.update("UPDATE accommodation SET status = ? WHERE id = 31", status.name());
 		Statistics statistics = prepareMeasurement();
@@ -124,8 +128,9 @@ class HostAccommodationDetailReadIntegrationTest {
 		var response = AccommodationResponseDto.HostDetail.from(service.getHostAccommodationDetail(31L, 202L));
 
 		try (var fixture = new ClassPathResource("contracts/host-accommodation-editor.json").getInputStream()) {
-			assertThat(objectMapper.readTree(objectMapper.writeValueAsString(response)))
-				.isEqualTo(objectMapper.readTree(fixture));
+			ObjectNode expected = (ObjectNode)objectMapper.readTree(fixture);
+			expected.put("status", status.name());
+			assertThat(objectMapper.readTree(objectMapper.writeValueAsString(response))).isEqualTo(expected);
 		}
 		assertReadQueries(statistics);
 	}
@@ -134,7 +139,7 @@ class HostAccommodationDetailReadIntegrationTest {
 	void preservesIncompleteDraftWithoutSubstitutingAnotherStaysData() {
 		jdbc.update("""
 			UPDATE accommodation SET address_id = null, occupancy_policy_id = null,
-				name = null, description = null, type = null, base_price = null, currency = null WHERE id = 31
+				name = null, description = null, type = null, base_price = null WHERE id = 31
 			""");
 		jdbc.update("DELETE FROM accommodation_image WHERE accommodation_id = 31");
 		jdbc.update("DELETE FROM accommodation_amenity WHERE accommodation_id = 31");
@@ -157,29 +162,29 @@ class HostAccommodationDetailReadIntegrationTest {
 	}
 
 	@Test
-	void preservesPartialPolicyZeroValuesLocalTimesAndImageOrder() {
-		jdbc.update("UPDATE occupancy_policy SET infant_occupancy = null, pet_occupancy = 0 WHERE id = 50");
+	void preservesZeroValuesBoundaryPriceLocalTimesAndImageOrder() {
+		jdbc.update("UPDATE occupancy_policy SET infant_occupancy = 0, pet_occupancy = 0 WHERE id = 50");
 		jdbc.update(
-			"UPDATE accommodation SET base_price = 0, check_in_time = '00:00:00', time_zone_id = 'America/New_York' WHERE id = 31");
+			"UPDATE accommodation SET base_price = 1, check_in_time = '00:00:00', check_out_time = '00:00:00', "
+				+ "time_zone_id = 'America/New_York' WHERE id = 31");
 		jdbc.update("UPDATE address SET state = null, district = null, detail = '' WHERE id = 40");
-		jdbc.update("UPDATE accommodation_amenity SET count = 0 WHERE id = 70");
 		jdbc.update("""
-			INSERT INTO accommodation_image (id, accommodation_id, image_url, updated_at)
-			VALUES (305, 31, '/last.png', NOW(6)), (300, 31, '/first.png', NOW(6))
+			INSERT INTO accommodation_image (id, accommodation_id, image_url, created_at, updated_at)
+			VALUES (305, 31, '/last.png', NOW(6), NOW(6)), (300, 31, '/first.png', NOW(6), NOW(6))
 			""");
 		Statistics statistics = prepareMeasurement();
 
 		var response = AccommodationResponseDto.HostDetail.from(service.getHostAccommodationDetail(31L, 202L));
 
 		assertThat(response.policy().maxOccupancy()).isEqualTo(4);
-		assertThat(response.policy().infantOccupancy()).isNull();
+		assertThat(response.policy().infantOccupancy()).isZero();
 		assertThat(response.policy().petOccupancy()).isZero();
-		assertThat(response.basePrice()).isZero();
+		assertThat(response.basePrice()).isOne();
 		assertThat(response.checkInTime()).isEqualTo(java.time.LocalTime.MIDNIGHT);
 		assertThat(response.timeZoneId()).isEqualTo("America/New_York");
 		assertThat(response.address().state()).isNull();
 		assertThat(response.address().detail()).isEmpty();
-		assertThat(response.amenities()).containsExactly(new AmenityResponseDto.AmenityInfo("WIFI", 0));
+		assertThat(response.amenities()).containsExactly(new AmenityResponseDto.AmenityInfo("WIFI", 1));
 		assertThat(response.images()).extracting(ImageResponseDto.ImageInfo::id).containsExactly(300L, 301L, 305L);
 		assertReadQueries(statistics);
 	}
@@ -244,7 +249,7 @@ class HostAccommodationDetailReadIntegrationTest {
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		assertThat(sqlCapture.statements.stream()
 			.map(sql -> sql.substring("select ".length(), sql.indexOf(" from ")).split(",").length))
-			.containsExactly(19, 2, 2);
+			.containsExactly(20, 2, 2);
 		assertThat(sqlCapture.statements.getFirst())
 			.doesNotContain(".latitude", ".longitude", ".created_at", ".updated_at", ".thumbnail_url", " for update");
 	}

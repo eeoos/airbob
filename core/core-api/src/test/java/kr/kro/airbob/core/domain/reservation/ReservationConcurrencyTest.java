@@ -155,16 +155,19 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 
 		Member host = memberRepository.save(Member.builder().email("host@test.com").nickname("Host").build());
 
-		accommodation = accommodationRepository.save(Accommodation.builder()
+		accommodation = accommodationRepository.save(Accommodation.builder().currency("KRW")
 			.name("Test Accommodation")
 			.basePrice(100000L)
-			.address(Address.builder().country("KR").build())
-			.occupancyPolicy(OccupancyPolicy.builder().maxOccupancy(2).build())
+			.address(Address.builder().city("서울").street("양화로").postalCode("04000").latitude(37.5665).longitude(126.978)
+				.country("KR").build())
+			.occupancyPolicy(OccupancyPolicy.builder().infantOccupancy(0).petOccupancy(0).maxOccupancy(2).build())
 			.member(host)
 			.checkInTime(LocalTime.of(15, 0))
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId(TIME_ZONE_ID)
 			.status(AccommodationStatus.PUBLISHED)
+			.description("설명")
+			.type("HOUSE")
 			.build());
 		seedInventory(accommodation);
 
@@ -671,16 +674,19 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 	void differentAccommodations_bothSucceed() throws InterruptedException {
 		// given
 		Member host2 = memberRepository.save(Member.builder().email("host2@test.com").nickname("Host2").build());
-		Accommodation accommodation2 = accommodationRepository.save(Accommodation.builder()
+		Accommodation accommodation2 = accommodationRepository.save(Accommodation.builder().currency("KRW")
 			.name("Test Accommodation 2")
 			.basePrice(200000L)
-			.address(Address.builder().country("KR").build())
-			.occupancyPolicy(OccupancyPolicy.builder().maxOccupancy(2).build())
+			.address(Address.builder().city("서울").street("양화로").postalCode("04000").latitude(37.5665).longitude(126.978)
+				.country("KR").build())
+			.occupancyPolicy(OccupancyPolicy.builder().infantOccupancy(0).petOccupancy(0).maxOccupancy(2).build())
 			.member(host2)
 			.checkInTime(LocalTime.of(15, 0))
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId(TIME_ZONE_ID)
 			.status(AccommodationStatus.PUBLISHED)
+			.description("설명")
+			.type("HOUSE")
 			.build());
 		seedInventory(accommodation2);
 

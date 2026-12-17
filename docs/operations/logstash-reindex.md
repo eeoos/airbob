@@ -14,7 +14,9 @@
 - Logstash는 분리 실행한 단일 컨테이너 ID로만 추적한다. 제한 시간을 넘기면 그 컨테이너만
   중지·제거하고 alias를 변경하지 않는다.
 - alias 전환 요청 전까지 실패하면 기존 alias와 인덱스를 유지한다. 실패한 새 인덱스도 조사 전에는 삭제하지 않는다.
-- 전환 후 consumer를 재개하면 쌓인 이벤트가 MySQL 최신 상태로 새 인덱스를 보정한다.
+- 전환 후 consumer를 재개하면 쌓인 이벤트가 MySQL 최신 상태로 새 인덱스를 보정한다. Logstash가 쓴
+  문서는 버전 1이고, consumer는 숙소의 검색 번호(1 이상)를 외부 버전으로 쓰므로 덮어쓸 수 있다
+  ([`accommodation-indexing-operations.md`](accommodation-indexing-operations.md)의 검색 번호).
 
 검색은 중단되지 않지만 consumer를 멈춘 동안에는 기존 검색 결과가 일시적으로 오래될 수 있다.
 
@@ -78,6 +80,10 @@ CONFIRM_INDEXING_CONSUMER_PAUSED=true \
    돌아오는지 확인한다.
 
 ## OCI Reindex
+
+지금의 OCI 배포 디렉터리에는 스크립트가 읽는 매핑 파일이 없고 Elasticsearch 포트가 호스트에 열려 있지
+않아, 아래 명령은 그대로 실행되지 않는다. 이 경로는 운영 데이터 재적재 작업에서 마련한다
+([검색 번호](accommodation-indexing-operations.md#검색-번호)).
 
 동일한 순서로 consumer를 중지한 후 OCI Compose 파일을 지정한다.
 
@@ -182,6 +188,8 @@ consumer를 중지하고 아래 rollback 절차를 적용한다.
 
 새 인덱스에서 문제가 발견되면 먼저 모든 숙소 색인 consumer를 다시 중지한다. 아래의
 `CURRENT_INDEX`와 `PREVIOUS_INDEX`를 실제 인덱스명으로 바꾸어 한 요청으로 되돌린다.
+V43 이전 바이너리가 채운 인덱스로 되돌리면 그 문서의 내부 버전이 검색 번호보다 커서 이벤트
+색인이 건너뛸 수 있으므로, 원인을 고친 뒤 새 버전 이름으로 다시 재색인한다.
 
 ```bash
 curl -X POST 'http://localhost:9200/_aliases' \

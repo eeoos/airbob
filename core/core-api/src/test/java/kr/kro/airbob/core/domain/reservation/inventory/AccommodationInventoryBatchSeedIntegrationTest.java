@@ -75,13 +75,25 @@ class AccommodationInventoryBatchSeedIntegrationTest {
 			INSERT INTO member (id, email, nickname, role, status, updated_at)
 			VALUES (1, 'inventory-batch@test.invalid', 'inventory-batch', 'MEMBER', 'ACTIVE', NOW(6))
 			""");
+		// 숙소마다 숙소와 같은 id의 주소·인원 정책 연결
+		List<Object[]> idArgs = IDS.stream().map(id -> new Object[] {id}).toList();
+		jdbc.batchUpdate("""
+			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
+			VALUES (?, '대한민국', '서울', '양화로', '04000', 37.5, 127.0, NOW(6))
+			""", idArgs);
+		jdbc.batchUpdate("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (?, 2, 0, 0, NOW(6))
+			""", idArgs);
 		jdbc.batchUpdate("""
 			INSERT INTO accommodation (
 			  id, member_id, base_price, currency, check_in_time, check_out_time,
-			  accommodation_uid, time_zone_id, updated_at, status
+			  accommodation_uid, time_zone_id, updated_at, status, created_at, name, description, type,
+			  address_id, occupancy_policy_id
 			) VALUES (?, 1, 100000, 'KRW', '15:00:00', '11:00:00',
-			          UUID_TO_BIN(UUID()), 'Asia/Seoul', NOW(6), 'PUBLISHED')
-			""", IDS.stream().map(id -> new Object[] {id}).toList());
+			          UUID_TO_BIN(UUID()), 'Asia/Seoul', NOW(6), 'PUBLISHED', NOW(6), '숙소', '설명', 'HOUSE',
+			          ?, ?)
+			""", IDS.stream().map(id -> new Object[] {id, id, id}).toList());
 	}
 
 	@AfterAll

@@ -785,7 +785,8 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 			assertThat(cacheEvents(id)).isZero();
 			assertThat(inventoryDays(id)).isPositive();
 
-			jdbc.update("UPDATE accommodation SET name = NULL WHERE id = ?", id);
+			// 게시 제약은 NULL만 막으므로 빈 이름으로 요건 재검사 확인
+			jdbc.update("UPDATE accommodation SET name = ' ' WHERE id = ?", id);
 			assertRejected(() -> service.publishAccommodation(id, host), ErrorType.PUBLISHING_VALIDATION_FAILED);
 		}
 	}

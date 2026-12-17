@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import org.springframework.core.io.ClassPathResource;
 
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
 import tools.jackson.databind.ObjectMapper;
@@ -42,7 +43,7 @@ class PolicyResponseDtoJsonTest {
 	private PolicyResponseDto.PolicyInfo hostPolicy(OccupancyPolicy policy) {
 		return AccommodationResponseDto.HostDetail.from(
 			new HostAccommodationDetailProjection(
-				31L, null, null, null, null, null, null, null, null,
+				31L, null, null, null, null, null, null, null, null, AccommodationStatus.DRAFT,
 				null, null, null, null, null, null, null,
 				policy == null ? null : policy.getMaxOccupancy(),
 				policy == null ? null : policy.getInfantOccupancy(),

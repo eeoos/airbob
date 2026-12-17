@@ -90,18 +90,23 @@ class GuestReservationListReadQueryIntegrationTest {
 			       (21, '다른 게스트', 'MEMBER', 'ACTIVE', null, NOW(6))
 			""");
 		jdbc.update("""
-			INSERT INTO address (id, country, city, street, updated_at)
-			VALUES (35, '대한민국', '서울', 'Test Street', NOW(6))
+			INSERT INTO address (id, country, city, street, updated_at, postal_code, latitude, longitude)
+			VALUES (35, '대한민국', '서울', 'Test Street', NOW(6), '04000', 37.5665, 126.978)
+			""");
+		jdbc.update("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (35, 2, 0, 0, NOW(6))
 			""");
 		jdbc.update("""
 			INSERT INTO accommodation (id, member_id, name, accommodation_uid, status, address_id,
-				thumbnail_url, check_in_time, check_out_time, time_zone_id, updated_at)
-			VALUES (30, 10, '목록 숙소', UUID_TO_BIN(UUID()), 'PUBLISHED', 35, '/stay.jpg',
-				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6)),
-			       (31, 10, '이전 숙소', UUID_TO_BIN(UUID()), 'UNPUBLISHED', null, null,
-				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6)),
-			       (32, 11, '타인 숙소', UUID_TO_BIN(UUID()), 'DRAFT', null, null,
-				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6))
+				occupancy_policy_id, thumbnail_url, check_in_time, check_out_time, time_zone_id, updated_at,
+				currency, created_at, description, type, base_price)
+			VALUES (30, 10, '목록 숙소', UUID_TO_BIN(UUID()), 'PUBLISHED', 35, 35, '/stay.jpg',
+				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000),
+			       (31, 10, '이전 숙소', UUID_TO_BIN(UUID()), 'UNPUBLISHED', null, null, null,
+				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000),
+			       (32, 11, '타인 숙소', UUID_TO_BIN(UUID()), 'DRAFT', null, null, null,
+				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000)
 			""");
 		service = new ReservationQueryService(new ReservationReader(reservationRepository),
 			new ReviewReader(mock(ReviewRepository.class)), cursorPageInfoCreator, Clock.fixed(NOW, ZoneOffset.UTC));

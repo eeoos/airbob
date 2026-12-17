@@ -78,13 +78,27 @@ class WishlistListReadIntegrationTest {
 			INSERT INTO member (id, nickname, status, updated_at)
 			VALUES (7, 'owner', 'ACTIVE', NOW(6)), (8, 'other', 'ACTIVE', NOW(6)), (9, 'empty', 'ACTIVE', NOW(6))
 			""");
+		// 게시 숙소 31·33은 각자의 주소·인원 정책 필수, 비공개 숙소 32는 둘 다 없음
+		jdbc.update("""
+			INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
+			VALUES (31, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978),
+				(33, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)
+			""");
+		jdbc.update("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (31, 2, 0, 0, NOW(6)), (33, 2, 0, 0, NOW(6))
+			""");
 		jdbc.update(
 			"""
-				INSERT INTO accommodation (id, name, member_id, thumbnail_url, status, accommodation_uid,
-					check_in_time, check_out_time, time_zone_id, updated_at)
-				VALUES (31, '공개 숙소', 7, '/stay.jpg', 'PUBLISHED', UUID_TO_BIN(UUID()), '15:00:00', '11:00:00', 'Asia/Seoul', NOW(6)),
-					(32, '비공개 숙소', 7, '/private.jpg', 'UNPUBLISHED', UUID_TO_BIN(UUID()), '15:00:00', '11:00:00', 'Asia/Seoul', NOW(6)),
-					(33, '사진 없는 숙소', 7, NULL, 'PUBLISHED', UUID_TO_BIN(UUID()), '15:00:00', '11:00:00', 'Asia/Seoul', NOW(6))
+				INSERT INTO accommodation (id, name, member_id, address_id, occupancy_policy_id, thumbnail_url, status,
+					accommodation_uid, check_in_time, check_out_time, time_zone_id, updated_at, currency, created_at,
+					description, type, base_price)
+				VALUES (31, '공개 숙소', 7, 31, 31, '/stay.jpg', 'PUBLISHED', UUID_TO_BIN(UUID()),
+					'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000),
+					(32, '비공개 숙소', 7, NULL, NULL, '/private.jpg', 'UNPUBLISHED', UUID_TO_BIN(UUID()),
+					'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000),
+					(33, '사진 없는 숙소', 7, 33, 33, NULL, 'PUBLISHED', UUID_TO_BIN(UUID()),
+					'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000)
 				""");
 		jdbc.update("""
 			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)

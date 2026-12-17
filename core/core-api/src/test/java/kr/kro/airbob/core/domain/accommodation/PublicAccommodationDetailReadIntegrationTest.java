@@ -72,31 +72,33 @@ class PublicAccommodationDetailReadIntegrationTest {
 			INSERT INTO address (id, country, state, city, district, street, detail, postal_code,
 				latitude, longitude, updated_at)
 			VALUES (40, '대한민국', '서울특별시', '서울', '마포구', '응답에 없는 도로', '응답에 없는 상세',
-				'04000', 37.55, 126.92, NOW(6))
+				'04000', 37.55, 126.92, NOW(6)),
+			       (41, '대한민국', '서울특별시', '서울', '종로구', '다른 도로', NULL, '03000', 37.57, 126.98, NOW(6))
 			""");
 		jdbc.update("""
 			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
-			VALUES (50, 4, 1, 0, NOW(6))
+			VALUES (50, 4, 1, 0, NOW(6)), (51, 2, 0, 0, NOW(6))
 			""");
 		jdbc.update(
 			"""
 				INSERT INTO accommodation (id, member_id, accommodation_uid, name, description, type, base_price,
-					currency, address_id, occupancy_policy_id, status, check_in_time, check_out_time, time_zone_id, updated_at)
+					currency, address_id, occupancy_policy_id, status, check_in_time, check_out_time, time_zone_id, updated_at, created_at)
 				VALUES (30, 20, UUID_TO_BIN(UUID()), '공개 상세 계약 숙소', '창가에서 쉬어가는 숙소입니다.', 'APARTMENT',
-					150000, 'KRW', 40, 50, 'PUBLISHED', '15:30:00', '11:00:00', 'Asia/Seoul', NOW(6)),
+					150000, 'KRW', 40, 50, 'PUBLISHED', '15:30:00', '11:00:00', 'Asia/Seoul', NOW(6), NOW(6)),
 				       (31, 20, UUID_TO_BIN(UUID()), '다른 숙소', '다른 내용', 'HOUSE', 90000,
-					'KRW', null, null, 'PUBLISHED', '16:00:00', '12:00:00', 'Asia/Seoul', NOW(6))
+					'KRW', 41, 51, 'PUBLISHED', '16:00:00', '12:00:00', 'Asia/Seoul', NOW(6), NOW(6))
 				""");
 		jdbc.update("""
 			INSERT INTO accommodation_review_summary
 				(accommodation_id, total_review_count, rating_sum, average_rating, updated_at)
 			VALUES (30, 4, 18, 4.50, NOW(6)), (31, 7, 35, 5.00, NOW(6))
 			""");
-		jdbc.update("""
-			INSERT INTO accommodation_image (id, accommodation_id, image_url, updated_at)
-			VALUES (62, 30, '/contract/public-second.jpg', NOW(6)),
-			       (60, 30, '/contract/public-first.jpg', NOW(6)), (63, 31, '/contract/other.jpg', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO accommodation_image (id, accommodation_id, image_url, updated_at, created_at)
+				VALUES (62, 30, '/contract/public-second.jpg', NOW(6), NOW(6)),
+				       (60, 30, '/contract/public-first.jpg', NOW(6), NOW(6)), (63, 31, '/contract/other.jpg', NOW(6), NOW(6))
+				""");
 		jdbc.update("""
 			INSERT INTO accommodation_amenity (id, accommodation_id, amenity_code, count, updated_at)
 			VALUES (70, 30, 'WIFI', 1, NOW(6)), (71, 30, 'TV', 2, NOW(6)), (72, 31, 'OTHER', 9, NOW(6))
@@ -119,8 +121,7 @@ class PublicAccommodationDetailReadIntegrationTest {
 	}
 
 	@Test
-	void keepsEmptyCollectionsNullOptionalDataAndZeroReviewSummary() {
-		jdbc.update("UPDATE accommodation SET address_id = null, occupancy_policy_id = null WHERE id = 30");
+	void keepsEmptyCollectionsAndZeroReviewSummary() {
 		jdbc.update("DELETE FROM accommodation_review_summary WHERE accommodation_id = 30");
 		jdbc.update("DELETE FROM accommodation_image WHERE accommodation_id = 30");
 		jdbc.update("DELETE FROM accommodation_amenity WHERE accommodation_id = 30");
@@ -128,10 +129,6 @@ class PublicAccommodationDetailReadIntegrationTest {
 
 		var snapshot = reader.read(30L);
 
-		assertThat(snapshot.addressSummary().country()).isNull();
-		assertThat(snapshot.coordinate().latitude()).isNull();
-		assertThat(snapshot.coordinate().longitude()).isNull();
-		assertThat(snapshot.policy().maxOccupancy()).isNull();
 		assertThat(snapshot.images()).isEmpty();
 		assertThat(snapshot.amenities()).isEmpty();
 		assertThat(snapshot.reviewSummary().totalCount()).isZero();
@@ -142,20 +139,20 @@ class PublicAccommodationDetailReadIntegrationTest {
 	@Test
 	void preservesZerosAndReflectsCurrentValuesOnUncachedRead() {
 		reader.read(30L);
-		jdbc.update("UPDATE accommodation SET name = '변경된 숙소', base_price = 0, time_zone_id = 'UTC' WHERE id = 30");
+		jdbc.update("UPDATE accommodation SET name = '변경된 숙소', base_price = 1, time_zone_id = 'UTC' WHERE id = 30");
 		jdbc.update("UPDATE address SET latitude = 0, longitude = 0 WHERE id = 40");
 		jdbc.update("UPDATE occupancy_policy SET max_occupancy = 2, infant_occupancy = 0 WHERE id = 50");
 		jdbc.update("UPDATE member SET nickname = '변경된 호스트', thumbnail_image_url = null WHERE id = 20");
 		jdbc.update(
 			"UPDATE accommodation_review_summary SET total_review_count = 0, rating_sum = 0, average_rating = 0 WHERE accommodation_id = 30");
-		jdbc.update("UPDATE accommodation_amenity SET count = 0 WHERE id = 71");
+		jdbc.update("UPDATE accommodation_amenity SET count = 3 WHERE id = 71");
 		jdbc.update("UPDATE accommodation_image SET image_url = '/contract/changed.jpg' WHERE id = 60");
 		Statistics statistics = prepareMeasurement();
 
 		var snapshot = reader.read(30L);
 
 		assertThat(snapshot.name()).isEqualTo("변경된 숙소");
-		assertThat(snapshot.basePrice()).isZero();
+		assertThat(snapshot.basePrice()).isEqualTo(1L);
 		assertThat(snapshot.timeZoneId()).isEqualTo("UTC");
 		assertThat(snapshot.coordinate().latitude()).isZero();
 		assertThat(snapshot.coordinate().longitude()).isZero();
@@ -164,7 +161,7 @@ class PublicAccommodationDetailReadIntegrationTest {
 		assertThat(snapshot.policy().maxOccupancy()).isEqualTo(2);
 		assertThat(snapshot.policy().infantOccupancy()).isZero();
 		assertThat(snapshot.reviewSummary().totalCount()).isZero();
-		assertThat(snapshot.amenities()).contains(new AccommodationDetailSnapshot.Amenity("TV", 0));
+		assertThat(snapshot.amenities()).contains(new AccommodationDetailSnapshot.Amenity("TV", 3));
 		assertThat(snapshot.images().getFirst().imageUrl()).isEqualTo("/contract/changed.jpg");
 		assertReadQueries(statistics);
 	}

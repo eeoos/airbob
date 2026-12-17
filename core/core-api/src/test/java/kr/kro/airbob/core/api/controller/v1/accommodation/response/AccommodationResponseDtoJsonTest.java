@@ -19,6 +19,7 @@ import org.springframework.core.io.ClassPathResource;
 import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
 import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationDetailSnapshot;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.HostAccommodationDetailProjection;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -36,7 +37,7 @@ class AccommodationResponseDtoJsonTest {
 	void serializesHostEditorContractWithoutPublicDetailFields() throws Exception {
 		HostAccommodationDetailProjection accommodation = new HostAccommodationDetailProjection(
 			31L, "합정 테스트 숙소", "조용한 숙소", "APARTMENT", 125_000L, "KRW",
-			LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul",
+			LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul", AccommodationStatus.DRAFT,
 			"대한민국", "서울특별시", "서울", "마포구", "월드컵북로", "101호", "04000", 4, 1, 0);
 		AccommodationResponseDto.HostDetail response = AccommodationResponseDto.HostDetail.from(accommodation,
 			List.of(new AmenityResponseDto.AmenityInfo("WIFI", 1)),

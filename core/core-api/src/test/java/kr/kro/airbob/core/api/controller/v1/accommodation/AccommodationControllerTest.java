@@ -99,32 +99,27 @@ class AccommodationControllerTest extends ControllerDocsTest {
 						fieldWithPath("description").description("숙소 설명"),
 						fieldWithPath("type").description("숙소 유형. ACCOMMODATION_TYPE 공통 코드"),
 						fieldWithPath("base_price").description("1박 기본 요금(원)"),
-						fieldWithPath("currency").optional().type(JsonFieldType.STRING)
-							.description("저장된 통화. 미설정이면 null이며 예약 계산에서는 KRW 사용"),
+						fieldWithPath("currency").description("통화. KRW"),
 						fieldWithPath("check_in_time").description("숙소 현지 체크인 시간(HH:mm:ss)"),
 						fieldWithPath("check_out_time").description("숙소 현지 체크아웃 시간(HH:mm:ss)"),
 						fieldWithPath("time_zone_id").description("주소에서 계산한 IANA 시간대. 체크인·체크아웃 시간의 기준"),
 						fieldWithPath("is_in_wishlist")
 							.description("로그인 회원의 위시리스트 중 하나라도 이 숙소를 저장했는지 여부. 비로그인이면 false"),
-						fieldWithPath("address_summary.country").optional().type(JsonFieldType.STRING)
-							.description("국가"),
+						fieldWithPath("address_summary.country").description("국가"),
 						fieldWithPath("address_summary.state").optional().type(JsonFieldType.STRING)
 							.description("시·도 또는 주"),
-						fieldWithPath("address_summary.city").optional().type(JsonFieldType.STRING).description("도시"),
+						fieldWithPath("address_summary.city").description("도시"),
 						fieldWithPath("address_summary.district").optional().type(JsonFieldType.STRING)
 							.description("구·군"),
-						fieldWithPath("coordinate.latitude").optional().type(JsonFieldType.NUMBER).description("위도"),
-						fieldWithPath("coordinate.longitude").optional().type(JsonFieldType.NUMBER).description("경도"),
+						fieldWithPath("coordinate.latitude").description("위도"),
+						fieldWithPath("coordinate.longitude").description("경도"),
 						fieldWithPath("host.nickname").optional().type(JsonFieldType.STRING)
 							.description("호스트 닉네임. 과거 데이터는 null"),
 						fieldWithPath("host.thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description("호스트 프로필 이미지. 없으면 null"),
-						fieldWithPath("policy.max_occupancy").optional().type(JsonFieldType.NUMBER)
-							.description("최대 수용 인원"),
-						fieldWithPath("policy.infant_occupancy").optional().type(JsonFieldType.NUMBER)
-							.description("유아 수용 인원. 허용하지 않으면 0"),
-						fieldWithPath("policy.pet_occupancy").optional().type(JsonFieldType.NUMBER)
-							.description("반려동물 수용 수. 허용하지 않으면 0"),
+						fieldWithPath("policy.max_occupancy").description("최대 수용 인원"),
+						fieldWithPath("policy.infant_occupancy").description("유아 수용 인원. 허용하지 않으면 0"),
+						fieldWithPath("policy.pet_occupancy").description("반려동물 수용 수. 허용하지 않으면 0"),
 						fieldWithPath("amenities[].type").description("편의시설 코드. AMENITY_TYPE 공통 코드"),
 						fieldWithPath("amenities[].count").description("편의시설 개수"),
 						fieldWithPath("images[].id").description("이미지 ID. 오름차순, 첫 이미지가 대표 이미지"),
@@ -149,31 +144,23 @@ class AccommodationControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("통화·주소 일부·좌표·호스트 프로필·인원 정책 값이 없으면 null로, 편의시설·이미지가 없으면 빈 배열로 응답한다")
+		@DisplayName("주(州)·구·호스트 프로필 값이 없으면 null로, 편의시설·이미지가 없으면 빈 배열로 응답한다")
 		void writesMissingValuesAsNullAndEmptyArrays() throws Exception {
 			given(accommodationQueryService.getAccommodation(101L, null))
 				.willReturn(new PublicAccommodationDetail(new AccommodationDetailSnapshot(101L, "서울 하우스", "숙소 설명",
-					"APARTMENT", 100000L, null, LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul",
-					new AccommodationDetailSnapshot.AddressSummary(null, null, null, null),
-					new AccommodationDetailSnapshot.Coordinate(null, null),
+					"APARTMENT", 100000L, "KRW", LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul",
+					new AccommodationDetailSnapshot.AddressSummary("대한민국", null, "서울", null),
+					new AccommodationDetailSnapshot.Coordinate(37.5729, 126.9794),
 					new AccommodationDetailSnapshot.Host(7L, null, null),
-					new AccommodationDetailSnapshot.Policy(null, null, null), List.of(), List.of(),
+					new AccommodationDetailSnapshot.Policy(4, 0, 0), List.of(), List.of(),
 					new AccommodationDetailSnapshot.ReviewSummary(0, BigDecimal.ZERO)), false));
 
 			mockMvc.perform(get(ACCOMMODATION, 101))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.currency").value(nullValue()))
-				.andExpect(jsonPath("$.data.address_summary.country").value(nullValue()))
 				.andExpect(jsonPath("$.data.address_summary.state").value(nullValue()))
-				.andExpect(jsonPath("$.data.address_summary.city").value(nullValue()))
 				.andExpect(jsonPath("$.data.address_summary.district").value(nullValue()))
-				.andExpect(jsonPath("$.data.coordinate.latitude").value(nullValue()))
-				.andExpect(jsonPath("$.data.coordinate.longitude").value(nullValue()))
 				.andExpect(jsonPath("$.data.host.nickname").value(nullValue()))
 				.andExpect(jsonPath("$.data.host.thumbnail_image_url").value(nullValue()))
-				.andExpect(jsonPath("$.data.policy.max_occupancy").value(nullValue()))
-				.andExpect(jsonPath("$.data.policy.infant_occupancy").value(nullValue()))
-				.andExpect(jsonPath("$.data.policy.pet_occupancy").value(nullValue()))
 				.andExpect(jsonPath("$.data.amenities").isArray())
 				.andExpect(jsonPath("$.data.amenities").isEmpty())
 				.andExpect(jsonPath("$.data.images").isArray())

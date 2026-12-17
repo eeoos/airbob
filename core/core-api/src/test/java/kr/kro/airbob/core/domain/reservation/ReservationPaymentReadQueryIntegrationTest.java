@@ -98,9 +98,16 @@ class ReservationPaymentReadQueryIntegrationTest {
 			       (20, 'reservation-guest@test.invalid', 'guest', 'MEMBER', 'ACTIVE', NOW(6))
 			""");
 		jdbc.update("""
-			INSERT INTO accommodation (id, member_id, accommodation_uid, status,
-				check_in_time, check_out_time, time_zone_id, updated_at)
-			VALUES (30, 10, UUID_TO_BIN(UUID()), 'DRAFT', '15:00:00', '11:00:00', 'UTC', NOW(6))
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (30, 2, 0, 0, NOW(6))
+			""");
+		// 게시로 바꾸는 테스트가 주소만 더하면 되도록 주소 외 게시 필수 값을 갖춘 초안
+		jdbc.update("""
+			INSERT INTO accommodation (id, member_id, accommodation_uid, status, name, description, type,
+				base_price, occupancy_policy_id, check_in_time, check_out_time, time_zone_id, updated_at,
+				currency, created_at)
+			VALUES (30, 10, UUID_TO_BIN(UUID()), 'DRAFT', '결제 조회 숙소', '설명', 'HOUSE',
+				100000, 30, '15:00:00', '11:00:00', 'UTC', NOW(6), 'KRW', NOW(6))
 			""");
 		jdbc.update("""
 			INSERT INTO reservation (id, reservation_uid, accommodation_id, guest_id,
@@ -304,8 +311,10 @@ class ReservationPaymentReadQueryIntegrationTest {
 	@Test
 	void hostProjectionPreservesFullJsonContractAndReservationTimeZone() throws Exception {
 		jdbc.update("""
-			INSERT INTO address (id, country, state, city, district, street, detail, postal_code, updated_at)
-			VALUES (31, '미국', 'New York', 'New York', 'Manhattan', 'Test Street', 'Unit 1', '10001', NOW(6))
+			INSERT INTO address (id, country, state, city, district, street, detail, postal_code,
+				updated_at, latitude, longitude)
+			VALUES (31, '미국', 'New York', 'New York', 'Manhattan', 'Test Street', 'Unit 1', '10001',
+				NOW(6), 37.5665, 126.978)
 			""");
 		jdbc.update("""
 			UPDATE accommodation SET name = '호스트 계약 숙소', address_id = 31,
@@ -466,7 +475,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 		"CANCELLATION_FAILED,0,true", "CANCELLATION_PENDING,0,false", "CANCELLED,0,false"})
 	void guestReviewPermissionUsesStoredCheckoutAndStatus(ReservationStatus status, long checkoutOffsetMicros,
 		boolean canWriteReview) {
-		jdbc.update("UPDATE accommodation SET status = 'PUBLISHED' WHERE id = 30");
+		publishAccommodation();
 		jdbc.update("UPDATE reservation SET status = ?, check_out_at = ? WHERE id = 40", status.name(),
 			java.sql.Timestamp.from(NOW.plus(checkoutOffsetMicros, ChronoUnit.MICROS)));
 		Statistics statistics = prepareMeasurement();
@@ -480,7 +489,7 @@ class ReservationPaymentReadQueryIntegrationTest {
 	@ParameterizedTest
 	@EnumSource(ReviewStatus.class)
 	void onlyPublishedReviewByThisGuestPreventsAnotherReview(ReviewStatus status) {
-		jdbc.update("UPDATE accommodation SET status = 'PUBLISHED' WHERE id = 30");
+		publishAccommodation();
 		jdbc.update("UPDATE reservation SET status = 'CONFIRMED', check_out_at = ? WHERE id = 40",
 			java.sql.Timestamp.from(NOW));
 		jdbc.update("""
@@ -589,6 +598,14 @@ class ReservationPaymentReadQueryIntegrationTest {
 		assertThat(sql).contains("left join payment ")
 			.doesNotContain("payment_transaction", ".payment_key", ".balance_amount", ".description",
 				".latitude", ".longitude", ".updated_at", ".expires_at", ".total_price", ".discount_amount", ".email");
+	}
+
+	private void publishAccommodation() {
+		jdbc.update("""
+			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
+			VALUES (31, '대한민국', '서울', '양화로', '04000', 37.5, 127.0, NOW(6))
+			""");
+		jdbc.update("UPDATE accommodation SET status = 'PUBLISHED', address_id = 31 WHERE id = 30");
 	}
 
 	private void insertPayment(long amount, long balanceAmount, String status) {

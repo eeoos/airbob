@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.stream.Stream;
 
-/** Fixed independent expectations; never derive the expected UTC values with the generator or ZoneId. */
+/** 독립적으로 고정한 기대값, 기대 UTC 값은 생성기나 ZoneId로 계산하지 않음 */
 public final class GlobalTemporalCases {
 
 	private GlobalTemporalCases() {}
@@ -22,8 +22,9 @@ public final class GlobalTemporalCases {
 				"2026-08-11", "2026-11-11", "2026-11-18", "2026-08-12", "15:00", "2026-08-13", "11:00",
 				"2026-08-12T19:00:00Z", "2026-08-13T15:00:00Z", 1, 20),
 			stay("new-york-overlap-first-offset", "America/New_York", "2026-10-20T12:00:00Z",
-				"2026-10-20", "2027-01-20", "2027-01-27", "2026-11-01", "01:30", "2026-11-02", "11:00",
-				"2026-11-01T05:30:00Z", "2026-11-02T16:00:00Z", 1, 34.5),
+				// 체크아웃은 체크인보다 늦을 수 없어(chk_accommodation_stay_times) 다음 날 01:00(EST, UTC-5)
+				"2026-10-20", "2027-01-20", "2027-01-27", "2026-11-01", "01:30", "2026-11-02", "01:00",
+				"2026-11-01T05:30:00Z", "2026-11-02T06:00:00Z", 1, 24.5),
 			stay("chicago-fall-two-local-nights", "America/Chicago", "2016-11-01T12:00:00Z",
 				"2016-11-01", "2017-02-01", "2017-02-08", "2016-11-04", "15:00", "2016-11-06", "11:00",
 				"2016-11-04T20:00:00Z", "2016-11-06T17:00:00Z", 2, 45),

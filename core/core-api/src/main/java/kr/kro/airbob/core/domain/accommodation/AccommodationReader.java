@@ -70,14 +70,13 @@ public class AccommodationReader {
 	}
 
 	/**
-	 * 게시 숙소의 시간대
+	 * 게시 숙소의 시간대와 체크인 시간
 	 * 게시 숙소가 아니면 ACCOMMODATION_NOT_FOUND
 	 */
-	public String readPublishedTimeZoneId(Long accommodationId) {
+	public AccommodationBookingProjection readPublishedBookingProjection(Long accommodationId) {
 		return accommodationRepository
 			.findBookingProjectionByIdAndStatus(accommodationId, AccommodationStatus.PUBLISHED)
-			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND))
-			.timeZoneId();
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 	}
 
 	/**

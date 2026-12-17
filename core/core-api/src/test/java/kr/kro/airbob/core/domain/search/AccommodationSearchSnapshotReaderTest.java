@@ -3,7 +3,9 @@ package kr.kro.airbob.core.domain.search;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +15,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import kr.kro.airbob.core.domain.search.repository.AccommodationSearchVersionRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -24,6 +27,8 @@ class AccommodationSearchSnapshotReaderTest {
 
 	@Mock
 	private AccommodationDocumentBuilder documentBuilder;
+	@Mock
+	private AccommodationSearchVersionRepository versionRepository;
 	@InjectMocks
 	private AccommodationSearchSnapshotReader reader;
 
@@ -37,7 +42,20 @@ class AccommodationSearchSnapshotReaderTest {
 		given(documentBuilder.buildAccommodationDocument(ACCOMMODATION_UID))
 			.willReturn(published);
 
-		assertThat(reader.findPublished(ACCOMMODATION_UID)).contains(published);
+		assertThat(reader.read(ACCOMMODATION_UID).document()).contains(published);
+	}
+
+	@Test
+	@DisplayName("스냅샷의 검색 번호는 번호 표의 값이고, 번호가 없는 숙소는 0이다")
+	void readsSearchVersionWithTheDocument() {
+		AccommodationSearchVersion version = mock(AccommodationSearchVersion.class);
+		given(version.getVersion()).willReturn(5L);
+		given(versionRepository.findById(ACCOMMODATION_UID)).willReturn(Optional.of(version), Optional.empty());
+		given(documentBuilder.buildAccommodationDocument(ACCOMMODATION_UID))
+			.willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
+
+		assertThat(reader.read(ACCOMMODATION_UID).version()).isEqualTo(5);
+		assertThat(reader.read(ACCOMMODATION_UID).version()).isZero();
 	}
 
 	@Test
@@ -51,8 +69,8 @@ class AccommodationSearchSnapshotReaderTest {
 			.willReturn(unpublished)
 			.willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 
-		assertThat(reader.findPublished(ACCOMMODATION_UID)).isEmpty();
-		assertThat(reader.findPublished(ACCOMMODATION_UID)).isEmpty();
+		assertThat(reader.read(ACCOMMODATION_UID).document()).isEmpty();
+		assertThat(reader.read(ACCOMMODATION_UID).document()).isEmpty();
 	}
 
 	@Test
@@ -61,6 +79,6 @@ class AccommodationSearchSnapshotReaderTest {
 		CoreException failure = new CoreException(ErrorType.INTERNAL_SERVER_ERROR);
 		given(documentBuilder.buildAccommodationDocument(ACCOMMODATION_UID)).willThrow(failure);
 
-		assertThatThrownBy(() -> reader.findPublished(ACCOMMODATION_UID)).isSameAs(failure);
+		assertThatThrownBy(() -> reader.read(ACCOMMODATION_UID).document()).isSameAs(failure);
 	}
 }

@@ -898,8 +898,9 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 			given(accommodationQueryService.getHostAccommodationDetail(101L, MEMBER_ID))
 				.willReturn(new HostAccommodationDetail(
 					new HostAccommodationDetailProjection(101L, "서울 하우스", "대중교통으로 이동하기 편리한 숙소입니다.", "APARTMENT",
-						100000L, "KRW", LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul", "대한민국", "서울특별시", "서울",
-						"종로구", "가상로 123", "101호", "03000", 4, 1, 0),
+						100000L, "KRW", LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul",
+						AccommodationStatus.PUBLISHED,
+						"대한민국", "서울특별시", "서울", "종로구", "가상로 123", "101호", "03000", 4, 1, 0),
 					List.of(new AccommodationDetailSnapshot.Amenity("WIFI", 1)),
 					List.of(new StoredImage(301L, "https://cdn.example.com/accommodation-301.png"))));
 
@@ -908,6 +909,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.id").value(is(101)))
 				.andExpect(jsonPath("$.data.check_out_time").value(is("11:00:00")))
+				.andExpect(jsonPath("$.data.status").value(is("PUBLISHED")))
 				.andExpect(jsonPath("$.data.address.street").value(is("가상로 123")))
 				.andExpect(jsonPath("$.data.address.postal_code").value(is("03000")))
 				.andExpect(jsonPath("$.data.policy.max_occupancy").value(is(4)))
@@ -923,13 +925,14 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("description").optional().type(JsonFieldType.STRING).description("숙소 설명"),
 						fieldWithPath("type").optional().type(JsonFieldType.STRING).description("숙소 유형 코드"),
 						fieldWithPath("base_price").optional().type(JsonFieldType.NUMBER).description("1박 기본 요금(원)"),
-						fieldWithPath("currency").optional().type(JsonFieldType.STRING).description("통화"),
+						fieldWithPath("currency").description("통화. KRW"),
 						fieldWithPath("check_in_time").optional().type(JsonFieldType.STRING)
 							.description("숙소 현지 체크인 시간(HH:mm:ss). 초안 기본값 15:00:00"),
 						fieldWithPath("check_out_time").optional().type(JsonFieldType.STRING)
 							.description("숙소 현지 체크아웃 시간(HH:mm:ss). 초안 기본값 11:00:00"),
 						fieldWithPath("time_zone_id").optional().type(JsonFieldType.STRING)
 							.description("주소에서 계산한 IANA 시간대. 주소가 없으면 null"),
+						fieldWithPath("status").description("숙소 상태. DRAFT·PUBLISHED·UNPUBLISHED"),
 						fieldWithPath("address.country").optional().type(JsonFieldType.STRING).description("국가"),
 						fieldWithPath("address.state").optional().type(JsonFieldType.STRING).description("시·도 또는 주"),
 						fieldWithPath("address.city").optional().type(JsonFieldType.STRING).description("도시"),
@@ -955,9 +958,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		void writesDraftValuesAsNull() throws Exception {
 			given(accommodationQueryService.getHostAccommodationDetail(101L, MEMBER_ID))
 				.willReturn(new HostAccommodationDetail(
-					new HostAccommodationDetailProjection(101L, null, null, null, null, null, null, null, null, null,
-						null,
-						null, null, null, null, null, null, null, null),
+					new HostAccommodationDetailProjection(101L, null, null, null, null, "KRW", null, null, null,
+						AccommodationStatus.DRAFT, null, null, null, null, null, null, null, null, null, null),
 					List.of(), List.of()));
 
 			mockMvc.perform(get(HOST_ACCOMMODATION, 101).cookie(SESSION))
@@ -966,10 +968,11 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.description").value(nullValue()))
 				.andExpect(jsonPath("$.data.type").value(nullValue()))
 				.andExpect(jsonPath("$.data.base_price").value(nullValue()))
-				.andExpect(jsonPath("$.data.currency").value(nullValue()))
+				.andExpect(jsonPath("$.data.currency").value(is("KRW")))
 				.andExpect(jsonPath("$.data.check_in_time").value(nullValue()))
 				.andExpect(jsonPath("$.data.check_out_time").value(nullValue()))
 				.andExpect(jsonPath("$.data.time_zone_id").value(nullValue()))
+				.andExpect(jsonPath("$.data.status").value(is("DRAFT")))
 				.andExpect(jsonPath("$.data.address.country").value(nullValue()))
 				.andExpect(jsonPath("$.data.address.state").value(nullValue()))
 				.andExpect(jsonPath("$.data.address.city").value(nullValue()))

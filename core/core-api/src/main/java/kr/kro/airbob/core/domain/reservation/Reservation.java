@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.hibernate.annotations.JdbcTypeCode;
@@ -190,13 +191,23 @@ public class Reservation extends BaseEntity {
 		return resolveStayInstant(checkOutDate, accommodation.getCheckOutTime(), timeZone);
 	}
 
-	private static Instant resolveStayInstant(LocalDate date, java.time.LocalTime time, ZoneId timeZone) {
+	/**
+	 * 숙소 현지 날짜·시각의 시점
+	 * 시간대 전환으로 없는 현지 시각이면 빈 값, 두 번 있는 현지 시각이면 앞선 오프셋의 시점
+	 * 견적·체크아웃과 예약 달력이 같은 규칙을 쓰도록 공용
+	 */
+	public static Optional<Instant> findStayInstant(LocalDate date, java.time.LocalTime time, ZoneId timeZone) {
 		LocalDateTime localDateTime = date.atTime(time);
 		List<ZoneOffset> validOffsets = timeZone.getRules().getValidOffsets(localDateTime);
 		if (validOffsets.isEmpty()) {
-			throw new CoreException(ErrorType.RESERVATION_LOCAL_TIME_INVALID);
+			return Optional.empty();
 		}
-		return localDateTime.toInstant(validOffsets.getFirst());
+		return Optional.of(localDateTime.toInstant(validOffsets.getFirst()));
+	}
+
+	private static Instant resolveStayInstant(LocalDate date, java.time.LocalTime time, ZoneId timeZone) {
+		return findStayInstant(date, time, timeZone)
+			.orElseThrow(() -> new CoreException(ErrorType.RESERVATION_LOCAL_TIME_INVALID));
 	}
 
 	// 쿠폰 할인 적용 — 할인액을 기록하고 결제 금액을 차감

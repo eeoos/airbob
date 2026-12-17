@@ -11,11 +11,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.SliceImpl;
-import org.springframework.data.support.PageableExecutionUtils;
 
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.impl.JPAQuery;
@@ -43,7 +41,6 @@ public class AccommodationRepositoryImpl implements AccommodationRepositoryCusto
 		Accommodation result = jpaQueryFactory.selectFrom(accommodation)
 			.leftJoin(accommodation.address, address).fetchJoin()
 			.leftJoin(accommodation.occupancyPolicy, occupancyPolicy).fetchJoin()
-			.leftJoin(accommodation.member, member).fetchJoin()
 			.where(accommodation.accommodationUid.eq(accommodationUid))
 			.fetchOne();
 
@@ -116,7 +113,7 @@ public class AccommodationRepositoryImpl implements AccommodationRepositoryCusto
 			.select(new QHostAccommodationDetailProjection(
 				accommodation.id, accommodation.name, accommodation.description, accommodation.type,
 				accommodation.basePrice, accommodation.currency, accommodation.checkInTime,
-				accommodation.checkOutTime, accommodation.timeZoneId,
+				accommodation.checkOutTime, accommodation.timeZoneId, accommodation.status,
 				address.country, address.state, address.city, address.district, address.street,
 				address.detail, address.postalCode,
 				occupancyPolicy.maxOccupancy, occupancyPolicy.infantOccupancy, occupancyPolicy.petOccupancy))
@@ -149,31 +146,6 @@ public class AccommodationRepositoryImpl implements AccommodationRepositoryCusto
 			accommodation.id.in(accommodationIds),
 			accommodation.status.eq(status))
 			.fetch();
-	}
-
-	@Override
-	public Page<Accommodation> findForIndexing(Pageable pageable) {
-
-		// 1. Content Query: N+1 방지를 위해 Member, Policy를 fetchJoin
-		List<Accommodation> content = jpaQueryFactory
-			.selectFrom(accommodation)
-			.leftJoin(accommodation.member, member).fetchJoin()
-			.leftJoin(accommodation.occupancyPolicy, occupancyPolicy).fetchJoin()
-			.offset(pageable.getOffset())
-			.limit(pageable.getPageSize())
-			// ★ 경고: 이 쿼리는 Pageable의 'sort'를 동적으로 처리하지 않습니다.
-			// (이전 @Query는 자동으로 처리해줬지만, QueryDSL은 수동 구현이 필요합니다)
-			// (정렬이 꼭 필요하다면 기존 search() 메서드의 applySorting 로직을 참고해야 합니다)
-			.fetch();
-
-		// 2. Count Query: 전체 개수 조회 (Join 불필요)
-		JPAQuery<Long> countQuery = jpaQueryFactory
-			.select(accommodation.count())
-			.from(accommodation);
-
-		// 3. Spring Data 유틸리티로 Page 객체 생성
-		// (countQuery::fetchOne은 content가 비어있을 때 등 필요할 때만 호출됨)
-		return PageableExecutionUtils.getPage(content, pageable, countQuery::fetchOne);
 	}
 
 	private BooleanExpression buildAccommodationStatusFilter(AccommodationStatus status) {

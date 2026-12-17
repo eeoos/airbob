@@ -93,18 +93,16 @@ class HostAccommodationListQueryIntegrationTest {
 			INSERT INTO member (id, nickname, status, updated_at)
 			VALUES (7, 'host', 'ACTIVE', NOW(6)), (8, 'other', 'ACTIVE', NOW(6))
 			""");
-		jdbc.update("""
-			INSERT INTO address (id, country, state, city, district, street, detail, postal_code, updated_at)
-			VALUES (21, '대한민국', '서울특별시', '서울', '마포구', '양화로', '101호', '04000', NOW(6))
-			""");
 	}
 
 	@ParameterizedTest
 	@EnumSource(value = AccommodationStatus.class, names = {"PUBLISHED", "DRAFT", "UNPUBLISHED"})
 	@DisplayName("각 상태에서 열 개 컬럼만 읽고 호스트·정렬·커서·마지막 페이지를 보존한다")
 	void paginatesWithOnlyResponseAndCursorColumns(AccommodationStatus status) {
+		// 게시 숙소는 게시 제약(chk_accommodation_published)으로 빈 값 불가
+		boolean incompleteAllowed = status != AccommodationStatus.PUBLISHED;
 		for (long id = 31; id <= 34; id++) {
-			insertAccommodation(id, 7, status, id == 34);
+			insertAccommodation(id, 7, status, incompleteAllowed && id == 34);
 		}
 		jdbc.update("UPDATE accommodation SET created_at = ? WHERE id = 31", CREATED_AT.minusDays(1));
 		insertAccommodation(35, 8, status, false);
@@ -116,9 +114,13 @@ class HostAccommodationListQueryIntegrationTest {
 		assertThat(first.accommodations()).extracting(HostAccommodationInfo::id).containsExactly(34L, 33L);
 		assertThat(first.pageInfo().hasNext()).isTrue();
 		assertThat(first.pageInfo().currentSize()).isEqualTo(2);
-		assertThat(first.accommodations().getFirst().addressSummary())
-			.isEqualTo(new AddressSummaryInfo(null, null, null, null));
-		assertThat(first.accommodations().getFirst().name()).isNull();
+		if (incompleteAllowed) {
+			assertThat(first.accommodations().getFirst().addressSummary())
+				.isEqualTo(new AddressSummaryInfo(null, null, null, null));
+			assertThat(first.accommodations().getFirst().name()).isNull();
+		} else {
+			assertThat(first.accommodations().getFirst().name()).isEqualTo("서울 하우스 34");
+		}
 		assertThat(first.accommodations().getLast().name()).isEqualTo("서울 하우스 33");
 		assertThat(first.accommodations().getLast().thumbnailUrl()).isEqualTo("/stay.jpg");
 		assertThat(first.accommodations().getLast().type()).isEqualTo("APARTMENT");
@@ -194,13 +196,32 @@ class HostAccommodationListQueryIntegrationTest {
 	}
 
 	private void insertAccommodation(long id, long hostId, AccommodationStatus status, boolean incomplete) {
-		jdbc.update("""
-			INSERT INTO accommodation
-				(id, name, member_id, address_id, thumbnail_url, type, status, accommodation_uid,
-				check_in_time, check_out_time, time_zone_id, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, UUID_TO_BIN(UUID()),
-				'15:00:00', '11:00:00', 'Asia/Seoul', ?, NOW(6))
-			""", id, incomplete ? null : "서울 하우스 " + id, hostId, incomplete ? null : 21L,
+		// 주소·인원 정책은 숙소마다 한 행(uk_accommodation_address·uk_accommodation_occupancy_policy)
+		Long addressId = null;
+		Long policyId = null;
+		if (!incomplete) {
+			addressId = id + 1000;
+			policyId = id + 1000;
+			jdbc.update("""
+				INSERT INTO address (id, country, state, city, district, street, detail, postal_code, updated_at,
+					latitude, longitude)
+				VALUES (?, '대한민국', '서울특별시', '서울', '마포구', '양화로', '101호', '04000', NOW(6), 37.5665, 126.978)
+				""", addressId);
+			jdbc.update("""
+				INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+				VALUES (?, 4, 0, 0, NOW(6))
+				""", policyId);
+		}
+		jdbc.update(
+			"""
+				INSERT INTO accommodation
+					(id, name, description, base_price, member_id, address_id, occupancy_policy_id, thumbnail_url, type,
+					status, accommodation_uid, check_in_time, check_out_time, time_zone_id, created_at, updated_at, currency)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UUID_TO_BIN(UUID()),
+					'15:00:00', '11:00:00', 'Asia/Seoul', ?, NOW(6), 'KRW')
+				""",
+			id, incomplete ? null : "서울 하우스 " + id, incomplete ? null : "설명",
+			incomplete ? null : 100_000L, hostId, addressId, policyId,
 			incomplete ? null : "/stay.jpg", incomplete ? null : "APARTMENT", status.name(), CREATED_AT);
 	}
 
