@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -43,6 +44,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -329,16 +332,40 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 				+ "WHERE accommodation_id = ? AND stay_date = '2030-01-09'", Integer.class, id)).isOne();
 		}
 
-		@Test
-		@DisplayName("게시 숙소의 값을 바꾸면 이력 한 건과 검색 갱신·상세 캐시 비우기를 같은 트랜잭션에 남긴다")
-		void recordsChangeOfPublishedAccommodation() {
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("searchDocumentChanges")
+		@DisplayName("게시 숙소의 검색 문서에 들어가는 값을 바꾸면 이력 한 건과 검색 갱신·상세 캐시 비우기를 같은 트랜잭션에 남긴다")
+		void recordsChangeOfPublishedAccommodation(String change, AccommodationUpdate update) {
 			long id = accommodation("PUBLISHED");
 			int histories = histories(id);
 
-			update(id, patch().price(200_000L));
+			update(id, update);
 
 			assertThat(histories(id)).isEqualTo(histories + 1);
 			assertThat(searchEvents(id)).isOne();
+			assertThat(cacheEvents(id)).isOne();
+		}
+
+		static Stream<Arguments> searchDocumentChanges() {
+			return Stream.of(
+				Arguments.of("요금", new AccommodationUpdate(patch().price(200_000L).build(), null, null, null)),
+				Arguments.of("주소", address(new NewAddress("04001", "대한민국", "서울특별시", "서울", null, "새 길 1", null))),
+				Arguments.of("인원 정책",
+					new AccommodationUpdate(patch().build(), null, null, new NewOccupancyPolicy(6, 0, 0))),
+				Arguments.of("편의시설 코드", amenities(new NewAmenity("KITCHEN", 1))));
+		}
+
+		@Test
+		@DisplayName("게시 숙소의 체크인·체크아웃 시간만 바꾸면 이력과 상세 캐시 비우기만 남기고 검색 갱신은 남기지 않는다")
+		void skipsSearchRefreshForTimeOnlyChange() {
+			long id = accommodation("PUBLISHED");
+			int histories = histories(id);
+
+			update(id, patch().checkIn(16, 0).checkOut(10, 0));
+
+			assertThat(turnoverTimes(id)).containsExactly(LocalTime.of(16, 0), LocalTime.of(10, 0));
+			assertThat(histories(id)).isEqualTo(histories + 1);
+			assertThat(searchEvents(id)).isZero();
 			assertThat(cacheEvents(id)).isOne();
 		}
 
@@ -376,8 +403,8 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("편의시설 개수만 바꿔도 바뀐 수정으로 보고 이력을 남긴다")
-		void recordsAmenityOnlyChange() {
+		@DisplayName("게시 숙소의 편의시설 개수만 바꾸면 이력과 상세 캐시 비우기만 남기고 검색 갱신은 남기지 않는다")
+		void recordsAmenityCountOnlyChange() {
 			long id = accommodation("PUBLISHED");
 			amenity(id, "WIFI", 1);
 			int histories = histories(id);
@@ -386,7 +413,7 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 
 			assertThat(amenities(id)).containsExactly(Map.entry("WIFI", 2));
 			assertThat(histories(id)).isEqualTo(histories + 1);
-			assertThat(searchEvents(id)).isOne();
+			assertThat(searchEvents(id)).isZero();
 			assertThat(cacheEvents(id)).isOne();
 		}
 	}

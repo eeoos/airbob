@@ -105,7 +105,8 @@ public class Accommodation extends BaseEntity {
 	}
 
 	/**
-	 * 보낸 기본 정보로 변경, null 항목은 유지
+	 * 보낸 기본 정보(이름·설명·요금·통화·유형)로 변경, null 항목은 유지
+	 * 체크인·체크아웃 시간은 updateTurnoverTimes가 맡음
 	 * 값이 하나라도 바뀌었으면 true
 	 */
 	public boolean updateAccommodation(AccommodationPatch patch) {
@@ -117,9 +118,7 @@ public class Accommodation extends BaseEntity {
 			|| isNewValue(description, patch.description())
 			|| isNewValue(basePrice, patch.basePrice())
 			|| isNewValue(currency, nextCurrency)
-			|| isNewValue(type, nextType)
-			|| isNewValue(checkInTime, patch.checkInTime())
-			|| isNewValue(checkOutTime, patch.checkOutTime());
+			|| isNewValue(type, nextType);
 
 		if (patch.name() != null) {
 			this.name = patch.name();
@@ -140,13 +139,20 @@ public class Accommodation extends BaseEntity {
 		if (nextType != null) {
 			this.type = nextType;
 		}
+		return changed;
+	}
 
-		if (patch.checkInTime() != null) {
-			this.checkInTime = patch.checkInTime();
+	/**
+	 * 보낸 체크인·체크아웃 시간으로 변경, null이면 유지
+	 * 하나라도 바뀌었으면 true
+	 */
+	public boolean updateTurnoverTimes(LocalTime nextCheckInTime, LocalTime nextCheckOutTime) {
+		boolean changed = isNewValue(checkInTime, nextCheckInTime) || isNewValue(checkOutTime, nextCheckOutTime);
+		if (nextCheckInTime != null) {
+			this.checkInTime = nextCheckInTime;
 		}
-
-		if (patch.checkOutTime() != null) {
-			this.checkOutTime = patch.checkOutTime();
+		if (nextCheckOutTime != null) {
+			this.checkOutTime = nextCheckOutTime;
 		}
 		return changed;
 	}

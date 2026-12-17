@@ -83,11 +83,11 @@ public class AccommodationWriter {
 	/**
 	 * 편의시설을 코드별 개수로 전체 교체
 	 * null이면 유지, 빈 맵이면 모두 삭제, 저장된 코드별 개수와 같으면 행을 건드리지 않음
-	 * 바꿨으면 true
+	 * 바뀐 범위 반환(코드 구성은 그대로이고 개수만 바뀌었는지 구분)
 	 */
-	public boolean replaceAmenities(Accommodation accommodation, Map<String, Integer> amenityCountMap) {
+	public AmenityChange replaceAmenities(Accommodation accommodation, Map<String, Integer> amenityCountMap) {
 		if (amenityCountMap == null) {
-			return false;
+			return AmenityChange.NONE;
 		}
 		// 같은 코드가 여러 행인 옛 데이터는 개수를 합쳐 비교
 		Map<String, Integer> currentCountMap = accommodationAmenityRepository
@@ -95,7 +95,7 @@ public class AccommodationWriter {
 			.collect(Collectors.toMap(AccommodationAmenityProjection::type, AccommodationAmenityProjection::count,
 				Integer::sum));
 		if (currentCountMap.equals(amenityCountMap)) {
-			return false;
+			return AmenityChange.NONE;
 		}
 
 		accommodationAmenityRepository.deleteByAccommodationIdInBulk(accommodation.getId());
@@ -108,7 +108,15 @@ public class AccommodationWriter {
 
 			accommodationAmenityRepository.saveAll(accommodationAmenityList);
 		}
-		return true;
+		return currentCountMap.keySet().equals(amenityCountMap.keySet())
+			? AmenityChange.COUNTS_ONLY : AmenityChange.CODES;
+	}
+
+	/** 편의시설 교체로 바뀐 범위 */
+	public enum AmenityChange {
+		NONE,
+		COUNTS_ONLY,
+		CODES
 	}
 
 	public void delete(Accommodation accommodation) {

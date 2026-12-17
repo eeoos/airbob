@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationLocationResolver.ResolvedLocation;
+import kr.kro.airbob.core.domain.accommodation.AccommodationWriter.AmenityChange;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationInventorySeeder;
@@ -82,6 +83,7 @@ public class AccommodationCommandService {
 	}
 
 	// 바뀐 값이 없으면 이력과 이벤트를 남기지 않음
+	// 검색 문서에 없는 값(체크인·체크아웃 시간, 편의시설 개수)만 바뀌면 검색 갱신 없이 상세 캐시만 비움
 	private void update(Accommodation accommodation, AccommodationUpdate update,
 		Map<String, Integer> amenityCountMap, ResolvedLocation resolvedLocation) {
 		String previousTimeZoneId = accommodation.getTimeZoneId();
@@ -89,11 +91,13 @@ public class AccommodationCommandService {
 
 		accommodationValidator.validateTurnoverTimes(accommodation, patch);
 		accommodationValidator.validateScheduleChange(accommodation, patch, resolvedLocation);
-		boolean changed = accommodation.updateAccommodation(patch);
-		changed |= accommodationWriter.updateLocation(accommodation, resolvedLocation);
-		changed |= accommodationWriter.updateOccupancyPolicy(accommodation, update.occupancyPolicy());
-		changed |= accommodationWriter.replaceAmenities(accommodation, amenityCountMap);
-		if (!changed) {
+		boolean searchDocumentChanged = accommodation.updateAccommodation(patch);
+		boolean turnoverTimesChanged = accommodation.updateTurnoverTimes(patch.checkInTime(), patch.checkOutTime());
+		searchDocumentChanged |= accommodationWriter.updateLocation(accommodation, resolvedLocation);
+		searchDocumentChanged |= accommodationWriter.updateOccupancyPolicy(accommodation, update.occupancyPolicy());
+		AmenityChange amenityChange = accommodationWriter.replaceAmenities(accommodation, amenityCountMap);
+		searchDocumentChanged |= amenityChange == AmenityChange.CODES;
+		if (!searchDocumentChanged && !turnoverTimesChanged && amenityChange == AmenityChange.NONE) {
 			return;
 		}
 
@@ -102,9 +106,14 @@ public class AccommodationCommandService {
 			inventorySeeder.seedCurrentHorizon(accommodation);
 		}
 		accommodationWriter.recordHistory(accommodation, ChangeType.UPDATE, "숙소 정보 수정");
-		if (published) {
-			requestRefresh(accommodation);
+		if (!published) {
+			return;
 		}
+		if (searchDocumentChanged) {
+			searchRefreshPublisher.requestRefresh(accommodation.getAccommodationUid());
+		}
+		cacheInvalidationPublisher.publish(accommodation.getId(),
+			AccommodationDetailCacheInvalidationReason.ACCOMMODATION);
 	}
 
 	/** 진행 중이거나 예정된 예약이 없는 숙소의 논리 삭제 */
