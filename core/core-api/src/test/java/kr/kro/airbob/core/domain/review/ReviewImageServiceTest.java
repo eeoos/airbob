@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -42,8 +41,6 @@ class ReviewImageServiceTest {
 	@Mock
 	private S3ImageUploader s3ImageUploader;
 	@Mock
-	private ApplicationEventPublisher applicationEventPublisher;
-	@Mock
 	private PlatformTransactionManager transactionManager;
 
 	private ReviewImageService reviewImageService;
@@ -52,7 +49,7 @@ class ReviewImageServiceTest {
 	void setUp() {
 		reviewImageService = new ReviewImageService(new ReviewReader(reviewRepository),
 			new ReviewImageReader(reviewImageRepository),
-			new ReviewImageWriter(reviewImageRepository, applicationEventPublisher), s3ImageUploader,
+			new ReviewImageWriter(reviewImageRepository), s3ImageUploader,
 			transactionManager);
 	}
 

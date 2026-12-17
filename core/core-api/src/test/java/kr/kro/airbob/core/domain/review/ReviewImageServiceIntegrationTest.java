@@ -327,13 +327,18 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("저장소가 파일을 지우지 못해도 연결을 지웠으면 성공한다")
+		@DisplayName("파일은 삭제가 커밋된 뒤 트랜잭션 밖에서 지우고, 저장소가 실패해도 연결을 지웠으면 성공한다")
 		void succeedsWhenTheStorageFails() {
 			long imageId = service.uploadReviewImages(reviewId, images(1), GUEST).getFirst().id();
-			willThrow(new IllegalStateException("storage failure")).given(storage).delete(any());
+			List<Boolean> transactionActive = new ArrayList<>();
+			willAnswer(invocation -> {
+				transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
+				throw new IllegalStateException("storage failure");
+			}).given(storage).delete(any());
 
 			service.deleteReviewImage(reviewId, imageId, GUEST);
 
+			assertThat(transactionActive).containsExactly(false);
 			assertThat(shownImages()).isEmpty();
 		}
 
@@ -389,6 +394,23 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 			assertThat(shownImages()).isEqualTo(others);
 			assertStorageMatchesLinks(1);
 			assertRejected(() -> service.deleteReviewImage(reviewId, imageId, GUEST), ErrorType.REVIEW_NOT_FOUND);
+		}
+
+		@Test
+		@DisplayName("리뷰 이미지 파일은 리뷰 삭제가 커밋된 뒤 트랜잭션 밖에서 하나씩 지운다")
+		void deletesFilesAfterCommit() {
+			service.uploadReviewImages(reviewId, images(2), GUEST);
+			List<Boolean> transactionActive = new ArrayList<>();
+			willAnswer(invocation -> {
+				transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
+				storedKeys.remove(invocation.<String>getArgument(0));
+				return null;
+			}).given(storage).delete(any());
+
+			reviewService.deleteReview(reviewId, GUEST);
+
+			assertThat(transactionActive).containsExactly(false, false);
+			assertStorageMatchesLinks(0);
 		}
 
 		@Test

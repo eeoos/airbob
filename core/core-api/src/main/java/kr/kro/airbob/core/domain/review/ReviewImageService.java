@@ -6,7 +6,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -45,15 +44,20 @@ public class ReviewImageService {
 	 * 게시 리뷰부터 확인(없거나 남의 리뷰, 삭제된 리뷰면 404 V001), 그다음 이미지(없거나 남의 이미지면 404 I004)
 	 * 본인의 다른 리뷰 이미지면 400(C009)
 	 * 첫 조회가 리뷰 행 잠금이라 같은 이미지를 동시에 지워도 늦은 요청은 이미 지워진 상태를 봄
+	 * 저장소 파일은 삭제가 커밋된 뒤 트랜잭션 밖에서 한 번만 지움(실패는 기록만)
+	 * 커밋이 실패하거나 결과를 모르면 파일을 남김
 	 */
-	@Transactional
 	public void deleteReviewImage(Long reviewId, Long imageId, Long memberId) {
-		reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
-		ReviewImage image = reviewImageReader.readByAuthor(imageId, memberId);
-		if (!image.getReview().getId().equals(reviewId)) {
-			throw new CoreException(ErrorType.INVALID_INPUT);
-		}
-		reviewImageWriter.delete(image);
+		String imageUrl = new TransactionTemplate(transactionManager).execute(status -> {
+			reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
+			ReviewImage image = reviewImageReader.readByAuthor(imageId, memberId);
+			if (!image.getReview().getId().equals(reviewId)) {
+				throw new CoreException(ErrorType.INVALID_INPUT);
+			}
+			reviewImageWriter.delete(image);
+			return image.getImageUrl();
+		});
+		s3ImageUploader.delete(imageUrl);
 	}
 
 	private void validateUploadable(Long reviewId, int addedCount, Long memberId) {
