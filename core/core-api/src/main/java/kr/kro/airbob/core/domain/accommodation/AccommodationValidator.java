@@ -78,7 +78,7 @@ public class AccommodationValidator {
 	/**
 	 * 편의시설 코드(대문자로 맞춤)별 개수, 보낸 순서 유지
 	 * 목록이 null이면 null(유지)
-	 * 활성 AMENITY_TYPE 코드가 아닌 항목이 있으면 ACCOMMODATION_INVALID_AMENITY와 그 항목 모두의 amenity_infos[i].name
+	 * 활성 AMENITY_TYPE 코드가 아닌 항목이 있으면 ACCOMMODATION_INVALID_AMENITY와 그 항목 모두의 amenity_infos[i].name(field 오름차순)
 	 * 같은 코드의 중복과 0개는 요청 검증이 먼저 거절
 	 */
 	public Map<String, Integer> normalizeAmenities(List<NewAmenity> amenities) {
@@ -98,6 +98,7 @@ public class AccommodationValidator {
 			}
 		}
 		if (!invalidAmenities.isEmpty()) {
+			invalidAmenities.sort(Comparator.comparing(ErrorField::field));
 			throw new CoreException(ErrorType.ACCOMMODATION_INVALID_AMENITY, List.copyOf(invalidAmenities));
 		}
 		return amenityCountMap;

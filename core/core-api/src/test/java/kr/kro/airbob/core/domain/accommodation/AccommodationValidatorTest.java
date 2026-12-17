@@ -13,6 +13,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -192,7 +193,7 @@ class AccommodationValidatorTest {
 	}
 
 	@Test
-	@DisplayName("숙소 수정의 편의시설 코드를 대문자로 맞추고, 쓸 수 없는 코드는 그 위치 모두를 목록 순서대로 400(A007)에 담는다")
+	@DisplayName("숙소 수정의 편의시설 코드를 대문자로 맞추고, 쓸 수 없는 코드는 그 위치 모두를 400(A007)에 담는다")
 	void reportsEveryInvalidAmenityPosition() {
 		given(commonCodeReader.isValidCode(eq("AMENITY_TYPE"), anyString()))
 			.willAnswer(invocation -> "WIFI".equals(invocation.getArgument(1)));
@@ -208,6 +209,21 @@ class AccommodationValidatorTest {
 			});
 		assertThat(validator.normalizeAmenities(List.of(new NewAmenity("wifi", 2))))
 			.containsExactly(Map.entry("WIFI", 2));
+	}
+
+	@Test
+	@DisplayName("쓸 수 없는 편의시설 위치는 다른 입력 오류 목록처럼 field 오름차순으로 담는다")
+	void sortsInvalidAmenityPositionsByField() {
+		given(commonCodeReader.isValidCode(eq("AMENITY_TYPE"), anyString()))
+			.willAnswer(invocation -> !invocation.<String>getArgument(1).startsWith("NO_SUCH"));
+		List<NewAmenity> amenities = IntStream.range(0, 11)
+			.mapToObj(index -> new NewAmenity((index == 2 || index == 10 ? "no_such_" : "code_") + index, 1))
+			.toList();
+
+		assertThatThrownBy(() -> validator.normalizeAmenities(amenities))
+			.isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getData()).isEqualTo(List.of(
+				new ErrorField("amenity_infos[10].name", INVALID_AMENITY),
+				new ErrorField("amenity_infos[2].name", INVALID_AMENITY))));
 	}
 
 	private void assertPublishingFailure(Accommodation accommodation, ErrorField... fields) {
