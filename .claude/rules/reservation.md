@@ -54,6 +54,16 @@ best-effort Redis hold.
   ownership.
 - Expired cleanup releases only `HOLD` rows still owned by that reservation. A newer checkout may
   atomically reclaim an expired hold, and stale cleanup must never clear the new owner.
+- Accommodation deletion (`A010`) and changes to check-in or check-out time, time zone, or
+  country/state/city (`A011`) lock the accommodation row first, then look for reservations that still
+  occupy inventory. Candidates are selected without locks by accommodation and check-out time, which
+  never change; while the accommodation row is locked, checkout's `FOR SHARE NOWAIT` fails, so no new
+  reservation appears. The candidates are then locked by primary key `FOR SHARE` and judged on their
+  latest state (`Reservation.occupiesInventoryAt`), so an uncommitted payment entry is waited for.
+  This makes the order accommodation → reservation: no flow may lock an accommodation row after a
+  reservation. Do not lock these reservations through an index that contains `status` (V21, V33):
+  depending on the plan, it can miss a reservation whose payment entry is mid-flight or deadlock with
+  that payment's status update.
 
 ## Host reservation list
 
