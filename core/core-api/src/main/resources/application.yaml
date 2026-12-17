@@ -96,6 +96,8 @@ google:
   api:
     enabled: ${GOOGLE_API_ENABLED:true}
     key: ${GOOGLE_API_KEY}
+    connect-timeout: ${GOOGLE_API_CONNECT_TIMEOUT:2s}
+    read-timeout: ${GOOGLE_API_READ_TIMEOUT:10s}
 
 operator-alert:
   kafka:

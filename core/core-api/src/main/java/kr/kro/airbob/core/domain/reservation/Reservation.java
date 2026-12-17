@@ -78,7 +78,7 @@ public class Reservation extends BaseEntity {
 	@Column(nullable = false, length = 64)
 	private String timeZoneId;
 
-	// todo: 숙박하는 세부 정보를 넣어야 함.
+	// todo: 숙박하는 세부 정보를 넣어야 함
 	// 성인, 어린이, 유아, 펫
 	@Column(nullable = false)
 	private Integer guestCount;
@@ -297,6 +297,13 @@ public class Reservation extends BaseEntity {
 
 	public boolean isExpiredAt(Instant now) {
 		return !this.expiresAt.isAfter(now);
+	}
+
+	/** 날짜 재고를 점유한 예약인지, 결제가 끝난 유효 예약·결제 중·만료 전 결제 대기 */
+	public boolean occupiesInventoryAt(Instant now) {
+		return this.status.isActiveReservation()
+			|| this.status == ReservationStatus.PAYMENT_PROCESSING
+			|| (this.status == ReservationStatus.PAYMENT_PENDING && !isExpiredAt(now));
 	}
 
 	public boolean matchesPaymentRequest(UUID orderId, long amount) {

@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -14,12 +15,16 @@ import kr.kro.airbob.core.domain.accommodation.repository.AccommodationHistoryRe
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.AddressRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.OccupancyPolicyRepository;
+import kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationAmenityProjection;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 import lombok.RequiredArgsConstructor;
 
-/** 숙소 변경 구현 컴포넌트. 상태 변경마다 숙소 이력(SCD2)을 남긴다: 직전 현재 행을 닫고 새 스냅샷을 연다. */
+/**
+ * 숙소 변경 구현 컴포넌트
+ * 상태 변경마다 숙소 이력(SCD2) 기록: 직전 현재 행을 닫고 새 스냅샷 저장
+ */
 @Component
 @RequiredArgsConstructor
 public class AccommodationWriter {
@@ -31,7 +36,7 @@ public class AccommodationWriter {
 	private final AccommodationAmenityRepository accommodationAmenityRepository;
 	private final Clock clock;
 
-	/** 호스트의 빈 숙소를 만들고 생성 이력을 남긴다. */
+	/** 호스트의 빈 숙소를 만들고 생성 이력 기록 */
 	public Accommodation create(Member host) {
 		Accommodation accommodation = Accommodation.createAccommodation(host);
 		Accommodation savedAccommodation = accommodationRepository.save(accommodation);
@@ -40,20 +45,29 @@ public class AccommodationWriter {
 		return savedAccommodation;
 	}
 
-	/** 새 주소를 저장하고 숙소의 주소와 시간대를 바꾼다. 위치가 그대로면(null) 아무것도 하지 않는다. */
-	public void updateLocation(Accommodation accommodation, ResolvedLocation resolvedLocation) {
+	/**
+	 * 새 주소를 저장하고 숙소의 주소와 시간대 변경
+	 * 위치가 그대로면(null) 변경 없음
+	 * 바꿨으면 true
+	 */
+	public boolean updateLocation(Accommodation accommodation, ResolvedLocation resolvedLocation) {
 		if (resolvedLocation == null) {
-			return;
+			return false;
 		}
 
 		Address savedAddress = addressRepository.save(resolvedLocation.address());
 		accommodation.updateLocation(savedAddress, resolvedLocation.timeZone());
+		return true;
 	}
 
-	/** 인원 정책을 교체한다. 정책이 없던 숙소면 새로 저장해 연결한다. null이면 유지한다. */
-	public void updateOccupancyPolicy(Accommodation accommodation, NewOccupancyPolicy occupancyPolicy) {
+	/**
+	 * 인원 정책 교체
+	 * 정책이 없던 숙소면 새로 저장해 연결, null이면 유지
+	 * 값이 바뀌었으면 true
+	 */
+	public boolean updateOccupancyPolicy(Accommodation accommodation, NewOccupancyPolicy occupancyPolicy) {
 		if (occupancyPolicy == null) {
-			return;
+			return false;
 		}
 
 		OccupancyPolicy currentPolicy = accommodation.getOccupancyPolicy();
@@ -61,15 +75,27 @@ public class AccommodationWriter {
 			OccupancyPolicy newPolicy = OccupancyPolicy.createOccupancyPolicy(occupancyPolicy);
 			OccupancyPolicy savedPolicy = occupancyPolicyRepository.save(newPolicy);
 			accommodation.updateOccupancyPolicy(savedPolicy);
-		} else {
-			currentPolicy.update(occupancyPolicy);
+			return true;
 		}
+		return currentPolicy.update(occupancyPolicy);
 	}
 
-	/** 편의시설을 코드별 개수로 전체 교체한다. null이면 유지하고, 빈 맵이면 모두 지운다. */
-	public void replaceAmenities(Accommodation accommodation, Map<String, Integer> amenityCountMap) {
+	/**
+	 * 편의시설을 코드별 개수로 전체 교체
+	 * null이면 유지, 빈 맵이면 모두 삭제, 저장된 코드별 개수와 같으면 행을 건드리지 않음
+	 * 바뀐 범위 반환(코드 구성은 그대로이고 개수만 바뀌었는지 구분)
+	 */
+	public AmenityChange replaceAmenities(Accommodation accommodation, Map<String, Integer> amenityCountMap) {
 		if (amenityCountMap == null) {
-			return;
+			return AmenityChange.NONE;
+		}
+		// 같은 코드가 여러 행인 옛 데이터는 개수를 합쳐 비교
+		Map<String, Integer> currentCountMap = accommodationAmenityRepository
+			.findDetailAmenitiesByAccommodationId(accommodation.getId()).stream()
+			.collect(Collectors.toMap(AccommodationAmenityProjection::type, AccommodationAmenityProjection::count,
+				Integer::sum));
+		if (currentCountMap.equals(amenityCountMap)) {
+			return AmenityChange.NONE;
 		}
 
 		accommodationAmenityRepository.deleteByAccommodationIdInBulk(accommodation.getId());
@@ -82,6 +108,15 @@ public class AccommodationWriter {
 
 			accommodationAmenityRepository.saveAll(accommodationAmenityList);
 		}
+		return currentCountMap.keySet().equals(amenityCountMap.keySet())
+			? AmenityChange.COUNTS_ONLY : AmenityChange.CODES;
+	}
+
+	/** 편의시설 교체로 바뀐 범위 */
+	public enum AmenityChange {
+		NONE,
+		COUNTS_ONLY,
+		CODES
 	}
 
 	public void delete(Accommodation accommodation) {

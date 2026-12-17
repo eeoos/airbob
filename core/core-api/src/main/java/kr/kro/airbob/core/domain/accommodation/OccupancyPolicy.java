@@ -1,5 +1,7 @@
 package kr.kro.airbob.core.domain.accommodation;
 
+import java.util.Objects;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -33,9 +35,14 @@ public class OccupancyPolicy extends BaseEntity {
 			.build();
 	}
 
-	public void update(NewOccupancyPolicy policy) {
+	/** 세 값을 모두 바꾸고, 하나라도 바뀌었으면 true */
+	public boolean update(NewOccupancyPolicy policy) {
+		boolean changed = !Objects.equals(maxOccupancy, policy.maxOccupancy())
+			|| !Objects.equals(infantOccupancy, policy.infantOccupancy())
+			|| !Objects.equals(petOccupancy, policy.petOccupancy());
 		this.maxOccupancy = policy.maxOccupancy();
 		this.infantOccupancy = policy.infantOccupancy();
 		this.petOccupancy = policy.petOccupancy();
+		return changed;
 	}
 }

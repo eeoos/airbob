@@ -39,6 +39,16 @@ public class AccommodationReader {
 	}
 
 	/**
+	 * 호스트의 삭제되지 않은 숙소를 잠금 없이 읽기
+	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
+	 */
+	public Accommodation readOwned(Long accommodationId, Long hostId) {
+		return accommodationRepository.findByIdAndMemberIdAndStatusNot(
+			accommodationId, hostId, AccommodationStatus.DELETED)
+			.orElseThrow(() -> new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
+	}
+
+	/**
 	 * 호스트의 삭제되지 않은 숙소를 쓰기 잠금으로 읽기
 	 * 없거나 다른 호스트의 숙소면 ACCOMMODATION_NOT_FOUND
 	 */

@@ -37,6 +37,8 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Accommodation extends BaseEntity {
 
+	private static final String DEFAULT_CURRENCY = "KRW";
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -55,7 +57,8 @@ public class Accommodation extends BaseEntity {
 
 	private String thumbnailUrl;
 
-	// 공통 코드(ACCOMMODATION_TYPE)의 code 값. FK 없이 보관, 검증은 애플리케이션 레벨(CommonCodeService).
+	// 공통 코드(ACCOMMODATION_TYPE)의 code 값
+	// FK 없이 보관, 검증은 애플리케이션 레벨(CommonCodeReader)
 	private String type;
 
 	@OneToOne(fetch = FetchType.LAZY, orphanRemoval = true, cascade = CascadeType.ALL)
@@ -87,19 +90,36 @@ public class Accommodation extends BaseEntity {
 			this.accommodationUid = UUID.randomUUID();
 		}
 		if (this.status == null) {
-			this.status = AccommodationStatus.DRAFT; // 생성 시 기본 상태
+			this.status = AccommodationStatus.DRAFT; // 생성 시 기본 상태 DRAFT
 		}
 	}
 
+	/** 체크인 15:00, 체크아웃 11:00, 통화 KRW로 채운 빈 초안 */
 	public static Accommodation createAccommodation(Member member) {
 		return Accommodation.builder()
-			.checkInTime(LocalTime.of(15, 0)) // 기본값: 3시[
-			.checkOutTime(LocalTime.of(11, 0)) // 기본값: 11시
+			.checkInTime(LocalTime.of(15, 0))
+			.checkOutTime(LocalTime.of(11, 0))
+			.currency(DEFAULT_CURRENCY)
 			.member(member)
 			.build();
 	}
 
-	public void updateAccommodation(AccommodationPatch patch) {
+	/**
+	 * 보낸 기본 정보(이름·설명·요금·통화·유형)로 변경, null 항목은 유지
+	 * 체크인·체크아웃 시간은 updateTurnoverTimes가 맡음
+	 * 값이 하나라도 바뀌었으면 true
+	 */
+	public boolean updateAccommodation(AccommodationPatch patch) {
+		// 국제화 전이라 통화는 KRW만 받음(요청 검증), 보낸 값 대신 KRW 저장
+		String nextCurrency = patch.currency() == null ? null : DEFAULT_CURRENCY;
+		// 유효성은 서비스 계층(AccommodationValidator.validateType)에서 사전 검증
+		String nextType = patch.type() == null ? null : patch.type().toUpperCase(Locale.ROOT);
+		boolean changed = isNewValue(name, patch.name())
+			|| isNewValue(description, patch.description())
+			|| isNewValue(basePrice, patch.basePrice())
+			|| isNewValue(currency, nextCurrency)
+			|| isNewValue(type, nextType);
+
 		if (patch.name() != null) {
 			this.name = patch.name();
 		}
@@ -112,24 +132,34 @@ public class Accommodation extends BaseEntity {
 			this.basePrice = patch.basePrice();
 		}
 
-		if (patch.currency() != null) {
-			// this.currency = patch.currency();
-			// todo: 국제화를 고려하지 못하여 KRW로 하드코딩
-			this.currency = "KRW";
+		if (nextCurrency != null) {
+			this.currency = nextCurrency;
 		}
 
-		if (patch.type() != null) {
-			// 유효성은 서비스 계층(CommonCodeService.isValidCode)에서 사전 검증됨
-			this.type = patch.type().toUpperCase(Locale.ROOT);
+		if (nextType != null) {
+			this.type = nextType;
 		}
+		return changed;
+	}
 
-		if (patch.checkInTime() != null) {
-			this.checkInTime = patch.checkInTime();
+	/**
+	 * 보낸 체크인·체크아웃 시간으로 변경, null이면 유지
+	 * 하나라도 바뀌었으면 true
+	 */
+	public boolean updateTurnoverTimes(LocalTime nextCheckInTime, LocalTime nextCheckOutTime) {
+		boolean changed = isNewValue(checkInTime, nextCheckInTime) || isNewValue(checkOutTime, nextCheckOutTime);
+		if (nextCheckInTime != null) {
+			this.checkInTime = nextCheckInTime;
 		}
+		if (nextCheckOutTime != null) {
+			this.checkOutTime = nextCheckOutTime;
+		}
+		return changed;
+	}
 
-		if (patch.checkOutTime() != null) {
-			this.checkOutTime = patch.checkOutTime();
-		}
+	// 보낸 값(null이면 유지)이 지금 값과 다른지
+	private static boolean isNewValue(Object current, Object next) {
+		return next != null && !next.equals(current);
 	}
 
 	public void updateLocation(Address address, ZoneId timeZone) {
@@ -158,7 +188,7 @@ public class Accommodation extends BaseEntity {
 	}
 
 	public String bookingCurrency() {
-		return currency == null || currency.isBlank() ? "KRW" : currency;
+		return currency == null || currency.isBlank() ? DEFAULT_CURRENCY : currency;
 	}
 
 	public boolean isOwnedBy(Long memberId) {

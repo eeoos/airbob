@@ -7,10 +7,15 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -78,5 +83,40 @@ class GoogleGeocodingClientTest {
 
 		assertThatThrownBy(() -> client.geocode("seoul")).isInstanceOf(RestClientException.class);
 		server.verify();
+	}
+
+	@Test
+	@DisplayName("of로 만든 클라이언트는 받은 연결·읽기 시간 제한으로 요청한다")
+	void requestsWithTheGivenConnectAndReadTimeouts() {
+		GoogleGeocodingClient created = GoogleGeocodingClient.of("test-key", Duration.ofMillis(750),
+			Duration.ofSeconds(3));
+
+		Object restClient = ReflectionTestUtils.getField(created, "restClient");
+		Object requestFactory = ReflectionTestUtils.getField(restClient, "clientRequestFactory");
+		assertThat(requestFactory).isInstanceOf(JdkClientHttpRequestFactory.class);
+		HttpClient httpClient = (HttpClient)ReflectionTestUtils.getField(requestFactory, "httpClient");
+		assertThat(httpClient.connectTimeout()).contains(Duration.ofMillis(750));
+		assertThat(ReflectionTestUtils.getField(requestFactory, "readTimeout")).isEqualTo(Duration.ofSeconds(3));
+	}
+
+	@Test
+	@DisplayName("of로 만든 클라이언트는 응답의 모르는 필드를 무시하고 읽는다")
+	void ignoresUnknownResponseFields() {
+		GoogleGeocodingClient created = GoogleGeocodingClient.of("test-key", Duration.ofSeconds(1),
+			Duration.ofSeconds(1));
+		RestClient.Builder createdBuilder = ((RestClient)ReflectionTestUtils.getField(created, "restClient")).mutate();
+		MockRestServiceServer createdServer = MockRestServiceServer.bindTo(createdBuilder).build();
+		createdServer.expect(requestTo(
+			"https://maps.googleapis.com/maps/api/geocode/json?address=seoul&key=test-key&language=ko"))
+			.andRespond(withSuccess("""
+				{"status":"OK","unknown":1,"results":[{"place_id":"place-1",
+				  "geometry":{"location":{"lat":37.5,"lng":127.0},"location_type":"APPROXIMATE"}}]}
+				""", MediaType.APPLICATION_JSON));
+
+		GoogleGeocodeResponse response = new GoogleGeocodingClient(createdBuilder.build(), "test-key")
+			.geocode("seoul");
+
+		assertThat(response.getResults().getFirst().geometry().location().lat()).isEqualTo(37.5);
+		createdServer.verify();
 	}
 }

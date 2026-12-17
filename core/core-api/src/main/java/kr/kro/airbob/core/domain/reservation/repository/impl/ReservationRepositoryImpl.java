@@ -22,6 +22,7 @@ import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import kr.kro.airbob.core.domain.member.QMember;
 import kr.kro.airbob.core.domain.reservation.GuestReservationDetailProjection;
 import kr.kro.airbob.core.domain.reservation.GuestReservationListProjection;
@@ -48,18 +49,32 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 
 	private final QMember guestMember = new QMember("guestMember");
 
+	// 후보는 바뀌지 않는 값(숙소, 체크아웃 시각)으로 잠금 없이 고르고, 다른 상태로 바뀌지 않는 CANCELLED·EXPIRED는 제외
+	// 끝난 상태에서 나가는 전이가 생기면 이 제외도 삭제
+	// 후보는 기본 키로만 FOR SHARE 잠가 결제 진입 같은 커밋 전 변경을 기다린 뒤 최신 상태로 판단
+	// 상태가 든 보조 인덱스를 잠그면 결제·만료 정리의 상태 변경과 교착하거나, 만료 시각 조건으로 결제 중인 행을 놓칠 수 있음
+	// 호출 트랜잭션이 숙소 행을 먼저 잠가 후보를 고른 뒤 새 예약이 생기지 않음(체크아웃은 숙소 행을 FOR SHARE NOWAIT로 읽음)
 	@Override
-	public boolean existsFutureInventoryReservation(Long accommodationId, Instant now) {
-		Integer fetchFirst = queryFactory
-			.selectOne()
+	public boolean existsFutureInventoryReservationForShare(Long accommodationId, Instant now) {
+		List<Long> candidateIds = queryFactory
+			.select(reservation.id)
 			.from(reservation)
 			.where(
 				reservation.accommodation.id.eq(accommodationId),
 				reservation.checkOutAt.gt(now),
-				inventoryOccupyingReservationStatus(now))
-			.fetchFirst();
+				reservation.status.notIn(CANCELLED, EXPIRED))
+			.fetch();
+		if (candidateIds.isEmpty()) {
+			return false;
+		}
 
-		return fetchFirst != null;
+		return queryFactory
+			.selectFrom(reservation)
+			.where(reservation.id.in(candidateIds))
+			.setLockMode(LockModeType.PESSIMISTIC_READ)
+			.fetch()
+			.stream()
+			.anyMatch(candidate -> candidate.occupiesInventoryAt(now));
 	}
 
 	@Override
@@ -294,13 +309,6 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 
 	private BooleanExpression activeReservationStatus() {
 		return reservation.status.in(ReservationStatus.ACTIVE_STATUSES);
-	}
-
-	private BooleanExpression inventoryOccupyingReservationStatus(Instant now) {
-		return activeReservationStatus()
-			.or(reservation.status.eq(PAYMENT_PROCESSING))
-			.or(reservation.status.eq(PAYMENT_PENDING)
-				.and(reservation.expiresAt.gt(now)));
 	}
 
 	private BooleanExpression reviewableReservationStatus() {

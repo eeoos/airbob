@@ -36,7 +36,11 @@ public enum ErrorCode {
 	A007,
 	A008,
 	A009,
+	A010,
+	A011,
+	A012,
 	A013,
+	A014,
 
 	// 예약
 	R001,

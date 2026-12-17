@@ -6,11 +6,13 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequestDto.AmenityInfo;
+import kr.kro.airbob.core.api.controller.v1.accommodation.request.AmenityRequestDto.DistinctNames;
 import kr.kro.airbob.core.domain.accommodation.AccommodationPatch;
 import kr.kro.airbob.core.domain.accommodation.AccommodationUpdate;
 import kr.kro.airbob.core.support.validation.ListSizeFirst;
@@ -23,6 +25,7 @@ import lombok.NoArgsConstructor;
 public class AccommodationRequestDto {
 
 	private static final int AMENITY_INFOS_MAX_SIZE = 100;
+	private static final long BASE_PRICE_MAX = 10_000_000L;
 
 	@Builder
 	public record Update(
@@ -30,13 +33,13 @@ public class AccommodationRequestDto {
 
 		@Size(min = 1, max = 5000) @NotBlankWhenPresent String description,
 
-		@Positive Long basePrice,
+		@Positive @Max(BASE_PRICE_MAX) Long basePrice,
 
 		@Pattern(regexp = "KRW", message = "현재 지원하는 통화는 KRW입니다.") String currency,
 
 		@Valid AddressRequestDto.AddressInfo addressInfo,
 
-		@Size(max = AMENITY_INFOS_MAX_SIZE, groups = ListSizeFirst.ListSize.class, message = "{max}개 이하여야 합니다.") List<@NotNull @Valid AmenityInfo> amenityInfos,
+		@Size(max = AMENITY_INFOS_MAX_SIZE, groups = ListSizeFirst.ListSize.class, message = "{max}개 이하여야 합니다.") @DistinctNames List<@NotNull @Valid AmenityInfo> amenityInfos,
 
 		@Valid PolicyRequestDto.OccupancyPolicyInfo occupancyPolicyInfo,
 
