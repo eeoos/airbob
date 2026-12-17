@@ -124,17 +124,17 @@ JSON 본문은 아래 형식으로 보낸다. 서버는 받으면 값이 바뀌�
 | occupancy_policy_info | 세 항목 모두 필수. max_occupancy ≥ 1, infant_occupancy·pet_occupancy ≥ 0 |
 | amenity_infos | 전체 교체. 최대 100개(본문을 읽은 뒤 개수를 먼저 보고, 넘으면 다른 항목은 검증하지 않고 400/C001과 `amenity_infos` 한 항목). []는 모두 삭제. 코드는 대문자로 맞춰 저장. null 항목, 같은 코드(대소문자 무시)의 중복, 1 미만 개수는 400/C001(`field`는 `amenity_infos[i].name`·`amenity_infos[i].count`). 쓸 수 없는 코드는 400/A007이고 그런 항목 모두의 `amenity_infos[i].name`을 담음. 비활성이 된 저장 코드도 목록을 보내면 다시 검사 |
 
-편의시설 요청의 `name`은 표시명이 아닌 공통 코드이고, 조회 응답에서는 같은 값을 `amenities[].type`으로 돌려준다. 주소와 인원 정책을 아직 설정하지 않은 초안은 관리 상세의 `address`·`policy` 객체 내부 값이 null이며 이미지·편의시설은 빈 배열이다. 새 초안의 통화는 KRW로 저장하지만, 이전에 만든 숙소는 통화가 저장되지 않아 조회 응답 `currency`가 null일 수 있고 예약 계산에서는 KRW를 사용한다.
+편의시설 요청의 `name`은 표시명이 아닌 공통 코드이고, 조회 응답에서는 같은 값을 `amenities[].type`으로 돌려준다. 주소와 인원 정책을 아직 설정하지 않은 초안은 관리 상세의 `address`·`policy` 객체 내부 값이 null이며 이미지·편의시설은 빈 배열이다.
 
 수정·게시·이미지 변경은 삭제되지 않은 본인 소유 숙소에만 가능하다. 소유권이 없는 숙소도 403이 아닌 404/A001을 반환한다. `/unpublish`는 PUBLISHED → UNPUBLISHED이며 기존 예약을 자동 취소하지 않는다. 이미 UNPUBLISHED면 아무것도 바꾸지 않고 200, 게시한 적 없는 DRAFT는 400/A003이다. 삭제는 DELETED로 바꾸는 논리 삭제다. 체크아웃 시각이 지나지 않은 유효 예약이나 만료 전 HOLD가 있으면 409/A010으로 삭제하지 않으므로, 새 예약만 막으려면 게시 중단을 쓴다. 검색과 공개 상세 캐시에는 상태 변경이 비동기로 반영된다.
 
-`GET /api/v1/profile/host/accommodations`는 생성 시각·ID 내림차순이며 삭제된 숙소를 항상 제외한다. status를 생략하면 삭제를 제외한 모든 상태를 조회하고, DELETED로 조회하면 빈 목록이다. `GET /api/v1/profile/host/accommodations/{accommodationId}`도 삭제한 숙소는 없는 숙소와 같은 404/A001이다. 삭제한 숙소의 지난 예약은 호스트 예약 목록·상세에서 계속 볼 수 있다.
+`GET /api/v1/profile/host/accommodations`는 생성 시각·ID 내림차순이며 삭제된 숙소를 항상 제외한다. status를 생략하면 삭제를 제외한 모든 상태를 조회하고, DELETED로 조회하면 빈 목록이다. `GET /api/v1/profile/host/accommodations/{accommodationId}`도 삭제한 숙소는 없는 숙소와 같은 404/A001이고, 응답의 `status`는 DRAFT·PUBLISHED·UNPUBLISHED 중 하나다. 삭제한 숙소의 지난 예약은 호스트 예약 목록·상세에서 계속 볼 수 있다.
 
 게시 필수 정보가 부족하면 400/A009이고 `error.data`에 빠진 항목이 모두 담긴다. `field`는 수정 요청의 JSON 이름(`name`, `description`, `address_info`, `base_price`, `type`, `occupancy_policy_info`, `check_in_time`, `check_out_time`)이다. 주소가 없거나 주소로 좌표·시간대를 확인할 수 없으면 `address_info` 한 항목이고, 체크아웃 시간이 체크인 시간보다 늦으면 `check_out_time` 항목이다. 빠진 정보가 없을 때 이미지가 없으면 400/A006이다. 이미 게시된 숙소에 게시를 다시 요청해도 조건을 재검사한 뒤 200을 반환하고, 상태와 이벤트는 그대로다.
 
 ## 숙소 예약 달력
 
-`GET /api/v1/accommodations/{accommodationId}/availability`는 공개 API이며 날짜 입력을 받지 않는다. 숙소 현지 오늘부터 3개월 뒤까지 `[booking_window_start_inclusive, booking_window_end_exclusive)` 구간을 반환한다. 종료 경계 날짜의 밤은 예약할 수 없지만 체크아웃 날짜로는 사용할 수 있다.
+`GET /api/v1/accommodations/{accommodationId}/availability`는 공개 API이며 날짜 입력을 받지 않는다. 숙소 현지 오늘부터 3개월 뒤까지 `[booking_window_start_inclusive, booking_window_end_exclusive)` 구간을 반환한다. 종료 경계 날짜의 밤은 예약할 수 없지만 체크아웃 날짜로는 사용할 수 있다. 숙소 현지 체크인 시각이 지나면 오늘 밤도 `unavailable_ranges`에 담긴다(견적도 409/R014로 거절).
 
 ```json
 {"booking_window_start_inclusive":"2027-01-01","booking_window_end_exclusive":"2027-04-01","unavailable_ranges":[{"start_date":"2027-01-10","end_date_exclusive":"2027-01-12"}]}

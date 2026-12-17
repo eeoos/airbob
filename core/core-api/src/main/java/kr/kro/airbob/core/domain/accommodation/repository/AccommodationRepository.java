@@ -14,9 +14,9 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
+import kr.kro.airbob.core.domain.accommodation.AccommodationBookingProjection;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.InventorySeedTarget;
-import kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationBookingProjection;
 import kr.kro.airbob.core.domain.accommodation.repository.querydsl.AccommodationRepositoryCustom;
 
 public interface AccommodationRepository extends JpaRepository<Accommodation, Long>, AccommodationRepositoryCustom {
@@ -51,7 +51,7 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, Lo
 		AccommodationStatus status);
 
 	@Query("""
-		SELECT new kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationBookingProjection(a.timeZoneId)
+		SELECT new kr.kro.airbob.core.domain.accommodation.AccommodationBookingProjection(a.timeZoneId, a.checkInTime)
 		FROM Accommodation a
 		WHERE a.id = :id AND a.status = :status
 		""")

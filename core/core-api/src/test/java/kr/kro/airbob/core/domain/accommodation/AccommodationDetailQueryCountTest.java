@@ -7,8 +7,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -18,13 +21,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
@@ -53,7 +57,7 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 @ContainerDataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @ActiveProfiles("test")
 @Import({
-	ClockConfiguration.class,
+	AccommodationDetailQueryCountTest.FixedClockConfiguration.class,
 	JpaAuditingConfiguration.class,
 	QueryDslConfiguration.class,
 	AccommodationQueryService.class,
@@ -64,6 +68,9 @@ import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 })
 @DisplayName("숙소 상세 조회 쿼리 테스트")
 class AccommodationDetailQueryCountTest {
+
+	/** 예약 창 첫날(2026-08-12) 서울 체크인 15:00 전 시각, 오늘 밤이 아직 열린 조회 시점 */
+	private static final Instant QUERIED_AT = Instant.parse("2026-08-12T01:00:00Z");
 
 	@Autowired
 	private AccommodationQueryService accommodationQueryService;
@@ -109,7 +116,7 @@ class AccommodationDetailQueryCountTest {
 
 	@BeforeEach
 	void setUpBookingWindow() {
-		given(bookingWindowProvider.currentFor("Asia/Seoul"))
+		given(bookingWindowProvider.currentFor("Asia/Seoul", QUERIED_AT))
 			.willReturn(BookingWindow.startingOn(LocalDate.of(2026, 8, 12)));
 		given(accommodationDetailCache.getOrLoad(anyLong(), any()))
 			.willAnswer(invocation -> {
@@ -269,10 +276,10 @@ class AccommodationDetailQueryCountTest {
 	}
 
 	private Accommodation savePublishedAccommodation(Member host, String name) {
-		return accommodationRepository.save(Accommodation.builder()
+		return accommodationRepository.save(Accommodation.builder().currency("KRW")
 			.member(host)
 			.name(name)
-			.address(Address.builder()
+			.address(Address.builder().street("양화로").postalCode("04000")
 				.country("대한민국")
 				.city("서울")
 				.latitude(37.55)
@@ -287,6 +294,9 @@ class AccommodationDetailQueryCountTest {
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId("Asia/Seoul")
 			.status(AccommodationStatus.PUBLISHED)
+			.description("설명")
+			.type("HOUSE")
+			.basePrice(100_000L)
 			.build());
 	}
 
@@ -309,5 +319,13 @@ class AccommodationDetailQueryCountTest {
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 		statistics.clear();
 		return statistics;
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	static class FixedClockConfiguration {
+		@Bean
+		Clock clock() {
+			return Clock.fixed(QUERIED_AT, ZoneOffset.UTC);
+		}
 	}
 }

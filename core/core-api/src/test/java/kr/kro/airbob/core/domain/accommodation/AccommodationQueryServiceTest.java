@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,7 +23,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
-import kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationBookingProjection;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationAvailabilityReader;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindow;
@@ -99,7 +99,7 @@ class AccommodationQueryServiceTest {
 
 		assertThat(response.bookingWindowStartInclusive()).isEqualTo(LocalDate.of(2026, 8, 11));
 		assertThat(response.bookingWindowEndExclusive()).isEqualTo(LocalDate.of(2026, 11, 11));
-		then(bookingWindowProvider).should().currentFor("America/New_York");
+		then(bookingWindowProvider).should().currentFor("America/New_York", AVAILABILITY_QUERIED_AT);
 	}
 
 	@Test
@@ -226,8 +226,8 @@ class AccommodationQueryServiceTest {
 		BookingWindow bookingWindow) {
 		given(accommodationRepository.findBookingProjectionByIdAndStatus(
 			accommodationId, AccommodationStatus.PUBLISHED))
-			.willReturn(Optional.of(new AccommodationBookingProjection(timeZoneId)));
-		given(bookingWindowProvider.currentFor(timeZoneId)).willReturn(bookingWindow);
+			.willReturn(Optional.of(new AccommodationBookingProjection(timeZoneId, LocalTime.of(15, 0))));
+		given(bookingWindowProvider.currentFor(timeZoneId, AVAILABILITY_QUERIED_AT)).willReturn(bookingWindow);
 		given(clock.instant()).willReturn(AVAILABILITY_QUERIED_AT);
 	}
 }
