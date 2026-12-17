@@ -26,6 +26,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
@@ -209,6 +210,33 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 			assertThat(afterFirst).isEqualTo(1);
 			assertThat(afterSecond).isEqualTo(2);
 			assertThat(version(uid)).isEqualTo(2);
+		}
+
+		@Test
+		@DisplayName("검색 갱신을 요청한 트랜잭션 안에 새 트랜잭션이 끼어들어도, 새 트랜잭션의 요청은 그 커밋 때, 바깥 요청은 바깥 커밋 때 한 번 오른다")
+		void keepsPendingRequestsAcrossSuspendedTransaction() {
+			UUID outer = UUID.randomUUID();
+			UUID inner = UUID.randomUUID();
+			UUID innerOfRolledBack = UUID.randomUUID();
+			TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+			TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+			requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+			// 새 트랜잭션 앞뒤로 같은 숙소를 요청해도 바깥 트랜잭션의 요청은 하나
+			transaction.executeWithoutResult(status -> {
+				refreshPublisher.requestRefresh(outer);
+				requiresNew.executeWithoutResult(innerStatus -> refreshPublisher.requestRefresh(inner));
+				refreshPublisher.requestRefresh(outer);
+			});
+			// 바깥 트랜잭션이 되돌려져도 먼저 커밋한 새 트랜잭션의 요청은 남음
+			transaction.executeWithoutResult(status -> {
+				requiresNew.executeWithoutResult(innerStatus -> refreshPublisher.requestRefresh(innerOfRolledBack));
+				status.setRollbackOnly();
+			});
+
+			assertThat(version(outer)).isEqualTo(1);
+			assertThat(version(inner)).isEqualTo(1);
+			assertThat(version(innerOfRolledBack)).isEqualTo(1);
 		}
 
 		@Test
