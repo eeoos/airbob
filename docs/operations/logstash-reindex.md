@@ -81,6 +81,10 @@ CONFIRM_INDEXING_CONSUMER_PAUSED=true \
 
 ## OCI Reindex
 
+지금의 OCI 배포 디렉터리에는 스크립트가 읽는 매핑 파일이 없고 Elasticsearch 포트가 호스트에 열려 있지
+않아, 아래 명령은 그대로 실행되지 않는다. 이 경로는 운영 데이터 재적재 작업에서 마련한다
+([검색 번호](accommodation-indexing-operations.md#검색-번호)).
+
 동일한 순서로 consumer를 중지한 후 OCI Compose 파일을 지정한다.
 
 ```bash
