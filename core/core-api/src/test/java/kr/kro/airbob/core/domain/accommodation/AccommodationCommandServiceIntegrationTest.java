@@ -249,7 +249,7 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("없는 편의시설 코드는 400(A007)이고 error.data에 그 항목의 위치를 담으며 편의시설은 그대로다")
 		void namesTheUnknownAmenity() {
 			long id = accommodation("DRAFT");
-			amenity(id, "WIFI", 1);
+			insertAmenity(id, "WIFI", 1);
 
 			assertRejected(() -> update(id, amenities(new NewAmenity("TV", 1), new NewAmenity("NO_SUCH", 1))),
 				ErrorType.ACCOMMODATION_INVALID_AMENITY, "amenity_infos[1].name");
@@ -261,8 +261,8 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("저장된 코드가 비활성이어도 그 목록을 다시 보내면 거절하고, 빼고 보내면 받는다")
 		void rejectsResentInactiveAmenity() {
 			long id = accommodation("DRAFT");
-			amenity(id, "RETIRED_SAUNA", 1);
-			amenity(id, "WIFI", 1);
+			insertAmenity(id, "RETIRED_SAUNA", 1);
+			insertAmenity(id, "WIFI", 1);
 
 			assertRejected(() -> update(id, amenities(new NewAmenity("RETIRED_SAUNA", 1), new NewAmenity("WIFI", 1))),
 				ErrorType.ACCOMMODATION_INVALID_AMENITY, "amenity_infos[0].name");
@@ -275,9 +275,9 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("저장된 유형·편의시설 코드가 비활성이 된 숙소도 그 필드를 보내지 않은 수정과 게시는 성공한다")
 		void keepsStoredInactiveCodes() {
 			long id = accommodation("UNPUBLISHED");
-			images(id, 1);
+			insertImages(id, 1);
 			jdbc.update("UPDATE accommodation SET type = 'RETIRED_TYPE' WHERE id = ?", id);
-			amenity(id, "RETIRED_SAUNA", 1);
+			insertAmenity(id, "RETIRED_SAUNA", 1);
 
 			update(id, patch().name("새 이름"));
 			service.publishAccommodation(id, host);
@@ -310,7 +310,7 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("인원 정책을 보내면 같은 정책 행의 세 값을 모두 바꾸고, 빈 편의시설 목록은 모두 지운다")
 		void replacesPolicyAndClearsAmenities() {
 			long id = accommodation("DRAFT");
-			amenity(id, "WIFI", 1);
+			insertAmenity(id, "WIFI", 1);
 			long policy = jdbc.queryForObject("SELECT occupancy_policy_id FROM accommodation WHERE id = ?", Long.class,
 				id);
 
@@ -436,7 +436,7 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("바뀐 값이 없는 수정은 성공하고 이력·검색 갱신·상세 캐시 비우기를 남기지 않으며 좌표도 다시 찾지 않는다")
 		void ignoresUnchangedUpdate() {
 			long id = accommodation("PUBLISHED");
-			amenity(id, "WIFI", 1);
+			insertAmenity(id, "WIFI", 1);
 			int histories = histories(id);
 
 			update(id, patch());
@@ -455,7 +455,7 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("게시 숙소의 편의시설 개수만 바꾸면 이력과 상세 캐시 비우기만 남기고 검색 갱신은 남기지 않는다")
 		void recordsAmenityCountOnlyChange() {
 			long id = accommodation("PUBLISHED");
-			amenity(id, "WIFI", 1);
+			insertAmenity(id, "WIFI", 1);
 			int histories = histories(id);
 
 			update(id, amenities(new NewAmenity("WIFI", 2)));
@@ -740,7 +740,7 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("요건과 이미지를 갖춘 숙소를 PUBLISHED로 바꾸고 이력·검색 갱신·상세 캐시 비우기를 남기며 재고를 준비한다")
 		void publishes(String status) {
 			long id = accommodation(status);
-			images(id, 1);
+			insertImages(id, 1);
 			int histories = histories(id);
 
 			service.publishAccommodation(id, host);
@@ -756,7 +756,7 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("재고를 넣은 뒤 재고 준비가 실패하면 게시도 실패하고 상태·재고·이력·이벤트가 요청 전과 같다")
 		void rollsBackPublishingWhenSeedingFails() {
 			long id = accommodation("DRAFT");
-			images(id, 1);
+			insertImages(id, 1);
 			int histories = histories(id);
 			AtomicReference<Integer> seeded = failAfterSeeding(id);
 
@@ -774,7 +774,7 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("이미 게시된 숙소의 재게시는 요건을 다시 보고 200이며, 빠진 재고만 채우고 이력과 이벤트는 남기지 않는다")
 		void republishesWithoutRecording() {
 			long id = accommodation("PUBLISHED");
-			images(id, 1);
+			insertImages(id, 1);
 			int histories = histories(id);
 
 			service.publishAccommodation(id, host);
@@ -1003,14 +1003,14 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("이름 수정과 게시가 겹치면 게시 요건은 먼저 확정된 쪽의 결과로 검사한다")
 		void judgesPublishingAfterTheEarlierUpdate() throws Exception {
 			long updateFirst = accommodation("DRAFT");
-			images(updateFirst, 1);
+			insertImages(updateFirst, 1);
 			jdbc.update("UPDATE accommodation SET name = NULL WHERE id = ?", updateFirst);
 			assertThat(overlap(() -> update(updateFirst, patch().name("이름")), () -> publish(updateFirst)))
 				.containsExactly(OK, OK);
 			assertThat(status(updateFirst)).isEqualTo("PUBLISHED");
 
 			long publishFirst = accommodation("DRAFT");
-			images(publishFirst, 1);
+			insertImages(publishFirst, 1);
 			jdbc.update("UPDATE accommodation SET name = NULL WHERE id = ?", publishFirst);
 			assertThat(overlap(() -> publish(publishFirst), () -> update(publishFirst, patch().name("이름"))))
 				.containsExactly("A009", OK);
@@ -1022,12 +1022,12 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("게시와 게시 중단·삭제가 겹치면 나중에 확정된 쪽의 상태가 되고, 삭제가 확정되면 게시되지 않는다")
 		void ordersPublishAgainstUnpublishAndDelete() throws Exception {
 			long publishFirst = accommodation("UNPUBLISHED");
-			images(publishFirst, 1);
+			insertImages(publishFirst, 1);
 			assertThat(overlap(() -> publish(publishFirst), () -> unpublish(publishFirst))).containsExactly(OK, OK);
 			assertThat(status(publishFirst)).isEqualTo("UNPUBLISHED");
 
 			long deleteFirst = accommodation("UNPUBLISHED");
-			images(deleteFirst, 1);
+			insertImages(deleteFirst, 1);
 			assertThat(overlap(() -> delete(deleteFirst), () -> publish(deleteFirst))).containsExactly(OK, "A001");
 			assertThat(status(deleteFirst)).isEqualTo("DELETED");
 		}
@@ -1263,14 +1263,14 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		});
 	}
 
-	private void images(long id, int count) {
+	private void insertImages(long id, int count) {
 		for (int index = 0; index < count; index++) {
 			jdbc.update("INSERT INTO accommodation_image (accommodation_id, image_url, created_at, updated_at) "
 				+ "VALUES (?, ?, NOW(6), NOW(6))", id, "https://cdn.test/" + UUID.randomUUID() + ".png");
 		}
 	}
 
-	private void amenity(long id, String code, int count) {
+	private void insertAmenity(long id, String code, int count) {
 		jdbc.update("INSERT INTO accommodation_amenity (accommodation_id, amenity_code, count, created_at, updated_at) "
 			+ "VALUES (?, ?, ?, NOW(6), NOW(6))", id, code, count);
 	}
