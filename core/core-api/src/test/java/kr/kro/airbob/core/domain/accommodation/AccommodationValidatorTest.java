@@ -3,12 +3,15 @@ package kr.kro.airbob.core.domain.accommodation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
 import java.time.Clock;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -38,6 +41,7 @@ class AccommodationValidatorTest {
 	private static final String ADDRESS_INCOMPLETE = "우편번호·국가·도시·도로명을 모두 입력해야 합니다.";
 	private static final String LOCATION_UNRESOLVED = "주소로 위치와 시간대를 확인할 수 없어 주소를 다시 입력해야 합니다.";
 	private static final String CHECK_OUT_AFTER_CHECK_IN = "체크인 시간보다 늦을 수 없습니다.";
+	private static final String INVALID_AMENITY = "사용할 수 없는 편의시설입니다.";
 
 	@Mock
 	private CommonCodeReader commonCodeReader;
@@ -164,32 +168,46 @@ class AccommodationValidatorTest {
 			.doesNotThrowAnyException();
 	}
 
-	@Test
-	@DisplayName("숙소 수정에서 체크아웃 시간이 체크인 시간보다 늦으면 400(C001)과 check_out_time 항목을 담는다")
-	void reportsTurnoverTimesOfUpdate() {
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("reversedTimes")
+	@DisplayName("숙소 수정에서 체크아웃 시간이 체크인 시간보다 늦으면 400(A012)이고, field는 체크아웃을 보냈으면 check_out_time, 체크인만 보냈으면 check_in_time이다")
+	void reportsReversedTimesOfUpdate(String label, LocalTime checkIn, LocalTime checkOut, ErrorField expected) {
 		Accommodation accommodation = publishable(UnaryOperator.identity());
-		AccommodationPatch patch = new AccommodationPatch(null, null, null, null, null, LocalTime.of(10, 0), null);
+		AccommodationPatch patch = new AccommodationPatch(null, null, null, null, null, checkIn, checkOut);
 
 		assertThatThrownBy(() -> validator.validateTurnoverTimes(accommodation, patch))
 			.isInstanceOfSatisfying(CoreException.class, exception -> {
-				assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE);
-				assertThat(exception.getData())
-					.isEqualTo(List.of(new ErrorField("check_out_time", CHECK_OUT_AFTER_CHECK_IN)));
+				assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_CHECK_OUT_AFTER_CHECK_IN);
+				assertThat(exception.getData()).isEqualTo(List.of(expected));
 			});
 	}
 
-	@Test
-	@DisplayName("숙소 수정에서 같은 편의시설 개수의 합이 정수 범위를 넘으면 400(C001)과 amenity_infos 항목을 담는다")
-	void reportsAmenityCountOverflow() {
-		List<NewAmenity> amenities = List.of(new NewAmenity("wifi", Integer.MAX_VALUE), new NewAmenity("WIFI", 1));
+	static Stream<Arguments> reversedTimes() {
+		ErrorField checkOut = new ErrorField("check_out_time", CHECK_OUT_AFTER_CHECK_IN);
+		return Stream.of(
+			Arguments.of("둘 다 보냄", LocalTime.of(11, 0), LocalTime.of(15, 0), checkOut),
+			Arguments.of("체크아웃만 보냄", null, LocalTime.of(16, 0), checkOut),
+			Arguments.of("체크인만 보냄", LocalTime.of(10, 0), null,
+				new ErrorField("check_in_time", "체크아웃 시간보다 이를 수 없습니다.")));
+	}
 
-		assertThatThrownBy(() -> validator.countAmenities(amenities))
+	@Test
+	@DisplayName("숙소 수정의 편의시설 코드를 대문자로 맞추고, 쓸 수 없는 코드는 그 위치 모두를 목록 순서대로 400(A007)에 담는다")
+	void reportsEveryInvalidAmenityPosition() {
+		given(commonCodeReader.isValidCode(eq("AMENITY_TYPE"), anyString()))
+			.willAnswer(invocation -> "WIFI".equals(invocation.getArgument(1)));
+		List<NewAmenity> amenities = List.of(new NewAmenity("no_such", 1), new NewAmenity("wifi", 2),
+			new NewAmenity("RETIRED", 1));
+
+		assertThatThrownBy(() -> validator.normalizeAmenities(amenities))
 			.isInstanceOfSatisfying(CoreException.class, exception -> {
-				assertThat(exception.getErrorType()).isEqualTo(ErrorType.INVALID_INPUT_VALUE);
-				assertThat(exception.getData()).isEqualTo(
-					List.of(new ErrorField("amenity_infos", "같은 편의시설 개수의 합이 2147483647 이하여야 합니다.")));
+				assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_INVALID_AMENITY);
+				assertThat(exception.getData()).isEqualTo(List.of(
+					new ErrorField("amenity_infos[0].name", INVALID_AMENITY),
+					new ErrorField("amenity_infos[2].name", INVALID_AMENITY)));
 			});
-		then(commonCodeReader).shouldHaveNoInteractions();
+		assertThat(validator.normalizeAmenities(List.of(new NewAmenity("wifi", 2))))
+			.containsExactly(Map.entry("WIFI", 2));
 	}
 
 	private void assertPublishingFailure(Accommodation accommodation, ErrorField... fields) {

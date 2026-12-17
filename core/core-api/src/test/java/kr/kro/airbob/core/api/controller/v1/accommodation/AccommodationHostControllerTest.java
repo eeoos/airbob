@@ -29,6 +29,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -143,6 +145,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of("5001자 설명", "{\"description\":\"" + "설".repeat(5001) + "\"}"),
 				Arguments.of("0원 기본 요금", "{\"base_price\":0}"),
 				Arguments.of("음수 기본 요금", "{\"base_price\":-1}"),
+				Arguments.of("10000001원 기본 요금", "{\"base_price\":10000001}"),
 				Arguments.of("지원하지 않는 통화", "{\"currency\":\"USD\"}"),
 				Arguments.of("빈 통화", "{\"currency\":\"\"}"),
 				Arguments.of("51자 유형", "{\"type\":\"" + "A".repeat(51) + "\"}"),
@@ -161,6 +164,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of("편의시설 이름 누락", "{\"amenity_infos\":[{\"count\":1}]}"),
 				Arguments.of("편의시설 개수 누락", "{\"amenity_infos\":[{\"name\":\"WIFI\"}]}"),
 				Arguments.of("음수 편의시설 개수", "{\"amenity_infos\":[{\"name\":\"WIFI\",\"count\":-1}]}"),
+				Arguments.of("0개 편의시설 개수", "{\"amenity_infos\":[{\"name\":\"WIFI\",\"count\":0}]}"),
 				Arguments.of("null 본문", "null"));
 			Stream<Arguments> longAddresses = Stream.of("country", "state", "city", "district", "street", "detail")
 				.map(field -> Arguments.of("256자 주소 " + field, "{\"address_info\":{\"postal_code\":\"03000\","
@@ -189,17 +193,17 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_INVALID_TYPE),
 					ErrorType.ACCOMMODATION_INVALID_TYPE,
 					"type이 ACCOMMODATION_TYPE의 활성 코드가 아님"),
-				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_INVALID_AMENITY),
-					ErrorType.ACCOMMODATION_INVALID_AMENITY,
-					"amenity_infos[].name이 AMENITY_TYPE의 활성 코드가 아님"),
 				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_LOCATION_RESOLUTION_FAILED),
-					ErrorType.ACCOMMODATION_LOCATION_RESOLUTION_FAILED, "주소로 좌표나 시간대를 계산하지 못함"),
+					ErrorType.ACCOMMODATION_LOCATION_RESOLUTION_FAILED, "주소로 좌표나 시간대를 찾지 못함"),
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_LOCATION_SERVICE_UNAVAILABLE),
+					ErrorType.ACCOMMODATION_LOCATION_SERVICE_UNAVAILABLE,
+					"주소를 좌표로 바꾸는 외부 서비스가 응답하지 않거나 거절함, 주소는 그대로이고 같은 요청을 다시 보낼 수 있음"),
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_SCHEDULE_CHANGE_BLOCKED_BY_RESERVATION),
+					ErrorType.ACCOMMODATION_SCHEDULE_CHANGE_BLOCKED_BY_RESERVATION,
+					"체크아웃 시각이 지나지 않은 유효 예약이나 만료 전 HOLD가 있는데 체크인·체크아웃 시간, 시간대, 나라·주·도시 중 하나가 바뀜"),
 				Arguments.of(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND),
 					ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
-					"ACCOMMODATION_TYPE이나 AMENITY_TYPE 공통 코드 그룹이 없음"),
-				Arguments.of(new CoreException(ErrorType.INVALID_INPUT_VALUE),
-					ErrorType.INVALID_INPUT_VALUE,
-					"체크아웃 시간이 체크인 시간보다 늦음, 미래 예약이 있는데 체크인·체크아웃 시간이나 시간대가 바뀜, 같은 편의시설 개수 합계가 2147483647 초과"));
+					"ACCOMMODATION_TYPE이나 AMENITY_TYPE 공통 코드 그룹이 없음"));
 		}
 
 		@Test
@@ -311,13 +315,94 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("편의시설 100개까지는 받는다")
+		@DisplayName("서로 다른 편의시설 100개까지는 받는다")
 		void acceptsUpToMaxAmenities() throws Exception {
-			String amenity = "{\"name\":\"WIFI\",\"count\":1}";
+			String amenities = IntStream.rangeClosed(1, 100)
+				.mapToObj(index -> "{\"name\":\"AMENITY_" + index + "\",\"count\":1}")
+				.collect(Collectors.joining(","));
 
 			mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"amenity_infos\":[" + (amenity + ",").repeat(99) + amenity + "]}"))
+				.content("{\"amenity_infos\":[" + amenities + "]}"))
 				.andExpect(status().isOk());
+
+			then(accommodationCommandService).should().updateAccommodation(eq(101L),
+				argThat(update -> update.amenities().size() == 100), eq(MEMBER_ID));
+		}
+
+		@Test
+		@DisplayName("길이·범위의 경계값은 받아 그대로 서비스에 넘긴다")
+		void acceptsBoundaryValues() throws Exception {
+			String street = "a".repeat(255);
+
+			mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"" + "이".repeat(50) + "\",\"description\":\"" + "설".repeat(5000)
+					+ "\",\"base_price\":10000000,\"address_info\":{\"postal_code\":\"" + "1".repeat(12)
+					+ "\",\"country\":\"대한민국\",\"city\":\"서울\",\"street\":\"" + street
+					+ "\"},\"occupancy_policy_info\":{\"max_occupancy\":1,\"infant_occupancy\":0,"
+					+ "\"pet_occupancy\":0}}"))
+				.andExpect(status().isOk());
+			mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"base_price\":1}"))
+				.andExpect(status().isOk());
+
+			then(accommodationCommandService).should().updateAccommodation(eq(101L),
+				argThat(update -> update.patch().basePrice() == 10_000_000L
+					&& update.address().street().equals(street)
+					&& update.occupancyPolicy().maxOccupancy() == 1),
+				eq(MEMBER_ID));
+			then(accommodationCommandService).should().updateAccommodation(eq(101L),
+				argThat(update -> Long.valueOf(1L).equals(update.patch().basePrice())), eq(MEMBER_ID));
+		}
+
+		@Test
+		@DisplayName("대소문자만 다른 편의시설을 두 번 보내면 서비스 호출 없이 400(C001)과 뒤 항목의 위치로 거절한다")
+		void rejectsDuplicateAmenity() throws Exception {
+			documentError(
+				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"amenity_infos\":[{\"name\":\"WIFI\",\"count\":1},{\"name\":\"TV\",\"count\":1},"
+						+ "{\"name\":\"wifi\",\"count\":2}]}"))
+					.andExpect(jsonPath("$.error.data.length()", is(1)))
+					.andExpect(jsonPath("$.error.data[0].field", is("amenity_infos[2].name")))
+					.andExpect(jsonPath("$.error.data[0].reason", is("같은 편의시설을 두 번 보낼 수 없습니다."))),
+				ErrorType.INVALID_INPUT_VALUE,
+				"같은 편의시설(대소문자 무시)을 두 번 보냄, error.data에 뒤에 나온 항목의 amenity_infos[i].name");
+
+			then(accommodationCommandService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("쓸 수 없는 편의시설 코드면 400(A007)과 그 항목 모두의 위치를 error.data로 응답한다")
+		void rejectsInvalidAmenity() throws Exception {
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_INVALID_AMENITY,
+				List.of(new ErrorField("amenity_infos[1].name", "사용할 수 없는 편의시설입니다."))))
+				.given(accommodationCommandService).updateAccommodation(eq(101L), any(), eq(MEMBER_ID));
+
+			documentError(
+				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(
+						"{\"amenity_infos\":[{\"name\":\"WIFI\",\"count\":1},{\"name\":\"NO_SUCH\",\"count\":1}]}"))
+					.andExpect(jsonPath("$.error.data.length()", is(1)))
+					.andExpect(jsonPath("$.error.data[0].field", is("amenity_infos[1].name")))
+					.andExpect(jsonPath("$.error.data[0].reason", is("사용할 수 없는 편의시설입니다."))),
+				ErrorType.ACCOMMODATION_INVALID_AMENITY,
+				"amenity_infos[].name이 AMENITY_TYPE의 활성 코드가 아님(저장돼 있던 코드가 비활성이 된 경우 포함), error.data에 그런 항목 모두의 amenity_infos[i].name");
+		}
+
+		@Test
+		@DisplayName("체크아웃 시간이 체크인 시간보다 늦으면 400(A012)과 보낸 시간 필드를 error.data로 응답한다")
+		void rejectsCheckOutAfterCheckIn() throws Exception {
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_CHECK_OUT_AFTER_CHECK_IN,
+				List.of(new ErrorField("check_in_time", "체크아웃 시간보다 이를 수 없습니다."))))
+				.given(accommodationCommandService).updateAccommodation(eq(101L), any(), eq(MEMBER_ID));
+
+			documentError(
+				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"check_in_time\":\"10:00\"}"))
+					.andExpect(jsonPath("$.error.data.length()", is(1)))
+					.andExpect(jsonPath("$.error.data[0].field", is("check_in_time")))
+					.andExpect(jsonPath("$.error.data[0].reason", is("체크아웃 시간보다 이를 수 없습니다."))),
+				ErrorType.ACCOMMODATION_CHECK_OUT_AFTER_CHECK_IN,
+				"수정 뒤의 체크아웃 시간이 체크인 시간보다 늦음(같은 시간은 받음), error.data의 field는 체크아웃 시간을 보냈으면 check_out_time, 체크인 시간만 보냈으면 check_in_time");
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -328,7 +413,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				mockMvc.perform(patch(ACCOMMODATION, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 					.content(body)),
 				ErrorType.INVALID_INPUT_VALUE,
-				"이름·설명이 공백만(유니코드 공백 포함), 이름 50자·설명 5000자·유형 50자·우편번호 12자·주소 항목 255자 초과, 요금 1 미만, KRW 아닌 통화, 주소·인원 정책 하위 필수값 누락과 범위, 편의시설 null 원소·이름·개수 누락·음수, 본문 null");
+				"이름·설명이 공백만(유니코드 공백 포함), 이름 50자·설명 5000자·유형 50자·우편번호 12자·주소 항목 255자 초과, 요금 1 미만·10000000 초과, KRW 아닌 통화, 주소·인원 정책 하위 필수값 누락과 범위, 편의시설 null 원소·이름·개수 누락·개수 0 이하, 본문 null");
 
 			then(accommodationCommandService).shouldHaveNoInteractions();
 		}
@@ -440,7 +525,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
 				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_PUBLISHED),
 					ErrorType.ACCOMMODATION_NOT_PUBLISHED,
-					"게시 상태(PUBLISHED)가 아님"));
+					"게시한 적 없는 초안(DRAFT), 이미 게시 중단한 숙소는 200"));
 		}
 
 		@Test
@@ -500,6 +585,17 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 			documentError(mockMvc.perform(delete(ACCOMMODATION, 101).cookie(SESSION)),
 				ErrorType.ACCOMMODATION_NOT_FOUND, "숙소가 없거나 이미 삭제됐거나 다른 회원의 것");
+		}
+
+		@Test
+		@DisplayName("진행 중이거나 예정된 예약이 있으면 409(A010)로 응답한다")
+		void rejectsAccommodationWithReservations() throws Exception {
+			willThrow(new CoreException(ErrorType.ACCOMMODATION_DELETION_BLOCKED_BY_RESERVATION))
+				.given(accommodationCommandService).deleteAccommodation(101L, MEMBER_ID);
+
+			documentError(mockMvc.perform(delete(ACCOMMODATION, 101).cookie(SESSION)),
+				ErrorType.ACCOMMODATION_DELETION_BLOCKED_BY_RESERVATION,
+				"체크아웃 시각이 지나지 않은 유효 예약(PAYMENT_PROCESSING, CONFIRMED, CANCELLATION_PENDING, CANCELLATION_FAILED)이나 만료 전 HOLD가 있음, 새 예약만 막으려면 게시 중단");
 		}
 
 		@Test

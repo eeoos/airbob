@@ -3,15 +3,14 @@ package kr.kro.airbob.core.domain.accommodation;
 import java.time.Clock;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -25,7 +24,7 @@ import kr.kro.airbob.core.support.error.ErrorField;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
-/** 숙소 수정과 게시의 입력·상태 검증. */
+/** 숙소 수정·게시·삭제의 입력·상태 검증 */
 @Component
 @RequiredArgsConstructor
 public class AccommodationValidator {
@@ -33,15 +32,18 @@ public class AccommodationValidator {
 	private static final String ADDRESS_INCOMPLETE_REASON = "우편번호·국가·도시·도로명을 모두 입력해야 합니다.";
 	private static final String LOCATION_UNRESOLVED_REASON = "주소로 위치와 시간대를 확인할 수 없어 주소를 다시 입력해야 합니다.";
 	private static final String CHECK_OUT_AFTER_CHECK_IN_REASON = "체크인 시간보다 늦을 수 없습니다.";
-	private static final String AMENITY_COUNT_OVERFLOW_REASON = "같은 편의시설 개수의 합이 " + Integer.MAX_VALUE
-		+ " 이하여야 합니다.";
+	private static final String CHECK_IN_BEFORE_CHECK_OUT_REASON = "체크아웃 시간보다 이를 수 없습니다.";
+	private static final String INVALID_AMENITY_REASON = "사용할 수 없는 편의시설입니다.";
 
 	private final CommonCodeReader commonCodeReader;
 	private final AccommodationReservationReader reservationReader;
 	private final AccommodationImageRepository accommodationImageRepository;
 	private final Clock clock;
 
-	/** 숙소 유형이 활성 ACCOMMODATION_TYPE 코드인지. null이면 검사하지 않는다(유지). */
+	/**
+	 * 숙소 유형이 활성 ACCOMMODATION_TYPE 코드인지
+	 * null이면 검사하지 않음(유지)
+	 */
 	public void validateType(String type) {
 		if (type == null) {
 			return;
@@ -54,7 +56,8 @@ public class AccommodationValidator {
 
 	/**
 	 * 바뀐 뒤의 체크아웃 시간이 체크인 시간보다 늦지 않은지
-	 * 늦으면 400(C001)과 check_out_time 항목
+	 * 늦으면 ACCOMMODATION_CHECK_OUT_AFTER_CHECK_IN, 같은 시간은 받음
+	 * field는 체크아웃 시간을 보냈으면 check_out_time, 체크인 시간만 보냈으면 check_in_time
 	 */
 	public void validateTurnoverTimes(Accommodation accommodation, AccommodationPatch patch) {
 		if (patch.checkInTime() == null && patch.checkOutTime() == null) {
@@ -65,59 +68,68 @@ public class AccommodationValidator {
 		LocalTime checkOutTime = patch.checkOutTime() != null
 			? patch.checkOutTime() : accommodation.getCheckOutTime();
 		if (checkInTime != null && checkOutTime != null && checkOutTime.isAfter(checkInTime)) {
-			throw new CoreException(ErrorType.INVALID_INPUT_VALUE,
-				List.of(new ErrorField("check_out_time", CHECK_OUT_AFTER_CHECK_IN_REASON)));
+			ErrorField field = patch.checkOutTime() != null
+				? new ErrorField("check_out_time", CHECK_OUT_AFTER_CHECK_IN_REASON)
+				: new ErrorField("check_in_time", CHECK_IN_BEFORE_CHECK_OUT_REASON);
+			throw new CoreException(ErrorType.ACCOMMODATION_CHECK_OUT_AFTER_CHECK_IN, List.of(field));
 		}
 	}
 
 	/**
-	 * 편의시설 코드별 개수
-	 * 0개 항목은 빼고 코드를 대문자로 맞춰 개수를 합산, 목록이 null이면 null(유지)
-	 * 합이 정수 범위를 넘으면 400(C001)과 amenity_infos 항목
-	 * 알 수 없는 코드면 ACCOMMODATION_INVALID_AMENITY
+	 * 편의시설 코드(대문자로 맞춤)별 개수, 보낸 순서 유지
+	 * 목록이 null이면 null(유지)
+	 * 활성 AMENITY_TYPE 코드가 아닌 항목이 있으면 ACCOMMODATION_INVALID_AMENITY와 그 항목 모두의 amenity_infos[i].name
+	 * 같은 코드의 중복과 0개는 요청 검증이 먼저 거절
 	 */
-	public Map<String, Integer> countAmenities(List<NewAmenity> amenities) {
+	public Map<String, Integer> normalizeAmenities(List<NewAmenity> amenities) {
 		if (amenities == null) {
 			return null;
 		}
 
-		Map<String, Integer> amenityCountMap = amenities.stream()
-			.filter(info -> info.count() > 0)
-			.map(info -> new AbstractMap.SimpleEntry<>(
-				info.name() == null ? null : info.name().toUpperCase(Locale.ROOT), info.count()))
-			.collect(Collectors.toMap(
-				Map.Entry::getKey,
-				Map.Entry::getValue,
-				this::sumAmenityCounts));
-
-		boolean hasInvalidCode = amenityCountMap.keySet().stream()
-			.anyMatch(code -> !commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, code));
-		if (hasInvalidCode) {
-			throw new CoreException(ErrorType.ACCOMMODATION_INVALID_AMENITY);
+		Map<String, Integer> amenityCountMap = new LinkedHashMap<>();
+		List<ErrorField> invalidAmenities = new ArrayList<>();
+		for (int index = 0; index < amenities.size(); index++) {
+			NewAmenity amenity = amenities.get(index);
+			String code = amenity.name().toUpperCase(Locale.ROOT);
+			if (!commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, code)) {
+				invalidAmenities.add(new ErrorField("amenity_infos[" + index + "].name", INVALID_AMENITY_REASON));
+			} else if (amenityCountMap.putIfAbsent(code, amenity.count()) != null) {
+				throw new IllegalStateException("Duplicate amenity codes must be rejected by request validation.");
+			}
 		}
-
+		if (!invalidAmenities.isEmpty()) {
+			throw new CoreException(ErrorType.ACCOMMODATION_INVALID_AMENITY, List.copyOf(invalidAmenities));
+		}
 		return amenityCountMap;
 	}
 
-	/** 미래 재고 예약이 있는 숙소의 체크인·체크아웃 시간과 시간대는 바꿀 수 없다. */
-	public void validateTemporalSettingsChange(
+	/**
+	 * 체크인·체크아웃 시간, 시간대, 나라·주·도시 중 하나가 바뀌는데
+	 * 체크아웃 시각이 지나지 않은 유효 예약이나 만료 전 HOLD가 있으면 ACCOMMODATION_SCHEDULE_CHANGE_BLOCKED_BY_RESERVATION
+	 * 나라·주·도시는 글자 그대로 비교, 비어 있던 값을 채워도 바뀐 것
+	 * 새 위치가 없으면(null) 주소와 시간대는 그대로
+	 */
+	public void validateScheduleChange(
 		Accommodation accommodation,
 		AccommodationPatch patch,
 		ResolvedLocation resolvedLocation) {
-		LocalTime nextCheckInTime = patch.checkInTime() != null
-			? patch.checkInTime() : accommodation.getCheckInTime();
-		LocalTime nextCheckOutTime = patch.checkOutTime() != null
-			? patch.checkOutTime() : accommodation.getCheckOutTime();
-		String nextTimeZoneId = resolvedLocation != null
-			? resolvedLocation.timeZone().getId() : accommodation.getTimeZoneId();
-		boolean temporalSettingsChanged = !Objects.equals(
-			accommodation.getCheckInTime(), nextCheckInTime)
-			|| !Objects.equals(accommodation.getCheckOutTime(), nextCheckOutTime)
-			|| !Objects.equals(accommodation.getTimeZoneId(), nextTimeZoneId);
-		if (temporalSettingsChanged
-			&& reservationReader.existsFutureInventoryReservation(
-				accommodation.getId(), clock.instant())) {
-			throw new CoreException(ErrorType.INVALID_INPUT_VALUE);
+		boolean timesChanged = isChanged(accommodation.getCheckInTime(), patch.checkInTime())
+			|| isChanged(accommodation.getCheckOutTime(), patch.checkOutTime());
+		boolean locationChanged = resolvedLocation != null
+			&& (!Objects.equals(accommodation.getTimeZoneId(), resolvedLocation.timeZone().getId())
+				|| isRegionChanged(accommodation.getAddress(), resolvedLocation.address()));
+		if ((timesChanged || locationChanged) && hasUpcomingReservation(accommodation)) {
+			throw new CoreException(ErrorType.ACCOMMODATION_SCHEDULE_CHANGE_BLOCKED_BY_RESERVATION);
+		}
+	}
+
+	/**
+	 * 체크아웃 시각이 지나지 않은 유효 예약이나 만료 전 HOLD가 있으면 ACCOMMODATION_DELETION_BLOCKED_BY_RESERVATION
+	 * 새 예약만 막으려면 게시 중단
+	 */
+	public void validateDeletable(Accommodation accommodation) {
+		if (hasUpcomingReservation(accommodation)) {
+			throw new CoreException(ErrorType.ACCOMMODATION_DELETION_BLOCKED_BY_RESERVATION);
 		}
 	}
 
@@ -192,12 +204,19 @@ public class AccommodationValidator {
 		return Optional.empty();
 	}
 
-	private int sumAmenityCounts(int first, int second) {
-		try {
-			return Math.addExact(first, second);
-		} catch (ArithmeticException exception) {
-			throw new CoreException(ErrorType.INVALID_INPUT_VALUE,
-				List.of(new ErrorField("amenity_infos", AMENITY_COUNT_OVERFLOW_REASON)));
-		}
+	private boolean hasUpcomingReservation(Accommodation accommodation) {
+		return reservationReader.existsFutureInventoryReservation(accommodation.getId(), clock.instant());
+	}
+
+	// 보낸 시간(null이면 유지)이 지금 시간과 다른지
+	private static boolean isChanged(LocalTime current, LocalTime next) {
+		return next != null && !next.equals(current);
+	}
+
+	private static boolean isRegionChanged(Address current, Address next) {
+		return current == null
+			|| !Objects.equals(current.getCountry(), next.getCountry())
+			|| !Objects.equals(current.getState(), next.getState())
+			|| !Objects.equals(current.getCity(), next.getCity());
 	}
 }

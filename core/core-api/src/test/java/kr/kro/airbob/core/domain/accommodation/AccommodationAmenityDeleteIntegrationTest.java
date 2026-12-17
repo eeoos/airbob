@@ -126,7 +126,7 @@ class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("null은 유지하고 빈 목록은 전체 삭제하며 중복 코드는 합산한다")
+	@DisplayName("null은 유지하고 빈 목록은 전체 삭제하며 보낸 목록은 코드를 대문자로 맞춰 전체를 바꾼다")
 	void preservesCurrentAmenityReplacementSemantics() {
 		Fixture nullFixture = createFixture(3);
 		Map<String, Integer> oldMap = amenityMap(nullFixture.targetAccommodationId());
@@ -148,11 +148,8 @@ class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {
 		String first = populatedFixture.activeAmenityCodes().get(0);
 		String second = populatedFixture.activeAmenityCodes().get(1);
 		List<AmenityRequestDto.AmenityInfo> request = List.of(
-			new AmenityRequestDto.AmenityInfo(first.toLowerCase(), 1),
-			new AmenityRequestDto.AmenityInfo(first, 2),
-			new AmenityRequestDto.AmenityInfo("NOT_A_REAL_AMENITY", 0),
-			new AmenityRequestDto.AmenityInfo(second, -1),
-			new AmenityRequestDto.AmenityInfo(second.toLowerCase(), 5));
+			new AmenityRequestDto.AmenityInfo(first.toLowerCase(), 3),
+			new AmenityRequestDto.AmenityInfo(second, 5));
 
 		accommodationCommandService.updateAccommodation(populatedFixture.targetAccommodationId(),
 			update(request),
@@ -209,7 +206,7 @@ class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {
 	void preservesManagedParentAndOwnedStateAfterPredicateDelete() {
 		Fixture fixture = createFixture(1);
 		given(geocodingService.getCoordinates(anyString()))
-			.willReturn(GeocodeResult.success(37.5665, 126.9780));
+			.willReturn(new GeocodeResult.Found(37.5665, 126.9780));
 		AccommodationRequestDto.Update request = new AccommodationRequestDto.Update(
 			"managed parent after bulk delete",
 			null,
@@ -272,24 +269,29 @@ class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("터키어 기본 Locale에서도 편의시설 코드를 일관되게 정규화한다")
+	@DisplayName("터키어 기본 Locale에서도 숙소 유형과 편의시설 코드를 일관되게 정규화한다")
 	void normalizesCodesIndependentlyOfDefaultLocale() {
 		Fixture fixture = createFixture(1);
 		Locale previous = Locale.getDefault();
 		try {
 			Locale.setDefault(Locale.forLanguageTag("tr-TR"));
 			accommodationCommandService.updateAccommodation(fixture.targetAccommodationId(),
-				update(List.of(new AmenityRequestDto.AmenityInfo("wifi", 2))), ownerId);
+				new AccommodationRequestDto.Update(null, null, null, null, null,
+					List.of(new AmenityRequestDto.AmenityInfo("wifi", 2)), null, "villa", null, null).toUpdate(),
+				ownerId);
 			assertThat(amenityMap(fixture.targetAccommodationId())).containsExactlyEntriesOf(Map.of("WIFI", 2));
+			assertThat(parentSnapshot(fixture.targetAccommodationId()).get("type")).isEqualTo("VILLA");
 		} finally {
 			Locale.setDefault(previous);
 		}
 	}
 
 	@Test
-	@DisplayName("숙소 수정은 이력의 요청 정보와 캐시 무효화 outbox를 함께 기록한다")
+	@DisplayName("게시 숙소의 수정은 이력의 요청 정보와 캐시 무효화 outbox를 함께 기록한다")
 	void commitsHistoryAndCacheInvalidation() {
 		Fixture fixture = createFixture(3);
+		jdbcTemplate.update("UPDATE accommodation SET status = 'PUBLISHED' WHERE id = ?",
+			fixture.targetAccommodationId());
 		UserContext.set(new UserInfo(ownerId, "192.0.2.8", "API"));
 		var queries = captureQueries(() -> accommodationCommandService.updateAccommodation(
 			fixture.targetAccommodationId(), update(List.of(new AmenityRequestDto.AmenityInfo("wifi", 2))), ownerId));

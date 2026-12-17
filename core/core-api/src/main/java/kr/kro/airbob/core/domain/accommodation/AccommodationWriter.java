@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -14,6 +15,7 @@ import kr.kro.airbob.core.domain.accommodation.repository.AccommodationHistoryRe
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.AddressRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.OccupancyPolicyRepository;
+import kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationAmenityProjection;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
@@ -46,23 +48,26 @@ public class AccommodationWriter {
 	/**
 	 * 새 주소를 저장하고 숙소의 주소와 시간대 변경
 	 * 위치가 그대로면(null) 변경 없음
+	 * 바꿨으면 true
 	 */
-	public void updateLocation(Accommodation accommodation, ResolvedLocation resolvedLocation) {
+	public boolean updateLocation(Accommodation accommodation, ResolvedLocation resolvedLocation) {
 		if (resolvedLocation == null) {
-			return;
+			return false;
 		}
 
 		Address savedAddress = addressRepository.save(resolvedLocation.address());
 		accommodation.updateLocation(savedAddress, resolvedLocation.timeZone());
+		return true;
 	}
 
 	/**
 	 * 인원 정책 교체
 	 * 정책이 없던 숙소면 새로 저장해 연결, null이면 유지
+	 * 값이 바뀌었으면 true
 	 */
-	public void updateOccupancyPolicy(Accommodation accommodation, NewOccupancyPolicy occupancyPolicy) {
+	public boolean updateOccupancyPolicy(Accommodation accommodation, NewOccupancyPolicy occupancyPolicy) {
 		if (occupancyPolicy == null) {
-			return;
+			return false;
 		}
 
 		OccupancyPolicy currentPolicy = accommodation.getOccupancyPolicy();
@@ -70,18 +75,27 @@ public class AccommodationWriter {
 			OccupancyPolicy newPolicy = OccupancyPolicy.createOccupancyPolicy(occupancyPolicy);
 			OccupancyPolicy savedPolicy = occupancyPolicyRepository.save(newPolicy);
 			accommodation.updateOccupancyPolicy(savedPolicy);
-		} else {
-			currentPolicy.update(occupancyPolicy);
+			return true;
 		}
+		return currentPolicy.update(occupancyPolicy);
 	}
 
 	/**
 	 * 편의시설을 코드별 개수로 전체 교체
-	 * null이면 유지, 빈 맵이면 모두 삭제
+	 * null이면 유지, 빈 맵이면 모두 삭제, 저장된 코드별 개수와 같으면 행을 건드리지 않음
+	 * 바꿨으면 true
 	 */
-	public void replaceAmenities(Accommodation accommodation, Map<String, Integer> amenityCountMap) {
+	public boolean replaceAmenities(Accommodation accommodation, Map<String, Integer> amenityCountMap) {
 		if (amenityCountMap == null) {
-			return;
+			return false;
+		}
+		// 같은 코드가 여러 행인 옛 데이터는 개수를 합쳐 비교
+		Map<String, Integer> currentCountMap = accommodationAmenityRepository
+			.findDetailAmenitiesByAccommodationId(accommodation.getId()).stream()
+			.collect(Collectors.toMap(AccommodationAmenityProjection::type, AccommodationAmenityProjection::count,
+				Integer::sum));
+		if (currentCountMap.equals(amenityCountMap)) {
+			return false;
 		}
 
 		accommodationAmenityRepository.deleteByAccommodationIdInBulk(accommodation.getId());
@@ -94,6 +108,7 @@ public class AccommodationWriter {
 
 			accommodationAmenityRepository.saveAll(accommodationAmenityList);
 		}
+		return true;
 	}
 
 	public void delete(Accommodation accommodation) {

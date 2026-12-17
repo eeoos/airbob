@@ -47,8 +47,16 @@ public enum ErrorType {
 		LogLevel.INFO),
 	PUBLISHING_VALIDATION_FAILED(HttpStatus.BAD_REQUEST, ErrorCode.A009, "숙소 게시를 위한 필수 정보가 누락되거나 유효하지 않습니다.",
 		LogLevel.INFO),
+	ACCOMMODATION_DELETION_BLOCKED_BY_RESERVATION(HttpStatus.CONFLICT, ErrorCode.A010,
+		"진행 중이거나 예정된 예약이 있는 숙소는 삭제할 수 없습니다.", LogLevel.INFO),
+	ACCOMMODATION_SCHEDULE_CHANGE_BLOCKED_BY_RESERVATION(HttpStatus.CONFLICT, ErrorCode.A011,
+		"진행 중이거나 예정된 예약이 있어 체크인·체크아웃 시간과 숙소 지역을 바꿀 수 없습니다.", LogLevel.INFO),
+	ACCOMMODATION_CHECK_OUT_AFTER_CHECK_IN(HttpStatus.BAD_REQUEST, ErrorCode.A012, "체크아웃 시간은 체크인 시간보다 늦을 수 없습니다.",
+		LogLevel.INFO),
 	ACCOMMODATION_LAST_IMAGE_DELETION_DENIED(HttpStatus.CONFLICT, ErrorCode.A013, "게시 중인 숙소의 마지막 이미지는 삭제할 수 없습니다.",
 		LogLevel.INFO),
+	ACCOMMODATION_LOCATION_SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.A014,
+		"주소의 위치를 확인하는 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.", LogLevel.WARN),
 
 	// 예약
 	RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.R001, "존재하지 않는 예약입니다.", LogLevel.INFO),

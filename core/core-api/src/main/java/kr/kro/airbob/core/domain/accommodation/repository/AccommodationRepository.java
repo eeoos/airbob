@@ -79,6 +79,9 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, Lo
 
 	Optional<Accommodation> findByIdAndMemberId(Long accommodationId, Long memberId);
 
+	Optional<Accommodation> findByIdAndMemberIdAndStatusNot(Long accommodationId, Long memberId,
+		AccommodationStatus excludedStatus);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("""
 		SELECT a FROM Accommodation a

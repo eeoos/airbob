@@ -3,6 +3,7 @@ package kr.kro.airbob.core.domain.accommodation;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,7 +36,7 @@ public class AccommodationCommandService {
 	private final AccommodationInventorySeeder inventorySeeder;
 	private final PlatformTransactionManager transactionManager;
 
-	/** 호스트의 빈 숙소를 만들고 숙소 ID를 돌려준다. */
+	/** 호스트의 빈 숙소를 만들고 숙소 ID 반환 */
 	@Transactional
 	public Long createAccommodation(Long memberId) {
 		Member member = memberReader.readActive(memberId);
@@ -43,73 +44,107 @@ public class AccommodationCommandService {
 		return accommodationWriter.create(member).getId();
 	}
 
+	/**
+	 * 보낸 항목만 바꾸는 숙소 수정
+	 * 소유 확인과 코드 검증 뒤, 새 주소의 좌표를 트랜잭션과 숙소 행 잠금 밖에서 찾고 잠근 뒤 저장
+	 * 좌표를 찾는 외부 호출이 숙소 행을 잡고 있지 않아 그동안의 체크아웃(FOR SHARE NOWAIT)을 막지 않음
+	 * 잠그기 전 확인 때는 좌표가 필요 없었는데 그사이 다른 요청이 주소를 바꿔 필요해지면 잠근 채로 찾음
+	 */
 	public void updateAccommodation(Long accommodationId, AccommodationUpdate update, Long memberId) {
-		changeOwned(accommodationId, memberId, accommodation -> update(accommodation, update));
-	}
+		boolean locationExpected = readOnly(() -> locationResolver.needsResolution(
+			accommodationReader.readOwned(accommodationId, memberId), update.address()));
+		accommodationValidator.validateType(update.patch().type());
+		Map<String, Integer> amenityCountMap = accommodationValidator.normalizeAmenities(update.amenities());
+		ResolvedLocation preparedLocation = locationExpected ? locationResolver.resolve(update.address()) : null;
 
-	private void update(Accommodation accommodation, AccommodationUpdate update) {
-		Long accommodationId = accommodation.getId();
-		String previousTimeZoneId = accommodation.getTimeZoneId();
-		AccommodationPatch patch = update.patch();
-
-		accommodationValidator.validateType(patch.type());
-		accommodationValidator.validateTurnoverTimes(accommodation, patch);
-		Map<String, Integer> amenityCountMap = accommodationValidator.countAmenities(update.amenities());
-		ResolvedLocation resolvedLocation = locationResolver.resolve(accommodation, update.address());
-		accommodationValidator.validateTemporalSettingsChange(accommodation, patch, resolvedLocation);
-		accommodation.updateAccommodation(patch);
-		accommodationWriter.updateLocation(accommodation, resolvedLocation);
-		accommodationWriter.updateOccupancyPolicy(accommodation, update.occupancyPolicy());
-		accommodationWriter.replaceAmenities(accommodation, amenityCountMap);
-		if (accommodation.getStatus() == AccommodationStatus.PUBLISHED
-			&& !Objects.equals(previousTimeZoneId, accommodation.getTimeZoneId())) {
-			inventorySeeder.seedCurrentHorizon(accommodation);
-		}
-
-		accommodationWriter.recordHistory(accommodation, ChangeType.UPDATE, "숙소 정보 수정");
-
-		if (accommodation.getStatus() == AccommodationStatus.PUBLISHED) {
-			searchRefreshPublisher.requestRefresh(accommodation.getAccommodationUid());
-		}
-
-		cacheInvalidationPublisher.publish(
-			accommodationId, AccommodationDetailCacheInvalidationReason.ACCOMMODATION);
-	}
-
-	public void deleteAccommodation(Long accommodationId, Long memberId) {
-		changeOwned(accommodationId, memberId, accommodation -> {
-			accommodationWriter.delete(accommodation);
-
-			searchRefreshPublisher.requestRefresh(accommodation.getAccommodationUid());
-			cacheInvalidationPublisher.publish(
-				accommodationId, AccommodationDetailCacheInvalidationReason.ACCOMMODATION);
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			Accommodation accommodation = accommodationReader.readOwnedForUpdate(accommodationId, memberId);
+			ResolvedLocation resolvedLocation = null;
+			if (locationResolver.needsResolution(accommodation, update.address())) {
+				resolvedLocation = preparedLocation != null
+					? preparedLocation : locationResolver.resolve(update.address());
+			}
+			update(accommodation, update, amenityCountMap, resolvedLocation);
 		});
 	}
 
+	// 바뀐 값이 없으면 이력과 이벤트를 남기지 않음
+	private void update(Accommodation accommodation, AccommodationUpdate update,
+		Map<String, Integer> amenityCountMap, ResolvedLocation resolvedLocation) {
+		String previousTimeZoneId = accommodation.getTimeZoneId();
+		AccommodationPatch patch = update.patch();
+
+		accommodationValidator.validateTurnoverTimes(accommodation, patch);
+		accommodationValidator.validateScheduleChange(accommodation, patch, resolvedLocation);
+		boolean changed = accommodation.updateAccommodation(patch);
+		changed |= accommodationWriter.updateLocation(accommodation, resolvedLocation);
+		changed |= accommodationWriter.updateOccupancyPolicy(accommodation, update.occupancyPolicy());
+		changed |= accommodationWriter.replaceAmenities(accommodation, amenityCountMap);
+		if (!changed) {
+			return;
+		}
+
+		boolean published = accommodation.getStatus() == AccommodationStatus.PUBLISHED;
+		if (published && !Objects.equals(previousTimeZoneId, accommodation.getTimeZoneId())) {
+			inventorySeeder.seedCurrentHorizon(accommodation);
+		}
+		accommodationWriter.recordHistory(accommodation, ChangeType.UPDATE, "숙소 정보 수정");
+		if (published) {
+			requestRefresh(accommodation);
+		}
+	}
+
+	/** 진행 중이거나 예정된 예약이 없는 숙소의 논리 삭제 */
+	public void deleteAccommodation(Long accommodationId, Long memberId) {
+		changeOwned(accommodationId, memberId, accommodation -> {
+			accommodationValidator.validateDeletable(accommodation);
+			accommodationWriter.delete(accommodation);
+
+			requestRefresh(accommodation);
+		});
+	}
+
+	/**
+	 * 요건을 검사하고 재고를 준비한 뒤 게시
+	 * 이미 게시된 숙소는 요건 검사와 빠진 재고 준비만 하고 이력·이벤트 없음
+	 */
 	public void publishAccommodation(Long accommodationId, Long memberId) {
 		changeOwned(accommodationId, memberId, accommodation -> {
 			accommodationValidator.validateForPublishing(accommodation);
 			inventorySeeder.seedCurrentHorizon(accommodation);
+			if (accommodation.getStatus() == AccommodationStatus.PUBLISHED) {
+				return;
+			}
 			accommodationWriter.publish(accommodation);
 
-			searchRefreshPublisher.requestRefresh(accommodation.getAccommodationUid());
-			cacheInvalidationPublisher.publish(
-				accommodationId, AccommodationDetailCacheInvalidationReason.ACCOMMODATION);
+			requestRefresh(accommodation);
 		});
 	}
 
+	/**
+	 * 게시 숙소의 게시 중단, 기존 예약은 그대로
+	 * 이미 게시 중단한 숙소는 아무것도 바꾸지 않음, 초안은 ACCOMMODATION_NOT_PUBLISHED
+	 */
 	public void unpublishAccommodation(Long accommodationId, Long memberId) {
 		changeOwned(accommodationId, memberId, accommodation -> {
+			if (accommodation.getStatus() == AccommodationStatus.UNPUBLISHED) {
+				return;
+			}
 			if (accommodation.getStatus() != AccommodationStatus.PUBLISHED) {
 				throw new CoreException(ErrorType.ACCOMMODATION_NOT_PUBLISHED);
 			}
 
 			accommodationWriter.unpublish(accommodation);
 
-			searchRefreshPublisher.requestRefresh(accommodation.getAccommodationUid());
-			cacheInvalidationPublisher.publish(
-				accommodationId, AccommodationDetailCacheInvalidationReason.ACCOMMODATION);
+			requestRefresh(accommodation);
 		});
+	}
+
+	// 검색 갱신과 상세 캐시 비우기 요청을 같은 트랜잭션의 outbox에 기록
+	private void requestRefresh(Accommodation accommodation) {
+		searchRefreshPublisher.requestRefresh(accommodation.getAccommodationUid());
+		cacheInvalidationPublisher.publish(
+			accommodation.getId(), AccommodationDetailCacheInvalidationReason.ACCOMMODATION);
 	}
 
 	/**
@@ -119,14 +154,16 @@ public class AccommodationCommandService {
 	 * 같은 트랜잭션에서 잠금 없는 조회를 먼저 하면 스냅샷이 잠금 대기 전에 생겨 그 예약을 놓침
 	 */
 	private void changeOwned(Long accommodationId, Long memberId, Consumer<Accommodation> change) {
-		TransactionTemplate ownershipCheck = new TransactionTemplate(transactionManager);
-		ownershipCheck.setReadOnly(true);
-		ownershipCheck.executeWithoutResult(status -> {
-			if (!accommodationReader.existsOwned(accommodationId, memberId)) {
-				throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
-			}
-		});
+		if (!readOnly(() -> accommodationReader.existsOwned(accommodationId, memberId))) {
+			throw new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND);
+		}
 		new TransactionTemplate(transactionManager).executeWithoutResult(
 			status -> change.accept(accommodationReader.readOwnedForUpdate(accommodationId, memberId)));
+	}
+
+	private boolean readOnly(Supplier<Boolean> query) {
+		TransactionTemplate readOnly = new TransactionTemplate(transactionManager);
+		readOnly.setReadOnly(true);
+		return Boolean.TRUE.equals(readOnly.execute(status -> query.get()));
 	}
 }
