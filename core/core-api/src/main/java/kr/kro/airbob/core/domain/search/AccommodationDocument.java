@@ -27,7 +27,7 @@ public record AccommodationDocument(
 
 	Long accommodationId,
 
-	// accommodation
+	// 숙소
 	@MultiField(mainField = @Field(type = FieldType.Text, analyzer = "nori"), otherFields = {
 		@InnerField(suffix = "english", type = FieldType.Text, analyzer = "standard")
 	}) String name,
