@@ -390,7 +390,7 @@ class ReservationRepositoryQueryTest {
 	}
 
 	@Test
-	@DisplayName("미래 재고를 점유하는 상태와 미만료 결제 대기만 시간 설정 변경을 차단한다")
+	@DisplayName("미래 재고를 점유하는 상태와 미만료 결제 대기만 시간 설정 변경을 차단하고, 끝난 예약은 잠그지 않는다")
 	void futureInventoryReservationUsesStatusExpiryAndCheckoutBoundaries() {
 		Member member = memberRepository.save(Member.builder()
 			.email("future-inventory-guard@test.com")
@@ -449,11 +449,13 @@ class ReservationRepositoryQueryTest {
 				LocalDate.of(2030, 2, 3), LocalDate.of(2030, 2, 4),
 				now, now.plusSeconds(1), now.plusSeconds(1));
 			reservationRepository.flush();
+			sqlInspector.clear();
 
 			assertThat(reservationRepository.existsFutureInventoryReservationForShare(
 				accommodation.getId(), now))
 				.as("status=%s", status)
 				.isFalse();
+			assertThat(sqlInspector.singleSelect()).as("status=%s", status).doesNotContain(" for share");
 		}
 	}
 
