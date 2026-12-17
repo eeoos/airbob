@@ -22,6 +22,7 @@ import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import kr.kro.airbob.core.domain.member.QMember;
 import kr.kro.airbob.core.domain.reservation.GuestReservationDetailProjection;
 import kr.kro.airbob.core.domain.reservation.GuestReservationListProjection;
@@ -48,8 +49,9 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 
 	private final QMember guestMember = new QMember("guestMember");
 
+	// 잠금 읽기라 결제 진입 같은 커밋 전 변경을 기다린 뒤 최신 상태로 판단
 	@Override
-	public boolean existsFutureInventoryReservation(Long accommodationId, Instant now) {
+	public boolean existsFutureInventoryReservationForShare(Long accommodationId, Instant now) {
 		Integer fetchFirst = queryFactory
 			.selectOne()
 			.from(reservation)
@@ -57,6 +59,7 @@ public class ReservationRepositoryImpl implements ReservationRepositoryCustom {
 				reservation.accommodation.id.eq(accommodationId),
 				reservation.checkOutAt.gt(now),
 				inventoryOccupyingReservationStatus(now))
+			.setLockMode(LockModeType.PESSIMISTIC_READ)
 			.fetchFirst();
 
 		return fetchFirst != null;

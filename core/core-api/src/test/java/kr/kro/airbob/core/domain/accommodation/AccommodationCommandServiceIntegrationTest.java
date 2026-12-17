@@ -409,6 +409,44 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 			assertThat(turnoverTimes(id)).containsExactly(LocalTime.of(15, 0), LocalTime.of(11, 0));
 		}
 
+		@ParameterizedTest
+		@ValueSource(strings = {"삭제", "체크인 시간 변경"})
+		@DisplayName("만료 직전에 결제를 시작한 HOLD가 커밋 전이면 만료 뒤의 삭제·시간 변경은 그 결제를 기다린 뒤 거절된다")
+		void waitsForPaymentEntryOfExpiringHold(String change) throws Exception {
+			long id = accommodation("PUBLISHED");
+			long reservationId = reservation(id, "PAYMENT_PENDING", TOMORROW_CHECK_OUT,
+				NOW.plus(Duration.ofSeconds(1)));
+			AtomicBoolean entered = new AtomicBoolean();
+			AtomicBoolean commit = new AtomicBoolean();
+			// 결제 진입처럼 만료 전에 예약 행을 잠그고 PAYMENT_PROCESSING으로 바꾼 뒤 커밋하지 않고 대기
+			CompletableFuture<Void> payment = CompletableFuture
+				.runAsync(() -> new TransactionTemplate(transactionManager)
+					.executeWithoutResult(transaction -> {
+						jdbc.queryForObject("SELECT id FROM reservation WHERE id = ? FOR UPDATE", Long.class,
+							reservationId);
+						jdbc.update("UPDATE reservation SET status = 'PAYMENT_PROCESSING' WHERE id = ?", reservationId);
+						entered.set(true);
+						await().atMost(Duration.ofSeconds(20)).untilTrue(commit);
+					}));
+			await().atMost(Duration.ofSeconds(10)).untilTrue(entered);
+			at(NOW.plus(Duration.ofSeconds(2)));
+			Callable<String> action = "삭제".equals(change)
+				? () -> {
+					service.deleteAccommodation(id, host);
+					return OK;
+				}
+				: () -> update(id, patch().checkIn(18, 0));
+
+			CompletableFuture<String> outcome = CompletableFuture.supplyAsync(() -> outcome(action));
+			await().atMost(Duration.ofSeconds(10)).until(() -> outcome.isDone() || SharedContainers.hasLockWaits());
+			commit.set(true);
+			payment.get(20, TimeUnit.SECONDS);
+
+			assertThat(outcome.get(20, TimeUnit.SECONDS)).isEqualTo("삭제".equals(change) ? "A010" : "A011");
+			assertThat(status(id)).isEqualTo("PUBLISHED");
+			assertThat(turnoverTimes(id)).containsExactly(LocalTime.of(15, 0), LocalTime.of(11, 0));
+		}
+
 		@Test
 		@DisplayName("끝난 예약, 취소·만료된 예약, 만료된 HOLD는 시간 변경을 막지 않는다")
 		void allowsTimeChangeAfterFinishedReservations() {

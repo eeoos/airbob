@@ -205,7 +205,7 @@ public class AccommodationValidator {
 	}
 
 	private boolean hasUpcomingReservation(Accommodation accommodation) {
-		return reservationReader.existsFutureInventoryReservation(accommodation.getId(), clock.instant());
+		return reservationReader.existsFutureInventoryReservationForShare(accommodation.getId(), clock.instant());
 	}
 
 	// 보낸 시간(null이면 유지)이 지금 시간과 다른지

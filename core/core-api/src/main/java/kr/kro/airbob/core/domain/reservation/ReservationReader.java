@@ -65,8 +65,8 @@ public class ReservationReader implements AccommodationReservationReader {
 	}
 
 	@Override
-	public boolean existsFutureInventoryReservation(Long accommodationId, Instant now) {
-		return reservationRepository.existsFutureInventoryReservation(accommodationId, now);
+	public boolean existsFutureInventoryReservationForShare(Long accommodationId, Instant now) {
+		return reservationRepository.existsFutureInventoryReservationForShare(accommodationId, now);
 	}
 
 	/** 게스트 예약 목록. now는 결제 대기 만료와 필터(예정·지난 예약) 판단 기준이다. */

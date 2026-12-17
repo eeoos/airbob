@@ -410,7 +410,7 @@ class ReservationRepositoryQueryTest {
 				now, now.plusSeconds(1), now.minusSeconds(1));
 			reservationRepository.flush();
 
-			assertThat(reservationRepository.existsFutureInventoryReservation(
+			assertThat(reservationRepository.existsFutureInventoryReservationForShare(
 				accommodation.getId(), now))
 				.as("status=%s", status)
 				.isTrue();
@@ -422,7 +422,7 @@ class ReservationRepositoryQueryTest {
 			LocalDate.of(2030, 2, 3), LocalDate.of(2030, 2, 4),
 			now, now.plusSeconds(1), now.plusSeconds(1));
 		reservationRepository.flush();
-		assertThat(reservationRepository.existsFutureInventoryReservation(pending.getId(), now)).isTrue();
+		assertThat(reservationRepository.existsFutureInventoryReservationForShare(pending.getId(), now)).isTrue();
 
 		Accommodation expiredPending = saveAccommodation(member, "expired-pending-boundary");
 		saveReservation(
@@ -430,7 +430,7 @@ class ReservationRepositoryQueryTest {
 			LocalDate.of(2030, 2, 3), LocalDate.of(2030, 2, 4),
 			now, now.plusSeconds(1), now);
 		reservationRepository.flush();
-		assertThat(reservationRepository.existsFutureInventoryReservation(
+		assertThat(reservationRepository.existsFutureInventoryReservationForShare(
 			expiredPending.getId(), now)).isFalse();
 
 		Accommodation checkoutBoundary = saveAccommodation(member, "checkout-boundary");
@@ -439,7 +439,7 @@ class ReservationRepositoryQueryTest {
 			LocalDate.of(2030, 2, 2), LocalDate.of(2030, 2, 3),
 			now.minusSeconds(1), now, now.minusSeconds(1));
 		reservationRepository.flush();
-		assertThat(reservationRepository.existsFutureInventoryReservation(
+		assertThat(reservationRepository.existsFutureInventoryReservationForShare(
 			checkoutBoundary.getId(), now)).isFalse();
 
 		for (ReservationStatus status : List.of(ReservationStatus.CANCELLED, ReservationStatus.EXPIRED)) {
@@ -450,7 +450,7 @@ class ReservationRepositoryQueryTest {
 				now, now.plusSeconds(1), now.plusSeconds(1));
 			reservationRepository.flush();
 
-			assertThat(reservationRepository.existsFutureInventoryReservation(
+			assertThat(reservationRepository.existsFutureInventoryReservationForShare(
 				accommodation.getId(), now))
 				.as("status=%s", status)
 				.isFalse();
