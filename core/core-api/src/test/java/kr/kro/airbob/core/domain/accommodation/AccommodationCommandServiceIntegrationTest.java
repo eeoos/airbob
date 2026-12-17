@@ -60,9 +60,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import kr.kro.airbob.ContainerContextTest;
+import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodeResult;
 import kr.kro.airbob.core.domain.accommodation.location.GeocodingGateway;
 import kr.kro.airbob.core.domain.accommodation.location.TimeZoneResolver;
+import kr.kro.airbob.core.domain.accommodation.port.AccommodationInventorySeeder;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
@@ -79,6 +81,7 @@ import kr.kro.airbob.testsupport.SharedContainers;
 class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 
 	private static final String OK = "ok";
+	private static final String SEEDING_FAILURE = "injected seeding failure";
 	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 	/** 서울 현지 2030-01-10 10:00 */
 	private static final Instant NOW = Instant.parse("2030-01-10T01:00:00Z");
@@ -108,6 +111,10 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 	TimeZoneResolver timeZoneResolver;
 	@MockitoSpyBean
 	AccommodationReader accommodationReader;
+	@MockitoSpyBean
+	AccommodationInventorySeeder inventorySeeder;
+	@MockitoSpyBean
+	AccommodationDetailCacheInvalidationPublisher cacheInvalidationPublisher;
 
 	private long host;
 	private long guest;
@@ -367,6 +374,47 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 			assertThat(histories(id)).isEqualTo(histories + 1);
 			assertThat(searchEvents(id)).isZero();
 			assertThat(cacheEvents(id)).isOne();
+		}
+
+		@Test
+		@DisplayName("시간대가 바뀐 게시 숙소의 재고 준비가 실패하면 수정도 실패하고 주소·시간대·재고·이력·이벤트가 요청 전과 같다")
+		void rollsBackTimeZoneChangeWhenSeedingFails() {
+			long id = accommodation("PUBLISHED");
+			int histories = histories(id);
+			int inventoryDays = inventoryDays(id);
+			given(geocoding.getCoordinates(anyString())).willReturn(NEW_YORK_POINT);
+			AtomicReference<Integer> seeded = failAfterSeeding(id);
+
+			assertThatThrownBy(() -> update(id, address(new NewAddress("10001", "US", null, "New York", null, "5th Ave",
+				null)))).hasMessage(SEEDING_FAILURE);
+
+			assertThat(seeded.get()).isGreaterThan(inventoryDays);
+			assertThat(street(id)).isEqualTo("양화로");
+			assertThat(timeZone(id)).isEqualTo("Asia/Seoul");
+			assertThat(inventoryDays(id)).isEqualTo(inventoryDays);
+			assertThat(histories(id)).isEqualTo(histories);
+			assertThat(searchEvents(id)).isZero();
+			assertThat(cacheEvents(id)).isZero();
+		}
+
+		@Test
+		@DisplayName("게시 숙소 수정의 마지막 이벤트 기록이 실패하면 값·이력과 먼저 남긴 두 이벤트까지 모두 되돌린다")
+		void rollsBackEverythingWhenEventRecordingFails() {
+			long id = accommodation("PUBLISHED");
+			int histories = histories(id);
+			willAnswer(invocation -> {
+				invocation.callRealMethod();
+				throw new IllegalStateException("injected event failure");
+			}).given(
+				AopTestUtils.<AccommodationDetailCacheInvalidationPublisher>getTargetObject(cacheInvalidationPublisher))
+				.publish(any(), any());
+
+			assertThatThrownBy(() -> update(id, patch().price(200_000L))).hasMessage("injected event failure");
+
+			assertThat(price(id)).isEqualTo(100_000L);
+			assertThat(histories(id)).isEqualTo(histories);
+			assertThat(searchEvents(id)).isZero();
+			assertThat(cacheEvents(id)).isZero();
 		}
 
 		@ParameterizedTest
@@ -693,6 +741,24 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 			assertThat(searchEvents(id)).isOne();
 			assertThat(cacheEvents(id)).isOne();
 			assertThat(inventoryDays(id)).isPositive();
+		}
+
+		@Test
+		@DisplayName("재고를 넣은 뒤 재고 준비가 실패하면 게시도 실패하고 상태·재고·이력·이벤트가 요청 전과 같다")
+		void rollsBackPublishingWhenSeedingFails() {
+			long id = accommodation("DRAFT");
+			images(id, 1);
+			int histories = histories(id);
+			AtomicReference<Integer> seeded = failAfterSeeding(id);
+
+			assertThatThrownBy(() -> service.publishAccommodation(id, host)).hasMessage(SEEDING_FAILURE);
+
+			assertThat(seeded.get()).isPositive();
+			assertThat(status(id)).isEqualTo("DRAFT");
+			assertThat(inventoryDays(id)).isZero();
+			assertThat(histories(id)).isEqualTo(histories);
+			assertThat(searchEvents(id)).isZero();
+			assertThat(cacheEvents(id)).isZero();
 		}
 
 		@Test
@@ -1096,6 +1162,17 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		AccommodationPatch build() {
 			return new AccommodationPatch(name, null, price, currency, type, checkIn, checkOut);
 		}
+	}
+
+	/** 재고를 실제로 넣은 직후 실패하게 하고, 실패 직전 같은 트랜잭션에서 본 재고 일수를 담아 반환 */
+	private AtomicReference<Integer> failAfterSeeding(long id) {
+		AtomicReference<Integer> seeded = new AtomicReference<>();
+		willAnswer(invocation -> {
+			invocation.callRealMethod();
+			seeded.set(inventoryDays(id));
+			throw new IllegalStateException(SEEDING_FAILURE);
+		}).given(AopTestUtils.<AccommodationInventorySeeder>getTargetObject(inventorySeeder)).seedCurrentHorizon(any());
+		return seeded;
 	}
 
 	private void at(Instant instant) {
