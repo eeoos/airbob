@@ -100,10 +100,13 @@ include::{snippets}/accommodation-host/register-accommodation/error-codes.adoc[]
 삭제되지 않은 본인 숙소를 부분 수정한다. 모든 최상위 필드가 선택이고, 생략하거나 ``null``인 최상위 필드는 기존 값을 유지한다. ``null``로 값을 지울 수는 없다.
 
 * ``address_info``와 ``occupancy_policy_info``는 객체 전체를 바꾼다. 보내면 그 안의 필수 항목을 모두 채운다. 주소의 선택 항목(`state`, `district`, `detail`)을 생략하거나 ``null``로 보내면 비워지므로, 유지할 값도 함께 보낸다.
-* 주소를 보내면 서버가 좌표와 시간대를 계산한다. 예시 주소는 가상 주소이므로 실제 숙소 주소로 바꿔 보낸다.
-* ``amenity_infos``는 목록 전체를 바꾼다. 최대 100개이고, 본문을 읽은 뒤 개수를 먼저 보아 넘으면 다른 항목은 검증하지 않고 400(`C001`)과 ``amenity_infos`` 한 항목으로 답한다. ``[]``는 모두 삭제하고, 같은 코드는 대소문자를 맞춰 개수를 합치며, 개수 0인 항목은 저장하지 않는다.
-* 바뀐 뒤의 체크아웃 시간이 체크인 시간보다 늦으면 400(`C001`)이고 ``error.data``에 ``check_out_time`` 항목을 담는다. 같은 편의시설 개수의 합이 2147483647을 넘으면 ``amenity_infos`` 항목이다.
-* 미래 재고를 점유한 예약이 있으면 체크인·체크아웃 시간과 시간대를 바꿀 수 없다(400, `C001`).
+* ``base_price``는 1원부터 10,000,000원까지다.
+* 주소를 보내면 서버가 좌표와 시간대를 계산한다. 지금 주소와 같고 시간대가 이미 있으면 다시 계산하지 않는다. 예시 주소는 가상 주소이므로 실제 숙소 주소로 바꿔 보낸다. 주소로 좌표나 시간대를 찾지 못하면 400(`A008`), 좌표를 찾는 외부 서비스가 응답하지 않거나 거절하면 503(`A014`)이고 둘 다 아무것도 바꾸지 않는다. ``A014``는 잠시 뒤 같은 요청을 다시 보낸다.
+* ``amenity_infos``는 목록 전체를 바꾼다. 최대 100개이고, 본문을 읽은 뒤 개수를 먼저 보아 넘으면 다른 항목은 검증하지 않고 400(`C001`)과 ``amenity_infos`` 한 항목으로 답한다. ``[]``는 모두 삭제한다. 코드는 대문자로 맞춰 저장하고, 같은 코드(대소문자 무시)를 두 번 보내거나 개수가 1 미만이면 400(`C001`)이며 ``field``는 그 항목의 ``amenity_infos[i].name``·``amenity_infos[i].count``다. 쓸 수 없는 코드는 400(`A007`)이고 ``error.data``에 그런 항목 모두의 ``amenity_infos[i].name``을 담는다. 이미 저장된 코드가 비활성이 됐어도 목록을 보내면 다시 검사하므로, 그 코드를 빼고 보낸다.
+* 바뀐 뒤의 체크아웃 시간이 체크인 시간보다 늦으면 400(`A012`)이다. 같은 시간은 받는다. ``error.data``의 ``field``는 체크아웃 시간을 보냈으면 ``check_out_time``, 체크인 시간만 보냈으면 ``check_in_time``이다.
+* 체크아웃 시각이 지나지 않은 유효 예약이나 만료 전 HOLD가 있으면 체크인·체크아웃 시간, 시간대, 주소의 나라·주·도시를 바꿀 수 없다(409, `A011`). 같은 도시 안에서 도로명·상세 주소를 고치는 것은 된다.
+* 바뀐 값이 없는 수정도 200이고 이력과 이벤트를 남기지 않는다. 게시되지 않은 숙소의 수정은 검색과 공개 상세에 반영할 것이 없어 이벤트를 남기지 않는다.
+* 검사 순서는 소유(``A001``) → 입력 코드(``A004``, ``A007``) → 주소의 좌표(``A008``, ``A014``) → 체크인·체크아웃 시간 순서(``A012``) → 예약(``A011``)이다.
 
 성공 응답의 ``data``는 ``null``이다. 바뀐 값은 <<accommodation-host-get-host-accommodation-detail>>에서 확인한다.
 
@@ -144,7 +147,7 @@ include::{snippets}/accommodation-host/update-accommodation/error-codes.adoc[]
 빠진 정보는 400(`A009`)이고 ``error.data``에 빠진 항목을 모두 담는다. ``field``는 수정 요청의 JSON 이름(``name``, ``description``, ``address_info``, ``base_price``, ``type``, ``occupancy_policy_info``, ``check_in_time``, ``check_out_time``)이고 목록은 ``field`` 오름차순이다.
 주소가 없거나 필수 항목이 빠졌거나 주소로 좌표·시간대를 확인할 수 없으면 ``address_info`` 한 항목이다. 체크인·체크아웃 시간은 빠진 쪽을 따로 담고, 체크아웃 시간이 체크인 시간보다 늦으면 ``check_out_time`` 항목이다.
 빠진 정보가 없을 때 이미지가 없으면 400(`A006`)이다.
-이미 게시된 숙소도 조건을 다시 검사한 뒤 200을 응답한다.
+이미 게시된 숙소도 조건을 다시 검사한 뒤 200을 응답한다. 이때 상태는 그대로이고 검색 갱신이나 캐시 비우기를 일으키지 않는다.
 
 .요청
 include::{snippets}/accommodation-host/publish-accommodation/http-request.adoc[]
@@ -172,7 +175,7 @@ include::{snippets}/accommodation-host/publish-accommodation/error-codes.adoc[]
 
 `PATCH /api/v1/accommodations/{accommodationId}/unpublish`
 
-본인의 게시된 숙소를 ``UNPUBLISHED``로 바꾼다. 요청 본문은 없고, 기존 예약을 자동으로 취소하지 않는다. 게시 상태가 아니면 400(`A003`)이다.
+본인의 게시된 숙소를 ``UNPUBLISHED``로 바꾼다. 요청 본문은 없고, 기존 예약을 자동으로 취소하지 않는다. 이미 ``UNPUBLISHED``면 아무것도 바꾸지 않고 200이다. 게시한 적 없는 초안(``DRAFT``)은 400(`A003`)이다.
 
 .요청
 include::{snippets}/accommodation-host/unpublish-accommodation/http-request.adoc[]
@@ -200,7 +203,7 @@ include::{snippets}/accommodation-host/unpublish-accommodation/error-codes.adoc[
 
 `DELETE /api/v1/accommodations/{accommodationId}`
 
-본인 숙소를 ``DELETED``로 논리 삭제한다. 요청 본문은 없고, 기존 예약을 자동으로 취소하지 않는다.
+본인 숙소를 ``DELETED``로 논리 삭제한다. 요청 본문은 없다. 체크아웃 시각이 지나지 않은 유효 예약(``PAYMENT_PROCESSING``, ``CONFIRMED``, ``CANCELLATION_PENDING``, ``CANCELLATION_FAILED``)이나 만료 전 HOLD가 있으면 삭제하지 않고 409(`A010`)다. 끝난 예약과 취소·만료된 예약은 삭제를 막지 않는다. 새 예약만 막으려면 게시 중단을 쓴다.
 삭제한 숙소는 내 숙소 목록에서 빠지고, 이후 수정·게시·이미지 변경·삭제 요청은 404(`A001`)이다. 내 숙소 상세도 삭제 뒤에는 404(`A001`)다. 지난 예약은 호스트 예약 목록·상세에서 계속 볼 수 있다.
 
 .요청
