@@ -75,7 +75,7 @@ public class ReservationReader implements AccommodationReservationReader {
 	}
 
 	/**
-	 * 회원이 이 숙소에 묵고 체크아웃까지 마친 예약이 있는지
+	 * 회원이 이 숙소에 묵고 체크아웃까지 마친 예약이 있는지 여부
 	 * 잠그지 않는 조회
 	 */
 	public boolean existsPastCompletedReservationByGuest(Long accommodationId, Long memberId, Instant now) {

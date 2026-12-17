@@ -41,7 +41,7 @@ public class AccommodationValidator {
 	private final Clock clock;
 
 	/**
-	 * 숙소 유형이 활성 ACCOMMODATION_TYPE 코드인지
+	 * 숙소 유형이 활성 ACCOMMODATION_TYPE 코드인지 검사
 	 * null이면 검사하지 않음(유지)
 	 */
 	public void validateType(String type) {
@@ -135,7 +135,7 @@ public class AccommodationValidator {
 	}
 
 	/**
-	 * 게시에 필요한 항목(이름, 설명, 주소·좌표·시간대, 가격, 유형, 인원 정책, 체크인·체크아웃, 이미지 1개 이상)이 모두 있는지
+	 * 게시에 필요한 항목(이름, 설명, 주소·좌표·시간대, 가격, 유형, 인원 정책, 체크인·체크아웃, 이미지 1개 이상)이 모두 있는지 검사
 	 * 빠진 항목은 모두 모아 400(A009), field는 수정 요청의 JSON 이름, 목록은 field 오름차순
 	 * 주소에서 계산되는 좌표·시간대 문제는 address_info 한 항목
 	 * 빠진 항목이 없을 때만 이미지 수를 보고 400(A006)
@@ -185,7 +185,7 @@ public class AccommodationValidator {
 		}
 	}
 
-	// 주소 필수 부분이 빠졌는지, 있으면 주소에서 계산한 좌표·시간대(IANA 지역 식별자)가 있는지
+	// 주소 필수 부분이 빠졌는지, 있으면 주소에서 계산한 좌표·시간대(IANA 지역 식별자)가 있는지 확인
 	private static Optional<String> findAddressProblem(Accommodation accommodation) {
 		Address address = accommodation.getAddress();
 		if (address == null

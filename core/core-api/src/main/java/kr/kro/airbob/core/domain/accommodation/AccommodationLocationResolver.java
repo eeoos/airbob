@@ -20,7 +20,7 @@ public class AccommodationLocationResolver {
 	private final TimeZoneResolver timeZoneResolver;
 
 	/**
-	 * 새 주소의 좌표와 시간대를 찾아야 하는지
+	 * 새 주소의 좌표와 시간대를 찾아야 하는지 판단
 	 * 새 주소가 있고, 지금 주소와 다르거나 저장된 시간대가 없으면 true
 	 */
 	public boolean needsResolution(Accommodation accommodation, NewAddress newAddress) {

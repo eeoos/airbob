@@ -9,7 +9,7 @@ import java.time.Instant;
 public interface AccommodationReservationReader {
 
 	/**
-	 * 숙소에 체크아웃 전이면서 재고를 점유한 예약이 있는지
+	 * 숙소에 체크아웃 전이면서 재고를 점유한 예약이 있는지 여부
 	 * 숙소 행을 잠근 트랜잭션 안에서 예약 행을 FOR SHARE로 읽어, 결제 진입처럼 커밋 전인 예약 변경을 기다린 뒤 최신 상태로 판단
 	 */
 	boolean existsFutureInventoryReservationForShare(Long accommodationId, Instant now);
