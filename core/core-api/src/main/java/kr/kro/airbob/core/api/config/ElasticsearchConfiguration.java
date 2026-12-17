@@ -9,7 +9,6 @@ import org.apache.hc.core5.util.Timeout;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.data.elasticsearch.repository.config.EnableElasticsearchRepositories;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.json.jackson.Jackson3JsonpMapper;
@@ -19,7 +18,6 @@ import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
-@EnableElasticsearchRepositories
 public class ElasticsearchConfiguration {
 
 	// HttpClient 4 RestClient 때와 같은 연결 10초, 응답 대기 30초

@@ -71,3 +71,30 @@ paths:
   search refresh event: after it, run a full reindex (`docs/operations/logstash-reindex.md`), or search keeps the old
   review counts and averages. The detail cache expires by itself within 12 minutes. Older binaries already obey the
   rules.
+- V40–V42: move the accommodation rules that the code already keeps into the schema, one table group per version so
+  that each file has a single statement that cannot run twice, as its last. V40 (`accommodation`): `currency` and
+  `created_at` become NOT NULL, the status is one of the four values compared in binary collation
+  (`chk_accommodation_status`), the base price is 1–10,000,000 when present (`chk_accommodation_base_price`), the
+  check-out time is not later than the check-in time (`chk_accommodation_stay_times`), a `PUBLISHED` row has a name,
+  description, type, price, address, occupancy policy, and time zone (`chk_accommodation_published`), and an address
+  or occupancy policy belongs to one accommodation (`uk_accommodation_address`, `uk_accommodation_occupancy_policy`,
+  which replace the foreign keys' indexes). V41 (`accommodation_amenity`): accommodation, code, and count NOT NULL,
+  count at least 1, one row per code (`uk_accommodation_amenity_code`, which replaces the foreign key's index). V42:
+  image accommodation, URL, and creation time, the address's country, city, street, postal code, and coordinates, and
+  all three occupancy counts become NOT NULL; the maximum is at least 1 and the infant and pet counts at least 0
+  (`chk_occupancy_policy_counts`). They delete nothing; they fill a missing currency with `KRW` and a missing
+  accommodation or image `created_at` with `updated_at` (on the 2026-12-17 local copy of production only one
+  currency was missing and nothing else broke the rules). Name and description lengths stay out of the schema because
+  Java and MySQL count emoji differently. After a failure, `flyway repair` and another run are enough. Older binaries
+  already obey the rules. Measured on 2026-12-17 in a separate local `mysql:8.4.11` container with the production
+  compose options and production row counts (730,530 accommodations, 4.5 million images, 11.1 million amenities):
+  V40 took 25 s, V41 46 s, V42 13 s, and V43 0.1 s, about 85 s in total. The last ALTER of each file copies its table
+  (CHECK constraints need the COPY algorithm), and the deploy keeps public admission closed while it runs.
+- V43: adds `accommodation_search_version` (accommodation UID → search version, no foreign key, so that the
+  increment never takes a shared lock on the accommodation row). Every transaction that requests a search refresh
+  increments its accommodations' versions just before commit, once per accommodation and in UID order, after
+  flushing pending JPA changes, so the version row is the transaction's last lock. Indexing reads the version with
+  the document in one read-only transaction and writes or deletes with it as the Elasticsearch external version
+  (`external_gte`). Documents written before V43 carry Elasticsearch internal versions that can exceed the new
+  versions, so run a full reindex (`docs/operations/logstash-reindex.md`) after deploying it. Older binaries ignore
+  the table.

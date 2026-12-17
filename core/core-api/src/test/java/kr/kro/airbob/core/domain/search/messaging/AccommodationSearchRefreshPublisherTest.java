@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import kr.kro.airbob.core.domain.search.AccommodationSearchVersionWriter;
 import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefreshRequestedV1;
 import kr.kro.airbob.core.domain.search.messaging.outbox.OutboxAccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
@@ -24,11 +25,14 @@ class AccommodationSearchRefreshPublisherTest {
 
 	@Mock
 	private OutboxWriter outboxWriter;
+	@Mock
+	private AccommodationSearchVersionWriter versionWriter;
 
 	@Test
-	@DisplayName("도메인은 협소한 포트로 단일 refresh 이벤트만 outbox에 추가한다")
+	@DisplayName("도메인은 협소한 포트로 단일 refresh 이벤트를 outbox에 추가하고 그 숙소의 검색 번호를 커밋 직전에 올리게 한다")
 	void appendsOneVersionedRefreshEvent() {
-		AccommodationSearchRefreshPublisher publisher = new OutboxAccommodationSearchRefreshPublisher(outboxWriter);
+		AccommodationSearchRefreshPublisher publisher = new OutboxAccommodationSearchRefreshPublisher(outboxWriter,
+			versionWriter);
 
 		publisher.requestRefresh(ACCOMMODATION_UID);
 
@@ -44,5 +48,6 @@ class AccommodationSearchRefreshPublisherTest {
 			assertThat(refresh.descriptor().eventVersion()).isEqualTo("1");
 			return true;
 		}));
+		then(versionWriter).should().increaseBeforeCommit(ACCOMMODATION_UID);
 	}
 }
