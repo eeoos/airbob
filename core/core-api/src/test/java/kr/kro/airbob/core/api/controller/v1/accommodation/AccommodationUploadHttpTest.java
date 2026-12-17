@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -96,16 +97,12 @@ class AccommodationUploadHttpTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("크기 한도 안에서 한 요청의 multipart 파트는 50개까지 받고 51개부터는 파트 수 한도에 걸려 413(I009)으로 응답한다")
+	@DisplayName("크기 한도 안에서 한 요청의 multipart 파트는 이름과 관계없이 50개까지 받고 51개부터는 파트 수 한도에 걸려 413(I009)으로 응답한다")
 	void rejectsRequestsOverFiftyPartsAsUploadLimitExceeded() throws Exception {
-		int[] fiftyOne = new int[51];
-		Arrays.fill(fiftyOne, 1);
-		assertError(upload(fiftyOne), 413, "I009");
+		assertError(uploadParts(30, 21), 413, "I009");
 
-		int[] fifty = new int[50];
-		Arrays.fill(fifty, 1);
-		assertThat(upload(fifty).statusCode()).isEqualTo(201);
-		then(imageService).should().uploadImages(eq(101L), argThat(files -> files.size() == 50), eq(10L));
+		assertThat(uploadParts(30, 20).statusCode()).isEqualTo(201);
+		then(imageService).should().uploadImages(eq(101L), argThat(files -> files.size() == 30), eq(10L));
 	}
 
 	@Test
@@ -140,10 +137,24 @@ class AccommodationUploadHttpTest extends ContextTest {
 	}
 
 	private HttpResponse<String> upload(int... sizes) throws Exception {
+		return upload(Collections.nCopies(sizes.length, "images"), sizes);
+	}
+
+	/** images 파트 images개와 이름이 다른 파트 others개, 모두 1바이트 */
+	private HttpResponse<String> uploadParts(int images, int others) throws Exception {
+		List<String> names = new ArrayList<>(Collections.nCopies(images, "images"));
+		names.addAll(Collections.nCopies(others, "note"));
+		int[] sizes = new int[names.size()];
+		Arrays.fill(sizes, 1);
+		return upload(names, sizes);
+	}
+
+	private HttpResponse<String> upload(List<String> names, int... sizes) throws Exception {
 		List<BodyPublisher> parts = new ArrayList<>();
 		for (int index = 0; index < sizes.length; index++) {
 			parts.add(BodyPublishers.ofString("--" + BOUNDARY + "\r\n"
-				+ "Content-Disposition: form-data; name=\"images\"; filename=\"image-" + index + ".png\"\r\n"
+				+ "Content-Disposition: form-data; name=\"" + names.get(index) + "\"; filename=\"image-" + index
+				+ ".png\"\r\n"
 				+ "Content-Type: image/png\r\n\r\n"));
 			parts.add(BodyPublishers.ofByteArray(new byte[sizes[index]]));
 			parts.add(BodyPublishers.ofString("\r\n"));
