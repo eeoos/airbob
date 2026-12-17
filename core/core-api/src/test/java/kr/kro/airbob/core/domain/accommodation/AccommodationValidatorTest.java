@@ -221,9 +221,12 @@ class AccommodationValidatorTest {
 			.toList();
 
 		assertThatThrownBy(() -> validator.normalizeAmenities(amenities))
-			.isInstanceOfSatisfying(CoreException.class, exception -> assertThat(exception.getData()).isEqualTo(List.of(
-				new ErrorField("amenity_infos[10].name", INVALID_AMENITY),
-				new ErrorField("amenity_infos[2].name", INVALID_AMENITY))));
+			.isInstanceOfSatisfying(CoreException.class, exception -> {
+				assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_INVALID_AMENITY);
+				assertThat(exception.getData()).isEqualTo(List.of(
+					new ErrorField("amenity_infos[10].name", INVALID_AMENITY),
+					new ErrorField("amenity_infos[2].name", INVALID_AMENITY)));
+			});
 	}
 
 	private void assertPublishingFailure(Accommodation accommodation, ErrorField... fields) {
