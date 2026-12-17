@@ -83,13 +83,15 @@ paths:
   image accommodation, URL, and creation time, the address's country, city, street, postal code, and coordinates, and
   all three occupancy counts become NOT NULL; the maximum is at least 1 and the infant and pet counts at least 0
   (`chk_occupancy_policy_counts`). They delete nothing; they fill a missing currency with `KRW` and a missing
-  accommodation or image `created_at` with `updated_at` (on the 2026-12-17 local copy of production only one
-  currency was missing and nothing else broke the rules). Name and description lengths stay out of the schema because
-  Java and MySQL count emoji differently. After a failure, `flyway repair` and another run are enough. Older binaries
-  already obey the rules. Measured on 2026-12-17 in a separate local `mysql:8.4.11` container with the production
-  compose options and production row counts (730,530 accommodations, 4.5 million images, 11.1 million amenities):
-  V40 took 25 s, V41 46 s, V42 13 s, and V43 0.1 s, about 85 s in total. The last ALTER of each file copies its table
-  (CHECK constraints need the COPY algorithm), and the deploy keeps public admission closed while it runs.
+  accommodation or image `created_at` with `updated_at` (on the 2026-12-17 local copy of production only one currency
+  was missing and nothing else broke the rules). Name and description lengths stay out of the schema because Java and
+  MySQL count emoji differently. Everything that cannot run twice is in each file's last ALTER, so after a failure
+  before that ALTER commits, `flyway repair` and another run are enough; if only the Flyway history write failed after
+  it, compare the constraints with the history first. Older binaries already obey the rules. Measured on 2026-12-17 in
+  a separate local `mysql:8.4.11` container with the production compose options and production row counts (730,530
+  accommodations, 4.5 million images, 11.1 million amenities): V40 took 25 s, V41 46 s, V42 13 s, and V43 0.1 s, about
+  85 s in total. The last ALTER of each file copies its table (CHECK constraints need the COPY algorithm), and the
+  deploy keeps public admission closed while it runs.
 - V43: adds `accommodation_search_version` (accommodation UID → search version, no foreign key, so that the
   increment never takes a shared lock on the accommodation row). Every transaction that requests a search refresh
   increments its accommodations' versions just before commit, once per accommodation and in UID order, after
