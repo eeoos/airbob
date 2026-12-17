@@ -78,7 +78,7 @@ public class Reservation extends BaseEntity {
 	@Column(nullable = false, length = 64)
 	private String timeZoneId;
 
-	// todo: 숙박하는 세부 정보를 넣어야 함.
+	// todo: 숙박하는 세부 정보를 넣어야 함
 	// 성인, 어린이, 유아, 펫
 	@Column(nullable = false)
 	private Integer guestCount;

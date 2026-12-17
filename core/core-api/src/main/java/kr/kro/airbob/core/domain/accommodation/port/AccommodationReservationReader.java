@@ -2,7 +2,10 @@ package kr.kro.airbob.core.domain.accommodation.port;
 
 import java.time.Instant;
 
-/** 숙소 수정에 필요한 예약 정보. reservation의 ReservationReader가 구현하므로 accommodation은 reservation에 의존하지 않는다. */
+/**
+ * 숙소 수정에 필요한 예약 정보
+ * reservation의 ReservationReader가 구현해 accommodation이 reservation에 의존하지 않음
+ */
 public interface AccommodationReservationReader {
 
 	/**
