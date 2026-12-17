@@ -216,30 +216,37 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 		void doesNotDeadlockWithAccommodationRowLock() throws Exception {
 			long id = accommodation("PUBLISHED");
 			UUID uid = uid(id);
+			CountDownLatch locked = new CountDownLatch(1);
 			CountDownLatch requested = new CountDownLatch(1);
 			TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
-			// 검색 갱신을 먼저 요청하고 숙소 행 공유 잠금을 기다리는 쪽(예: 결제 확정)
+			// 숙소 행을 잠근 뒤에야 출발해 검색 갱신을 요청하고 숙소 행 공유 잠금을 기다리는 쪽(예: 결제 확정)
 			CompletableFuture<Void> waiting = CompletableFuture.runAsync(() -> transaction.executeWithoutResult(
 				status -> {
+					await(locked);
 					refreshPublisher.requestRefresh(uid);
 					requested.countDown();
 					jdbc.queryForObject("SELECT id FROM accommodation WHERE id = ? FOR SHARE", Long.class, id);
 				}));
-			// 숙소 행을 먼저 잠그고 뒤에 검색 갱신을 요청하는 쪽(예: 호스트의 숙소 변경)
+			// 숙소 행을 먼저 잠그고, 상대의 갱신 요청이 끝난 뒤 검색 갱신을 요청하는 쪽(예: 호스트의 숙소 변경)
 			transaction.executeWithoutResult(status -> {
 				jdbc.queryForObject("SELECT id FROM accommodation WHERE id = ? FOR UPDATE", Long.class, id);
-				try {
-					assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
-				} catch (InterruptedException exception) {
-					Thread.currentThread().interrupt();
-					throw new IllegalStateException(exception);
-				}
+				locked.countDown();
+				await(requested);
 				refreshPublisher.requestRefresh(uid);
 			});
 			waiting.get(30, TimeUnit.SECONDS);
 
 			assertThat(version(uid)).isEqualTo(2);
+		}
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(exception);
 		}
 	}
 
