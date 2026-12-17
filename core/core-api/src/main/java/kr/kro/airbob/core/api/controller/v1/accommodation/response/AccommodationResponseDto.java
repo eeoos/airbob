@@ -187,6 +187,7 @@ public class AccommodationResponseDto {
 		LocalTime checkInTime,
 		LocalTime checkOutTime,
 		String timeZoneId,
+		AccommodationStatus status,
 
 		AddressResponseDto.AddressInfo address,
 
@@ -218,6 +219,7 @@ public class AccommodationResponseDto {
 				.checkInTime(accommodation.checkInTime())
 				.checkOutTime(accommodation.checkOutTime())
 				.timeZoneId(accommodation.timeZoneId())
+				.status(accommodation.status())
 				.address(new AddressResponseDto.AddressInfo(accommodation.country(), accommodation.state(),
 					accommodation.city(),
 					accommodation.district(), accommodation.street(), accommodation.addressDetail(),

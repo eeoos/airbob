@@ -8,6 +8,7 @@
   "check_in_time": "15:00:00",
   "check_out_time": "11:00:00",
   "time_zone_id": "Asia/Seoul",
+  "status": "DRAFT",
   "address": {
     "country": "대한민국",
     "state": "서울특별시",

@@ -14,6 +14,7 @@ public record HostAccommodationDetailProjection(
 	LocalTime checkInTime,
 	LocalTime checkOutTime,
 	String timeZoneId,
+	AccommodationStatus status,
 	String country,
 	String state,
 	String city,

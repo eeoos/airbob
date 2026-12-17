@@ -116,7 +116,7 @@ public class AccommodationRepositoryImpl implements AccommodationRepositoryCusto
 			.select(new QHostAccommodationDetailProjection(
 				accommodation.id, accommodation.name, accommodation.description, accommodation.type,
 				accommodation.basePrice, accommodation.currency, accommodation.checkInTime,
-				accommodation.checkOutTime, accommodation.timeZoneId,
+				accommodation.checkOutTime, accommodation.timeZoneId, accommodation.status,
 				address.country, address.state, address.city, address.district, address.street,
 				address.detail, address.postalCode,
 				occupancyPolicy.maxOccupancy, occupancyPolicy.infantOccupancy, occupancyPolicy.petOccupancy))
