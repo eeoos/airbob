@@ -227,7 +227,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
 							.description("숙소 설명. 1~5000자, 공백만은 불가"),
 						fieldWithPath("base_price").optional().type(JsonFieldType.NUMBER)
-							.description("1박 기본 요금(원). 1 이상의 JSON 정수"),
+							.description("1박 기본 요금(원). 1~10,000,000의 JSON 정수"),
 						fieldWithPath("currency").optional().type(JsonFieldType.STRING).description("통화. 현재 KRW만 가능"),
 						fieldWithPath("type").optional().type(JsonFieldType.STRING)
 							.description("숙소 유형. ACCOMMODATION_TYPE 공통 코드의 활성 code, 최대 50자, 대문자로 저장"),
@@ -252,9 +252,10 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 						fieldWithPath("amenity_infos").optional().type(JsonFieldType.ARRAY)
 							.description("편의시설 전체 교체. 최대 100개, 배열만 받음(객체 하나는 불가), []이면 모두 삭제, null 원소는 불가"),
 						fieldWithPath("amenity_infos[].name")
-							.description("AMENITY_TYPE 공통 코드의 활성 code(표시명 아님). 1~50자, 대문자로 맞춰 저장"),
+							.description(
+								"AMENITY_TYPE 공통 코드의 활성 code(표시명 아님). 1~50자, 대문자로 맞춰 저장, 대소문자만 다른 것을 포함해 같은 코드를 두 번 보낼 수 없음"),
 						fieldWithPath("amenity_infos[].count")
-							.description("개수. 0 이상, 0이면 저장하지 않음, 같은 코드는 합산(합계 2147483647 이하)"),
+							.description("개수. 1 이상의 JSON 정수"),
 						fieldWithPath("occupancy_policy_info").optional().type(JsonFieldType.OBJECT)
 							.description("수용 인원 정책 전체 교체"),
 						fieldWithPath("occupancy_policy_info.max_occupancy")
