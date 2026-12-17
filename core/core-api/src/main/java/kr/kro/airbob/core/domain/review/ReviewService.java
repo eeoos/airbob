@@ -6,13 +6,16 @@ import java.util.Map;
 
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReviewSummaryWriter;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
+import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberReader;
@@ -41,9 +44,11 @@ public class ReviewService {
 	private final CursorPageInfoCreator cursorPageInfoCreator;
 	private final AccommodationSearchRefreshPublisher searchRefreshPublisher;
 	private final AccommodationDetailCacheInvalidationPublisher cacheInvalidationPublisher;
+	private final S3ImageUploader s3ImageUploader;
+	private final PlatformTransactionManager transactionManager;
 	private final Clock clock;
 
-	/** 리뷰를 쓰고 리뷰 ID를 돌려준다. */
+	/** 리뷰를 쓰고 리뷰 ID 반환 */
 	@Transactional
 	public Long createReview(Long accommodationId, int rating, String content, Long memberId) {
 
@@ -92,20 +97,25 @@ public class ReviewService {
 	/**
 	 * 리뷰를 삭제 상태로 바꾸고 집계에서 빼며, 리뷰의 이미지도 삭제
 	 * 이미 삭제된 리뷰는 조회에서 거절되어 다시 요청해도 집계를 두 번 빼지 않음
+	 * 이미지 파일은 삭제가 커밋된 뒤 트랜잭션 밖에서 한 번씩만 지움(실패는 기록만)
+	 * 커밋이 실패하거나 결과를 모르면 파일을 남김
 	 */
-	@Transactional
 	public void deleteReview(Long reviewId, Long memberId) {
-		Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
+		List<String> imageUrls = new TransactionTemplate(transactionManager).execute(status -> {
+			Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
 
-		review.deleteByUser();
-		reviewImageWriter.deleteAllByReviewId(reviewId);
+			review.deleteByUser();
+			List<String> deletedImageUrls = reviewImageWriter.deleteAllByReviewId(reviewId);
 
-		summaryWriter.removeReview(review.getAccommodation().getId(), review.getRating());
+			summaryWriter.removeReview(review.getAccommodation().getId(), review.getRating());
 
-		searchRefreshPublisher.requestRefresh(
-			review.getAccommodation().getAccommodationUid());
-		cacheInvalidationPublisher.publish(
-			review.getAccommodation().getId(), AccommodationDetailCacheInvalidationReason.REVIEW);
+			searchRefreshPublisher.requestRefresh(
+				review.getAccommodation().getAccommodationUid());
+			cacheInvalidationPublisher.publish(
+				review.getAccommodation().getId(), AccommodationDetailCacheInvalidationReason.REVIEW);
+			return deletedImageUrls;
+		});
+		imageUrls.forEach(s3ImageUploader::delete);
 	}
 
 	@Transactional(readOnly = true)

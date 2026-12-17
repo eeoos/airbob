@@ -310,6 +310,9 @@ pitest {
 	excludedGroups = ['develop', 'restdocs']
 	// 자식 JVM마다 그 JVM의 테스트가 쓰는 공유 컨테이너(MySQL·Redis, ES 테스트면 ES도)를 따로 띄움
 	threads = 4
+	// 자식 JVM은 첫 테스트에서 컨테이너와 컨텍스트를 띄워 기본값 4초로는 테스트 시작 전에 시간 초과
+	// 시간 초과는 죽은 변이로 세어 빠진 테스트를 가림(review 변이 99개 중 32개, 2026-12-16 실측)
+	timeoutConstInMillis = 90_000
 	outputFormats = ['HTML', 'XML']
 	timestampedReports = false
 	reportDir.set(layout.buildDirectory.dir(pitDomain.map { "reports/pitest/${it}" }))

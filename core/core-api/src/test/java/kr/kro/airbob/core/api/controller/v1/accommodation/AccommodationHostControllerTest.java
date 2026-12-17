@@ -26,7 +26,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
@@ -519,7 +518,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 
 		private static MockMultipartFile image(String fileName) {
 			return new MockMultipartFile("images", fileName, MediaType.IMAGE_PNG_VALUE,
-				"PNG 이미지 데이터".getBytes(StandardCharsets.UTF_8));
+				new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
 		}
 
 		static Stream<Arguments> serviceErrors() {
@@ -529,6 +528,8 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
 				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
 					"파일 파트의 Content-Type이 image/jpeg·image/png가 아니거나 내용이 JPEG·PNG가 아님"),
+				Arguments.of(new CoreException(ErrorType.IMAGE_LIMIT_EXCEEDED), ErrorType.IMAGE_LIMIT_EXCEEDED,
+					"이번 요청까지 더하면 숙소의 이미지가 30장을 넘음"),
 				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
 					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘거나 파트가 50개를 넘음(서버의 multipart 한도)"));
 		}
@@ -550,7 +551,7 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(), pathParameters(accommodationIdParameter()),
 					requestParts(partWithName("images").description(
-						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 파트는 최대 50개")),
+						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 파트는 최대 50개, 숙소의 이미지는 기존 것과 합쳐 최대 30장")),
 					successResponse(
 						fieldWithPath("uploaded_images[].id").description("이번에 추가한 이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
 						fieldWithPath("uploaded_images[].image_url").description("이미지 주소"))));
@@ -604,7 +605,9 @@ class AccommodationHostControllerTest extends ControllerDocsTest {
 					"숙소가 없거나 삭제됐거나 다른 회원의 것"),
 				Arguments.of(new CoreException(ErrorType.IMAGE_NOT_FOUND), ErrorType.IMAGE_NOT_FOUND,
 					"이미지가 없거나 다른 호스트 숙소의 것"),
-				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT, "이미지가 본인의 다른 숙소의 것"));
+				Arguments.of(new CoreException(ErrorType.INVALID_INPUT), ErrorType.INVALID_INPUT, "이미지가 본인의 다른 숙소의 것"),
+				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_LAST_IMAGE_DELETION_DENIED),
+					ErrorType.ACCOMMODATION_LAST_IMAGE_DELETION_DENIED, "게시 중인 숙소에 남은 마지막 이미지"));
 		}
 
 		@Test

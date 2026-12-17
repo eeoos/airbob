@@ -47,6 +47,8 @@ public enum ErrorType {
 		LogLevel.INFO),
 	PUBLISHING_VALIDATION_FAILED(HttpStatus.BAD_REQUEST, ErrorCode.A009, "숙소 게시를 위한 필수 정보가 누락되거나 유효하지 않습니다.",
 		LogLevel.INFO),
+	ACCOMMODATION_LAST_IMAGE_DELETION_DENIED(HttpStatus.CONFLICT, ErrorCode.A013, "게시 중인 숙소의 마지막 이미지는 삭제할 수 없습니다.",
+		LogLevel.INFO),
 
 	// 예약
 	RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.R001, "존재하지 않는 예약입니다.", LogLevel.INFO),

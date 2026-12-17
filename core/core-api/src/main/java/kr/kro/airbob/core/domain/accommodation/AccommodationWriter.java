@@ -99,6 +99,11 @@ public class AccommodationWriter {
 		recordHistory(accommodation, ChangeType.STATUS_CHANGE, "숙소 게시 중단");
 	}
 
+	/** 미뤄 둔 숙소 변경(숙소 행 UPDATE, 이력 닫기 등)을 커밋 전에 DB로 보내, 거절되면 여기서 실패 */
+	public void flush() {
+		accommodationRepository.flush();
+	}
+
 	public void recordHistory(Accommodation accommodation, ChangeType changeType, String reason) {
 		LocalDateTime changedAt = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 		accommodationHistoryRepository.findByAccommodationIdAndValidTo(

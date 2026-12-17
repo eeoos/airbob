@@ -7,7 +7,7 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
-/** 숙소 이미지 조회 구현 컴포넌트. */
+/** 숙소 이미지 조회 구현 컴포넌트 */
 @Component
 @RequiredArgsConstructor
 public class AccommodationImageReader {
@@ -22,5 +22,9 @@ public class AccommodationImageReader {
 	public AccommodationImage readById(Long imageId) {
 		return accommodationImageRepository.findById(imageId)
 			.orElseThrow(() -> new CoreException(ErrorType.IMAGE_NOT_FOUND));
+	}
+
+	public long countByAccommodationId(Long accommodationId) {
+		return accommodationImageRepository.countByAccommodationId(accommodationId);
 	}
 }

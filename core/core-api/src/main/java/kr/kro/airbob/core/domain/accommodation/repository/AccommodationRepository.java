@@ -94,9 +94,6 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, Lo
 		@Param("excludedStatus")
 		AccommodationStatus excludedStatus);
 
-	Optional<Accommodation> findByIdAndMemberIdAndStatusNot(Long accommodationId, Long memberId,
-		AccommodationStatus accommodationStatus);
-
 	boolean existsByIdAndMemberIdAndStatusNot(Long accommodationId, Long memberId,
 		AccommodationStatus accommodationStatus);
 
