@@ -57,7 +57,8 @@ best-effort Redis hold.
 - Accommodation deletion (`A010`) and changes to check-in or check-out time, time zone, or
   country/state/city (`A011`) lock the accommodation row first, then look for reservations that still
   occupy inventory. Candidates are selected without locks by accommodation and check-out time, which
-  never change; while the accommodation row is locked, checkout's `FOR SHARE NOWAIT` fails, so no new
+  never change, leaving out `CANCELLED` and `EXPIRED`, which no transition leaves (drop that filter if
+  one ever does); while the accommodation row is locked, checkout's `FOR SHARE NOWAIT` fails, so no new
   reservation appears. The candidates are then locked by primary key `FOR SHARE` and judged on their
   latest state (`Reservation.occupiesInventoryAt`), so an uncommitted payment entry is waited for.
   This makes the order accommodation → reservation: no flow may lock an accommodation row after a
