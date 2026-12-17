@@ -93,6 +93,8 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 	AccommodationImageWriter imageWriter;
 	@MockitoSpyBean
 	AccommodationReader accommodationReader;
+	@MockitoSpyBean
+	AccommodationWriter accommodationWriter;
 
 	private long host;
 	private long outboxBaseline;
@@ -194,7 +196,7 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("사진이 없는 숙소에 동시에 올린 두 업로드는 모두 성공하고, 대표는 ID가 작은 이미지다")
+		@DisplayName("사진이 없는 게시 숙소에 동시에 올린 두 업로드는 모두 성공하고, 대표는 ID가 작은 이미지이며 대표가 바뀐 한 번만 이력과 검색 갱신을 남긴다")
 		void keepsImagesOfConcurrentFirstUploads() throws Exception {
 			long id = accommodation("PUBLISHED");
 			CyclicBarrier bothTransferring = new CyclicBarrier(2);
@@ -206,6 +208,9 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 			assertThat(thumbnail(id)).isEqualTo(imageUrl(imageIds(id).getFirst()));
 			assertThat(status(id)).isEqualTo("PUBLISHED");
 			assertStorageMatchesLinks(id, 2);
+			assertThat(histories(id)).isOne();
+			assertThat(searchEvents(id)).isOne();
+			assertThat(cacheEvents(id)).isEqualTo(2);
 		}
 
 		@Test
@@ -257,21 +262,43 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
+		@DisplayName("대표 이미지 변경이 커밋 직전 DB 반영에서 거절되면 이미지를 붙이지 않고 이번에 올린 파일을 지운다")
+		void removesUploadedFilesWhenTheThumbnailUpdateFails() {
+			long id = accommodation("DRAFT");
+			jdbc.execute("""
+				CREATE TRIGGER accommodation_image_reject_thumbnail BEFORE UPDATE ON accommodation FOR EACH ROW
+				BEGIN
+					IF NOT (NEW.thumbnail_url <=> OLD.thumbnail_url) THEN
+						SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced thumbnail failure';
+					END IF;
+				END
+				""");
+			try {
+				assertThatThrownBy(() -> service.uploadImages(id, images(2), host))
+					.isInstanceOf(DataAccessException.class);
+			} finally {
+				jdbc.execute("DROP TRIGGER IF EXISTS accommodation_image_reject_thumbnail");
+			}
+
+			assertThat(thumbnail(id)).isNull();
+			assertStorageMatchesLinks(id, 0);
+		}
+
+		@Test
 		@DisplayName("이미지가 커밋됐는데 DB 응답만 잃으면 요청은 실패하지만 연결된 파일은 지우지 않는다")
 		void keepsFilesWhenTheCommitResponseIsLost() {
 			long id = accommodation("DRAFT");
-			existingImages(id, 1);
 			willAnswer(invocation -> {
-				Object saved = invocation.callRealMethod();
-				entityManager.flush();
+				invocation.callRealMethod();
 				commitAndKillConnection();
-				return saved;
-			}).given(imageWriter).refreshThumbnail(any());
+				return null;
+			}).given(AopTestUtils.<AccommodationWriter>getTargetObject(accommodationWriter)).flush();
 
 			assertThatThrownBy(() -> service.uploadImages(id, images(2), host))
 				.isInstanceOf(DataAccessException.class);
 
-			assertStorageMatchesLinks(id, 3);
+			assertThat(thumbnail(id)).isEqualTo(imageUrl(imageIds(id).getFirst()));
+			assertStorageMatchesLinks(id, 2);
 		}
 
 		@Test
@@ -729,20 +756,26 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		return accommodation(status, host);
 	}
 
-	/** 게시에 필요한 정보를 모두 갖춘 숙소, 이미지는 없음 */
+	/**
+	 * 게시에 필요한 정보를 모두 갖춘 숙소, 이미지는 없음
+	 * LAST_INSERT_ID()가 같은 연결의 값을 읽도록 한 트랜잭션에서 준비
+	 */
 	private long accommodation(String status, long memberId) {
-		long id = new TransactionTemplate(transactionManager).execute(transaction -> accommodationRepository
-			.save(Accommodation.createAccommodation(memberRepository.findById(memberId).orElseThrow())).getId());
-		jdbc.update("INSERT INTO address (country, state, city, district, street, postal_code, latitude, longitude, "
-			+ "updated_at) VALUES ('대한민국', '서울특별시', '서울', '마포구', '양화로', '04000', 37.5, 127.0, NOW(6))");
-		long address = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-		jdbc.update("INSERT INTO occupancy_policy (max_occupancy, infant_occupancy, pet_occupancy, updated_at) "
-			+ "VALUES (4, 0, 0, NOW(6))");
-		long policy = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-		jdbc.update("UPDATE accommodation SET status = ?, name = '이름', description = '설명', type = 'HOUSE', "
-			+ "base_price = 100000, currency = 'KRW', time_zone_id = 'Asia/Seoul', address_id = ?, "
-			+ "occupancy_policy_id = ? WHERE id = ?", status, address, policy, id);
-		return id;
+		return new TransactionTemplate(transactionManager).execute(transaction -> {
+			long id = accommodationRepository
+				.save(Accommodation.createAccommodation(memberRepository.findById(memberId).orElseThrow())).getId();
+			jdbc.update(
+				"INSERT INTO address (country, state, city, district, street, postal_code, latitude, longitude, "
+					+ "updated_at) VALUES ('대한민국', '서울특별시', '서울', '마포구', '양화로', '04000', 37.5, 127.0, NOW(6))");
+			long address = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+			jdbc.update("INSERT INTO occupancy_policy (max_occupancy, infant_occupancy, pet_occupancy, updated_at) "
+				+ "VALUES (4, 0, 0, NOW(6))");
+			long policy = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+			jdbc.update("UPDATE accommodation SET status = ?, name = '이름', description = '설명', type = 'HOUSE', "
+				+ "base_price = 100000, currency = 'KRW', time_zone_id = 'Asia/Seoul', address_id = ?, "
+				+ "occupancy_policy_id = ? WHERE id = ?", status, address, policy, id);
+			return id;
+		});
 	}
 
 	/** 저장소에 파일이 있는 이미지를 더하고 가장 작은 ID를 대표로 지정, 이미지 ID를 오름차순으로 반환 */

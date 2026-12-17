@@ -94,8 +94,9 @@ public class AccommodationImageService {
 	}
 
 	/**
-	 * 저장 코드가 끝나기 전에 실패하면 커밋되지 않은 것이 확실하므로 올린 파일 삭제
-	 * 끝난 뒤의 실패는 커밋됐는데 DB 응답만 잃었을 수 있어, 연결된 파일을 지우지 않도록 남김
+	 * 모든 변경을 DB로 보내기 전에 실패하면 커밋되지 않은 것이 확실하므로 올린 파일 삭제
+	 * 대표 이미지 UPDATE처럼 커밋 때로 미뤄지는 변경도 먼저 보내, 그 거절도 커밋 전 실패로 처리
+	 * 그 뒤의 실패는 커밋됐는데 DB 응답만 잃었을 수 있어, 연결된 파일을 지우지 않도록 남김
 	 */
 	private List<StoredImage> attach(Long accommodationId, List<String> imageUrls, Long memberId) {
 		AtomicBoolean saved = new AtomicBoolean();
@@ -105,6 +106,7 @@ public class AccommodationImageService {
 				validateImageCount(accommodationId, imageUrls.size());
 				List<StoredImage> images = accommodationImageWriter.addAll(accommodation, imageUrls);
 				applyImageChange(accommodation, accommodationImageWriter.refreshThumbnail(accommodation));
+				accommodationWriter.flush();
 				saved.set(true);
 				return images;
 			});
