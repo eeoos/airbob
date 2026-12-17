@@ -99,4 +99,5 @@ paths:
   the document in one read-only transaction and writes or deletes with it as the Elasticsearch external version
   (`external_gte`). Documents written before V43 carry Elasticsearch internal versions that can exceed the new
   versions, so run a full reindex (`docs/operations/logstash-reindex.md`) after deploying it. Older binaries ignore
-  the table.
+  the table but still write with Elasticsearch internal versions, which raise a document's version past its number;
+  if an older binary ran after V43, run a full reindex again once the new binary is back.
