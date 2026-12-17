@@ -19,7 +19,10 @@ import kr.kro.airbob.core.support.persistence.history.ChangeType;
 import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 import lombok.RequiredArgsConstructor;
 
-/** 숙소 변경 구현 컴포넌트. 상태 변경마다 숙소 이력(SCD2)을 남긴다: 직전 현재 행을 닫고 새 스냅샷을 연다. */
+/**
+ * 숙소 변경 구현 컴포넌트
+ * 상태 변경마다 숙소 이력(SCD2) 기록: 직전 현재 행을 닫고 새 스냅샷 저장
+ */
 @Component
 @RequiredArgsConstructor
 public class AccommodationWriter {
@@ -31,7 +34,7 @@ public class AccommodationWriter {
 	private final AccommodationAmenityRepository accommodationAmenityRepository;
 	private final Clock clock;
 
-	/** 호스트의 빈 숙소를 만들고 생성 이력을 남긴다. */
+	/** 호스트의 빈 숙소를 만들고 생성 이력 기록 */
 	public Accommodation create(Member host) {
 		Accommodation accommodation = Accommodation.createAccommodation(host);
 		Accommodation savedAccommodation = accommodationRepository.save(accommodation);
@@ -40,7 +43,10 @@ public class AccommodationWriter {
 		return savedAccommodation;
 	}
 
-	/** 새 주소를 저장하고 숙소의 주소와 시간대를 바꾼다. 위치가 그대로면(null) 아무것도 하지 않는다. */
+	/**
+	 * 새 주소를 저장하고 숙소의 주소와 시간대 변경
+	 * 위치가 그대로면(null) 변경 없음
+	 */
 	public void updateLocation(Accommodation accommodation, ResolvedLocation resolvedLocation) {
 		if (resolvedLocation == null) {
 			return;
@@ -50,7 +56,10 @@ public class AccommodationWriter {
 		accommodation.updateLocation(savedAddress, resolvedLocation.timeZone());
 	}
 
-	/** 인원 정책을 교체한다. 정책이 없던 숙소면 새로 저장해 연결한다. null이면 유지한다. */
+	/**
+	 * 인원 정책 교체
+	 * 정책이 없던 숙소면 새로 저장해 연결, null이면 유지
+	 */
 	public void updateOccupancyPolicy(Accommodation accommodation, NewOccupancyPolicy occupancyPolicy) {
 		if (occupancyPolicy == null) {
 			return;
@@ -66,7 +75,10 @@ public class AccommodationWriter {
 		}
 	}
 
-	/** 편의시설을 코드별 개수로 전체 교체한다. null이면 유지하고, 빈 맵이면 모두 지운다. */
+	/**
+	 * 편의시설을 코드별 개수로 전체 교체
+	 * null이면 유지, 빈 맵이면 모두 삭제
+	 */
 	public void replaceAmenities(Accommodation accommodation, Map<String, Integer> amenityCountMap) {
 		if (amenityCountMap == null) {
 			return;
