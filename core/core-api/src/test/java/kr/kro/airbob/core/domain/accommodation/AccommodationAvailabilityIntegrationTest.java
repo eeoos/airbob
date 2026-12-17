@@ -120,6 +120,44 @@ class AccommodationAvailabilityIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("서머타임 시작으로 오늘의 체크인 시각이 없으면 견적처럼 오늘 밤은 하루 종일 예약 불가 구간이다")
+	void closesTonightWhenCheckInTimeFallsInDaylightSavingGap() {
+		// 뉴욕 2026-03-08 02:00 → 03:00 전환, 체크아웃은 체크인보다 늦을 수 없어 02:00
+		LocalDate gapDay = LocalDate.of(2026, 3, 8);
+		jdbc.update("UPDATE accommodation SET time_zone_id = 'America/New_York', check_in_time = '02:30:00', "
+			+ "check_out_time = '02:00:00' WHERE id = ?", accommodation);
+		seed(gapDay, gapDay.plusMonths(3));
+		// 현지 2026-03-08 00:00(EST)
+		at(Instant.parse("2026-03-08T05:00:00Z"));
+
+		AccommodationAvailability availability = service.getAccommodationAvailability(accommodation);
+
+		assertThat(availability.startInclusive()).isEqualTo(gapDay);
+		assertThat(availability.unavailableRanges())
+			.containsExactly(new AccommodationAvailability.DateRange(gapDay, gapDay.plusDays(1)));
+	}
+
+	@Test
+	@DisplayName("서머타임 종료로 체크인 시각이 두 번 있으면 견적처럼 앞선 시각부터 오늘 밤이 예약 불가 구간이다")
+	void closesTonightFromFirstOccurrenceOfRepeatedCheckInTime() {
+		// 뉴욕 2026-11-01 02:00(EDT) → 01:00(EST) 전환, 01:30은 05:30Z(EDT)와 06:30Z(EST) 두 번
+		LocalDate overlapDay = LocalDate.of(2026, 11, 1);
+		jdbc.update("UPDATE accommodation SET time_zone_id = 'America/New_York', check_in_time = '01:30:00', "
+			+ "check_out_time = '01:00:00' WHERE id = ?", accommodation);
+		seed(overlapDay, overlapDay.plusMonths(3));
+
+		at(Instant.parse("2026-11-01T05:29:59Z"));
+		AccommodationAvailability beforeFirst = service.getAccommodationAvailability(accommodation);
+		// 현지 01:00(EST), 두 번째 01:30보다 앞이지만 첫 번째 01:30(EDT) 뒤
+		at(Instant.parse("2026-11-01T06:00:00Z"));
+		AccommodationAvailability betweenOccurrences = service.getAccommodationAvailability(accommodation);
+
+		assertThat(beforeFirst.unavailableRanges()).isEmpty();
+		assertThat(betweenOccurrences.unavailableRanges())
+			.containsExactly(new AccommodationAvailability.DateRange(overlapDay, overlapDay.plusDays(1)));
+	}
+
+	@Test
 	@DisplayName("체크인 시각이 지난 오늘 밤과 이어진 예약 불가 밤은 한 구간으로 합친다")
 	void mergesClosedTonightWithFollowingUnavailableNights() {
 		seed(TODAY, TODAY.plusMonths(3));

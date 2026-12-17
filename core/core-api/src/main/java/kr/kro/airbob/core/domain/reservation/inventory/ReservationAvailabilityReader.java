@@ -3,9 +3,10 @@ package kr.kro.airbob.core.domain.reservation.inventory;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,11 +55,14 @@ public class ReservationAvailabilityReader implements AccommodationAvailabilityR
 
 	/**
 	 * 오늘 밤의 현지 체크인 시각이 지났는지 여부
-	 * 시간대 전환으로 없는 현지 시각은 전환 뒤로 미룬 시각 기준(견적은 그 밤을 400/R012로 거절)
+	 * 시간대 전환으로 없는 현지 시각이면 견적이 그 밤을 400/R012로 거절하므로 마감
+	 * 두 번 있는 현지 시각은 견적과 같이 앞선 오프셋 기준
 	 */
 	private static boolean isCheckInClosed(LocalDate today, LocalTime checkInTime, ZoneId timeZone,
 		Instant queriedAt) {
-		return !queriedAt.isBefore(ZonedDateTime.of(today, checkInTime, timeZone).toInstant());
+		LocalDateTime checkIn = today.atTime(checkInTime);
+		List<ZoneOffset> offsets = timeZone.getRules().getValidOffsets(checkIn);
+		return offsets.isEmpty() || !queriedAt.isBefore(checkIn.toInstant(offsets.getFirst()));
 	}
 
 	/**
