@@ -568,6 +568,42 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
+		@DisplayName("좌표 변환 서비스를 쓸 수 없는 사이에 숙소가 삭제되면 잠근 뒤 확인해 404(A001)이다")
+		void reportsDeletionConfirmedWhileGeocodingFailed() {
+			long id = accommodation("PUBLISHED");
+			given(geocoding.getCoordinates(anyString())).willAnswer(invocation -> {
+				CompletableFuture.runAsync(() -> service.deleteAccommodation(id, host)).get(20, TimeUnit.SECONDS);
+				return new GeocodeResult.Unavailable();
+			});
+
+			assertRejected(() -> update(id, address(new NewAddress("04001", "대한민국", "서울특별시", "서울", null, "새 길 1",
+				null))), ErrorType.ACCOMMODATION_NOT_FOUND);
+
+			assertThat(status(id)).isEqualTo("DELETED");
+		}
+
+		@Test
+		@DisplayName("좌표를 찾지 못한 사이에 다른 요청이 같은 주소를 저장했으면 저장된 좌표를 두고 나머지 값을 바꾼다")
+		void keepsAddressSavedWhileGeocodingFailed() {
+			long id = accommodation("PUBLISHED");
+			NewAddress newYork = new NewAddress("10001", "US", null, "New York", null, "5th Ave", null);
+			AtomicBoolean interleaved = new AtomicBoolean();
+			given(geocoding.getCoordinates(anyString())).willAnswer(invocation -> {
+				if (interleaved.compareAndSet(false, true)) {
+					CompletableFuture.runAsync(() -> update(id, address(newYork))).get(20, TimeUnit.SECONDS);
+					return new GeocodeResult.Unavailable();
+				}
+				return NEW_YORK_POINT;
+			});
+
+			update(id, new AccommodationUpdate(patch().name("새 이름").build(), newYork, null, null));
+
+			assertThat(name(id)).isEqualTo("새 이름");
+			assertThat(timeZone(id)).isEqualTo("America/New_York");
+			then(geocoding).should(times(2)).getCoordinates(anyString());
+		}
+
+		@Test
 		@DisplayName("좌표를 찾는 동안에는 트랜잭션이 없고 숙소 행을 잠그지 않아 체크아웃의 공유 잠금이 바로 잡힌다")
 		void geocodesOutsideTransactionAndLock() {
 			long id = accommodation("PUBLISHED");

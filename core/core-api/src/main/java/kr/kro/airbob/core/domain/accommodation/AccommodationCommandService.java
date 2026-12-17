@@ -49,23 +49,36 @@ public class AccommodationCommandService {
 	 * 소유 확인과 코드 검증 뒤, 새 주소의 좌표를 트랜잭션과 숙소 행 잠금 밖에서 찾고 잠근 뒤 저장
 	 * 좌표를 찾는 외부 호출이 숙소 행을 잡고 있지 않아 그동안의 체크아웃(FOR SHARE NOWAIT)을 막지 않음
 	 * 잠그기 전 확인 때는 좌표가 필요 없었는데 그사이 다른 요청이 주소를 바꿔 필요해지면 잠근 채로 찾음
+	 * 잠금 밖 조회의 실패도 잠근 뒤 소유와 좌표 필요 여부를 다시 확인하고 여전히 필요할 때만 응답
 	 */
 	public void updateAccommodation(Long accommodationId, AccommodationUpdate update, Long memberId) {
 		boolean locationExpected = readOnly(() -> locationResolver.needsResolution(
 			accommodationReader.readOwned(accommodationId, memberId), update.address()));
 		accommodationValidator.validateType(update.patch().type());
 		Map<String, Integer> amenityCountMap = accommodationValidator.normalizeAmenities(update.amenities());
-		ResolvedLocation preparedLocation = locationExpected ? locationResolver.resolve(update.address()) : null;
+		Supplier<ResolvedLocation> preparedLocation = locationExpected ? prepareLocation(update.address()) : null;
 
 		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 			Accommodation accommodation = accommodationReader.readOwnedForUpdate(accommodationId, memberId);
 			ResolvedLocation resolvedLocation = null;
 			if (locationResolver.needsResolution(accommodation, update.address())) {
 				resolvedLocation = preparedLocation != null
-					? preparedLocation : locationResolver.resolve(update.address());
+					? preparedLocation.get() : locationResolver.resolve(update.address());
 			}
 			update(accommodation, update, amenityCountMap, resolvedLocation);
 		});
+	}
+
+	// 잠금 밖에서 찾은 위치, 실패도 바로 던지지 않고 꺼낼 때 던짐
+	private Supplier<ResolvedLocation> prepareLocation(NewAddress address) {
+		try {
+			ResolvedLocation location = locationResolver.resolve(address);
+			return () -> location;
+		} catch (CoreException exception) {
+			return () -> {
+				throw exception;
+			};
+		}
 	}
 
 	// 바뀐 값이 없으면 이력과 이벤트를 남기지 않음
