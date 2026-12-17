@@ -61,8 +61,6 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, Lo
 		@Param("status")
 		AccommodationStatus status);
 
-	Optional<Accommodation> findByIdAndMemberIdAndStatus(Long id, Long memberId, AccommodationStatus status);
-
 	@Query("""
 		SELECT a.id AS accommodationId, a.timeZoneId AS timeZoneId
 		FROM Accommodation a
@@ -76,8 +74,6 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, Lo
 		@Param("afterAccommodationId")
 		long afterAccommodationId,
 		org.springframework.data.domain.Pageable pageable);
-
-	Optional<Accommodation> findByIdAndMemberId(Long accommodationId, Long memberId);
 
 	Optional<Accommodation> findByIdAndMemberIdAndStatusNot(Long accommodationId, Long memberId,
 		AccommodationStatus excludedStatus);
