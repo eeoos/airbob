@@ -299,6 +299,13 @@ public class Reservation extends BaseEntity {
 		return !this.expiresAt.isAfter(now);
 	}
 
+	/** 날짜 재고를 점유한 예약인지, 결제가 끝난 유효 예약·결제 중·만료 전 결제 대기 */
+	public boolean occupiesInventoryAt(Instant now) {
+		return this.status.isActiveReservation()
+			|| this.status == ReservationStatus.PAYMENT_PROCESSING
+			|| (this.status == ReservationStatus.PAYMENT_PENDING && !isExpiredAt(now));
+	}
+
 	public boolean matchesPaymentRequest(UUID orderId, long amount) {
 		return Objects.equals(this.reservationUid, orderId)
 			&& Objects.equals(this.totalPrice, amount);

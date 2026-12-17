@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -484,24 +485,32 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 			assertThat(turnoverTimes(id)).containsExactly(LocalTime.of(15, 0), LocalTime.of(11, 0));
 		}
 
-		@ParameterizedTest
-		@ValueSource(strings = {"삭제", "체크인 시간 변경"})
+		@ParameterizedTest(name = "{0}, 결제가 {1} 멈춤")
+		@CsvSource({"삭제, 상태 변경 뒤", "삭제, 잠금 직후", "체크인 시간 변경, 상태 변경 뒤", "체크인 시간 변경, 잠금 직후"})
 		@DisplayName("만료 직전에 결제를 시작한 HOLD가 커밋 전이면 만료 뒤의 삭제·시간 변경은 그 결제를 기다린 뒤 거절된다")
-		void waitsForPaymentEntryOfExpiringHold(String change) throws Exception {
+		void waitsForPaymentEntryOfExpiringHold(String change, String pausePoint) throws Exception {
 			long id = accommodation("PUBLISHED");
 			long reservationId = reservation(id, "PAYMENT_PENDING", TOMORROW_CHECK_OUT,
 				NOW.plus(Duration.ofSeconds(1)));
 			AtomicBoolean entered = new AtomicBoolean();
 			AtomicBoolean commit = new AtomicBoolean();
-			// 결제 진입처럼 만료 전에 예약 행을 잠그고 PAYMENT_PROCESSING으로 바꾼 뒤 커밋하지 않고 대기
+			// 결제 진입처럼 만료 전에 예약 행을 잠그고 PAYMENT_PROCESSING으로 바꿈, 잠금 직후나 상태 변경 뒤 커밋 전에 대기
 			CompletableFuture<Void> payment = CompletableFuture
 				.runAsync(() -> new TransactionTemplate(transactionManager)
 					.executeWithoutResult(transaction -> {
 						jdbc.queryForObject("SELECT id FROM reservation WHERE id = ? FOR UPDATE", Long.class,
 							reservationId);
-						jdbc.update("UPDATE reservation SET status = 'PAYMENT_PROCESSING' WHERE id = ?", reservationId);
+						boolean pauseAfterLock = "잠금 직후".equals(pausePoint);
+						if (!pauseAfterLock) {
+							jdbc.update("UPDATE reservation SET status = 'PAYMENT_PROCESSING' WHERE id = ?",
+								reservationId);
+						}
 						entered.set(true);
 						await().atMost(Duration.ofSeconds(20)).untilTrue(commit);
+						if (pauseAfterLock) {
+							jdbc.update("UPDATE reservation SET status = 'PAYMENT_PROCESSING' WHERE id = ?",
+								reservationId);
+						}
 					}));
 			await().atMost(Duration.ofSeconds(10)).untilTrue(entered);
 			at(NOW.plus(Duration.ofSeconds(2)));

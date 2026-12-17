@@ -172,8 +172,9 @@ public class AccommodationCommandService {
 	/**
 	 * 소유 확인과 변경을 트랜잭션 둘로 나눠 실행
 	 * 먼저 읽기 전용 트랜잭션에서 잠금 없이 소유를 확인해, 남의 숙소 요청이 숙소 행을 잠그지 않음(체크아웃의 FOR SHARE NOWAIT를 막지 않음)
-	 * 변경 트랜잭션은 따로 열어 첫 조회가 숙소 행 잠금, 잠금을 기다린 뒤에 RR 스냅샷이 생겨 미래 예약 확인 같은 일반 조회가 그사이 커밋된 예약을 봄
+	 * 변경 트랜잭션은 따로 열어 첫 조회가 숙소 행 잠금, 잠금을 기다린 뒤에 RR 스냅샷이 생겨 예약 보호 검사의 후보 조회가 그사이 커밋된 예약까지 봄
 	 * 같은 트랜잭션에서 잠금 없는 조회를 먼저 하면 스냅샷이 잠금 대기 전에 생겨 그 예약을 놓침
+	 * 후보 예약의 상태는 예약 행을 기본 키로 FOR SHARE 잠가, 커밋 전인 결제 진입 같은 변경을 기다린 뒤 최신 값으로 판단
 	 */
 	private void changeOwned(Long accommodationId, Long memberId, Consumer<Accommodation> change) {
 		if (!readOnly(() -> accommodationReader.existsOwned(accommodationId, memberId))) {
