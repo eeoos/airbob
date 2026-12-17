@@ -26,7 +26,6 @@ import lombok.RequiredArgsConstructor;
 public class AccommodationDocumentWriter {
 
 	private static final int CONFLICT = 409;
-	private static final int NOT_FOUND = 404;
 
 	private final ElasticsearchOperations operations;
 	private final ElasticsearchClient client;
@@ -57,9 +56,7 @@ public class AccommodationDocumentWriter {
 			if (exception.status() == CONFLICT) {
 				return false;
 			}
-			if (exception.status() != NOT_FOUND) {
-				throw exception;
-			}
+			throw exception;
 		} catch (IOException exception) {
 			throw new UncheckedIOException(exception);
 		}
