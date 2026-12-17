@@ -28,7 +28,7 @@ public class GoogleGeocodingClient {
 		this.apiKey = apiKey;
 	}
 
-	public static GoogleGeocodingClient create(String apiKey, Duration connectTimeout, Duration readTimeout) {
+	public static GoogleGeocodingClient of(String apiKey, Duration connectTimeout, Duration readTimeout) {
 		HttpClient httpClient = HttpClient.newBuilder()
 			.connectTimeout(connectTimeout)
 			.build();

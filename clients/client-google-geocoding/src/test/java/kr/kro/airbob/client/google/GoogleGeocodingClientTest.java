@@ -86,9 +86,9 @@ class GoogleGeocodingClientTest {
 	}
 
 	@Test
-	@DisplayName("create는 받은 연결·읽기 시간 제한으로 요청한다")
-	void createUsesTheGivenConnectAndReadTimeouts() {
-		GoogleGeocodingClient created = GoogleGeocodingClient.create("test-key", Duration.ofMillis(750),
+	@DisplayName("of로 만든 클라이언트는 받은 연결·읽기 시간 제한으로 요청한다")
+	void requestsWithTheGivenConnectAndReadTimeouts() {
+		GoogleGeocodingClient created = GoogleGeocodingClient.of("test-key", Duration.ofMillis(750),
 			Duration.ofSeconds(3));
 
 		Object restClient = ReflectionTestUtils.getField(created, "restClient");
@@ -100,9 +100,9 @@ class GoogleGeocodingClientTest {
 	}
 
 	@Test
-	@DisplayName("create로 만든 클라이언트는 응답의 모르는 필드를 무시하고 읽는다")
-	void createdClientIgnoresUnknownFields() {
-		GoogleGeocodingClient created = GoogleGeocodingClient.create("test-key", Duration.ofSeconds(1),
+	@DisplayName("of로 만든 클라이언트는 응답의 모르는 필드를 무시하고 읽는다")
+	void ignoresUnknownResponseFields() {
+		GoogleGeocodingClient created = GoogleGeocodingClient.of("test-key", Duration.ofSeconds(1),
 			Duration.ofSeconds(1));
 		RestClient.Builder createdBuilder = ((RestClient)ReflectionTestUtils.getField(created, "restClient")).mutate();
 		MockRestServiceServer createdServer = MockRestServiceServer.bindTo(createdBuilder).build();

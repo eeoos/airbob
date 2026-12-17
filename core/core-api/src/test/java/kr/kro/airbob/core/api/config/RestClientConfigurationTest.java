@@ -99,7 +99,7 @@ class RestClientConfigurationTest {
 	void usesJackson3JsonConverterForExternalRestClients() {
 		List<RestClient> restClients = List.of(
 			(RestClient)ReflectionTestUtils.getField(
-				GoogleGeocodingClient.create("test-key", Duration.ofSeconds(1), Duration.ofSeconds(1)), "restClient"),
+				GoogleGeocodingClient.of("test-key", Duration.ofSeconds(1), Duration.ofSeconds(1)), "restClient"),
 			(RestClient)ReflectionTestUtils.getField(
 				new PaymentOperationConfiguration().tossPaymentsClient(tossProperties()), "restClient"),
 			(RestClient)ReflectionTestUtils.getField(

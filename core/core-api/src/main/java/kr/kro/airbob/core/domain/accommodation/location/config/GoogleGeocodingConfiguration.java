@@ -20,6 +20,6 @@ public class GoogleGeocodingConfiguration {
 		Duration connectTimeout,
 		@Value("${google.api.read-timeout:10s}")
 		Duration readTimeout) {
-		return GoogleGeocodingClient.create(googleApiKey, connectTimeout, readTimeout);
+		return GoogleGeocodingClient.of(googleApiKey, connectTimeout, readTimeout);
 	}
 }
