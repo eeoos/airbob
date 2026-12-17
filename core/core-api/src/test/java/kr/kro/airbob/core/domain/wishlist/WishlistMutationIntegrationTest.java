@@ -61,22 +61,33 @@ class WishlistMutationIntegrationTest {
 
 	@BeforeEach
 	void fixture() {
-		for (String table : List.of("wishlist_accommodation", "wishlist", "accommodation", "member")) {
+		for (String table : List.of("wishlist_accommodation", "wishlist", "accommodation", "address",
+			"occupancy_policy", "member")) {
 			jdbc.update("DELETE FROM " + table);
 		}
 		jdbc.update("""
 			INSERT INTO member (id, nickname, status, created_at, updated_at)
 			VALUES (10, '여행자', 'ACTIVE', NOW(6), NOW(6)), (20, '다른 여행자', 'ACTIVE', NOW(6), NOW(6))
 			""");
+		// 게시 숙소마다 같은 ID의 주소·인원 정책 필수(숙소끼리 공유 불가)
 		for (int id = 101; id <= 110; id++) {
+			jdbc.update("""
+				INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
+				VALUES (?, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)
+				""", id);
+			jdbc.update("""
+				INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+				VALUES (?, 2, 0, 0, NOW(6))
+				""", id);
 			jdbc.update(
 				"""
 					INSERT INTO accommodation (id, member_id, name, thumbnail_url, accommodation_uid, status, base_price,
-						check_in_time, check_out_time, created_at, updated_at)
+						check_in_time, check_out_time, created_at, updated_at, currency, description, type,
+						time_zone_id, address_id, occupancy_policy_id)
 					VALUES (?, 20, '테스트 숙소', CONCAT('/p', ?, '.jpg'), UUID_TO_BIN(UUID()), 'PUBLISHED', 100000,
-						'15:00:00', '11:00:00', NOW(6), NOW(6))
+						'15:00:00', '11:00:00', NOW(6), NOW(6), 'KRW', '설명', 'HOUSE', 'Asia/Seoul', ?, ?)
 					""",
-				id, id);
+				id, id, id, id);
 		}
 		wishlistId = service.createWishlist("여름 여행", 10L);
 	}

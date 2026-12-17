@@ -90,6 +90,7 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManag
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchWriter;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
+import kr.kro.airbob.core.domain.search.AccommodationSearchVersionWriter;
 import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefreshRequestedV1;
 import kr.kro.airbob.core.domain.search.messaging.outbox.OutboxAccommodationSearchRefreshPublisher;
 import kr.kro.airbob.core.support.context.UserContext;
@@ -117,6 +118,7 @@ import tools.jackson.databind.json.JsonMapper;
 	IntegrationEventCodec.class,
 	JpaOutboxWriter.class,
 	OutboxAccommodationSearchRefreshPublisher.class,
+	AccommodationSearchVersionWriter.class,
 	PaymentOperationCommandService.class,
 	ReservationReader.class,
 	ReservationHistoryWriter.class,
@@ -1097,11 +1099,13 @@ class PaymentOperationFlowIntegrationTest {
 			""");
 		hostId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 
-		jdbc.update("""
-			INSERT INTO accommodation (
-			  member_id, check_in_time, check_out_time, accommodation_uid, updated_at, status, time_zone_id
-			) VALUES (?, '15:00:00', '11:00:00', UNHEX(REPLACE(?, '-', '')), NOW(6), 'DRAFT', 'UTC')
-			""", hostId, ACCOMMODATION_UID.toString());
+		jdbc.update(
+			"""
+				INSERT INTO accommodation (
+				  member_id, check_in_time, check_out_time, accommodation_uid, updated_at, status, time_zone_id, currency, created_at
+				) VALUES (?, '15:00:00', '11:00:00', UNHEX(REPLACE(?, '-', '')), NOW(6), 'DRAFT', 'UTC', 'KRW', NOW(6))
+				""",
+			hostId, ACCOMMODATION_UID.toString());
 		long accommodationId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 
 		jdbc.update("""

@@ -89,10 +89,6 @@ class WishlistDetailQueryIntegrationTest {
 			VALUES (?, 'owner', 'ACTIVE', NOW(6)), (?, 'other', 'ACTIVE', NOW(6))
 			""", OWNER_ID, OTHER_MEMBER_ID);
 		jdbc.update("""
-			INSERT INTO address (id, country, city, district, updated_at)
-			VALUES (21, '대한민국', '서울', '마포구', NOW(6))
-			""");
-		jdbc.update("""
 			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
 			VALUES (?, '여름 여행', ?, 'ACTIVE', NOW(6), NOW(6)), (?, '다른 여행', ?, 'ACTIVE', NOW(6), NOW(6))
 			""", WISHLIST_ID, OWNER_ID, OTHER_WISHLIST_ID, OTHER_MEMBER_ID);
@@ -126,7 +122,7 @@ class WishlistDetailQueryIntegrationTest {
 		service.updateWishlist(WISHLIST_ID, "가을 여행", OWNER_ID);
 		jdbc.update("UPDATE wishlist_accommodation SET memo = NULL WHERE id = 501");
 		jdbc.update("UPDATE accommodation SET name = '춘천 호수집', thumbnail_url = NULL WHERE id = 31");
-		jdbc.update("UPDATE address SET state = '강원특별자치도', city = '춘천', district = '남산면' WHERE id = 21");
+		jdbc.update("UPDATE address SET state = '강원특별자치도', city = '춘천', district = '남산면' WHERE id = 31");
 		jdbc.update("""
 			UPDATE accommodation_review_summary SET total_review_count = 2, rating_sum = 9, average_rating = 4.50
 			WHERE accommodation_id = 31
@@ -157,15 +153,16 @@ class WishlistDetailQueryIntegrationTest {
 	void returnsNullableAddressFieldsAsNull() {
 		insertAccommodation(31, "PUBLISHED");
 		insertItem(501, WISHLIST_ID, 31);
-		jdbc.update("UPDATE address SET country = NULL, state = NULL, city = NULL, district = NULL WHERE id = 21");
+		// 국가·도시는 V42부터 필수라 선택 필드인 주(州)·구만 비움
+		jdbc.update("UPDATE address SET state = NULL, district = NULL WHERE id = 31");
 
 		var result = findFirstPage(20);
 
 		assertThat(result.wishlistAccommodations()).singleElement().satisfies(card -> {
 			assertThat(card.wishlistAccommodationId()).isEqualTo(501L);
-			assertThat(card.addressSummary().country()).isNull();
+			assertThat(card.addressSummary().country()).isEqualTo("대한민국");
 			assertThat(card.addressSummary().state()).isNull();
-			assertThat(card.addressSummary().city()).isNull();
+			assertThat(card.addressSummary().city()).isEqualTo("서울");
 			assertThat(card.addressSummary().district()).isNull();
 		});
 		assertThat(result.pageInfo()).isEqualTo(new PageInfo(false, null, 1));
@@ -465,14 +462,24 @@ class WishlistDetailQueryIntegrationTest {
 		assertThat(result.pageInfo()).isEqualTo(new PageInfo(false, null, 0));
 	}
 
+	/** 숙소마다 같은 ID의 주소·인원 정책을 먼저 넣어 연결(게시 숙소에 둘 다 필수이고 숙소끼리 공유 불가) */
 	private void insertAccommodation(long id, String status) {
 		jdbc.update("""
+			INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
+			VALUES (?, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)
+			""", id);
+		jdbc.update("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (?, 2, 0, 0, NOW(6))
+			""", id);
+		jdbc.update("""
 			INSERT INTO accommodation
-				(id, name, member_id, address_id, thumbnail_url, status, accommodation_uid,
-				check_in_time, check_out_time, time_zone_id, updated_at)
-			VALUES (?, '서울 하우스', ?, 21, '/stay.jpg', ?, UUID_TO_BIN(UUID()),
-				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6))
-			""", id, OWNER_ID, status);
+				(id, name, member_id, address_id, occupancy_policy_id, thumbnail_url, status, accommodation_uid,
+				check_in_time, check_out_time, time_zone_id, updated_at, currency, created_at, description, type,
+				base_price)
+			VALUES (?, '서울 하우스', ?, ?, ?, '/stay.jpg', ?, UUID_TO_BIN(UUID()),
+				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000)
+			""", id, OWNER_ID, id, id, status);
 	}
 
 	private void insertItem(long id, long wishlistId, long accommodationId) {

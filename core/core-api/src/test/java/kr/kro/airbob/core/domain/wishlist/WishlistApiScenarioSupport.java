@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 위시리스트 명세 시나리오를 HTTP 요청과 실제 MySQL·Redis로 확인하는 테스트의 기반
  * 세션 필터 대신 UserContext로 요청 회원을 정하고 컨트롤러·입력 검증·예외 처리·서비스·쿼리를 함께 실행
- * 테스트마다 위시리스트·숙소·회원 행을 비우고 회원 넷(본인, 다른 회원, 호스트, 관리자)과 주소 하나로 시작
+ * 테스트마다 위시리스트·숙소·주소·인원 정책·회원 행을 비우고 회원 넷(본인, 다른 회원, 호스트, 관리자)으로 시작
  */
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
@@ -53,7 +53,7 @@ abstract class WishlistApiScenarioSupport extends ContainerContextTest {
 	void setUpScenario() {
 		mvc = MockMvcBuilders.webAppContextSetup(context).build();
 		for (String table : List.of("wishlist_accommodation", "wishlist", "accommodation_review_summary",
-			"accommodation", "address", "member")) {
+			"accommodation", "address", "occupancy_policy", "member")) {
 			jdbc.update("DELETE FROM " + table);
 		}
 		jdbc.update("""
@@ -61,10 +61,6 @@ abstract class WishlistApiScenarioSupport extends ContainerContextTest {
 			VALUES (?, '본인', 'ACTIVE', 'MEMBER', NOW(6)), (?, '다른 회원', 'ACTIVE', 'MEMBER', NOW(6)),
 				(?, '호스트', 'ACTIVE', 'MEMBER', NOW(6)), (?, '관리자', 'ACTIVE', 'ADMIN', NOW(6))
 			""", OWNER, OTHER, HOST, ADMIN);
-		jdbc.update("""
-			INSERT INTO address (id, country, city, district, updated_at)
-			VALUES (21, '대한민국', '서울', '마포구', NOW(6))
-			""");
 	}
 
 	@AfterEach
@@ -183,13 +179,27 @@ abstract class WishlistApiScenarioSupport extends ContainerContextTest {
 		return StreamSupport.stream(array.spliterator(), false).map(item -> item.get(field).asLong()).toList();
 	}
 
+	/**
+	 * 숙소마다 같은 ID의 주소·인원 정책을 먼저 넣어 연결
+	 * 게시 숙소에 둘 다 필수이고 숙소끼리 공유 불가, 나중에 게시로 바꿔도 제약을 지키도록 모든 상태에 연결
+	 */
 	void insertAccommodation(long id, String status, String thumbnailUrl) {
 		jdbc.update("""
+			INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
+			VALUES (?, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)
+			""", id);
+		jdbc.update("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (?, 2, 0, 0, NOW(6))
+			""", id);
+		jdbc.update("""
 			INSERT INTO accommodation
-				(id, name, member_id, address_id, thumbnail_url, status, accommodation_uid,
-				check_in_time, check_out_time, time_zone_id, updated_at)
-			VALUES (?, '서울 하우스', ?, 21, ?, ?, UUID_TO_BIN(UUID()), '15:00:00', '11:00:00', 'Asia/Seoul', NOW(6))
-			""", id, HOST, thumbnailUrl, status);
+				(id, name, member_id, address_id, occupancy_policy_id, thumbnail_url, status, accommodation_uid,
+				check_in_time, check_out_time, time_zone_id, updated_at, currency, created_at, description, type,
+				base_price)
+			VALUES (?, '서울 하우스', ?, ?, ?, ?, ?, UUID_TO_BIN(UUID()), '15:00:00', '11:00:00', 'Asia/Seoul',
+				NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000)
+			""", id, HOST, id, id, thumbnailUrl, status);
 	}
 
 	void insertPublished(long id) {

@@ -43,6 +43,7 @@ import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationRes
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentOperationResponseDto.Accepted;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
+import kr.kro.airbob.core.domain.accommodation.Address;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.OccupancyPolicyRepository;
@@ -245,12 +246,16 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest extends ContainerConte
 			.name("Boundary accommodation")
 			.basePrice(100_000L)
 			.currency("KRW")
-			.occupancyPolicy(OccupancyPolicy.builder().maxOccupancy(4).build())
+			.occupancyPolicy(OccupancyPolicy.builder().infantOccupancy(0).petOccupancy(0).maxOccupancy(4).build())
 			.member(host)
 			.checkInTime(LocalTime.of(15, 0))
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId(TIME_ZONE_ID)
 			.status(AccommodationStatus.PUBLISHED)
+			.description("설명")
+			.type("HOUSE")
+			.address(Address.builder().country("대한민국").city("서울").street("양화로").postalCode("04000").latitude(37.5665)
+				.longitude(126.978).build())
 			.build());
 
 		pendingReservation = reservationRepository.saveAndFlush(Reservation.builder()

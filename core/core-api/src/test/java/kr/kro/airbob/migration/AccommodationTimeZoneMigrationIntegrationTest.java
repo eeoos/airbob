@@ -119,8 +119,10 @@ class AccommodationTimeZoneMigrationIntegrationTest {
 		try (Connection connection = connection();
 			PreparedStatement statement = connection.prepareStatement("""
 				insert into accommodation (
-				  member_id, check_in_time, check_out_time, accommodation_uid, updated_at, status
-				) values (?, '15:00:00', '11:00:00', unhex(?), current_timestamp(6), 'DRAFT')
+				  member_id, check_in_time, check_out_time, accommodation_uid, updated_at, status, currency,
+				  created_at
+				) values (?, '15:00:00', '11:00:00', unhex(?), current_timestamp(6), 'DRAFT', 'KRW',
+				  current_timestamp(6))
 				""", Statement.RETURN_GENERATED_KEYS)) {
 			statement.setLong(1, memberId);
 			statement.setString(2, uidHex);

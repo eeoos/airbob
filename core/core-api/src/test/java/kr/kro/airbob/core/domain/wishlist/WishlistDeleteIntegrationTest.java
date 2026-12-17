@@ -133,11 +133,13 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 	private Fixture createFixture(int size) {
 		List<Long> accommodations = new ArrayList<>();
 		for (int i = 0; i < Math.max(size, 1); i++) {
-			accommodations.add(insert("""
-				INSERT INTO accommodation (member_id, name, accommodation_uid, status, time_zone_id,
-				  check_in_time, check_out_time, created_at, updated_at)
-				VALUES (?, 'wishlist-test', UUID_TO_BIN(UUID()), 'DRAFT', 'UTC', '15:00:00', '11:00:00', NOW(6), NOW(6))
-				""", ownerId));
+			accommodations.add(insert(
+				"""
+					INSERT INTO accommodation (member_id, name, accommodation_uid, status, time_zone_id,
+					  check_in_time, check_out_time, created_at, updated_at, currency)
+					VALUES (?, 'wishlist-test', UUID_TO_BIN(UUID()), 'DRAFT', 'UTC', '15:00:00', '11:00:00', NOW(6), NOW(6), 'KRW')
+					""",
+				ownerId));
 		}
 		long target = insertWishlist("target");
 		long control = insertWishlist("control");

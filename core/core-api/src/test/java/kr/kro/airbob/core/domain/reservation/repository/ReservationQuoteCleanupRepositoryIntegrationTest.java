@@ -136,8 +136,8 @@ class ReservationQuoteCleanupRepositoryIntegrationTest {
 		jdbc.update("""
 			INSERT INTO accommodation (
 			  member_id, check_in_time, check_out_time, accommodation_uid,
-			  updated_at, status, time_zone_id
-			) VALUES (?, '15:00:00', '11:00:00', UNHEX(REPLACE(?, '-', '')), NOW(6), 'DRAFT', 'UTC')
+			  updated_at, status, time_zone_id, currency, created_at
+			) VALUES (?, '15:00:00', '11:00:00', UNHEX(REPLACE(?, '-', '')), NOW(6), 'DRAFT', 'UTC', 'KRW', NOW(6))
 			""", memberId, accommodationUid.toString());
 		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 	}

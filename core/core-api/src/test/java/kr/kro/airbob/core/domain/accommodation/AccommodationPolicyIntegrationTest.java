@@ -89,12 +89,12 @@ class AccommodationPolicyIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("일부 누락 정책을 보완하고 정책이 생략된 후속 PATCH는 기존 값을 보존한다")
-	void completesPartialPolicyAndPreservesOmittedPolicy() {
+	@DisplayName("정책을 수정한 뒤 정책이 생략된 후속 PATCH는 기존 값을 보존한다")
+	void updatesPolicyAndPreservesOmittedPolicy() {
 		Fixture fixture = createAccommodation(OccupancyPolicy.builder()
-			.maxOccupancy(4).petOccupancy(2).build());
+			.maxOccupancy(4).infantOccupancy(1).petOccupancy(2).build());
 		long policyId = policyId(fixture);
-		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponseDto.PolicyInfo(4, null, 2));
+		assertThat(readPolicy(fixture)).isEqualTo(new PolicyResponseDto.PolicyInfo(4, 1, 2));
 
 		updatePolicy(fixture, 4, 0, 2);
 		commandService.updateAccommodation(fixture.id(),

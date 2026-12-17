@@ -301,13 +301,16 @@ class ExpiredReservationCleanupInventoryRaceIntegrationTest extends ContainerCon
 			.name("Inventory cleanup race accommodation")
 			.basePrice(100_000L)
 			.currency("KRW")
-			.address(Address.builder().country("KR").build())
-			.occupancyPolicy(OccupancyPolicy.builder().maxOccupancy(4).build())
+			.address(Address.builder().city("서울").street("양화로").postalCode("04000").latitude(37.5665).longitude(126.978)
+				.country("KR").build())
+			.occupancyPolicy(OccupancyPolicy.builder().infantOccupancy(0).petOccupancy(0).maxOccupancy(4).build())
 			.member(host)
 			.checkInTime(LocalTime.of(15, 0))
 			.checkOutTime(LocalTime.of(11, 0))
 			.timeZoneId(TIME_ZONE_ID)
 			.status(AccommodationStatus.PUBLISHED)
+			.description("설명")
+			.type("HOUSE")
 			.build());
 	}
 

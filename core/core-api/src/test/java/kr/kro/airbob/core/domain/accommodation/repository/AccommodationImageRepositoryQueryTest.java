@@ -24,6 +24,8 @@ import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.accommodation.Accommodation;
 import kr.kro.airbob.core.domain.accommodation.AccommodationImage;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
+import kr.kro.airbob.core.domain.accommodation.Address;
+import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
@@ -87,12 +89,19 @@ class AccommodationImageRepositoryQueryTest {
 	}
 
 	private Accommodation saveAccommodation(Member member, String name) {
-		return accommodationRepository.save(Accommodation.builder()
+		return accommodationRepository.save(Accommodation.builder().currency("KRW")
 			.member(member)
 			.name(name)
 			.checkInTime(LocalTime.of(15, 0))
 			.checkOutTime(LocalTime.of(11, 0))
 			.status(AccommodationStatus.PUBLISHED)
+			.description("설명")
+			.type("HOUSE")
+			.basePrice(100_000L)
+			.timeZoneId("Asia/Seoul")
+			.address(Address.builder().country("대한민국").city("서울").street("양화로").postalCode("04000").latitude(37.5665)
+				.longitude(126.978).build())
+			.occupancyPolicy(OccupancyPolicy.builder().maxOccupancy(4).infantOccupancy(0).petOccupancy(0).build())
 			.build());
 	}
 

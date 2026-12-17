@@ -122,14 +122,24 @@ class AccommodationInventorySeedRepositoryIntegrationTest {
 			VALUES (?, 'inventory-seed@test.com', 'inventory-seed', 'MEMBER', 'ACTIVE', NOW(6))
 			""", MEMBER_ID);
 		jdbc.update("""
+			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
+			VALUES (?, '대한민국', '서울', '양화로', '04000', 37.5, 127.0, NOW(6))
+			""", ACCOMMODATION_ID);
+		jdbc.update("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (?, 2, 0, 0, NOW(6))
+			""", ACCOMMODATION_ID);
+		jdbc.update("""
 			INSERT INTO accommodation (
 			  id, member_id, base_price, currency, check_in_time, check_out_time,
-			  accommodation_uid, time_zone_id, updated_at, status
+			  accommodation_uid, time_zone_id, updated_at, status, created_at, name, description, type,
+			  address_id, occupancy_policy_id
 			) VALUES (
 			  ?, ?, 100000, 'KRW', '15:00:00', '11:00:00',
-			  UUID_TO_BIN('3263887c-1c83-4310-8031-038bbadf3fb1'), 'Asia/Seoul', NOW(6), 'PUBLISHED'
+			  UUID_TO_BIN('3263887c-1c83-4310-8031-038bbadf3fb1'), 'Asia/Seoul', NOW(6), 'PUBLISHED', NOW(6),
+			  '숙소', '설명', 'HOUSE', ?, ?
 			)
-			""", ACCOMMODATION_ID, MEMBER_ID);
+			""", ACCOMMODATION_ID, MEMBER_ID, ACCOMMODATION_ID, ACCOMMODATION_ID);
 		jdbc.update("""
 			INSERT INTO reservation (
 			  id, reservation_uid, accommodation_id, guest_id,

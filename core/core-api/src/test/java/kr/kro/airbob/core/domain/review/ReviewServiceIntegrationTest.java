@@ -130,7 +130,8 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		@Test
 		@DisplayName("숙소의 체크아웃 시각 설정이 바뀌어도 예약에 저장된 시각으로 판단한다")
 		void ignoresLaterCheckoutTimeChanges() {
-			jdbc.update("UPDATE accommodation SET check_out_time = '23:00:00' WHERE id = ?", STAY);
+			jdbc.update("UPDATE accommodation SET check_in_time = '23:30:00', check_out_time = '23:00:00' WHERE id = ?",
+				STAY);
 
 			assertThat(create()).isPositive();
 		}

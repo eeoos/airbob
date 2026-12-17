@@ -61,16 +61,18 @@ class ReviewTestFixture {
 	}
 
 	private void insertAccommodation(long id) {
-		jdbc.update("INSERT INTO address (id, country, city, latitude, longitude, updated_at) "
-			+ "VALUES (?, '대한민국', '서울', 37.5, 127.0, NOW(6))", id);
+		jdbc.update("INSERT INTO address (id, country, city, latitude, longitude, updated_at, street, postal_code) "
+			+ "VALUES (?, '대한민국', '서울', 37.5, 127.0, NOW(6), '양화로', '04000')", id);
 		jdbc.update("INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at) "
 			+ "VALUES (?, 4, 0, 0, NOW(6))", id);
-		jdbc.update("""
-			INSERT INTO accommodation (id, member_id, address_id, occupancy_policy_id, name, accommodation_uid, status,
-				base_price, currency, type, check_in_time, check_out_time, time_zone_id, created_at, updated_at)
-			VALUES (?, ?, ?, ?, '테스트 숙소', UUID_TO_BIN(UUID()), 'PUBLISHED', 100000, 'KRW', 'HOUSE',
-				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), NOW(6))
-			""", id, HOST, id, id);
+		jdbc.update(
+			"""
+				INSERT INTO accommodation (id, member_id, address_id, occupancy_policy_id, name, accommodation_uid, status,
+					base_price, currency, type, check_in_time, check_out_time, time_zone_id, created_at, updated_at, description)
+				VALUES (?, ?, ?, ?, '테스트 숙소', UUID_TO_BIN(UUID()), 'PUBLISHED', 100000, 'KRW', 'HOUSE',
+					'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), NOW(6), '설명')
+				""",
+			id, HOST, id, id);
 	}
 
 	void insertReservation(long id, long guestId, long accommodationId, String status, Instant checkOutAt) {

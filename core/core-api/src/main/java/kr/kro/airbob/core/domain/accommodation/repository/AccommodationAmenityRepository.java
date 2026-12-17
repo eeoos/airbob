@@ -10,17 +10,18 @@ import org.springframework.data.repository.query.Param;
 
 import kr.kro.airbob.core.domain.accommodation.AccommodationAmenity;
 import kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationAmenityProjection;
-import kr.kro.airbob.core.domain.accommodation.repository.querydsl.AccommodationAmenityRepositoryCustom;
 
-public interface AccommodationAmenityRepository extends JpaRepository<AccommodationAmenity, Long>,
-	AccommodationAmenityRepositoryCustom {
+public interface AccommodationAmenityRepository extends JpaRepository<AccommodationAmenity, Long> {
 
-	List<AccommodationAmenity> findAllByAccommodationId(Long accommodationId);
-
+	/**
+	 * 상세 응답의 편의시설 목록, 저장 순서(id) 고정
+	 * 정렬이 없으면 순서가 인덱스를 따라가 V41의 유일 키(숙소, 코드) 뒤 코드순으로 바뀌던 문제
+	 */
 	@Query("""
 		select new kr.kro.airbob.core.domain.accommodation.repository.projection.AccommodationAmenityProjection(
 		    amenity.amenityCode, amenity.count)
 		from AccommodationAmenity amenity where amenity.accommodation.id = :accommodationId
+		order by amenity.id
 		""")
 	List<AccommodationAmenityProjection> findDetailAmenitiesByAccommodationId(
 		@Param("accommodationId")

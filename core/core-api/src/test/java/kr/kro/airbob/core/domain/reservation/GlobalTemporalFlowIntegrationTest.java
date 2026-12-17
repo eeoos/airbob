@@ -66,6 +66,11 @@ import kr.kro.airbob.core.domain.accommodation.Address;
 import kr.kro.airbob.core.domain.accommodation.OccupancyPolicy;
 import kr.kro.airbob.core.domain.accommodation.location.TimeZoneResolver;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
+import kr.kro.airbob.core.domain.coupon.Coupon;
+import kr.kro.airbob.core.domain.coupon.DiscountType;
+import kr.kro.airbob.core.domain.coupon.MemberCoupon;
+import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
+import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventorySeeder;
@@ -116,6 +121,10 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 	private BookingWindowProvider bookingWindowProvider;
 	@Autowired
 	private MemberRepository memberRepository;
+	@Autowired
+	private CouponRepository couponRepository;
+	@Autowired
+	private MemberCouponRepository memberCouponRepository;
 	@Autowired
 	private AccommodationRepository accommodationRepository;
 	@Autowired
@@ -170,7 +179,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 		assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
 		assertThat(jdbc.queryForObject("SELECT @@session.time_zone", String.class)).isIn("+00:00", "UTC");
 
-		String quoteUid = quote(accommodation, expected, 120_000L);
+		String quoteUid = quote(accommodation, expected, 120_000L, null);
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accommodation_inventory_day WHERE state <> 'FREE'",
 			Long.class)).isZero();
 		String reservationUid = checkout(quoteUid, expected, "paid-" + expected.label(), "PAYMENT_PENDING");
@@ -189,16 +198,19 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			.isEqualTo(LocalDateTime.ofInstant(expected.checkOutAt(), ZoneOffset.UTC));
 		assertOwnedLocalNights(accommodation, persisted.getId(), expected, "HOLD");
 
-		// 무료 체크아웃으로 외부 결제사 없이 실제 확정 경로를 거침
-		Accommodation complimentary = fixture(expected, 0L);
-		String freeQuote = quote(complimentary, expected, 0L);
+		// 전액 정액 쿠폰으로 0원 체크아웃, 외부 결제사 없이 실제 확정 경로를 거침
+		// 기본 가격은 1원 이상(chk_accommodation_base_price)이라 쿠폰으로 0원 구성
+		Accommodation complimentary = fixture(expected, 120_000L);
+		long fullDiscountCouponId = issueFullDiscountCoupon(120_000L * expected.nights());
+		String freeQuote = quote(complimentary, expected, 120_000L, fullDiscountCouponId);
 		String freeReservationUid = checkout(freeQuote, expected, "free-" + expected.label(), "CONFIRMED");
 		Reservation confirmed = reservationRepository.findByReservationUid(UUID.fromString(freeReservationUid))
 			.orElseThrow();
 		assertOwnedLocalNights(complimentary, confirmed.getId(), expected, "OCCUPIED");
 		// 호스트 상세가 결제 대기 예약을 감추므로 확정 예약으로 게스트·호스트 상세 확인
 		assertGuestAndHostDetail(freeReservationUid, expected);
-		AccommodationDocument document = searchReader.findPublished(complimentary.getAccommodationUid()).orElseThrow();
+		AccommodationDocument document = searchReader.read(complimentary.getAccommodationUid()).document()
+			.orElseThrow();
 		assertThat(document.timeZoneId()).isEqualTo(expected.zone());
 		assertThat(document.reservationRanges()).singleElement().satisfies(range -> {
 			assertThat(range.gte()).isEqualTo(expected.checkIn());
@@ -210,7 +222,8 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 	@Test
 	void gapAtEitherStayEndpointRejectsQuoteWithoutAnyReservationOrOwnedInventory() {
 		clock.set(Instant.parse("2026-03-01T12:00:00Z"));
-		Accommodation checkInGap = fixture("America/New_York", LocalTime.of(2, 30), LocalTime.of(11, 0), 120_000);
+		// 체크아웃은 체크인보다 늦을 수 없어(chk_accommodation_stay_times) 공백이 아닌 다음 날 02:00
+		Accommodation checkInGap = fixture("America/New_York", LocalTime.of(2, 30), LocalTime.of(2, 0), 120_000);
 		Accommodation checkOutGap = fixture("America/New_York", LocalTime.of(15, 0), LocalTime.of(2, 30), 120_000);
 
 		assertThatThrownBy(
@@ -242,7 +255,10 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 				.from(quoteService.createQuote(new NewReservationQuote(accommodation.getId(), checkIn,
 					checkOut, 2, null), guest.getId()));
 			String timeColumn = checkInGap ? "check_in_time" : "check_out_time";
-			jdbc.update("UPDATE accommodation SET " + timeColumn + " = '02:30:00' WHERE id = ?", accommodation.getId());
+			// 체크인을 당길 때는 체크아웃이 체크인보다 늦을 수 없어 공백이 아닌 다음 날 02:00으로 함께 변경
+			jdbc.update(checkInGap
+				? "UPDATE accommodation SET check_in_time = '02:30:00', check_out_time = '02:00:00' WHERE id = ?"
+				: "UPDATE accommodation SET check_out_time = '02:30:00' WHERE id = ?", accommodation.getId());
 
 			assertThatThrownBy(() -> ReservationResponseDto.Ready.from(checkoutService.checkout(
 				new ReservationRequestDto.Checkout(quote.quoteUid(), null).toCheckout(), guest.getId(),
@@ -300,11 +316,15 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 		return new TransactionTemplate(transactionManager).execute(status -> {
 			Accommodation accommodation = accommodationRepository.save(Accommodation.builder()
 				.name("Temporal " + zone).basePrice(nightlyPrice).currency("KRW")
-				.address(Address.builder().country(location.country()).latitude(location.latitude())
+				.address(Address.builder().city("서울").street("양화로").postalCode("04000").country(location.country())
+					.latitude(location.latitude())
 					.longitude(location.longitude()).build())
-				.occupancyPolicy(OccupancyPolicy.builder().maxOccupancy(4).build()).member(host)
+				.occupancyPolicy(OccupancyPolicy.builder().infantOccupancy(0).petOccupancy(0).maxOccupancy(4).build())
+				.member(host)
 				.checkInTime(checkIn).checkOutTime(checkOut).timeZoneId(zone)
-				.status(AccommodationStatus.PUBLISHED).build());
+				.status(AccommodationStatus.PUBLISHED)
+				.description("설명")
+				.type("HOUSE").build());
 			inventorySeeder.seedCurrentHorizon(accommodation);
 			return accommodation;
 		});
@@ -320,11 +340,26 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			.isEqualTo(expected.seedEnd().minusDays(1));
 	}
 
-	private String quote(Accommodation accommodation, GlobalTemporalCases.Stay expected, long nightlyPrice)
-		throws Exception {
+	private long issueFullDiscountCoupon(long discountAmount) {
+		Coupon coupon = couponRepository.save(Coupon.builder()
+			.name("전액 할인")
+			.discountType(DiscountType.FIXED_AMOUNT)
+			.discountValue(Math.toIntExact(discountAmount))
+			.issueStartAt(LocalDateTime.of(2000, 1, 1, 0, 0))
+			.issueEndAt(LocalDateTime.of(2100, 1, 1, 0, 0))
+			.usableFrom(LocalDateTime.of(2000, 1, 1, 0, 0))
+			.usableUntil(LocalDateTime.of(2100, 1, 1, 0, 0))
+			.isActive(true)
+			.build());
+		memberCouponRepository.save(MemberCoupon.issue(guest, coupon));
+		return coupon.getId();
+	}
+
+	private String quote(Accommodation accommodation, GlobalTemporalCases.Stay expected, long nightlyPrice,
+		Long couponId) throws Exception {
 		String response = mvc.perform(post("/api/v1/reservation-quotes").contentType(MediaType.APPLICATION_JSON)
 			.content(objectMapper.writeValueAsBytes(new ReservationRequestDto.Quote(accommodation.getId(),
-				expected.checkIn(), expected.checkOut(), 2, null))))
+				expected.checkIn(), expected.checkOut(), 2, couponId))))
 			.andExpect(status().isCreated()).andExpect(jsonPath("$.data.inventory_held").value(false))
 			.andExpect(jsonPath("$.data.nights").value(expected.nights()))
 			.andExpect(jsonPath("$.data.subtotal").value(nightlyPrice * expected.nights()))

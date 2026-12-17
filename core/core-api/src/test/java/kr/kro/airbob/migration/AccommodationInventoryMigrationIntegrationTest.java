@@ -43,6 +43,8 @@ class AccommodationInventoryMigrationIntegrationTest {
 
 		try (Connection connection = connection(); Statement statement = connection.createStatement()) {
 			statement.executeUpdate("DELETE FROM reservation");
+			// 게시 필수 값이 빠진 픽스처 숙소는 V40 게시 제약에 걸려 함께 삭제
+			statement.executeUpdate("DELETE FROM accommodation");
 		}
 		repairAndMigrateThroughV25();
 		assertThat(indexColumns("reservation", "uk_reservation_id_accommodation"))

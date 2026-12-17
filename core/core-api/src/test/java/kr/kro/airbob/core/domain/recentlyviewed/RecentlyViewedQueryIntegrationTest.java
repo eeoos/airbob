@@ -82,8 +82,8 @@ class RecentlyViewedQueryIntegrationTest {
 			VALUES (7, 'owner', 'ACTIVE', NOW(6)), (8, 'other', 'ACTIVE', NOW(6))
 			""");
 		jdbc.update("""
-			INSERT INTO address (id, country, city, district, updated_at)
-			VALUES (21, '대한민국', '서울', '마포구', NOW(6))
+			INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
+			VALUES (21, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)
 			""");
 	}
 
@@ -169,8 +169,8 @@ class RecentlyViewedQueryIntegrationTest {
 			""");
 		for (long id : ids) {
 			jdbc.update("""
-				INSERT INTO address (id, country, city, district, updated_at)
-				VALUES (?, '대한민국', '서울', '마포구', NOW(6))
+				INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
+				VALUES (?, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)
 				""", id + 1_000);
 			insertAccommodation(id, "PUBLISHED", id + 1_000);
 			jdbc.update("""
@@ -250,12 +250,18 @@ class RecentlyViewedQueryIntegrationTest {
 	}
 
 	private void insertMixedHistory() {
+		// 주소는 숙소끼리 공유 불가, 게시 숙소마다 하나씩 두고 게시되지 않은 40·41·42는 주소 없음
+		jdbc.update("""
+			INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
+			VALUES (22, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978),
+				(23, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)
+			""");
 		insertAccommodation(31, "PUBLISHED", 21L);
-		insertAccommodation(32, "PUBLISHED", 21L);
-		insertAccommodation(33, "PUBLISHED", null);
-		insertAccommodation(40, "DRAFT", 21L);
-		insertAccommodation(41, "UNPUBLISHED", 21L);
-		insertAccommodation(42, "DELETED", 21L);
+		insertAccommodation(32, "PUBLISHED", 22L);
+		insertAccommodation(33, "PUBLISHED", 23L);
+		insertAccommodation(40, "DRAFT", null);
+		insertAccommodation(41, "UNPUBLISHED", null);
+		insertAccommodation(42, "DELETED", null);
 		jdbc.update("""
 			INSERT INTO accommodation_review_summary
 				(accommodation_id, total_review_count, rating_sum, average_rating, updated_at)
@@ -277,14 +283,20 @@ class RecentlyViewedQueryIntegrationTest {
 		addHistory(OTHER_KEY, 40, "2026-09-07T00:00:00Z");
 	}
 
+	/** 숙소마다 같은 ID의 인원 정책을 먼저 넣어 연결(게시 숙소에 필수이고 숙소끼리 공유 불가) */
 	private void insertAccommodation(long id, String status, Long addressId) {
 		jdbc.update("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (?, 2, 0, 0, NOW(6))
+			""", id);
+		jdbc.update("""
 			INSERT INTO accommodation
-				(id, name, member_id, address_id, thumbnail_url, status, accommodation_uid,
-				check_in_time, check_out_time, time_zone_id, updated_at)
-			VALUES (?, ?, 7, ?, '/stay.jpg', ?, UUID_TO_BIN(UUID()),
-				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6))
-			""", id, "서울 하우스 " + id, addressId, status);
+				(id, name, member_id, address_id, occupancy_policy_id, thumbnail_url, status, accommodation_uid,
+				check_in_time, check_out_time, time_zone_id, updated_at, currency, created_at, description, type,
+				base_price)
+			VALUES (?, ?, 7, ?, ?, '/stay.jpg', ?, UUID_TO_BIN(UUID()),
+				'15:00:00', '11:00:00', 'Asia/Seoul', NOW(6), 'KRW', NOW(6), '설명', 'HOUSE', 100000)
+			""", id, "서울 하우스 " + id, addressId, id, status);
 	}
 
 	private void addHistory(String key, long id, String viewedAt) {

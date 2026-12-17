@@ -81,8 +81,8 @@ class PaymentOperationReadQueryIntegrationTest {
 			""");
 		jdbc.update("""
 			INSERT INTO accommodation (id, member_id, accommodation_uid, status,
-				check_in_time, check_out_time, time_zone_id, updated_at)
-			VALUES (30, 10, UUID_TO_BIN(UUID()), 'DRAFT', '15:00:00', '11:00:00', 'UTC', NOW(6))
+				check_in_time, check_out_time, time_zone_id, updated_at, currency, created_at)
+			VALUES (30, 10, UUID_TO_BIN(UUID()), 'DRAFT', '15:00:00', '11:00:00', 'UTC', NOW(6), 'KRW', NOW(6))
 			""");
 		jdbc.update("""
 			INSERT INTO reservation (id, reservation_uid, accommodation_id, guest_id,

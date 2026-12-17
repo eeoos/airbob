@@ -290,8 +290,7 @@ class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {
 	@DisplayName("게시 숙소의 수정은 이력의 요청 정보와 캐시 무효화 outbox를 함께 기록한다")
 	void commitsHistoryAndCacheInvalidation() {
 		Fixture fixture = createFixture(3);
-		jdbcTemplate.update("UPDATE accommodation SET status = 'PUBLISHED' WHERE id = ?",
-			fixture.targetAccommodationId());
+		publish(fixture.targetAccommodationId());
 		UserContext.set(new UserInfo(ownerId, "192.0.2.8", "API"));
 		var queries = captureQueries(() -> accommodationCommandService.updateAccommodation(
 			fixture.targetAccommodationId(), update(List.of(new AmenityRequestDto.AmenityInfo("wifi", 2))), ownerId));
@@ -368,13 +367,31 @@ class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {
 		return new Fixture(target, control, codes, codes.getFirst(), 77);
 	}
 
+	/** 게시 제약(chk_accommodation_published)을 채운 게시 상태로 전환 */
+	private void publish(long accommodationId) {
+		jdbcTemplate.update("""
+			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
+			VALUES (?, '대한민국', '서울', '양화로', '04000', 37.5665, 126.978, NOW(6))
+			""", accommodationId);
+		jdbcTemplate.update("""
+			INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+			VALUES (?, 4, 0, 0, NOW(6))
+			""", accommodationId);
+		jdbcTemplate.update("""
+			UPDATE accommodation
+			SET status = 'PUBLISHED', description = '설명', type = 'HOUSE', base_price = 100000,
+			  address_id = ?, occupancy_policy_id = ?
+			WHERE id = ?
+			""", accommodationId, accommodationId, accommodationId);
+	}
+
 	private long insertAccommodation(String name) {
 		KeyHolder key = new GeneratedKeyHolder();
 		jdbcTemplate.update(connection -> {
 			var statement = connection.prepareStatement("""
 				INSERT INTO accommodation (member_id, name, accommodation_uid, status, time_zone_id,
-				  check_in_time, check_out_time, created_at, updated_at, created_by, updated_by)
-				VALUES (?, ?, UUID_TO_BIN(UUID()), 'DRAFT', 'UTC', '15:00:00', '11:00:00', NOW(6), NOW(6), ?, ?)
+				  check_in_time, check_out_time, created_at, updated_at, created_by, updated_by, currency)
+				VALUES (?, ?, UUID_TO_BIN(UUID()), 'DRAFT', 'UTC', '15:00:00', '11:00:00', NOW(6), NOW(6), ?, ?, 'KRW')
 				""", Statement.RETURN_GENERATED_KEYS);
 			statement.setLong(1, ownerId);
 			statement.setString(2, name);
