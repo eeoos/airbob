@@ -134,7 +134,7 @@ JSON 본문은 아래 형식으로 보낸다. 서버는 받으면 값이 바뀌�
 
 ## 숙소 예약 달력
 
-`GET /api/v1/accommodations/{accommodationId}/availability`는 공개 API이며 날짜 입력을 받지 않는다. 숙소 현지 오늘부터 3개월 뒤까지 `[booking_window_start_inclusive, booking_window_end_exclusive)` 구간을 반환한다. 종료 경계 날짜의 밤은 예약할 수 없지만 체크아웃 날짜로는 사용할 수 있다. 숙소 현지 체크인 시각이 지나면 오늘 밤도 `unavailable_ranges`에 담긴다(견적도 409/R014로 거절).
+`GET /api/v1/accommodations/{accommodationId}/availability`는 공개 API이며 날짜 입력을 받지 않는다. 숙소 현지 오늘부터 3개월 뒤까지 `[booking_window_start_inclusive, booking_window_end_exclusive)` 구간을 반환한다. 종료 경계 날짜의 밤은 예약할 수 없지만 체크아웃 날짜로는 사용할 수 있다. 숙소 현지 체크인 시각이 지나면 오늘 밤도 `unavailable_ranges`에 담긴다(견적도 409/R014로 거절). 시간대 전환으로 오늘의 체크인 시각이 없으면 오늘 밤은 하루 종일 담기고(견적은 400/R012로 거절), 체크인 시각이 두 번 있으면 앞선 시각부터 담긴다.
 
 ```json
 {"booking_window_start_inclusive":"2027-01-01","booking_window_end_exclusive":"2027-04-01","unavailable_ranges":[{"start_date":"2027-01-10","end_date_exclusive":"2027-01-12"}]}
