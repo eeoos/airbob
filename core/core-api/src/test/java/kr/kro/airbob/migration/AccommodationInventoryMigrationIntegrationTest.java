@@ -43,8 +43,6 @@ class AccommodationInventoryMigrationIntegrationTest {
 
 		try (Connection connection = connection(); Statement statement = connection.createStatement()) {
 			statement.executeUpdate("DELETE FROM reservation");
-			// 게시 필수 값이 빠진 픽스처 숙소는 V40 게시 제약에 걸려 함께 삭제
-			statement.executeUpdate("DELETE FROM accommodation");
 		}
 		repairAndMigrateThroughV25();
 		assertThat(indexColumns("reservation", "uk_reservation_id_accommodation"))
@@ -125,13 +123,23 @@ class AccommodationInventoryMigrationIntegrationTest {
 				INSERT INTO member (email, nickname, role, status, updated_at)
 				VALUES ('inventory-migration@test.com', 'inventory-migration', 'MEMBER', 'ACTIVE', NOW(6))
 				""");
+			// 예약이 0건이면 남은 게시 숙소가 컷오버를 막지 않음을 보도록, 이후 V40~V42 제약도 지키는 게시 숙소
+			statement.executeUpdate("""
+				INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
+				VALUES (1, '대한민국', '서울', '양화로', '04000', 37.5665, 126.978, NOW(6))
+				""");
+			statement.executeUpdate("""
+				INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at)
+				VALUES (1, 4, 0, 0, NOW(6))
+				""");
 			statement.executeUpdate("""
 				INSERT INTO accommodation (
-				  member_id, base_price, currency, check_in_time, check_out_time,
-				  accommodation_uid, time_zone_id, updated_at, status
+				  member_id, name, description, type, base_price, currency, address_id, occupancy_policy_id,
+				  check_in_time, check_out_time, accommodation_uid, time_zone_id, created_at, updated_at, status
 				) VALUES (
-				  LAST_INSERT_ID(), 100000, 'KRW', '15:00:00', '11:00:00',
-				  UUID_TO_BIN('86ebf8b6-d0ab-446b-b867-bcc69d78cbe4'), 'Asia/Seoul', NOW(6), 'PUBLISHED'
+				  (SELECT id FROM member WHERE email = 'inventory-migration@test.com'), '컷오버 숙소', '설명',
+				  'HOUSE', 100000, 'KRW', 1, 1, '15:00:00', '11:00:00',
+				  UUID_TO_BIN('86ebf8b6-d0ab-446b-b867-bcc69d78cbe4'), 'Asia/Seoul', NOW(6), NOW(6), 'PUBLISHED'
 				)
 				""");
 			statement.executeUpdate(
