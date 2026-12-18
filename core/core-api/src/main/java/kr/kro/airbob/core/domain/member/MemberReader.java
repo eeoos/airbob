@@ -48,7 +48,8 @@ public class MemberReader {
 	/**
 	 * 회원이 지금 활성이고 비밀번호 해시가 그대로인지
 	 * 로그인이 세션을 저장한 뒤 다시 확인할 때 씀
-	 * 자기 트랜잭션에서 회원 행을 FOR SHARE로 읽어, 커밋 전인 회원 변경(탈퇴와 세션 무효화 등)이 있으면 그 커밋을 기다린 뒤 판단
+	 * 자기 트랜잭션에서 회원 행을 FOR SHARE로 읽어, 커밋 전인 회원 변경(상태를 바꾸고 세션을 무효화하는 중 등)이 있으면 그 커밋을 기다린 뒤 판단
+	 * 그래서 회원 상태를 바꾸는 쪽은 회원 행을 바꾼 뒤(커밋 전이든 뒤든) 세션을 무효화해야 그 사이 로그인한 세션도 남지 않음
 	 * 엔티티가 아닌 값으로 읽어 늘 DB의 현재 값과 비교
 	 */
 	@Transactional(readOnly = true)
@@ -65,12 +66,6 @@ public class MemberReader {
 	public Member readActiveForUpdate(Long memberId) {
 		return memberRepository.findByIdAndStatusForUpdate(memberId, MemberStatus.ACTIVE)
 			.orElseThrow(() -> new CoreException(ErrorType.UNAUTHORIZED_ACCESS));
-	}
-
-	/** 상태와 무관하게 회원 행을 잠근다(탈퇴 처리용). */
-	public Member readForUpdate(Long memberId) {
-		return memberRepository.findByIdForUpdate(memberId)
-			.orElseThrow(() -> new CoreException(ErrorType.MEMBER_NOT_FOUND));
 	}
 
 	/**

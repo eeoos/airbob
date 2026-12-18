@@ -42,7 +42,6 @@ import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.member.Member;
-import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
@@ -63,8 +62,6 @@ class AuthLoginRecheckIntegrationTest extends ContainerContextTest {
 
 	@Autowired
 	private MockMvc mvc;
-	@Autowired
-	private MemberService memberService;
 	@Autowired
 	private MemberRepository memberRepository;
 	@Autowired
@@ -137,7 +134,7 @@ class AuthLoginRecheckIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("탈퇴가 세션을 무효화하고 커밋하기 전이면 재확인은 그 커밋을 기다려 401(M003)로 거절하고 새 세션을 남기지 않는다")
+	@DisplayName("회원을 탈퇴로 바꾸고 세션을 무효화한 트랜잭션이 커밋 전이면 재확인은 그 커밋을 기다려 401(M003)로 거절하고 새 세션을 남기지 않는다")
 	void waitsForUncommittedWithdrawalBeforeRecheck() throws Exception {
 		CountDownLatch withdrawnUncommitted = new CountDownLatch(1);
 		CountDownLatch releaseCommit = new CountDownLatch(1);
@@ -147,10 +144,11 @@ class AuthLoginRecheckIntegrationTest extends ContainerContextTest {
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 
 		try {
-			// 탈퇴: 회원 행을 잠그고 상태를 바꾸고 세대 키를 지운 뒤 커밋 전에 멈춤
+			// 한 트랜잭션에서 회원 행을 탈퇴로 바꾸고(행 잠금) 세대 키를 지운 뒤 커밋 전에 멈춤
 			CompletableFuture<Void> withdrawal = CompletableFuture
 				.runAsync(() -> transaction.executeWithoutResult(status -> {
-					memberService.deleteMember(memberId, "탈퇴");
+					jdbc.update("UPDATE member SET status = 'DELETED' WHERE id = ?", memberId);
+					redis.delete("AUTH_SESSION_GENERATION:" + memberId);
 					withdrawnUncommitted.countDown();
 					awaitRelease(releaseCommit);
 				}), executor);

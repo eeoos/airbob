@@ -33,7 +33,6 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -61,7 +60,6 @@ class MemberProfileReadQueryIntegrationTest {
 	@Autowired
 	private ObjectMapper objectMapper;
 	private MemberHistoryRepository historyRepository;
-	private SessionInvalidator sessionInvalidator;
 	private MemberService service;
 
 	@BeforeEach
@@ -73,9 +71,8 @@ class MemberProfileReadQueryIntegrationTest {
 			       (42, 'another@test.invalid', 'synthetic-other-hash', '다른 회원', 'MEMBER', 'ACTIVE', null, NOW(6))
 			""");
 		historyRepository = mock(MemberHistoryRepository.class);
-		sessionInvalidator = mock(SessionInvalidator.class);
 		service = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, Clock.systemUTC()), sessionInvalidator);
+			new MemberWriter(memberRepository, historyRepository, Clock.systemUTC()));
 	}
 
 	@ParameterizedTest
@@ -152,7 +149,6 @@ class MemberProfileReadQueryIntegrationTest {
 		assertThat(sql).contains(".status=?").doesNotContain(" join ");
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		then(historyRepository).shouldHaveNoInteractions();
-		then(sessionInvalidator).shouldHaveNoInteractions();
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)

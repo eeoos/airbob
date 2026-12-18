@@ -50,13 +50,6 @@ public class MemberWriter {
 		return member;
 	}
 
-	/** 잠근 회원을 탈퇴 상태로 바꾼다. */
-	public void withdraw(Member member, String reason) {
-		member.delete();
-		memberRepository.save(member);
-		recordChange(member, ChangeType.DELETE, reason);
-	}
-
 	/** 잠근 회원의 역할을 바꾼다. */
 	public void changeRole(Member member, MemberRole role, String reason) {
 		member.changeRole(role);

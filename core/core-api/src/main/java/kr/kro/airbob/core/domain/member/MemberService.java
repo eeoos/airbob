@@ -5,7 +5,6 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -14,18 +13,10 @@ public class MemberService {
 
 	private final MemberReader memberReader;
 	private final MemberWriter memberWriter;
-	private final SessionInvalidator sessionInvalidator;
 
 	@Transactional
 	public void createMember(NewMember newMember) {
 		memberWriter.create(newMember);
-	}
-
-	@Transactional
-	public void deleteMember(Long memberId, String reason) {
-		Member member = memberReader.readForUpdate(memberId);
-		memberWriter.withdraw(member, reason);
-		sessionInvalidator.invalidateAll(memberId);
 	}
 
 	/**
