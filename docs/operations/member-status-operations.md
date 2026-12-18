@@ -23,12 +23,13 @@
    START TRANSACTION;
    SET @member_id = <memberId>;
    SELECT role, status FROM member WHERE id = @member_id FOR UPDATE;
-   -- MEMBER·ACTIVE가 아니면 ROLLBACK 하고 1부터 다시
+   -- ADMIN·ACTIVE면(1 뒤에 다시 승격됨) ROLLBACK 하고 1부터 다시
+   -- 행이 없거나 그 밖에 MEMBER·ACTIVE가 아니면(다른 운영자가 먼저 바꿈 등) ROLLBACK 하고 멈춤
 
    SET @now = UTC_TIMESTAMP(6);
    UPDATE member SET status = 'DELETED', updated_at = @now, updated_by = NULL
    WHERE id = @member_id AND status = 'ACTIVE' AND role = 'MEMBER';
-   -- 바뀐 행이 1이 아니면 ROLLBACK 하고 1부터 다시
+   -- 바뀐 행이 1이 아니면 ROLLBACK 하고 멈춤
 
    UPDATE member_history SET valid_to = @now
    WHERE member_id = @member_id AND valid_to = '9999-12-31 23:59:59';
@@ -60,11 +61,11 @@
    DEL airbob:cache:accommodation-detail:v1:{<accommodationId>} airbob:cache:accommodation-detail:load-permit:{<accommodationId>}
    ```
 
-휴면을 활성으로 되돌릴 때는 2만 한다. `status = 'ACTIVE'`, 조건 `status = 'DORMANT'`, 변경 종류 `'STATUS_CHANGE'`로 바꾼다(확인 SELECT도 MEMBER·DORMANT). 회원은 다시 로그인한다. 1에서 내린 역할은 돌아오지 않으므로 필요하면 역할 API로 다시 지정한다.
+휴면을 활성으로 되돌릴 때는 2만 한다. `status = 'ACTIVE'`, 조건 `status = 'DORMANT'`, 변경 종류 `'STATUS_CHANGE'`로 바꾼다. 확인 SELECT가 MEMBER·DORMANT가 아니면 ROLLBACK 하고 멈춘다(휴면 해제에는 1이 없어 다시 할 단계가 없다). 회원은 다시 로그인한다. 1에서 내린 역할은 돌아오지 않으므로 필요하면 역할 API로 다시 지정한다.
 
 ## 활성 관리자가 없을 때 관리자 지정
 
-처음 관리자를 정하거나 활성 관리자가 한 명도 남지 않아 역할 API를 부를 사람이 없을 때만 DB로 지정한다. 대상은 활성 회원이어야 한다. 잠금과 시각, 수정자는 위 2와 같은 까닭으로 같은 순서를 따른다. 역할은 요청마다 MySQL에서 다시 읽으므로 세션과 캐시는 정리하지 않는다.
+처음 관리자를 정하거나 활성 관리자가 한 명도 남지 않아 역할 API를 부를 사람이 없을 때만 DB로 지정한다. 대상은 활성 회원이어야 한다. 한 번에 한 운영자만 한다. 두 사람이 동시에 하면 둘 다 활성 관리자 0명을 보고 각자 지정할 수 있다. 잠금과 시각, 수정자는 위 2와 같은 까닭으로 같은 순서를 따른다. 역할은 요청마다 MySQL에서 다시 읽으므로 세션과 캐시는 정리하지 않는다.
 
 ```sql
 SELECT COUNT(*) FROM member WHERE role = 'ADMIN' AND status = 'ACTIVE';
