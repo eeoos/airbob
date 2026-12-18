@@ -15,17 +15,20 @@
 
 순서를 지킨다. 세션을 먼저 지우면 그 사이 로그인한 세션이 남는다. 로그인은 회원 행을 `FOR SHARE`로 다시 읽으므로, 상태 변경이 커밋된 뒤의 로그인은 거절된다.
 
-1. 대상이 ADMIN이면 다른 활성 관리자가 역할 API로 먼저 MEMBER로 내린다. 활성이 아닌 회원은 API로 역할을 바꿀 수 없어, 그대로 두면 휴면에서 돌아올 때 관리자로 돌아온다. API는 자기 역할을 내리는 것을 막으므로, 이 단계가 성공하면 활성 관리자가 따로 남아 있다.
+1. 대상이 ADMIN이면 다른 활성 관리자가 역할 API로 먼저 MEMBER로 내린다. 활성이 아닌 회원은 API로 역할을 바꿀 수 없어, 그대로 두면 휴면에서 돌아올 때 관리자로 돌아온다. API는 자기 역할을 내리는 것을 막으므로, 이 단계가 성공하면 활성 관리자가 따로 남아 있다. 대상이 유일한 활성 관리자면, 대상이 먼저 다른 활성 회원을 역할 API로 관리자로 지정하고 그 새 관리자가 대상을 내린다.
 
-2. MySQL에서 한 트랜잭션으로 회원 상태를 바꾸고 이력을 닫고 연다. `<memberId>`와 `<사유>`를 채우고, 휴면이면 `'DELETED'`를 `'DORMANT'`로, 변경 종류 `'DELETE'`를 `'STATUS_CHANGE'`로 바꾼다. 시각은 앱과 같은 UTC다.
+2. MySQL에서 한 트랜잭션으로 회원 상태를 바꾸고 이력을 닫고 연다. `<memberId>`와 `<사유>`를 채우고, 휴면이면 `'DELETED'`를 `'DORMANT'`로, 변경 종류 `'DELETE'`를 `'STATUS_CHANGE'`로 바꾼다. 앱처럼 회원 행을 먼저 잠근 뒤 시각을 정한다. 그래야 그사이 역할 API가 연 이력을 그보다 이른 시각으로 닫지 않는다. 시각은 앱과 같은 UTC다. 운영자는 회원이 아니므로 수정자(`updated_by`)는 비우고, 누가 했는지는 운영 기록에 따로 남긴다.
 
    ```sql
    START TRANSACTION;
-   SET @member_id = <memberId>, @now = UTC_TIMESTAMP(6);
+   SET @member_id = <memberId>;
+   SELECT role, status FROM member WHERE id = @member_id FOR UPDATE;
+   -- MEMBER·ACTIVE가 아니면 ROLLBACK 하고 1부터 다시
 
-   UPDATE member SET status = 'DELETED', updated_at = @now
-   WHERE id = @member_id AND status = 'ACTIVE';
-   -- 바뀐 행이 1이 아니면 ROLLBACK 하고 멈춤
+   SET @now = UTC_TIMESTAMP(6);
+   UPDATE member SET status = 'DELETED', updated_at = @now, updated_by = NULL
+   WHERE id = @member_id AND status = 'ACTIVE' AND role = 'MEMBER';
+   -- 바뀐 행이 1이 아니면 ROLLBACK 하고 1부터 다시
 
    UPDATE member_history SET valid_to = @now
    WHERE member_id = @member_id AND valid_to = '9999-12-31 23:59:59';
@@ -57,20 +60,23 @@
    DEL airbob:cache:accommodation-detail:v1:{<accommodationId>} airbob:cache:accommodation-detail:load-permit:{<accommodationId>}
    ```
 
-휴면을 활성으로 되돌릴 때는 2만 한다. `status = 'ACTIVE'`, 조건 `status = 'DORMANT'`, 변경 종류 `'STATUS_CHANGE'`로 바꾼다. 회원은 다시 로그인한다. 1에서 내린 역할은 돌아오지 않으므로 필요하면 역할 API로 다시 지정한다.
+휴면을 활성으로 되돌릴 때는 2만 한다. `status = 'ACTIVE'`, 조건 `status = 'DORMANT'`, 변경 종류 `'STATUS_CHANGE'`로 바꾼다(확인 SELECT도 MEMBER·DORMANT). 회원은 다시 로그인한다. 1에서 내린 역할은 돌아오지 않으므로 필요하면 역할 API로 다시 지정한다.
 
 ## 활성 관리자가 없을 때 관리자 지정
 
-처음 관리자를 정하거나 활성 관리자가 한 명도 남지 않아 역할 API를 부를 사람이 없을 때만 DB로 지정한다. 대상은 활성 회원이어야 한다. 역할은 요청마다 MySQL에서 다시 읽으므로 세션과 캐시는 정리하지 않는다.
+처음 관리자를 정하거나 활성 관리자가 한 명도 남지 않아 역할 API를 부를 사람이 없을 때만 DB로 지정한다. 대상은 활성 회원이어야 한다. 잠금과 시각, 수정자는 위 2와 같은 까닭으로 같은 순서를 따른다. 역할은 요청마다 MySQL에서 다시 읽으므로 세션과 캐시는 정리하지 않는다.
 
 ```sql
 SELECT COUNT(*) FROM member WHERE role = 'ADMIN' AND status = 'ACTIVE';
 -- 0이 아니면 역할 API를 쓰고 여기서 멈춤
 
 START TRANSACTION;
-SET @member_id = <memberId>, @now = UTC_TIMESTAMP(6);
+SET @member_id = <memberId>;
+SELECT role, status FROM member WHERE id = @member_id FOR UPDATE;
+-- MEMBER·ACTIVE가 아니면 ROLLBACK 하고 멈춤
 
-UPDATE member SET role = 'ADMIN', updated_at = @now
+SET @now = UTC_TIMESTAMP(6);
+UPDATE member SET role = 'ADMIN', updated_at = @now, updated_by = NULL
 WHERE id = @member_id AND status = 'ACTIVE' AND role = 'MEMBER';
 -- 바뀐 행이 1이 아니면 ROLLBACK 하고 멈춤
 
