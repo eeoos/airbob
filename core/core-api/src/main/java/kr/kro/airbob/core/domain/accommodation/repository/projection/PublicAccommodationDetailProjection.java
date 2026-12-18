@@ -5,6 +5,8 @@ import java.time.LocalTime;
 
 import com.querydsl.core.annotations.QueryProjection;
 
+import kr.kro.airbob.core.domain.member.MemberStatus;
+
 public record PublicAccommodationDetailProjection(
 	Long id,
 	String name,
@@ -24,6 +26,7 @@ public record PublicAccommodationDetailProjection(
 	Long hostId,
 	String hostNickname,
 	String hostThumbnailImageUrl,
+	MemberStatus hostStatus,
 	Integer maxOccupancy,
 	Integer infantOccupancy,
 	Integer petOccupancy,

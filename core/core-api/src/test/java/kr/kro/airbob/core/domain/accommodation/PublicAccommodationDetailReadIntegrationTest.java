@@ -11,8 +11,10 @@ import org.hibernate.SessionFactory;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -167,6 +169,19 @@ class PublicAccommodationDetailReadIntegrationTest {
 	}
 
 	@ParameterizedTest
+	@CsvSource({"DELETED, 탈퇴한 회원,", "DORMANT, 공개 상세 호스트, /contract/public-host.jpg"})
+	@DisplayName("탈퇴한 호스트는 닉네임 \"탈퇴한 회원\"과 사진 null로, 휴면 호스트는 원래 표시로 보이고 공개 상세는 그대로 읽힌다")
+	void showsWithdrawnHostAsWithdrawnMember(String status, String nickname, String thumbnailImageUrl) {
+		jdbc.update("UPDATE member SET status = ? WHERE id = 20", status);
+
+		AccommodationDetailSnapshot snapshot = reader.read(30L);
+
+		assertThat(snapshot.name()).isEqualTo("공개 상세 계약 숙소");
+		assertThat(snapshot.host().nickname()).isEqualTo(nickname);
+		assertThat(snapshot.host().thumbnailImageUrl()).isEqualTo(thumbnailImageUrl);
+	}
+
+	@ParameterizedTest
 	@EnumSource(value = AccommodationStatus.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
 	void rejectsUnpublishedAccommodationBeforeLoadingCollections(AccommodationStatus status) {
 		jdbc.update("UPDATE accommodation SET status = ? WHERE id = 30", status.name());
@@ -193,7 +208,7 @@ class PublicAccommodationDetailReadIntegrationTest {
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		assertThat(sqlCapture.statements.stream()
 			.map(sql -> sql.substring("select ".length(), sql.indexOf(" from ")).split(",").length))
-			.containsExactly(23, 2, 2);
+			.containsExactly(24, 2, 2);
 		assertThat(sqlCapture.statements.getFirst())
 			.doesNotContain(".password", ".email", ".street", ".postal_code", ".created_at", ".updated_at");
 

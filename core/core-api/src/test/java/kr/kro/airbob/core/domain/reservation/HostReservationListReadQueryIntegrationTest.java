@@ -20,10 +20,12 @@ import org.hibernate.SessionFactory;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
@@ -171,6 +173,22 @@ class HostReservationListReadQueryIntegrationTest {
 			assertThat(objectMapper.readTree(objectMapper.writeValueAsString(result)))
 				.isEqualTo(objectMapper.readTree(fixture));
 		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"DELETED", "DORMANT"})
+	@DisplayName("게스트가 활성이 아니게 되어도 호스트 예약 목록에 그 확정 예약이 원래 닉네임·사진으로 남는다")
+	void keepsReservationOfInactiveGuestWithOriginalProfile(String status) {
+		insertReservation(41, 30, 20, ReservationStatus.CONFIRMED, LocalDate.parse("2026-11-01"));
+		jdbc.update("UPDATE member SET status = ? WHERE id = 20", status);
+
+		HostReservationInfos result = find(10L, ReservationFilterType.UPCOMING, null, 20);
+
+		assertThat(result.reservations()).singleElement().satisfies(reservation -> {
+			assertThat(reservation.status()).isEqualTo(ReservationStatus.CONFIRMED);
+			assertThat(reservation.guest().nickname()).isEqualTo("예약 게스트");
+			assertThat(reservation.guest().thumbnailImageUrl()).isEqualTo("/guest.jpg");
+		});
 	}
 
 	@Test

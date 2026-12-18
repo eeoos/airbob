@@ -37,7 +37,8 @@ public class ReviewRepositoryImpl implements ReviewRepositoryCustom {
 				review.content,
 				review.createdAt,
 				member.nickname,
-				member.thumbnailImageUrl))
+				member.thumbnailImageUrl,
+				member.status))
 			.from(review)
 			.join(review.author, member)
 			.where(
