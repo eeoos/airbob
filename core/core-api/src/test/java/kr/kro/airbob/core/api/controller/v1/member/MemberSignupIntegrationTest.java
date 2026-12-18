@@ -264,7 +264,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 			var second = executor.submit(() -> signup(signupRequest(), null));
 			responses = List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
 		}
-		// 다시 간헐 실패하면 상태와 본문이 실패 메시지 첫 줄에 남도록
+		// 간헐 실패 시 두 응답의 상태와 본문을 실패 메시지 첫 줄에 남김
 		String outcome = describe(responses);
 		assertThat(responses).as(outcome).extracting(MockHttpServletResponse::getStatus)
 			.containsExactlyInAnyOrder(201, 409);
