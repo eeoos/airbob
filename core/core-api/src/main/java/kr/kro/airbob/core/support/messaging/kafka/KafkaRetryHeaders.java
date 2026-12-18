@@ -83,22 +83,25 @@ public final class KafkaRetryHeaders {
 			.map(value -> ByteBuffer.wrap(value).getLong());
 	}
 
+	/**
+	 * DLT 레코드가 처음 들어온 자리
+	 * 원본 토픽이 신뢰 토픽이고 원본 파티션·오프셋이 모두 올바를 때만 원본 좌표
+	 * 하나라도 없거나 다르면 받은 레코드 자신의 좌표(원본과 DLT 좌표를 섞지 않음)
+	 */
 	public static RecordCoordinates canonicalSourceCoordinates(
 		ConsumerRecord<?, ?> record,
 		String canonicalTopic) {
 		boolean canonicalSource = readStringHeader(record.headers(), KafkaHeaders.ORIGINAL_TOPIC)
 			.filter(canonicalTopic::equals)
 			.isPresent();
-		if (!canonicalSource) {
-			return new RecordCoordinates(record.partition(), record.offset());
+		Optional<Integer> partition = readIntHeader(record.headers(), KafkaHeaders.ORIGINAL_PARTITION)
+			.filter(value -> value >= 0);
+		Optional<Long> offset = readLongHeader(record.headers(), KafkaHeaders.ORIGINAL_OFFSET)
+			.filter(value -> value >= 0);
+		if (canonicalSource && partition.isPresent() && offset.isPresent()) {
+			return new RecordCoordinates(canonicalTopic, partition.get(), offset.get());
 		}
-		int partition = readIntHeader(record.headers(), KafkaHeaders.ORIGINAL_PARTITION)
-			.filter(value -> value >= 0)
-			.orElse(record.partition());
-		long offset = readLongHeader(record.headers(), KafkaHeaders.ORIGINAL_OFFSET)
-			.filter(value -> value >= 0)
-			.orElse(record.offset());
-		return new RecordCoordinates(partition, offset);
+		return new RecordCoordinates(record.topic(), record.partition(), record.offset());
 	}
 
 	public static Headers copyValidatedFrameworkOwned(
@@ -179,6 +182,6 @@ public final class KafkaRetryHeaders {
 			: value;
 	}
 
-	public record RecordCoordinates(int partition, long offset) {
+	public record RecordCoordinates(String topic, int partition, long offset) {
 	}
 }

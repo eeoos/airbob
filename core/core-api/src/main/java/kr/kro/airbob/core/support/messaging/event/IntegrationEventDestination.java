@@ -19,9 +19,21 @@ public enum IntegrationEventDestination {
 		return topic;
 	}
 
+	public String dltTopic() {
+		return dltTopic(topic);
+	}
+
+	public static String dltTopic(String topic) {
+		return topic + Topic.DLT_SUFFIX;
+	}
+
+	/**
+	 * 운영자 알림의 출처로 적을 수 있는 토픽 여부
+	 * DLT에서 알림을 남기는 목적지의 원본 토픽과, 원본 좌표를 알 수 없을 때 쓰는 그 DLT 토픽
+	 */
 	public static boolean isOperatorAlertDltSource(String topic) {
 		for (IntegrationEventDestination destination : values()) {
-			if (destination.topic.equals(topic)) {
+			if (destination.topic.equals(topic) || destination.dltTopic().equals(topic)) {
 				return destination.operatorAlertDltSource;
 			}
 		}
@@ -34,6 +46,7 @@ public enum IntegrationEventDestination {
 		public static final String ACCOMMODATION_INDEX = "ACCOMMODATION_INDEX.events";
 		public static final String ACCOMMODATION_CACHE = "ACCOMMODATION_CACHE.events";
 		public static final String OPERATOR_ALERT = "OPERATOR_ALERT.events";
+		public static final String DLT_SUFFIX = ".DLT";
 
 		private Topic() {}
 	}

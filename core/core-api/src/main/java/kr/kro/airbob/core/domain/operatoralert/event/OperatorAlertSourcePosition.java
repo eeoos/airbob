@@ -23,18 +23,23 @@ public record OperatorAlertSourcePosition(
 		}
 	}
 
+	/**
+	 * 신뢰 목적지의 원본 좌표나, 원본을 알 수 없을 때의 그 DLT 좌표
+	 * 다른 토픽은 거절
+	 */
 	public static OperatorAlertSourcePosition from(
 		EventDescriptor trustedSource,
-		String observedOriginalTopic,
+		String topic,
 		int partition,
 		long offset) {
 		Objects.requireNonNull(trustedSource, "trustedSource must not be null");
-		if (!trustedSource.destination().equals(observedOriginalTopic)) {
+		String trustedTopic = trustedSource.destination();
+		if (!trustedTopic.equals(topic)
+			&& !IntegrationEventDestination.dltTopic(trustedTopic).equals(topic)) {
 			throw new IllegalArgumentException(
-				"observed source topic does not match trusted descriptor");
+				"source topic does not match trusted descriptor");
 		}
-		return new OperatorAlertSourcePosition(
-			trustedSource.destination(), partition, offset);
+		return new OperatorAlertSourcePosition(topic, partition, offset);
 	}
 
 	public static OperatorAlertSourcePosition none() {

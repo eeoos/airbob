@@ -1,11 +1,13 @@
 package kr.kro.airbob.core.support.messaging.kafka;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.kafka.autoconfigure.ConcurrentKafkaListenerContainerFactoryConfigurer;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
@@ -57,6 +59,13 @@ public class MessagingKafkaConfiguration {
 		KafkaProperties kafkaProperties) {
 		return new IntegrationEventKafkaListenerContainerFactoryBuilder(
 			configurer, kafkaProperties);
+	}
+
+	@Bean
+	public DltIncidentAcknowledger dltIncidentAcknowledger(
+		@Value("${messaging.kafka.dlt-incident-retry-interval-ms:30000}")
+		long retryIntervalMs) {
+		return new DltIncidentAcknowledger(Duration.ofMillis(retryIntervalMs));
 	}
 
 	@Bean

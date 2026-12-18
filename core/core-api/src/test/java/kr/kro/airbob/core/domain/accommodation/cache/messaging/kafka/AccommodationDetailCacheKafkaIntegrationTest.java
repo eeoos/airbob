@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.accommodation.cache.messaging.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.reset;
@@ -81,7 +82,8 @@ import kr.kro.airbob.core.support.messaging.kafka.SanitizingRetryKafkaTemplateFa
 		+ AccommodationDetailCacheKafkaIntegrationTest.CACHE_GROUP,
 	"accommodation.detail-cache.invalidation.kafka.attempts=2",
 	"accommodation.detail-cache.invalidation.kafka.backoff-ms=100",
-	"accommodation.detail-cache.invalidation.kafka.auto-startup=true"
+	"accommodation.detail-cache.invalidation.kafka.auto-startup=true",
+	"messaging.kafka.dlt-incident-retry-interval-ms=200"
 })
 @EmbeddedKafka(partitions = 1, topics = {
 	AccommodationDetailCacheKafkaIntegrationTest.CACHE_TOPIC,
@@ -160,8 +162,8 @@ class AccommodationDetailCacheKafkaIntegrationTest {
 		retryConsumer = consumer("accommodation-cache-retry-assertion");
 		dltConsumer = consumer("accommodation-cache-dlt-assertion");
 		otherStreamsConsumer = consumer("accommodation-cache-cross-stream-assertion");
-		broker.consumeFromAnEmbeddedTopic(retryConsumer, CACHE_RETRY_TOPIC);
-		broker.consumeFromAnEmbeddedTopic(dltConsumer, CACHE_DLT_TOPIC);
+		broker.consumeFromAnEmbeddedTopic(retryConsumer, true, CACHE_RETRY_TOPIC);
+		broker.consumeFromAnEmbeddedTopic(dltConsumer, true, CACHE_DLT_TOPIC);
 		broker.consumeFromEmbeddedTopics(otherStreamsConsumer, OTHER_STREAM_TOPICS);
 		reset(cache, alertEnqueueService);
 	}
@@ -256,6 +258,26 @@ class AccommodationDetailCacheKafkaIntegrationTest {
 			otherStreamsConsumer, Duration.ofSeconds(1)).isEmpty()).isTrue();
 		assertThat(output).doesNotContain(
 			RAW_SECRET, RESERVED_HEADER_SECRET, malformed);
+	}
+
+	@Test
+	@DisplayName("DLT 알림 저장이 한 번 실패하면 같은 DLT 레코드를 다시 처리해 알림을 남긴다")
+	void redeliversDltRecordUntilAlertIsSaved() throws Exception {
+		willThrow(new IllegalStateException("redis unavailable"))
+			.given(cache).evictOrThrow(
+				ACCOMMODATION_ID, AccommodationDetailCacheInvalidationReason.IMAGE);
+		willThrow(new IllegalStateException("operator alert outbox unavailable"))
+			.willAnswer(invocation -> null)
+			.given(alertEnqueueService).enqueue(any());
+
+		long failureOffset = kafkaTemplate.send(CACHE_TOPIC, "untrusted-key", validMessage())
+			.get(10, TimeUnit.SECONDS)
+			.getRecordMetadata().offset();
+
+		then(alertEnqueueService).should(timeout(30_000).times(2)).enqueue(
+			OperatorAlertRequest.accommodationCacheQuarantined(
+				new OperatorAlertSourcePosition(CACHE_TOPIC, 0, failureOffset)));
+		then(alertEnqueueService).shouldHaveNoMoreInteractions();
 	}
 
 	private String validMessage() {

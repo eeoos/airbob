@@ -8,7 +8,6 @@ import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.kafka.retrytopic.DltStrategy;
 import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
-import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +18,7 @@ import kr.kro.airbob.core.domain.operatoralert.OperatorAlertRequest;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
+import kr.kro.airbob.core.support.messaging.kafka.DltIncidentAcknowledger;
 import kr.kro.airbob.core.support.messaging.kafka.KafkaRetryHeaders;
 import lombok.RequiredArgsConstructor;
 
@@ -29,6 +29,7 @@ public class AccommodationDetailCacheInvalidationKafkaListener {
 	private final IntegrationEventCodec codec;
 	private final AccommodationDetailCache cache;
 	private final OperatorAlertEnqueueService alertEnqueueService;
+	private final DltIncidentAcknowledger dltIncidentAcknowledger;
 
 	@RetryableTopic(attempts = "${accommodation.detail-cache.invalidation.kafka.attempts:4}", backOff = @BackOff(delayString = "${accommodation.detail-cache.invalidation.kafka.backoff-ms:30000}"), kafkaTemplate = "accommodationDetailCacheRetryKafkaTemplate", listenerContainerFactory = AccommodationDetailCacheKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
 	@KafkaListener(topics = AccommodationDetailCacheInvalidationRequestedV1.TOPIC, groupId = "${accommodation.detail-cache.invalidation.kafka.group:accommodation-detail-cache-invalidation-group}", containerFactory = AccommodationDetailCacheKafkaConsumerConfiguration.CONTAINER_FACTORY, autoStartup = "${accommodation.detail-cache.invalidation.kafka.auto-startup:true}")
@@ -42,9 +43,10 @@ public class AccommodationDetailCacheInvalidationKafkaListener {
 
 	@DltHandler
 	public void handleDlt(ConsumerRecord<String, String> record, Acknowledgment acknowledgment) {
-		alertEnqueueService.enqueue(OperatorAlertRequest.accommodationCacheQuarantined(
-			sourcePosition(record)));
-		acknowledgment.acknowledge();
+		OperatorAlertRequest alert = OperatorAlertRequest.accommodationCacheQuarantined(
+			sourcePosition(record));
+		dltIncidentAcknowledger.acknowledgeAfterRecording(
+			record, acknowledgment, () -> alertEnqueueService.enqueue(alert));
 	}
 
 	private EventEnvelope<AccommodationDetailCacheInvalidationRequestedV1> decode(String message) {
@@ -55,14 +57,11 @@ public class AccommodationDetailCacheInvalidationKafkaListener {
 	}
 
 	private OperatorAlertSourcePosition sourcePosition(ConsumerRecord<String, String> record) {
-		String trustedTopic = AccommodationDetailCacheInvalidationRequestedV1.DESCRIPTOR.destination();
-		String observedOriginalTopic = KafkaRetryHeaders.readStringHeader(
-			record.headers(), KafkaHeaders.ORIGINAL_TOPIC).orElse(null);
-		KafkaRetryHeaders.RecordCoordinates coordinates = KafkaRetryHeaders.canonicalSourceCoordinates(record,
-			trustedTopic);
+		KafkaRetryHeaders.RecordCoordinates coordinates = KafkaRetryHeaders.canonicalSourceCoordinates(
+			record, AccommodationDetailCacheInvalidationRequestedV1.DESCRIPTOR.destination());
 		return OperatorAlertSourcePosition.from(
 			AccommodationDetailCacheInvalidationRequestedV1.DESCRIPTOR,
-			observedOriginalTopic,
+			coordinates.topic(),
 			coordinates.partition(),
 			coordinates.offset());
 	}

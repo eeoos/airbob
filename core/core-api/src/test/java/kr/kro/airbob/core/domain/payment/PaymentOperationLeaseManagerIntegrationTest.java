@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -380,6 +381,27 @@ class PaymentOperationLeaseManagerIntegrationTest {
 		assertThat(envelope.payload().subjectUid()).isEqualTo(
 			OperatorAlertRequest.paymentOperationQuarantined(null, source).subjectUid());
 		assertThat(envelope.payload().sourcePosition()).isEqualTo(source);
+	}
+
+	@Test
+	@DisplayName("원본 좌표를 알 수 없는 결제 DLT 레코드는 DLT 좌표로 알림을 남기고, 다른 목적지의 좌표는 거절한다")
+	void recordsDltCoordinatesButRejectsAnotherDestination() {
+		var dltSource = new kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition(
+			PaymentOperationExecutionRequestedV1.TOPIC + ".DLT", 2, 5L);
+		var foreignSource = new kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition(
+			"ACCOMMODATION_INDEX.events.DLT", 2, 5L);
+
+		assertThatThrownBy(() -> dltIncidentService.record("not-json", foreignSource))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(jdbc.queryForObject(
+			"SELECT COUNT(*) FROM outbox", Integer.class)).isZero();
+
+		dltIncidentService.record("not-json", dltSource);
+
+		String payload = jdbc.queryForObject("SELECT payload FROM outbox", String.class);
+		EventEnvelope<OperatorAlertRequestedV1> envelope = codec.decode(
+			payload, OperatorAlertRequestedV1.DESCRIPTOR, OperatorAlertRequestedV1.class);
+		assertThat(envelope.payload().sourcePosition()).isEqualTo(dltSource);
 	}
 
 	private String executionMessage(long generation) {

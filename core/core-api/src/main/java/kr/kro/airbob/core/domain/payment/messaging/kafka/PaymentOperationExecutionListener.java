@@ -8,7 +8,6 @@ import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.kafka.retrytopic.DltStrategy;
 import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
-import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +17,7 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationExecutionService;
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
+import kr.kro.airbob.core.support.messaging.kafka.DltIncidentAcknowledger;
 import kr.kro.airbob.core.support.messaging.kafka.KafkaRetryHeaders;
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +28,7 @@ public class PaymentOperationExecutionListener {
 	private final IntegrationEventCodec codec;
 	private final PaymentOperationExecutionService executionService;
 	private final PaymentOperationDltIncidentService dltIncidentService;
+	private final DltIncidentAcknowledger dltIncidentAcknowledger;
 
 	@RetryableTopic(attempts = "${payment.operation.kafka.attempts:4}", backOff = @BackOff(delayString = "${payment.operation.kafka.backoff-ms:30000}"), kafkaTemplate = "paymentOperationRetryKafkaTemplate", listenerContainerFactory = PaymentOperationKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
 	@KafkaListener(topics = PaymentOperationExecutionRequestedV1.TOPIC, groupId = "${payment.operation.kafka.group:payment-operation-execution-group}", containerFactory = PaymentOperationKafkaConsumerConfiguration.CONTAINER_FACTORY)
@@ -41,8 +42,9 @@ public class PaymentOperationExecutionListener {
 
 	@DltHandler
 	public void handleDlt(ConsumerRecord<String, String> record, Acknowledgment ack) {
-		dltIncidentService.record(record.value(), sourcePosition(record));
-		ack.acknowledge();
+		OperatorAlertSourcePosition sourcePosition = sourcePosition(record);
+		dltIncidentAcknowledger.acknowledgeAfterRecording(
+			record, ack, () -> dltIncidentService.record(record.value(), sourcePosition));
 	}
 
 	private EventEnvelope<PaymentOperationExecutionRequestedV1> decode(String message) {
@@ -53,14 +55,11 @@ public class PaymentOperationExecutionListener {
 	}
 
 	private OperatorAlertSourcePosition sourcePosition(ConsumerRecord<String, String> record) {
-		String trustedTopic = PaymentOperationExecutionRequestedV1.DESCRIPTOR.destination();
-		String observedOriginalTopic = KafkaRetryHeaders.readStringHeader(
-			record.headers(), KafkaHeaders.ORIGINAL_TOPIC).orElse(null);
 		KafkaRetryHeaders.RecordCoordinates coordinates = KafkaRetryHeaders.canonicalSourceCoordinates(
-			record, trustedTopic);
+			record, PaymentOperationExecutionRequestedV1.DESCRIPTOR.destination());
 		return OperatorAlertSourcePosition.from(
 			PaymentOperationExecutionRequestedV1.DESCRIPTOR,
-			observedOriginalTopic,
+			coordinates.topic(),
 			coordinates.partition(),
 			coordinates.offset());
 	}
