@@ -121,7 +121,7 @@ class WishlistMutationIntegrationTest {
 		jdbc.update("UPDATE member SET status = 'DORMANT' WHERE id = 10");
 		assertThatThrownBy(() -> service.createWishlist("새 목록", 10L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 		assertAggregate();
 	}
 

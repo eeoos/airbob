@@ -9,7 +9,6 @@ import static org.mockito.BDDMockito.then;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
@@ -25,12 +24,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequestDto;
-import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import kr.kro.airbob.core.support.persistence.history.HistoryConstants;
 
 @ExtendWith(MockitoExtension.class)
 class MemberServiceTest {
@@ -41,15 +38,13 @@ class MemberServiceTest {
 	private MemberRepository memberRepository;
 	@Mock
 	private MemberHistoryRepository historyRepository;
-	@Mock
-	private SessionInvalidator sessionInvalidator;
 	@Captor
 	private ArgumentCaptor<Member> memberCaptor;
 
 	@Test
 	void createMemberStoresBCryptPasswordHash() {
 		MemberService memberService = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
+			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK));
 		MemberRequestDto.Signup request = MemberRequestDto.Signup.builder()
 			.email("guest@airbob.test")
 			.nickname("guest")
@@ -68,20 +63,21 @@ class MemberServiceTest {
 	}
 
 	@Test
-	void activeAdminCheckRequiresActiveStatusAndAdminRole() {
+	@DisplayName("관리자 확인용 역할은 활성 회원의 것만 돌려주고, 없거나 활성이 아닌 회원은 빈 값이다")
+	void activeRoleIsReadOnlyForActiveMember() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
-		given(memberRepository.existsByIdAndStatusAndRole(1L, MemberStatus.ACTIVE, MemberRole.ADMIN))
-			.willReturn(true);
+			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK));
+		given(memberRepository.findRoleByIdAndStatus(1L, MemberStatus.ACTIVE))
+			.willReturn(Optional.of(MemberRole.ADMIN));
 
-		assertThat(service.isActiveAdmin(1L)).isTrue();
-		assertThat(service.isActiveAdmin(2L)).isFalse();
+		assertThat(service.getActiveRole(1L)).contains(MemberRole.ADMIN);
+		assertThat(service.getActiveRole(2L)).isEmpty();
 	}
 
 	@Test
 	void duplicateEmailIsRejectedBeforeWritingMemberOrHistory() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
+			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK));
 		MemberRequestDto.Signup request = MemberRequestDto.Signup.builder()
 			.email("docs@example.invalid").nickname("여행자").password("example-password").build();
 		given(memberRepository.existsByEmail(request.getEmail())).willReturn(true);
@@ -98,7 +94,7 @@ class MemberServiceTest {
 	@DisplayName("저장 중 이메일 고유 키 위반은 원인 예외를 이은 EMAIL_DUPLICATION으로 바꾼다")
 	void translatesConcurrentDuplicateEmailWithItsCause() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
+			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK));
 		MemberRequestDto.Signup request = MemberRequestDto.Signup.builder()
 			.email("docs@example.invalid").nickname("여행자").password("example-password").build();
 		DataIntegrityViolationException failure = new DataIntegrityViolationException("duplicate email",
@@ -116,7 +112,7 @@ class MemberServiceTest {
 	@Test
 	void unrelatedIntegrityFailureIsNotReportedAsDuplicateEmail() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
+			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK));
 		MemberRequestDto.Signup request = MemberRequestDto.Signup.builder()
 			.email("docs@example.invalid").nickname("여행자").password("example-password").build();
 		DataIntegrityViolationException failure = new DataIntegrityViolationException("unrelated database constraint");
@@ -128,58 +124,9 @@ class MemberServiceTest {
 	}
 
 	@Test
-	void deleteMemberRevokesAllSessions() {
-		MemberService memberService = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
-		Member member = Member.builder()
-			.id(10L)
-			.email("guest@airbob.test")
-			.password("hashed-password")
-			.nickname("guest")
-			.role(MemberRole.MEMBER)
-			.status(MemberStatus.ACTIVE)
-			.build();
-		given(memberRepository.findByIdForUpdate(10L)).willReturn(Optional.of(member));
-		given(historyRepository.findByMemberIdAndValidTo(10L, HistoryConstants.FOREVER))
-			.willReturn(Optional.empty());
-
-		memberService.deleteMember(10L, "사용자 탈퇴");
-
-		then(sessionInvalidator).should().invalidateAll(10L);
-	}
-
-	@Test
-	void deleteMemberClosesAndOpensHistoryAtSameUtcTime() {
-		MemberService memberService = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
-		Member member = Member.builder()
-			.id(10L)
-			.status(MemberStatus.ACTIVE)
-			.build();
-		MemberHistory currentHistory = MemberHistory.builder()
-			.memberId(10L)
-			.status(MemberStatus.ACTIVE)
-			.changeType(kr.kro.airbob.core.support.persistence.history.ChangeType.CREATE)
-			.validFrom(LocalDateTime.of(2026, 8, 1, 0, 0))
-			.validTo(HistoryConstants.FOREVER)
-			.build();
-		given(memberRepository.findByIdForUpdate(10L)).willReturn(Optional.of(member));
-		given(historyRepository.findByMemberIdAndValidTo(10L, HistoryConstants.FOREVER))
-			.willReturn(Optional.of(currentHistory));
-		ArgumentCaptor<MemberHistory> historyCaptor = ArgumentCaptor.forClass(MemberHistory.class);
-
-		memberService.deleteMember(10L, "사용자 탈퇴");
-
-		LocalDateTime expected = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
-		assertThat(currentHistory.getValidTo()).isEqualTo(expected);
-		then(historyRepository).should().save(historyCaptor.capture());
-		assertThat(historyCaptor.getValue().getValidFrom()).isEqualTo(expected);
-	}
-
-	@Test
 	void getMemberInfoReturnsActiveMemberProfile() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
+			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK));
 		MemberProfile member = new MemberProfile(10L, "guest@airbob.test", "guest");
 		given(memberRepository.findProfileByIdAndStatus(10L, MemberStatus.ACTIVE))
 			.willReturn(Optional.of(member));
@@ -194,12 +141,12 @@ class MemberServiceTest {
 	@Test
 	void getMemberInfoRejectsMissingOrInactiveMember() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
-			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
+			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK));
 		given(memberRepository.findProfileByIdAndStatus(10L, MemberStatus.ACTIVE))
 			.willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getMemberInfo(10L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 	}
 }

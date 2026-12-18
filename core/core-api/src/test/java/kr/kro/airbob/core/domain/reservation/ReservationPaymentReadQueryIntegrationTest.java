@@ -39,6 +39,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
+import kr.kro.airbob.core.api.controller.v1.member.response.MemberResponseDto;
 import kr.kro.airbob.core.api.controller.v1.payment.response.PaymentResponseDto;
 import kr.kro.airbob.core.api.controller.v1.reservation.response.ReservationResponseDto;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
@@ -344,6 +345,28 @@ class ReservationPaymentReadQueryIntegrationTest {
 			assertThat(objectMapper.readTree(objectMapper.writeValueAsString(detail))).isEqualTo(expected);
 		}
 		assertHostProjectionQuery(statistics);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"DELETED", "DORMANT"})
+	@DisplayName("상대 회원이 활성이 아니어도 확정 예약의 게스트·호스트 상세는 그 예약과 상대의 원래 닉네임·사진을 보여 준다")
+	void showsInactiveCounterpartWithOriginalProfile(String status) {
+		jdbc.update("UPDATE reservation SET status = 'CONFIRMED' WHERE id = 40");
+		jdbc.update("UPDATE member SET thumbnail_image_url = CONCAT('/contract/', nickname, '.jpg')");
+
+		jdbc.update("UPDATE member SET status = ? WHERE id = 10", status);
+		var guestView = ReservationResponseDto.GuestDetail.from(
+			service.getMyReservationDetail(RESERVATION_UID, GUEST_ID));
+		assertThat(guestView.status()).isEqualTo(ReservationStatus.CONFIRMED);
+		assertThat(guestView.host()).isEqualTo(new MemberResponseDto.MemberInfo("owner", "/contract/owner.jpg"));
+		assertThat(jdbc.queryForObject("SELECT member_id FROM accommodation WHERE id = 30", Long.class))
+			.isEqualTo(10L);
+
+		jdbc.update("UPDATE member SET status = 'ACTIVE' WHERE id = 10");
+		jdbc.update("UPDATE member SET status = ? WHERE id = 20", status);
+		var hostView = ReservationResponseDto.HostDetail.from(service.getHostReservationDetail(RESERVATION_UID, 10L));
+		assertThat(hostView.status()).isEqualTo(ReservationStatus.CONFIRMED);
+		assertThat(hostView.guest()).isEqualTo(new MemberResponseDto.MemberInfo("guest", "/contract/guest.jpg"));
 	}
 
 	@Test

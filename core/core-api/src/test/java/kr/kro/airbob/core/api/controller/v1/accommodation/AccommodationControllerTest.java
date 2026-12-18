@@ -114,9 +114,9 @@ class AccommodationControllerTest extends ControllerDocsTest {
 						fieldWithPath("coordinate.latitude").description("위도"),
 						fieldWithPath("coordinate.longitude").description("경도"),
 						fieldWithPath("host.nickname").optional().type(JsonFieldType.STRING)
-							.description("호스트 닉네임. 과거 데이터는 null"),
+							.description("호스트 닉네임. 탈퇴한 호스트는 \"탈퇴한 회원\", 휴면 호스트는 원래 닉네임. 과거 데이터는 null"),
 						fieldWithPath("host.thumbnail_image_url").optional().type(JsonFieldType.STRING)
-							.description("호스트 프로필 이미지. 없으면 null"),
+							.description("호스트 프로필 이미지. 없거나 탈퇴한 호스트면 null(휴면 호스트는 원래 이미지)"),
 						fieldWithPath("policy.max_occupancy").description("최대 수용 인원"),
 						fieldWithPath("policy.infant_occupancy").description("유아 수용 인원. 허용하지 않으면 0"),
 						fieldWithPath("policy.pet_occupancy").description("반려동물 수용 수. 허용하지 않으면 0"),

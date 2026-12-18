@@ -112,8 +112,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND,
-					"세션 회원이 없거나 활성 상태가 아님"),
+				Arguments.of(new CoreException(ErrorType.UNAUTHORIZED_ACCESS), ErrorType.UNAUTHORIZED_ACCESS,
+					"세션은 유효하지만 세션 회원이 없거나 활성 상태가 아님"),
 				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 초안·삭제 상태(게시 중단 숙소에는 쓸 수 있음)"),
 				Arguments.of(new CoreException(ErrorType.REVIEW_CREATION_DENIED), ErrorType.REVIEW_CREATION_DENIED,
@@ -537,9 +537,9 @@ class ReviewControllerTest extends ControllerDocsTest {
 						fieldWithPath("reviews[].reviewed_at")
 							.description("최초 작성 UTC 시각(마이크로초까지). 수정해도 바뀌지 않음"),
 						fieldWithPath("reviews[].reviewer.nickname").optional().type(JsonFieldType.STRING)
-							.description("작성자의 현재 닉네임. 과거 데이터는 null"),
+							.description("작성자의 현재 닉네임. 탈퇴한 작성자는 \"탈퇴한 회원\", 휴면 작성자는 원래 닉네임. 과거 데이터는 null"),
 						fieldWithPath("reviews[].reviewer.thumbnail_image_url").optional().type(JsonFieldType.STRING)
-							.description("작성자의 현재 프로필 이미지. 없으면 null"),
+							.description("작성자의 현재 프로필 이미지. 없거나 탈퇴한 작성자면 null(휴면 작성자는 원래 이미지)"),
 						fieldWithPath("reviews[].images").description("첨부 이미지. 없으면 빈 배열, 이미지 ID 오름차순"),
 						fieldWithPath("reviews[].images[].id").description("이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
 						fieldWithPath("reviews[].images[].image_url").description("이미지 주소"))

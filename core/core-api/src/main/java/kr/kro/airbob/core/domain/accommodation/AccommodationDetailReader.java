@@ -11,6 +11,7 @@ import kr.kro.airbob.core.domain.accommodation.repository.AccommodationImageRepo
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.projection.PublicAccommodationDetailProjection;
 import kr.kro.airbob.core.domain.image.StoredImage;
+import kr.kro.airbob.core.domain.member.MemberDisplay;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,8 @@ public class AccommodationDetailReader {
 		PublicAccommodationDetailProjection projection) {
 		List<AccommodationDetailSnapshot.Amenity> amenities = readAmenities(accommodationId);
 		List<StoredImage> images = readImages(accommodationId);
+		MemberDisplay host = MemberDisplay.of(projection.hostStatus(), projection.hostNickname(),
+			projection.hostThumbnailImageUrl());
 
 		return new AccommodationDetailSnapshot(
 			projection.id(),
@@ -50,8 +53,7 @@ public class AccommodationDetailReader {
 			new AccommodationDetailSnapshot.AddressSummary(
 				projection.country(), projection.state(), projection.city(), projection.district()),
 			new AccommodationDetailSnapshot.Coordinate(projection.latitude(), projection.longitude()),
-			new AccommodationDetailSnapshot.Host(projection.hostId(), projection.hostNickname(),
-				projection.hostThumbnailImageUrl()),
+			new AccommodationDetailSnapshot.Host(projection.hostId(), host.nickname(), host.thumbnailImageUrl()),
 			new AccommodationDetailSnapshot.Policy(projection.maxOccupancy(), projection.infantOccupancy(),
 				projection.petOccupancy()),
 			amenities,

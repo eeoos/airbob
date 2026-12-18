@@ -57,7 +57,7 @@ public class AccommodationRepositoryImpl implements AccommodationRepositoryCusto
 				accommodation.basePrice, accommodation.currency, accommodation.checkInTime,
 				accommodation.checkOutTime, accommodation.timeZoneId,
 				address.country, address.state, address.city, address.district, address.latitude, address.longitude,
-				member.id, member.nickname, member.thumbnailImageUrl,
+				member.id, member.nickname, member.thumbnailImageUrl, member.status,
 				occupancyPolicy.maxOccupancy, occupancyPolicy.infantOccupancy, occupancyPolicy.petOccupancy,
 				accommodationReviewSummary.totalReviewCount,
 				accommodationReviewSummary.averageRating))

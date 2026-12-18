@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
+import kr.kro.airbob.core.domain.member.MemberRole;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.test.api.DocumentedErrors;
@@ -84,7 +85,7 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	 * {@link #SESSION} 회원을 활성 ADMIN으로 만드는 준비, 관리자 API 테스트의 {@code @BeforeEach}에서 호출
 	 */
 	protected void signInAsAdmin() {
-		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
+		given(memberService.getActiveRole(MEMBER_ID)).willReturn(Optional.of(MemberRole.ADMIN));
 	}
 
 	/**

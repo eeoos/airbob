@@ -11,6 +11,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -66,6 +67,7 @@ import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.api.security.SessionCookie;
+import kr.kro.airbob.core.domain.member.MemberRole;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.wishlist.WishlistService;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
@@ -157,22 +159,29 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			clearInvocations(memberService);
 			expectError(api.request(), ErrorType.UNAUTHORIZED_ACCESS);
 			expectError(api.request().cookie(EXPIRED_SESSION), ErrorType.UNAUTHORIZED_ACCESS);
-			errors.add(toRow(ErrorType.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
+			if (access == Access.ADMIN) {
+				// 세션은 남았는데 회원이 활성이 아니면 관리자 필터가 MVC 앞에서 401로 직접 응답
+				given(memberService.getActiveRole(MEMBER_ID)).willReturn(Optional.empty());
+				expectError(api.request().cookie(SESSION), ErrorType.UNAUTHORIZED_ACCESS);
+				errors.add(toRow(ErrorType.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됐거나, 세션 회원이 활성이 아님"));
+			} else {
+				errors.add(toRow(ErrorType.UNAUTHORIZED_ACCESS, "세션 쿠키가 없거나 만료됨"));
+			}
 		}
-		given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(false);
+		given(memberService.getActiveRole(MEMBER_ID)).willReturn(Optional.of(MemberRole.MEMBER));
 		if (access == Access.ADMIN) {
 			// 관리자 필터가 MVC 앞에서 직접 응답하므로 세션 필터의 401처럼 응답으로 확인
 			expectError(api.request().cookie(SESSION), ErrorType.ADMIN_ACCESS_DENIED);
-			errors.add(toRow(ErrorType.ADMIN_ACCESS_DENIED, "활성 ADMIN 회원이 아님"));
-			given(memberService.isActiveAdmin(MEMBER_ID)).willReturn(true);
+			errors.add(toRow(ErrorType.ADMIN_ACCESS_DENIED, "활성 회원이지만 ADMIN이 아님"));
+			given(memberService.getActiveRole(MEMBER_ID)).willReturn(Optional.of(MemberRole.ADMIN));
 		}
 		if (access != Access.PUBLIC) {
 			for (Object service : guardedServices()) {
 				then(service).shouldHaveNoInteractions();
 			}
-			// 관리자 API의 403은 권한 확인 한 번만 허용
+			// 관리자 API의 401(활성이 아닌 회원)·403 요청마다 권한 확인 한 번만 허용
 			if (access == Access.ADMIN) {
-				then(memberService).should().isActiveAdmin(MEMBER_ID);
+				then(memberService).should(times(2)).getActiveRole(MEMBER_ID);
 			}
 			then(memberService).shouldHaveNoMoreInteractions();
 		}

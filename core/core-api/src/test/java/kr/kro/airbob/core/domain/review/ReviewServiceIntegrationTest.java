@@ -3,6 +3,7 @@ package kr.kro.airbob.core.domain.review;
 import static kr.kro.airbob.core.domain.review.ReviewTestFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -194,11 +195,11 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 
 		@ParameterizedTest
 		@ValueSource(strings = {"DORMANT", "DELETED"})
-		@DisplayName("활성 회원이 아니면 404(M001)이다")
+		@DisplayName("세션 회원이 활성 회원이 아니면 401(M004)이다")
 		void rejectsInactiveMember(String status) {
 			jdbc.update("UPDATE member SET status = ? WHERE id = ?", status, GUEST);
 
-			assertRejected(() -> create(), ErrorType.MEMBER_NOT_FOUND);
+			assertRejected(() -> create(), ErrorType.UNAUTHORIZED_ACCESS);
 			assertThat(reviewCount()).isZero();
 		}
 
@@ -595,6 +596,30 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			assertThat(reviews).extracting(ReviewResponseDto.ReviewInfo::id).containsExactly(id, 201L);
 			assertThat(reviews.getFirst().reviewer().nickname()).isEqualTo("새 닉네임");
 			assertThat(reviews.getFirst().reviewer().thumbnailImageUrl()).isEqualTo("https://cdn.example.com/me.png");
+		}
+
+		@Test
+		@DisplayName("탈퇴한 작성자는 닉네임 \"탈퇴한 회원\"과 사진 null로, 휴면 작성자는 원래 표시로 보이고 리뷰 수와 평균은 그대로다")
+		void showsWithdrawnReviewerAsWithdrawnMember() {
+			insertReview(201, STAY, 5, "PUBLISHED", NOW.minusSeconds(2));
+			insertReview(202, STAY, 2, "PUBLISHED", NOW.minusSeconds(1));
+			insertReview(203, STAY, 4, "PUBLISHED", NOW);
+			recalculateSummary(STAY);
+			jdbc.update("UPDATE member SET thumbnail_image_url = CONCAT('https://cdn.example.com/', id, '.png') "
+				+ "WHERE id IN (1201, 1202, 1203)");
+			var summary = detailReader.read(STAY).reviewSummary();
+
+			jdbc.update("UPDATE member SET status = 'DELETED' WHERE id = 1201");
+			jdbc.update("UPDATE member SET status = 'DORMANT' WHERE id = 1202");
+
+			assertThat(firstPage().reviews())
+				.extracting(ReviewResponseDto.ReviewInfo::id, review -> review.reviewer().nickname(),
+					review -> review.reviewer().thumbnailImageUrl())
+				.containsExactly(
+					tuple(203L, "회원 1203", "https://cdn.example.com/1203.png"),
+					tuple(202L, "회원 1202", "https://cdn.example.com/1202.png"),
+					tuple(201L, "탈퇴한 회원", null));
+			assertThat(detailReader.read(STAY).reviewSummary()).isEqualTo(summary);
 		}
 
 		private Comparator<StoredReview> order(ReviewSortType sort) {

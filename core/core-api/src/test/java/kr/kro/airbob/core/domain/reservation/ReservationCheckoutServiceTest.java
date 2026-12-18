@@ -470,7 +470,7 @@ class ReservationCheckoutServiceTest {
 		}
 
 		@Test
-		@DisplayName("회원이 존재하지 않으면 MEMBER_NOT_FOUND로 예약 생성을 거부한다")
+		@DisplayName("세션 회원이 없거나 활성이 아니면 UNAUTHORIZED_ACCESS로 예약 생성을 거부한다")
 		void throwsWhenMemberMissing() {
 			// given
 			given(memberRepository.findByIdAndStatus(memberId, MemberStatus.ACTIVE))
@@ -479,7 +479,7 @@ class ReservationCheckoutServiceTest {
 			// when & then
 			assertThatThrownBy(() -> checkoutService.createPendingReservationInTx(validRequest, memberId, "사용자 예약 생성"))
 				.isInstanceOfSatisfying(CoreException.class,
-					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 
 			then(reservationRepository).should(never()).saveAndFlush(any());
 		}

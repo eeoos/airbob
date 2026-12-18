@@ -105,7 +105,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 
 	private static Stream<Arguments> stayAndCouponErrors() {
 		return Stream.of(
-			error(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님"),
+			error(new CoreException(ErrorType.UNAUTHORIZED_ACCESS), ErrorType.UNAUTHORIZED_ACCESS,
+				"세션은 유효하지만 세션 회원이 없거나 활성 상태가 아님"),
 			error(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 				"숙소가 없거나 게시 상태가 아님"),
 			error(new CoreException(ErrorType.RESERVATION_OWN_ACCOMMODATION_DENIED),

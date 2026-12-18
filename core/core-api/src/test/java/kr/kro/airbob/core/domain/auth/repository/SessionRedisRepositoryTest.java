@@ -136,25 +136,24 @@ class SessionRedisRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("회원의 모든 세션 무효화는 세대 키 하나를 지우고, 다른 회원의 세션은 그대로다")
+	@DisplayName("회원의 세대 키 하나를 지우면(운영 절차의 무효화) 그 회원의 세션은 모두 무효이고, 다른 회원의 세션은 그대로다")
 	void invalidatesAllSessionsOfOneMember() {
 		sessions.save("session-1", 10L);
 		sessions.save("session-2", 10L);
 		sessions.save("other-session", 20L);
 
-		sessions.invalidateAll(10L);
+		redis.delete("AUTH_SESSION_GENERATION:10");
 
-		assertThat(redis.hasKey("AUTH_SESSION_GENERATION:10")).isFalse();
 		assertThat(sessions.touch("session-1")).isEmpty();
 		assertThat(sessions.touch("session-2")).isEmpty();
 		assertThat(sessions.touch("other-session")).contains(20L);
 	}
 
 	@Test
-	@DisplayName("무효화 뒤 다시 로그인해 새 세대가 생겨도 무효화 전 세션은 되살아나지 않는다")
+	@DisplayName("세대 키를 지운 뒤 다시 로그인해 새 세대가 생겨도 지우기 전 세션은 되살아나지 않는다")
 	void keepsInvalidatedSessionsDeadAfterNextLogin() {
 		sessions.save("before-invalidation", 10L);
-		sessions.invalidateAll(10L);
+		redis.delete("AUTH_SESSION_GENERATION:10");
 
 		sessions.save("after-invalidation", 10L);
 

@@ -11,7 +11,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import kr.kro.airbob.ContainerContextTest;
@@ -22,7 +21,6 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationHistory;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationHistoryRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
-import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberHistory;
 import kr.kro.airbob.core.domain.member.MemberService;
@@ -43,10 +41,6 @@ class HistorySnapshotIntegrationTest extends ContainerContextTest {
 	private MemberRepository memberRepository;
 	@Autowired
 	private MemberHistoryRepository memberHistoryRepository;
-	@Autowired
-	private StringRedisTemplate redisTemplate;
-	@Autowired
-	private SessionRedisRepository sessionRedisRepository;
 	@Autowired
 	private AccommodationCommandService accommodationCommandService;
 	@Autowired
@@ -79,8 +73,8 @@ class HistorySnapshotIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("member: 가입 시 CREATE 스냅샷 1행(현재행), 탈퇴 시 직전행 close + DELETE 스냅샷 open (SCD2)")
-	void memberHistoryScd2() {
+	@DisplayName("member: 가입 시 CREATE 스냅샷 1행이 현재 행으로 남는다")
+	void memberHistoryStartsWithCreateSnapshot() {
 		// 가입 → 첫 데이터(CREATE)부터 기록
 		memberService.createMember(MemberRequestDto.Signup.builder()
 			.nickname("kim").email("kim@test.com").password("password1").build().toNewMember());
@@ -94,45 +88,6 @@ class HistorySnapshotIntegrationTest extends ContainerContextTest {
 		assertThat(created.getMemberId()).isEqualTo(member.getId());
 		assertThat(created.getHistoryCreatedAt()).isNotNull();
 		assertThat(created.getValidTo()).isEqualTo(HistoryConstants.FOREVER); // 현재 행 = 센티넬
-
-		// 탈퇴 → SCD2: 직전 현재 행 close + 새 스냅샷 open
-		memberService.deleteMember(member.getId(), "사용자 탈퇴");
-
-		List<MemberHistory> afterDelete = memberHistoryRepository.findAll();
-		assertThat(afterDelete).hasSize(2);
-
-		List<MemberHistory> current = afterDelete.stream()
-			.filter(h -> h.getValidTo().equals(HistoryConstants.FOREVER)).toList();
-		assertThat(current).hasSize(1); // 현재 행은 정확히 1개
-		assertThat(current.get(0).getChangeType()).isEqualTo(ChangeType.DELETE);
-		assertThat(current.get(0).getStatus()).isEqualTo(MemberStatus.DELETED);
-
-		MemberHistory closed = afterDelete.stream()
-			.filter(h -> !h.getValidTo().equals(HistoryConstants.FOREVER)).findFirst().orElseThrow();
-		assertThat(closed.getChangeType()).isEqualTo(ChangeType.CREATE);
-		assertThat(closed.getStatus()).isEqualTo(MemberStatus.ACTIVE);
-		assertThat(closed.getValidTo()).isBefore(HistoryConstants.FOREVER); // 닫힘
-	}
-
-	@Test
-	@DisplayName("회원 탈퇴 시 해당 회원의 모든 세션만 Redis에서 제거한다")
-	void memberDeletionRevokesOnlyTargetMemberSessions() {
-		memberService.createMember(MemberRequestDto.Signup.builder()
-			.nickname("kim").email("session@test.com").password("password1").build().toNewMember());
-		Member member = memberRepository.findAll().getFirst();
-		sessionRedisRepository.save("target-session-1", member.getId());
-		sessionRedisRepository.save("target-session-2", member.getId());
-		sessionRedisRepository.save("other-session", 999L);
-
-		memberService.deleteMember(member.getId(), "사용자 탈퇴");
-
-		assertThat(sessionRedisRepository.touch("target-session-1")).isEmpty();
-		assertThat(sessionRedisRepository.touch("target-session-2")).isEmpty();
-		assertThat(redisTemplate.hasKey("AUTH_SESSION_GENERATION:" + member.getId())).isFalse();
-		assertThat(sessionRedisRepository.touch("other-session")).contains(999L);
-		assertThat(redisTemplate.hasKey("AUTH_SESSION_GENERATION:999")).isTrue();
-
-		sessionRedisRepository.invalidateAll(999L);
 	}
 
 	@Test

@@ -22,6 +22,7 @@ import kr.kro.airbob.core.domain.accommodation.repository.AccommodationAmenityRe
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationImageRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.accommodation.repository.projection.PublicAccommodationDetailProjection;
+import kr.kro.airbob.core.domain.member.MemberStatus;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -49,7 +50,7 @@ class AccommodationDetailReaderTest {
 			.willReturn(Optional.of(new PublicAccommodationDetailProjection(
 				1L, "서울의 집", "설명", "HOUSE", 100000L, "KRW",
 				LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul",
-				null, null, null, null, null, null, 20L, "호스트", null,
+				null, null, null, null, null, null, 20L, "호스트", null, MemberStatus.ACTIVE,
 				4, 1, 0, 3, new BigDecimal("4.50"))));
 		given(accommodationAmenityRepository.findDetailAmenitiesByAccommodationId(1L)).willReturn(List.of());
 		given(accommodationImageRepository.findDetailImagesByAccommodationIdOrderByIdAsc(1L)).willReturn(List.of());

@@ -32,6 +32,7 @@ API 문서는 컨트롤러 테스트(Spring REST Docs)가 실제 요청으로 �
 | 로컬 SQL 확인·쿼리 수 관측 | [SQL 추적과 모니터링](operations/query-count-monitoring.md) |
 | 예약 재고와 DB 전환 | [재고 전환](operations/reservation-inventory-cutover.md) |
 | 결제 실패·복구·수동 해결 | [결제 운영](operations/payment-operation-runbook.md) |
+| 회원 탈퇴·휴면 처리와 역할 변경 | [회원 상태 운영](operations/member-status-operations.md) |
 | 쿠폰 발급·재고·스키마 전환 | [쿠폰 운영](operations/coupon-issuance-operations.md), [UTC 시간 계약](operations/coupon-time-contract.md) |
 | 변경 전달·운영자 알림 | [Outbox·Debezium](operations/outbox-operations.md), [알림](operations/operator-alert-operations.md) |
 | 검색 갱신·전체 재색인 | [색인 운영](operations/accommodation-indexing-operations.md), [Logstash 재색인](operations/logstash-reindex.md) |

@@ -104,7 +104,7 @@ class AuthSessionLifecycleIntegrationTest {
 		SessionWriter sessionWriter = new SessionWriter(sessions);
 		AuthService authentication = new AuthService(memberReader, sessionWriter);
 		MemberService profiles = new MemberService(memberReader,
-			new MemberWriter(members, mock(MemberHistoryRepository.class), Clock.systemUTC()), sessionWriter);
+			new MemberWriter(members, mock(MemberHistoryRepository.class), Clock.systemUTC()));
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(authentication, profiles))
 			.setControllerAdvice(new ApiControllerAdvice())
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())

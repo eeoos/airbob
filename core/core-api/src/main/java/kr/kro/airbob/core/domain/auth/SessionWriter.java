@@ -5,16 +5,14 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
-import kr.kro.airbob.core.domain.member.port.SessionInvalidator;
 import lombok.RequiredArgsConstructor;
 
 /**
  * 세션 변경 구현 컴포넌트
- * 회원 도메인은 SessionInvalidator 포트로 회원의 모든 세션을 무효화
  */
 @Component
 @RequiredArgsConstructor
-public class SessionWriter implements SessionInvalidator {
+public class SessionWriter {
 
 	private final SessionRedisRepository sessionRedisRepository;
 
@@ -27,10 +25,5 @@ public class SessionWriter implements SessionInvalidator {
 
 	public void delete(String sessionId) {
 		sessionRedisRepository.delete(sessionId);
-	}
-
-	@Override
-	public void invalidateAll(Long memberId) {
-		sessionRedisRepository.invalidateAll(memberId);
 	}
 }

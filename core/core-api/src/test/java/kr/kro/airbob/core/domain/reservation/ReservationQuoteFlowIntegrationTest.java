@@ -27,6 +27,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -402,6 +404,34 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 			.isOne();
 		assertThat(reservationRepository.count()).isOne();
 		assertThat(historyRepository.count()).isOne();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"DELETED", "DORMANT"})
+	@DisplayName("게스트가 활성이 아니게 되어도 그 확정 예약은 날짜를 계속 점유해 같은 날짜 체크아웃을 거절한다")
+	void inactiveGuestConfirmedReservationKeepsOccupyingDates(String status) {
+		Member competitor = memberRepository.save(
+			Member.builder().email("inactive-guest-competitor@test.com").nickname("inactive-guest-competitor").build());
+		ReservationResponseDto.Quote competitorQuote = createQuote(competitor, null);
+		checkout(createQuote(null), "inactive-guest-reservation", null);
+		// 결제가 끝난 확정 예약(날짜 행 OCCUPIED)으로 만든 뒤 게스트를 활성이 아니게 하고 결제 hold 시간을 넘김
+		jdbcTemplate.update("UPDATE reservation SET status = 'CONFIRMED'");
+		jdbcTemplate.update("UPDATE accommodation_inventory_day SET state = 'OCCUPIED', hold_expires_at = NULL "
+			+ "WHERE reservation_id IS NOT NULL");
+		jdbcTemplate.update("UPDATE member SET status = ? WHERE id = ?", status, guest.getId());
+		advanceClock(NOW.plusSeconds(60 * 60));
+
+		assertThatThrownBy(() -> checkoutService.checkout(
+			new ReservationRequestDto.Checkout(competitorQuote.quoteUid(), null).toCheckout(),
+			competitor.getId(),
+			"inactive-guest-competitor"))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.RESERVATION_CONFLICT));
+		assertThat(reservationRepository.findAll()).singleElement()
+			.satisfies(reservation -> {
+				assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+				assertThat(reservation.getGuest().getId()).isEqualTo(guest.getId());
+			});
 	}
 
 	@Test

@@ -76,18 +76,6 @@ public class Member extends BaseEntity {
 		}
 	}
 
-	public void delete() {
-		this.status = MemberStatus.DELETED;
-	}
-
-	public void dormant() {
-		this.status = MemberStatus.DORMANT;
-	}
-
-	public void activate() {
-		this.status = MemberStatus.ACTIVE;
-	}
-
 	public void changeRole(MemberRole role) {
 		this.role = role;
 	}

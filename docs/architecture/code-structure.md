@@ -58,11 +58,13 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
 
 - **auth**: 로그인·로그아웃(`AuthService`), 요청의 세션 확인(`SessionAuthenticationService`), 세션 발급·조회·삭제.
   세션 저장 형식(Redis 키)은 `SessionRedisRepository`만 안다. 필터도 `SessionAuthenticationService`를 거친다.
-- **member**: 회원 생애주기(가입·탈퇴·프로필), 역할과 이력, 자격 증명. 비밀번호 해시 생성은 가입에서, 검증은 `Member.matchesPassword`에서 한다.
+- **member**: 회원 생애주기(가입·프로필), 역할과 이력, 자격 증명. 비밀번호 해시 생성은 가입에서, 검증은 `Member.matchesPassword`에서 한다.
+  로그인한 회원을 MySQL로 읽는 `MemberReader.readActive*`는 세션은 남았는데 회원이 활성이 아니면 401/M004로 거절한다.
+  남에게 보이는 회원 표시(탈퇴한 회원은 "탈퇴한 회원"과 사진 null)는 `MemberDisplay`가 정하고, review와 accommodation이 쓴다.
   auth는 `MemberReader`(`findActiveByEmail`, `hasActivePasswordHash`)로 회원을 읽고, member의 Repository를 쓰지 않는다.
-- **웹 보안**(`core.api.security`): 세션 필터는 세션을 확인해 `UserContext`를 채우고, 그다음 관리자 인가 필터(`AdminAuthFilter`)가 `MemberService.isActiveAdmin`으로 관리자 경로를 막는다. 둘 다 Spring MVC 앞의 서블릿 필터라 핸들러 조회 단계의 오류(405·413 등)보다 먼저다.
+- **웹 보안**(`core.api.security`): 세션 필터는 세션을 확인해 `UserContext`를 채우고, 그다음 관리자 인가 필터(`AdminAuthFilter`)가 `MemberService.getActiveRole`로 관리자 경로를 막는다(회원이 활성이 아니면 401, ADMIN이 아니면 403). 둘 다 Spring MVC 앞의 서블릿 필터라 핸들러 조회 단계의 오류(405·413 등)보다 먼저다.
   세션 쿠키 이름과 속성은 `SessionCookie`가 정한다.
-- 탈퇴 시 세션 무효화는 member가 소유한 포트(`SessionInvalidator`)를 auth의 `SessionWriter`가 구현한다.
+- 회원 상태(탈퇴·휴면)를 바꾸는 코드는 없다. 운영 DB로 바꾸면 운영 절차가 Redis의 세대 키를 지워 그 회원의 세션을 무효화한다([회원 상태 운영 안내](../operations/member-status-operations.md)).
 
 #### review의 경계 (PR 12a)
 
@@ -142,13 +144,12 @@ payment(결제할 예약의 잠금과 상태 전이), search(검색 문서의 �
 
 commoncode도 같은 배치다. 공개 조회 `CommonCodeService`와 관리 `CommonCodeAdminService`가 `CommonCodeReader`(활성 코드 1분 캐시 포함)와 `CommonCodeWriter`를 쓴다.
 accommodation은 숙소 유형·편의시설 코드 검증에 `CommonCodeReader.isValidCode`를 쓴다.
-member는 `MemberService`(가입·탈퇴·프로필·관리자 확인)와 `MemberAdminService`(역할 변경)가 `MemberReader`와 `MemberWriter`(변경과 이력 SCD2 기록)를 쓴다.
-탈퇴 시 세션 무효화 포트는 `core.domain.member.port.SessionInvalidator`에 둔다.
+member는 `MemberService`(가입·프로필·관리자 확인)와 `MemberAdminService`(역할 변경)가 `MemberReader`와 `MemberWriter`(변경과 이력 SCD2 기록)를 쓴다.
 auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`(필터의 세션 확인)가 `SessionReader`(세션의 회원 확인과 유휴 수명 연장)와
-`SessionWriter`(세션 생성·삭제·회원 세션 전체 무효화)를 쓴다.
+`SessionWriter`(세션 생성·삭제)를 쓴다.
 로그인은 트랜잭션 없이 비밀번호를 비교하고 세션을 저장한 뒤, `MemberReader`로 MySQL을 다시 읽어 그 사이 회원이 활성이 아니게 되었거나
 비밀번호가 바뀌었으면 새 세션을 지우고 거절한다. 세션 저장소가 늦어도 회원 행 잠금과 DB 연결을 쥐지 않기 위해서다.
-재확인은 자기 트랜잭션에서 회원 행을 `FOR SHARE`로 읽는다. 회원 변경이 세션 무효화를 커밋 전에 하더라도 그 커밋을 기다린 뒤 판단한다.
+재확인은 자기 트랜잭션에서 회원 행을 `FOR SHARE`로 읽는다. 회원 상태를 바꾸는 쪽이 회원 행을 바꾼 뒤 세션을 무효화하면, 그 무효화가 커밋 전이어도 그 커밋을 기다린 뒤 판단한다.
 image는 숙소·리뷰 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, 파일 검사(`ImageFileValidator`), S3 업로드·삭제(`S3ImageUploader`)가
 `core.domain.image`에 있다. 저장소 파일을 언제 올리고 지울지는 각 도메인 서비스가 정하며 트랜잭션 밖에서 한다. 업로드는 트랜잭션 전에 파일을 보내고 저장이 확정되기 전에 실패하면 보낸 파일을 지우며, 삭제는 커밋된 뒤 한 번만 시도한다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
 숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 둔다.
@@ -237,7 +238,7 @@ kr.kro.airbob
 4. **Implement 규칙**: Business에 의존하지 않는다. 진입점(스케줄러·리스너)은 Implement가 아니므로 Business를 호출할 수 있다. 대신 어떤 클래스도 진입점을 호출하지 않는다.
    진입점은 HTTP API가 아니어서 `core.api.controller`가 아니라 자기 도메인 옆(`core.domain.<도메인>`)에 둔다. 도메인 Kafka 어댑터를 도메인 옆에 두는 기존 원칙(CLAUDE.md)과 같다.
 5. **Repository 캡슐화**: 다른 도메인의 Repository를 주입하지 않는다. 그 도메인의 Reader/Writer를 쓴다.
-6. **도메인 순환 금지**: 순환이 생기면 의존받는 쪽이 포트 인터페이스를 소유하고, 상대 도메인이 그 포트를 구현한다. 기존 예는 `member/port/SessionInvalidator`다.
+6. **도메인 순환 금지**: 순환이 생기면 의존받는 쪽이 포트 인터페이스를 소유하고, 상대 도메인이 그 포트를 구현한다. 기존 예는 reservation이 구현하는 `accommodation/port/AccommodationInventorySeeder`다.
 7. **엔티티는 DTO와 service 패키지에 의존하지 않는다**: 상태로 결정되는 규칙은 엔티티 메서드에 둔다. 예: `Reservation.confirm()`.
 
 #### Reader/Writer와 포트가 뜻하는 것

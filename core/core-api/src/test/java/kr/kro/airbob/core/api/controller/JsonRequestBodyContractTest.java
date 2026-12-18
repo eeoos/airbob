@@ -382,7 +382,7 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 		for (Object service : guardedServices()) {
 			then(service).shouldHaveNoInteractions();
 		}
-		then(memberService).should(atMost(1)).isActiveAdmin(MEMBER_ID);
+		then(memberService).should(atMost(1)).getActiveRole(MEMBER_ID);
 		then(memberService).shouldHaveNoMoreInteractions();
 	}
 }

@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
  * 로그인 세션의 Redis 저장 형식
  * 세션 키(AUTH_SESSION:{세션 ID}): 회원 ID, 세대, 발급 시각, 마지막 사용 시각을 담은 해시
  * 세대 키(AUTH_SESSION_GENERATION:{회원 ID}): 회원의 지금 세대(무작위 값)
- * 세션의 세대가 세대 키와 다르거나 세대 키가 없으면 무효, 회원의 모든 세션 무효화는 세대 키 하나 삭제
+ * 세션의 세대가 세대 키와 다르거나 세대 키가 없으면 무효, 회원의 모든 세션 무효화는 세대 키 하나 삭제(운영 절차, docs/operations/member-status-operations.md)
  * 무효화 뒤 다시 로그인하면 새 세대가 생겨 무효화 전 세션은 되살아나지 않음
  * 저장과 확인·연장은 각각 스크립트 하나라 중간까지만 반영되는 일 없음
  * 확인 스크립트는 세션에서 읽은 회원 ID로 세대 키 이름을 만들어 단일 노드 Redis 전제(클러스터에서는 두 키의 슬롯이 다를 수 있음)
@@ -88,10 +88,5 @@ public class SessionRedisRepository {
 
 	public void delete(String sessionId) {
 		redisTemplate.delete(SESSION + sessionId);
-	}
-
-	/** 회원의 모든 세션 무효화, 세대 키 삭제 */
-	public void invalidateAll(Long memberId) {
-		redisTemplate.delete(GENERATION + memberId);
 	}
 }

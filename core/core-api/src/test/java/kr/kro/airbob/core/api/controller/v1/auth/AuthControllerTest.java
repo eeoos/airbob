@@ -244,12 +244,12 @@ class AuthControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("세션은 유효하지만 활성 회원이 없으면 404(M001)로 응답한다")
+		@DisplayName("세션은 유효하지만 세션 회원이 없거나 활성 상태가 아니면 401(M004)로 응답한다")
 		void rejectsInactiveMember() throws Exception {
-			willThrow(new CoreException(ErrorType.MEMBER_NOT_FOUND)).given(memberService).getMemberInfo(MEMBER_ID);
+			willThrow(new CoreException(ErrorType.UNAUTHORIZED_ACCESS)).given(memberService).getMemberInfo(MEMBER_ID);
 
-			documentError(mockMvc.perform(get(ME).cookie(SESSION)), ErrorType.MEMBER_NOT_FOUND,
-				"세션은 유효하지만 활성 회원이 없음");
+			documentError(mockMvc.perform(get(ME).cookie(SESSION)), ErrorType.UNAUTHORIZED_ACCESS,
+				"세션은 유효하지만 세션 회원이 없거나 활성 상태가 아님");
 		}
 	}
 }
