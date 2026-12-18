@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -377,7 +378,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 
 	private void createCurrentHistory(Member member, String reason) {
 		memberHistoryRepository.saveAndFlush(MemberHistory.openSystem(
-			member, ChangeType.CREATE, reason, "TEST", LocalDateTime.now()));
+			member, ChangeType.CREATE, reason, "TEST", LocalDateTime.now(ZoneOffset.UTC)));
 	}
 
 	private void changeRoleAs(Long actorId, Long targetId, MemberRole role, String reason) {
