@@ -114,7 +114,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 	@ParameterizedTest
 	@EnumSource(MemberStatus.class)
 	@DisplayName("이미 등록된 이메일로 가입하면 409(M002)이고 기존 회원의 닉네임·이미지·비밀번호·역할과 이력은 그대로이며 응답에 보낸 비밀번호·이메일이 없다")
-	void duplicateEmailKeepsExistingMember(MemberStatus status) throws Exception {
+	void keepsExistingMemberOnDuplicateEmail(MemberStatus status) throws Exception {
 		long memberId = insertMember(email, PASSWORD, status);
 		Map<String, Object> before = memberRow(email);
 
@@ -132,7 +132,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("가입 409·400과 로그인 401은 기존 회원의 비밀번호를 바꾸지 않아 기존 비밀번호로만 로그인되고, 어느 응답에도 보낸 비밀번호·이메일이 없다")
-	void failedSignupsKeepOriginalPassword() throws Exception {
+	void keepsOriginalPasswordOnFailedSignups() throws Exception {
 		insertMember(email, PASSWORD, MemberStatus.ACTIVE);
 
 		MockHttpServletResponse conflict = signup(signupRequest().put("password", "new-password-1"), null);
@@ -169,7 +169,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 	@ParameterizedTest
 	@ValueSource(strings = {"josé:jose", "straße:strasse"})
 	@DisplayName("악센트나 ß만 다른 이메일은 다른 주소라 가입은 201이고, 그 주소로는 기존 회원으로 로그인되지 않는다(401 M003)")
-	void emailDistinguishesAccents(String pair) throws Exception {
+	void distinguishesEmailAccents(String pair) throws Exception {
 		String registered = pair.split(":")[0] + "-" + id + "@example.invalid";
 		String other = pair.split(":")[1] + "-" + id + "@example.invalid";
 		insertMember(registered, PASSWORD, MemberStatus.ACTIVE);
@@ -204,7 +204,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 	@ParameterizedTest
 	@EnumSource(value = MemberStatus.class, names = {"DELETED", "DORMANT"})
 	@DisplayName("탈퇴·휴면 회원은 맞는 비밀번호와 틀린 비밀번호 모두 401(M003)이고 세션을 받지 않는다")
-	void inactiveMembersCannotLogIn(MemberStatus status) throws Exception {
+	void rejectsLoginOfInactiveMembers(MemberStatus status) throws Exception {
 		insertMember(email, PASSWORD, status);
 
 		for (String password : List.of(PASSWORD, "wrong-password")) {
@@ -217,7 +217,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("관리자 세션을 싣고 가입해도 새 회원은 생성자 없는 활성 일반 회원이고 세션은 발급·교체되지 않는다")
-	void signupWithSessionKeepsRequesterSession() throws Exception {
+	void keepsRequesterSessionOnSignupWithSession() throws Exception {
 		long adminId = insertMember("admin-" + id + "@example.invalid", PASSWORD, MemberStatus.ACTIVE);
 		jdbc.update("UPDATE member SET role = 'ADMIN' WHERE id = ?", adminId);
 		Cookie adminSession = new Cookie("SESSION_ID", "signup-admin-" + id);
@@ -235,7 +235,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("무효 세션 쿠키를 실은 가입과 로그인은 쿠키 없이 보낸 요청과 같게 201과 200이다")
-	void invalidCookieDoesNotChangePublicResults() throws Exception {
+	void ignoresInvalidCookieOnPublicRequests() throws Exception {
 		Cookie invalid = new Cookie("SESSION_ID", "random-" + id);
 
 		MockHttpServletResponse signedUp = signup(signupRequest(), invalid);
@@ -282,7 +282,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("이메일이 아닌 다른 키의 중복으로 저장이 실패하면 이메일 중복(409)이 아니라 500(C003)이고 회원을 남기지 않는다")
-	void otherDuplicateKeyIsNotEmailDuplication() throws Exception {
+	void returnsServerErrorForOtherDuplicateKey() throws Exception {
 		jdbc.execute("CREATE TRIGGER " + OTHER_DUPLICATE_TRIGGER + " BEFORE INSERT ON member FOR EACH ROW "
 			+ "SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO = 1062, "
 			+ "MESSAGE_TEXT = 'Duplicate entry ''x'' for key ''member.uk_member_other'''");
@@ -308,7 +308,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 	@Test
 	@ExtendWith(OutputCaptureExtension.class)
 	@DisplayName("가입·로그인이 성공, 400, 401, 5xx로 끝나도 로그에 보낸 비밀번호가 없다")
-	void neverLogsPasswords(CapturedOutput output) throws Exception {
+	void omitsPasswordsFromLogs(CapturedOutput output) throws Exception {
 		String created = "created-" + id;
 		String tooLong = "too-long-password-" + id;
 		String wrong = "wrong-password-" + id;

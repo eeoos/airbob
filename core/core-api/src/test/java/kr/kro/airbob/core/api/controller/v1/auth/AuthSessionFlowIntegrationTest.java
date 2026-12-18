@@ -108,7 +108,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("다른 회원의 세션이나 임의 값을 싣고 로그인하면 새 세션은 실린 값과 다르고, 실린 세션은 401(M004)이 된다")
-	void loginReplacesPresentedSession() throws Exception {
+	void replacesPresentedSessionOnLogin() throws Exception {
 		Cookie previous = sessionOf(memberA);
 		Cookie random = new Cookie("SESSION_ID", "random-" + id);
 
@@ -124,7 +124,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("같은 회원의 로그인 둘이 동시에 오면 둘 다 200이고 서로 다른 유효한 세션 둘이 생긴다")
-	void concurrentLoginsCreateTwoSessions() throws Exception {
+	void createsTwoSessionsForConcurrentLogins() throws Exception {
 		List<MockHttpServletResponse> responses;
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			var first = executor.submit(() -> login(emailA, PASSWORD, null));
@@ -142,7 +142,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("세션을 싣고 보낸 로그인이 401·400으로 실패하면 Set-Cookie가 없고 실린 세션은 그대로 그 회원이다")
-	void failedLoginKeepsPresentedSession() throws Exception {
+	void keepsPresentedSessionOnFailedLogin() throws Exception {
 		Cookie previous = sessionOf(memberA);
 
 		MockHttpServletResponse wrongPassword = login(emailB, "wrong-password", previous);
@@ -158,7 +158,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("실패한 로그인, 가입, 쿠키 없는 공개 API, 무효 쿠키 로그아웃은 Set-Cookie가 없고 세션 수를 바꾸지 않는다")
-	void requestsWithoutLoginDoNotCreateSessions() throws Exception {
+	void createsNoSessionWithoutLogin() throws Exception {
 		long before = sessionCount();
 
 		List<MockHttpServletResponse> responses = List.of(
@@ -194,7 +194,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("세션 저장소가 2초보다 늦으면 로그인과 로그인 회원 조회는 지연이 끝나기 전에 500(C003)으로 답한다")
-	void slowSessionStoreFailsWithinTimeout() throws Exception {
+	void failsWithinTimeoutOnSlowSessionStore() throws Exception {
 		Cookie session = sessionOf(memberA);
 		try {
 			pauseRedis(Duration.ofSeconds(6));
@@ -215,7 +215,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃은 500(C003), 쿠키 없는 조회는 401(M004)이다")
-	void sessionStoreFailureOnProtectedPaths() throws Exception {
+	void failsProtectedPathsOnSessionStoreFailure() throws Exception {
 		Cookie session = sessionOf(memberA);
 		willThrow(new RedisConnectionFailureException("session store down")).given(sessions).touch(anyString());
 
@@ -226,7 +226,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("세션 저장소에 저장하지 못하면 맞는 비밀번호의 로그인도 500(C003)이고 Set-Cookie가 없다")
-	void sessionStoreFailureOnLogin() throws Exception {
+	void failsLoginOnSessionStoreFailure() throws Exception {
 		willThrow(new RedisConnectionFailureException("session store down")).given(sessions)
 			.save(anyString(), anyLong());
 
@@ -251,7 +251,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	@ValueSource(strings = {"http://localhost:3000", "http://127.0.0.1:3000", "https://www.airbob.cloud",
 		"https://airbob.cloud"})
 	@DisplayName("허용 출처의 로그인 사전 요청과 실제 요청은 그 출처와 자격 증명 허용 헤더를 받는다")
-	void allowedOriginsReceiveCredentialedCors(String origin) throws Exception {
+	void allowsCredentialedCorsForAllowedOrigins(String origin) throws Exception {
 		MockHttpServletResponse preflight = preflight(origin);
 		MockHttpServletResponse actual = loginFrom(origin);
 
@@ -264,7 +264,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("누구나 배포할 수 있는 출처의 로그인 사전 요청과 실제 요청에는 출처·자격 증명 허용 헤더가 없다")
-	void deployableOriginReceivesNoCors() throws Exception {
+	void withholdsCorsFromDeployableOrigin() throws Exception {
 		String origin = "https://x.vercel.app";
 
 		for (MockHttpServletResponse response : List.of(preflight(origin), loginFrom(origin))) {
@@ -276,7 +276,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("MySQL의 회원 조회가 실패하면 로그인 회원 조회와 관리자 역할 변경은 500(C003)이고 역할과 이력은 그대로다")
-	void memberLookupFailureKeepsRoleAndHistory() throws Exception {
+	void keepsRoleAndHistoryOnMemberLookupFailure() throws Exception {
 		Cookie adminSession = sessionOf(insertAdmin());
 		willThrow(new DataAccessResourceFailureException("database down")).given(memberRepository)
 			.findProfileByIdAndStatus(anyLong(), any(MemberStatus.class));
@@ -294,7 +294,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	@Test
 	@DisplayName("호스트의 로그인·로그아웃·역할 변경은 캐시된 숙소 상세를 바꾸지 않고 아웃박스에 아무것도 남기지 않는다")
-	void authChangesLeaveAccommodationCacheAndOutbox() throws Exception {
+	void leavesAccommodationCacheAndOutboxOnAuthChanges() throws Exception {
 		Cookie adminSession = sessionOf(insertAdmin());
 		assertThat(mvc.perform(get(detailPath())).andReturn().getResponse().getStatus()).isEqualTo(200);
 		String cacheKey = "airbob:cache:accommodation-detail:v1:{" + ACCOMMODATION + "}";

@@ -137,7 +137,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 	@ParameterizedTest
 	@ValueSource(longs = {999_999, 0, -1})
 	@DisplayName("없는 회원 ID(0·음수 포함)의 역할 변경은 404(M001)이고 이력을 남기지 않는다")
-	void missingTargetLeavesNoHistory(long targetId) throws Exception {
+	void leavesNoHistoryForMissingTarget(long targetId) throws Exception {
 		Member actor = createAdmin("missing-target-actor@test.com");
 
 		assertRejected(changeRoleByApi(session(actor), targetId, "ADMIN"), 404, "M001");
