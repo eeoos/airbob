@@ -17,7 +17,7 @@ import jakarta.validation.Payload;
 
 /**
  * 이 서비스의 이미지 저장소(cloud.cloudfront.domain)가 준 https 주소만 허용, null은 통과
- * 스킴과 호스트는 대소문자 무시, 다른 호스트·포트·스킴, 상대 주소, 공백이 든 값, 빈 문자열은 거절
+ * 스킴과 호스트는 ASCII 대소문자만 무시, 다른 호스트·포트·스킴, 상대 주소, 공백이 든 값, 빈 문자열은 거절
  * 저장소 주소가 비었거나 https가 아니면 모든 값을 거절
  * 검증기가 설정 값을 주입받으므로 Spring이 만든 검증기로만 검사
  */
@@ -58,14 +58,14 @@ public @interface StoredImageUrl{
 			}
 			String url = value.toString();
 			return prefix != null && url.length() > prefix.length()
-				&& url.regionMatches(true, 0, prefix, 0, prefix.length()) && isUri(url);
+				&& url.regionMatches(true, 0, prefix, 0, prefix.length()) && hasHost(url);
 		}
 
-		// 공백·제어 문자 같은 URI에 쓸 수 없는 문자를 거절
-		private static boolean isUri(String url) {
+		// 공백·제어 문자 같은 URI에 쓸 수 없는 문자와 호스트로 읽히지 않는 주소를 거절
+		// 대소문자 비교가 ı(U+0131)·ſ(U+017F) 같은 ASCII 밖 글자를 ASCII 글자와 같게 보므로, 호스트가 ASCII 이름으로 읽혀야 설정한 호스트
+		private static boolean hasHost(String url) {
 			try {
-				new URI(url);
-				return true;
+				return new URI(url).getHost() != null;
 			} catch (URISyntaxException exception) {
 				return false;
 			}

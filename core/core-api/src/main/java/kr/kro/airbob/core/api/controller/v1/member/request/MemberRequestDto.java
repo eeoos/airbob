@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller.v1.member.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.member.NewMember;
 import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
@@ -22,8 +23,9 @@ public class MemberRequestDto {
 		@NotBlankWhenPresent
 		@Size(min = 1, max = 20)
 		private String nickname;
+		// 앞뒤의 유니코드 공백(U+00A0 등)도 거절
 		@NotBlank
-		@Email
+		@Email(regexp = NotBlankWhenPresent.NO_SURROUNDING_BLANK, flags = Pattern.Flag.DOTALL)
 		@Size(min = 1, max = 255)
 		private String email;
 		@NotBlank

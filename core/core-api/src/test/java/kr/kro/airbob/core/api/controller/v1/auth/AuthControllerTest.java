@@ -86,7 +86,7 @@ class AuthControllerTest extends ControllerDocsTest {
 						.description(
 							"이미 가진 세션 ID. 로그인에 성공하면 이 세션을 무효화하고, 거절(401)되면 그대로 둠. 세션 저장소 오류(500)면 무효화되었을 수 있음")),
 					requestFields(
-						fieldWithPath("email").description("가입한 활성 회원의 이메일. 빈 값·공백만은 불가, 가입과 같은 이메일 형식"),
+						fieldWithPath("email").description("가입한 활성 회원의 이메일. 빈 값·공백만은 불가, 가입과 같은 이메일 형식(앞뒤 공백 불가)"),
 						fieldWithPath("password").description("회원 비밀번호. 빈 값·공백만은 불가")),
 					responseCookies(cookieWithName("SESSION_ID")
 						.description("새 세션 ID. HttpOnly, Secure, SameSite=Lax, Path=/, "
@@ -127,8 +127,8 @@ class AuthControllerTest extends ControllerDocsTest {
 		@ParameterizedTest
 		@ValueSource(strings = {"invalid-email", "docs@", "@example.invalid", "docs@@example.invalid",
 			"docs example@example.invalid", " docs@example.invalid", "docs@example.invalid ",
-			" unknown@example.invalid"})
-		@DisplayName("이메일이 가입과 같은 이메일 형식이 아니면(앞뒤 공백 포함, 가입 여부와 무관) 회원을 찾지 않고 세션 없이 400(C001)과 email 항목으로 거절한다")
+			" unknown@example.invalid", "\u00A0docs@example.invalid", "docs@example.invalid\u00A0"})
+		@DisplayName("이메일이 가입과 같은 이메일 형식이 아니면(U+00A0 같은 유니코드 공백을 포함한 앞뒤 공백, 가입 여부와 무관) 회원을 찾지 않고 세션 없이 400(C001)과 email 항목으로 거절한다")
 		void rejectsMalformedEmailBeforeAccountLookup(String email) throws Exception {
 			ResultActions actions = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"" + email + "\",\"password\":\"example-password\"}"));

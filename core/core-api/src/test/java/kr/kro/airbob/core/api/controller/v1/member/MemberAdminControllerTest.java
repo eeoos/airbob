@@ -68,7 +68,8 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 					pathParameters(parameterWithName("memberId").description("역할을 바꿀 대상 회원 ID. 요청자는 세션으로 정함")),
 					requestFields(
 						fieldWithPath("role").description("바꿀 역할. `MEMBER`(일반 회원) 또는 `ADMIN`(관리자)"),
-						fieldWithPath("reason").description("변경 사유. 앞뒤 공백을 지운 뒤 1~255자, 같은 역할을 다시 요청할 때도 필수")),
+						fieldWithPath("reason").description(
+							"변경 사유. 앞뒤의 줄바꿈·공백(전각 공백 포함, U+00A0 같은 줄바꿈 없는 공백 제외)을 지운 뒤 1~255자, 유니코드 공백만은 불가, 같은 역할을 다시 요청할 때도 필수")),
 					successResponse(
 						fieldWithPath("member_id").description("역할 변경 대상 회원 ID"),
 						fieldWithPath("role").description("처리 후 대상 회원의 역할. 이미 같은 역할이면 그대로"))));
@@ -87,15 +88,19 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("사유 끝의 줄바꿈과 유니코드 공백도 지워 넘긴다")
-		void stripsTrailingLineBreakAndUnicodeSpace() throws Exception {
+		@DisplayName("사유 앞뒤의 줄바꿈과 전각 공백(U+3000)은 지워 넘기고 줄바꿈 없는 공백(U+00A0)은 남긴다")
+		void stripsLineBreakAndIdeographicSpaceButKeepsNoBreakSpace() throws Exception {
 			given(memberAdminService.changeRole(anyLong(), anyLong(), any(), any())).willReturn(MemberRole.ADMIN);
 
 			mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"role\":\"ADMIN\",\"reason\":\"\\u3000운영 관리자 지정\\n\"}"))
 				.andExpect(status().isOk());
+			mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"role\":\"ADMIN\",\"reason\":\"\\u00A0지정\\u00A0\"}"))
+				.andExpect(status().isOk());
 
 			then(memberAdminService).should().changeRole(MEMBER_ID, 20L, MemberRole.ADMIN, "운영 관리자 지정");
+			then(memberAdminService).should().changeRole(MEMBER_ID, 20L, MemberRole.ADMIN, "\u00A0지정\u00A0");
 		}
 
 		@Test
@@ -130,8 +135,8 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest
 		@ValueSource(strings = {"{}", "{\"role\":\"ADMIN\",\"reason\":\"   \"}", "{\"role\":\"ADMIN\"}",
-			"{\"reason\":\"운영 관리자 지정\"}"})
-		@DisplayName("역할이 없고, 사유가 없거나 공백뿐이면 400(C001)으로 거절한다")
+			"{\"reason\":\"운영 관리자 지정\"}", "{\"role\":\"ADMIN\",\"reason\":\"\\u00A0\\u2007\\u202F\"}"})
+		@DisplayName("역할이 없고, 사유가 없거나 공백뿐(U+00A0 같은 유니코드 공백 포함)이면 400(C001)으로 거절한다")
 		void rejectsInvalidRoleOrReason(String body) throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE, "역할 누락, 사유가 없거나 공백뿐이거나 255자 초과");

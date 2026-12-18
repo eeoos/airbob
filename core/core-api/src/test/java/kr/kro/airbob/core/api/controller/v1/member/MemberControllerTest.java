@@ -102,6 +102,9 @@ class MemberControllerTest extends ControllerDocsTest {
 				Arguments.of("email", withField("email", EMAIL_255 + "d")),
 				Arguments.of("email", withField("email", " docs@example.invalid")),
 				Arguments.of("email", withField("email", "docs@example.invalid ")),
+				Arguments.of("email", withField("email", "\u00A0docs@example.invalid")),
+				Arguments.of("email", withField("email", "\u202Fdocs@example.invalid")),
+				Arguments.of("email", withField("email", "docs@example.invalid\u00A0")),
 				Arguments.of("thumbnail_image_url", withField("thumbnail_image_url",
 					"https://images.airbob.test/" + "a".repeat(256 - "https://images.airbob.test/".length()))));
 		}
@@ -133,7 +136,7 @@ class MemberControllerTest extends ControllerDocsTest {
 					requestFields(
 						fieldWithPath("nickname").description("회원 표시 이름. 1~20자, 공백만은 불가. 앞뒤 공백도 받은 그대로 저장"),
 						fieldWithPath("email").description(
-							"가입할 이메일. 이메일 형식, 최대 255자, 앞뒤 공백 불가. 기존 회원(탈퇴·휴면 포함)과 대소문자만 달라도 중복"),
+							"가입할 이메일. 이메일 형식, 최대 255자, 앞뒤 공백(U+00A0 같은 유니코드 공백 포함) 불가. 기존 회원(탈퇴·휴면 포함)과 대소문자만 달라도 중복"),
 						fieldWithPath("password").description("비밀번호. 8~20자, 공백만은 불가. 앞뒤 공백도 비밀번호의 일부"),
 						fieldWithPath("thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description(
@@ -161,8 +164,9 @@ class MemberControllerTest extends ControllerDocsTest {
 			"//images.airbob.test/a.png", "images.airbob.test/a.png", "https://images.airbob.test/a b.png",
 			" https://images.airbob.test/a.png", "", "   ", "https:///a.png", "https://images.airbob.test",
 			"https://images.airbob.test:8443/a.png", "https://images.airbob.test@tracker.example/a.png",
-			"https://images.airbob.test.tracker.example/a.png"})
-		@DisplayName("썸네일 URL이 이미지 저장소의 https 주소가 아니면(다른 호스트·스킴, 상대 주소, 호스트 없는 주소, 빈 문자열, 공백이 든 값) 서비스 호출 없이 400(C001)과 thumbnail_image_url 항목으로 거절한다")
+			"https://images.airbob.test.tracker.example/a.png", "https://\u0131mages.airbob.test/a.png",
+			"https://\u0130MAGES.airbob.test/a.png", "https://images.airbob.te\u017Ft/a.png"})
+		@DisplayName("썸네일 URL이 이미지 저장소의 https 주소가 아니면(다른 호스트·스킴, 대소문자를 바꾸면 ASCII 호스트와 같아지는 ı·İ·ſ 호스트, 상대 주소, 호스트 없는 주소, 빈 문자열, 공백이 든 값) 서비스 호출 없이 400(C001)과 thumbnail_image_url 항목으로 거절한다")
 		void rejectsThumbnailOutsideImageStorage(String url) throws Exception {
 			documentError(mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
 				.content(objectMapper.writeValueAsString(withField("thumbnail_image_url", url))))
