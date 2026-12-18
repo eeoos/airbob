@@ -129,14 +129,15 @@ class WishlistControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("세션 회원이 활성 회원이 아니면 404(M001)로 응답한다")
+		@DisplayName("세션은 유효하지만 세션 회원이 없거나 활성 상태가 아니면 401(M004)로 응답한다")
 		void rejectsInactiveMember() throws Exception {
-			willThrow(new CoreException(ErrorType.MEMBER_NOT_FOUND)).given(wishlistService).createWishlist("서울 여행",
+			willThrow(new CoreException(ErrorType.UNAUTHORIZED_ACCESS)).given(wishlistService).createWishlist("서울 여행",
 				MEMBER_ID);
 
 			documentError(mockMvc.perform(post(WISHLISTS).cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(toNameJson("서울 여행"))), ErrorType.MEMBER_NOT_FOUND, "세션 회원이 없거나 활성 상태가 아님");
+				.content(toNameJson("서울 여행"))), ErrorType.UNAUTHORIZED_ACCESS,
+				"세션은 유효하지만 세션 회원이 없거나 활성 상태가 아님");
 		}
 	}
 

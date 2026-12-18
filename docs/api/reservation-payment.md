@@ -176,4 +176,4 @@ API의 상태 문자열을 그대로 사용한다. 관리자 API의 내부 작�
 
 대사는 승인·취소를 다시 요청하지 않는다. 미결제 확정은 MARK_NOT_PAID가 허용된 CONFIRM 작업에만 가능하며 응답 전에 예약 만료와 재고·쿠폰 복구가 반영된다. `reason_code`는 PROVIDER_PAYMENT_NOT_FOUND, PROVIDER_DASHBOARD_VERIFIED_NOT_PAID, SETTLEMENT_REPORT_VERIFIED_NOT_PAID 중 하나다. 증거 참조는 공백 없이 최대 256자이며 영문자·숫자와 `_ - / : . ,`만 허용한다. 결제 키·개인정보·결제사 응답 본문을 넣지 않는다.
 
-미결제 확정의 503/P007은 작업을 시작하지 못했다는 의미다. 상태와 버전을 다시 확인한 뒤 재시도한다. 관리자 API는 로그인하지 않으면 401/M004, 활성 ADMIN이 아니면 403/M006이다. 상세 운영 절차는 [결제 운영 안내](../operations/payment-operation-runbook.md)를 따른다.
+미결제 확정의 503/P007은 작업을 시작하지 못했다는 의미다. 상태와 버전을 다시 확인한 뒤 재시도한다. 관리자 API는 로그인하지 않았거나 탈퇴·휴면 회원이면 401/M004, 활성 회원이지만 ADMIN이 아니면 403/M006이다. 상세 운영 절차는 [결제 운영 안내](../operations/payment-operation-runbook.md)를 따른다.

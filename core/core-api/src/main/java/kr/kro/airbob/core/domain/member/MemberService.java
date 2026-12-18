@@ -1,5 +1,7 @@
 package kr.kro.airbob.core.domain.member;
 
+import java.util.Optional;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,10 +28,13 @@ public class MemberService {
 		sessionInvalidator.invalidateAll(memberId);
 	}
 
-	/** 관리자 경로 인가용: 활성 상태의 ADMIN 회원인지. 세션에는 회원 ID만 있으므로 역할은 매번 DB에서 확인한다. */
+	/**
+	 * 관리자 경로 인가용 활성 회원의 역할, 회원이 없거나 활성이 아니면 빈 값
+	 * 세션에는 회원 ID만 있어 상태와 역할은 매번 DB에서 확인
+	 */
 	@Transactional(readOnly = true)
-	public boolean isActiveAdmin(Long memberId) {
-		return memberReader.isActiveAdmin(memberId);
+	public Optional<MemberRole> getActiveRole(Long memberId) {
+		return memberReader.findActiveRole(memberId);
 	}
 
 	@Transactional(readOnly = true)

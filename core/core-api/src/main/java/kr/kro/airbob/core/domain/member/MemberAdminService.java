@@ -38,10 +38,12 @@ public class MemberAdminService {
 		return target.getRole();
 	}
 
+	// 실행자는 세션 회원이라 활성이 아니면 401/M004, 활성 회원이지만 ADMIN이 아니면 403/M006
 	private Member requireActiveAdmin(Member member) {
-		if (member == null
-			|| member.getStatus() != MemberStatus.ACTIVE
-			|| member.getRole() != MemberRole.ADMIN) {
+		if (member == null || member.getStatus() != MemberStatus.ACTIVE) {
+			throw new CoreException(ErrorType.UNAUTHORIZED_ACCESS);
+		}
+		if (member.getRole() != MemberRole.ADMIN) {
 			throw new CoreException(ErrorType.ADMIN_ACCESS_DENIED);
 		}
 		return member;

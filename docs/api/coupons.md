@@ -116,4 +116,4 @@ CP012에는 `Retry-After` 헤더가 없으며 품절로 표시하면 안 된다.
 
 `DELETE /api/v1/admin/coupons/{couponId}`는 시작 전이며 발급 내역이 없는 캠페인과 미발급 재고를 삭제한다. 본문은 없고 조건 위반은 409/CP014, 삭제 후 재요청은 404/CP001이다. 수정·수량 변경·준비·삭제 성공은 모두 **200**과 `{"result":"SUCCESS","data":null,"error":null}`다.
 
-로그인하지 않으면 401/M004, 활성 ADMIN이 아니면 403/M006이다. 운영 점검은 [쿠폰 운영 안내](../operations/coupon-issuance-operations.md), 시간 계약은 [쿠폰 UTC 계약](../operations/coupon-time-contract.md)을 따른다.
+로그인하지 않았거나 탈퇴·휴면 회원이면 401/M004, 활성 회원이지만 ADMIN이 아니면 403/M006이다. 운영 점검은 [쿠폰 운영 안내](../operations/coupon-issuance-operations.md), 시간 계약은 [쿠폰 UTC 계약](../operations/coupon-time-contract.md)을 따른다.

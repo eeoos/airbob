@@ -6,6 +6,8 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +25,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.FilterChain;
+import kr.kro.airbob.core.domain.member.MemberRole;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.core.support.context.UserInfo;
@@ -61,7 +64,7 @@ class AdminAuthFilterTest {
 	void passesActiveAdmin() throws Exception {
 		UserContext.set(new UserInfo(1L));
 		given(memberServiceProvider.getObject()).willReturn(memberService);
-		given(memberService.isActiveAdmin(1L)).willReturn(true);
+		given(memberService.getActiveRole(1L)).willReturn(Optional.of(MemberRole.ADMIN));
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/admin/common-code-groups");
 		MockFilterChain chain = new MockFilterChain();
 
@@ -72,11 +75,11 @@ class AdminAuthFilterTest {
 	}
 
 	@Test
-	@DisplayName("활성 ADMIN이 아니면(일반 회원, 비활성 관리자, 없는 회원) 403(M006) 본문으로 거절하고 체인에 넘기지 않는다")
-	void rejectsMemberWhoIsNotActiveAdmin() throws Exception {
+	@DisplayName("활성 일반 회원이면 403(M006) 본문으로 거절하고 체인에 넘기지 않는다")
+	void rejectsActiveMemberWhoIsNotAdmin() throws Exception {
 		UserContext.set(new UserInfo(1L));
 		given(memberServiceProvider.getObject()).willReturn(memberService);
-		given(memberService.isActiveAdmin(1L)).willReturn(false);
+		given(memberService.getActiveRole(1L)).willReturn(Optional.of(MemberRole.MEMBER));
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		MockFilterChain chain = new MockFilterChain();
 
@@ -85,6 +88,29 @@ class AdminAuthFilterTest {
 		assertThat(chain.getRequest()).isNull();
 		assertForbidden(response);
 		assertSingleDeniedLog();
+	}
+
+	@Test
+	@DisplayName("세션 회원이 없거나 활성이 아니면(관리자였어도) 401(M004) 본문으로 거절하고 체인에 넘기지 않는다")
+	void rejectsSessionMemberWhoIsNotActive() throws Exception {
+		UserContext.set(new UserInfo(1L));
+		given(memberServiceProvider.getObject()).willReturn(memberService);
+		given(memberService.getActiveRole(1L)).willReturn(Optional.empty());
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/admin/common-code-groups"), response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertThat(response.getStatus()).isEqualTo(401);
+		assertThat(objectMapper.readTree(response.getContentAsString()))
+			.isEqualTo(objectMapper.readTree("""
+				{"result":"ERROR","data":null,"error":{"code":"M004","message":"%s","data":null}}
+				""".formatted(ErrorType.UNAUTHORIZED_ACCESS.getMessage())));
+		assertThat(logs.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.INFO);
+			assertThat(event.getFormattedMessage()).contains("admin access denied (401)");
+		});
 	}
 
 	@Test
@@ -108,7 +134,7 @@ class AdminAuthFilterTest {
 		IllegalStateException failure = new IllegalStateException("database down");
 		HandlerExceptionResolver resolver = mock(HandlerExceptionResolver.class);
 		given(memberServiceProvider.getObject()).willReturn(memberService);
-		given(memberService.isActiveAdmin(1L)).willThrow(failure);
+		given(memberService.getActiveRole(1L)).willThrow(failure);
 		given(resolverProvider.getObject()).willReturn(resolver);
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/admin/coupons");
 		MockHttpServletResponse response = new MockHttpServletResponse();
@@ -129,7 +155,7 @@ class AdminAuthFilterTest {
 		IllegalStateException failure = new IllegalStateException("database down");
 		HandlerExceptionResolver resolver = mock(HandlerExceptionResolver.class);
 		given(memberServiceProvider.getObject()).willReturn(memberService);
-		given(memberService.isActiveAdmin(1L)).willThrow(failure);
+		given(memberService.getActiveRole(1L)).willThrow(failure);
 		given(resolverProvider.getObject()).willReturn(resolver);
 
 		assertThatThrownBy(() -> filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/admin/coupons"),
@@ -143,7 +169,7 @@ class AdminAuthFilterTest {
 		UserContext.set(new UserInfo(1L));
 		IllegalStateException downstream = new IllegalStateException("handler failed");
 		given(memberServiceProvider.getObject()).willReturn(memberService);
-		given(memberService.isActiveAdmin(1L)).willReturn(true);
+		given(memberService.getActiveRole(1L)).willReturn(Optional.of(MemberRole.ADMIN));
 		FilterChain failingChain = (request, response) -> {
 			throw downstream;
 		};

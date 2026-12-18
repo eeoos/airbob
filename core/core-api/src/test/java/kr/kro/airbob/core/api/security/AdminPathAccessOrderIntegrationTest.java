@@ -93,7 +93,7 @@ class AdminPathAccessOrderIntegrationTest extends ContainerContextTest {
 	@Test
 	@DisplayName("역할 조회가 DB 장애로 실패하면 다른 API와 같은 500(C003) 공통 응답을 준다")
 	void answersRoleLookupFailureWithCommonErrorResponse() throws Exception {
-		willThrow(new DataAccessResourceFailureException("database down")).given(memberService).isActiveAdmin(MEMBER);
+		willThrow(new DataAccessResourceFailureException("database down")).given(memberService).getActiveRole(MEMBER);
 
 		MockHttpServletResponse response = call(MEMBER, "GET:/api/v1/admin/common-code-groups");
 

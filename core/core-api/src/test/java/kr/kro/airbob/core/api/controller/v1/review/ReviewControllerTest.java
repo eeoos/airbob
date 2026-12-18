@@ -112,8 +112,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.MEMBER_NOT_FOUND), ErrorType.MEMBER_NOT_FOUND,
-					"세션 회원이 없거나 활성 상태가 아님"),
+				Arguments.of(new CoreException(ErrorType.UNAUTHORIZED_ACCESS), ErrorType.UNAUTHORIZED_ACCESS,
+					"세션은 유효하지만 세션 회원이 없거나 활성 상태가 아님"),
 				Arguments.of(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND), ErrorType.ACCOMMODATION_NOT_FOUND,
 					"숙소가 없거나 초안·삭제 상태(게시 중단 숙소에는 쓸 수 있음)"),
 				Arguments.of(new CoreException(ErrorType.REVIEW_CREATION_DENIED), ErrorType.REVIEW_CREATION_DENIED,

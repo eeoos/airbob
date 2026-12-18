@@ -194,11 +194,11 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 
 		@ParameterizedTest
 		@ValueSource(strings = {"DORMANT", "DELETED"})
-		@DisplayName("활성 회원이 아니면 404(M001)이다")
+		@DisplayName("세션 회원이 활성 회원이 아니면 401(M004)이다")
 		void rejectsInactiveMember(String status) {
 			jdbc.update("UPDATE member SET status = ? WHERE id = ?", status, GUEST);
 
-			assertRejected(() -> create(), ErrorType.MEMBER_NOT_FOUND);
+			assertRejected(() -> create(), ErrorType.UNAUTHORIZED_ACCESS);
 			assertThat(reviewCount()).isZero();
 		}
 

@@ -68,14 +68,14 @@ class MemberServiceTest {
 	}
 
 	@Test
-	void activeAdminCheckRequiresActiveStatusAndAdminRole() {
+	@DisplayName("관리자 확인용 역할은 활성 회원의 것만 돌려주고, 없거나 활성이 아닌 회원은 빈 값이다")
+	void activeRoleIsReadOnlyForActiveMember() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
 			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK), sessionInvalidator);
-		given(memberRepository.existsByIdAndStatusAndRole(1L, MemberStatus.ACTIVE, MemberRole.ADMIN))
-			.willReturn(true);
+		given(memberRepository.findRoleByIdAndStatus(1L, MemberStatus.ACTIVE)).willReturn(Optional.of(MemberRole.ADMIN));
 
-		assertThat(service.isActiveAdmin(1L)).isTrue();
-		assertThat(service.isActiveAdmin(2L)).isFalse();
+		assertThat(service.getActiveRole(1L)).contains(MemberRole.ADMIN);
+		assertThat(service.getActiveRole(2L)).isEmpty();
 	}
 
 	@Test
@@ -200,6 +200,6 @@ class MemberServiceTest {
 
 		assertThatThrownBy(() -> service.getMemberInfo(10L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 	}
 }

@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 다른 도메인이 MemberRepository 대신 회원을 읽는 Implement 컴포넌트
+ * readActive로 시작하는 메서드는 로그인한 회원(세션 회원)용, 세션은 남았는데 회원이 활성이 아니면 인증이 끝난 것으로 보아 401/M004
  */
 @Component
 @RequiredArgsConstructor
@@ -28,7 +29,7 @@ public class MemberReader {
 
 	public Member readActive(Long memberId) {
 		return memberRepository.findByIdAndStatus(memberId, MemberStatus.ACTIVE)
-			.orElseThrow(() -> new CoreException(ErrorType.MEMBER_NOT_FOUND));
+			.orElseThrow(() -> new CoreException(ErrorType.UNAUTHORIZED_ACCESS));
 	}
 
 	/** 조회 없이 회원 참조(프록시)를 만든다. 존재 확인이 필요 없는 연관관계 저장용이다. */
@@ -63,7 +64,7 @@ public class MemberReader {
 	 */
 	public Member readActiveForUpdate(Long memberId) {
 		return memberRepository.findByIdAndStatusForUpdate(memberId, MemberStatus.ACTIVE)
-			.orElseThrow(() -> new CoreException(ErrorType.MEMBER_NOT_FOUND));
+			.orElseThrow(() -> new CoreException(ErrorType.UNAUTHORIZED_ACCESS));
 	}
 
 	/** 상태와 무관하게 회원 행을 잠근다(탈퇴 처리용). */
@@ -87,11 +88,14 @@ public class MemberReader {
 
 	public MemberProfile readActiveProfile(Long memberId) {
 		return memberRepository.findProfileByIdAndStatus(memberId, MemberStatus.ACTIVE)
-			.orElseThrow(() -> new CoreException(ErrorType.MEMBER_NOT_FOUND));
+			.orElseThrow(() -> new CoreException(ErrorType.UNAUTHORIZED_ACCESS));
 	}
 
-	/** 활성 상태의 ADMIN 회원인지. */
-	public boolean isActiveAdmin(Long memberId) {
-		return memberRepository.existsByIdAndStatusAndRole(memberId, MemberStatus.ACTIVE, MemberRole.ADMIN);
+	/**
+	 * 활성 회원의 역할
+	 * 회원이 없거나 활성이 아니면 빈 값
+	 */
+	public Optional<MemberRole> findActiveRole(Long memberId) {
+		return memberRepository.findRoleByIdAndStatus(memberId, MemberStatus.ACTIVE);
 	}
 }

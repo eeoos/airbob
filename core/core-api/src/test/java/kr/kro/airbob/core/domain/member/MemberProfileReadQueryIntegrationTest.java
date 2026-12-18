@@ -103,7 +103,7 @@ class MemberProfileReadQueryIntegrationTest {
 
 		assertThatThrownBy(() -> service.getMemberInfo(41L))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 		assertReadQuery(statistics);
 	}
 
@@ -111,7 +111,7 @@ class MemberProfileReadQueryIntegrationTest {
 	void rejectsUnknownMemberInsteadOfReturningAnotherActiveProfile() {
 		Statistics statistics = prepareMeasurement();
 		assertThatThrownBy(() -> service.getMemberInfo(999L)).isInstanceOfSatisfying(CoreException.class,
-			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.MEMBER_NOT_FOUND));
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 		assertReadQuery(statistics);
 	}
 

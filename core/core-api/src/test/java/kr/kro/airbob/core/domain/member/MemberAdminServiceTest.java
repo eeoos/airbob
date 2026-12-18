@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -131,6 +132,7 @@ class MemberAdminServiceTest {
 	}
 
 	@Test
+	@DisplayName("실행자가 없으면 세션이 끝난 것으로 보아 401(M004)로 거절한다")
 	void missingActorIsDenied() {
 		Member target = member(10L, MemberRole.MEMBER, MemberStatus.ACTIVE);
 		given(memberRepository.findAllByIdForUpdate(List.of(1L, 10L)))
@@ -139,10 +141,11 @@ class MemberAdminServiceTest {
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 10L, MemberRole.ADMIN, "운영 관리자 지정"))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 	}
 
 	@Test
+	@DisplayName("실행자가 활성이 아니면 관리자였어도 401(M004)로 거절한다")
 	void inactiveActorIsDenied() {
 		Member actor = member(1L, MemberRole.ADMIN, MemberStatus.DORMANT);
 		Member target = member(10L, MemberRole.MEMBER, MemberStatus.ACTIVE);
@@ -152,7 +155,7 @@ class MemberAdminServiceTest {
 		assertThatThrownBy(() -> service.changeRole(
 			1L, 10L, MemberRole.ADMIN, "운영 관리자 지정"))
 			.isInstanceOfSatisfying(CoreException.class,
-				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ADMIN_ACCESS_DENIED));
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.UNAUTHORIZED_ACCESS));
 	}
 
 	@Test
