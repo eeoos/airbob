@@ -144,14 +144,14 @@ class AccommodationControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("주(州)·구·호스트 프로필 값이 없으면 null로, 편의시설·이미지가 없으면 빈 배열로 응답한다")
+		@DisplayName("주(州)·구·호스트 프로필 이미지가 없으면 null로, 편의시설·이미지가 없으면 빈 배열로 응답한다")
 		void writesMissingValuesAsNullAndEmptyArrays() throws Exception {
 			given(accommodationQueryService.getAccommodation(101L, null))
 				.willReturn(new PublicAccommodationDetail(new AccommodationDetailSnapshot(101L, "서울 하우스", "숙소 설명",
 					"APARTMENT", 100000L, "KRW", LocalTime.of(15, 0), LocalTime.of(11, 0), "Asia/Seoul",
 					new AccommodationDetailSnapshot.AddressSummary("대한민국", null, "서울", null),
 					new AccommodationDetailSnapshot.Coordinate(37.5729, 126.9794),
-					new AccommodationDetailSnapshot.Host(7L, null, null),
+					new AccommodationDetailSnapshot.Host(7L, "호스트", null),
 					new AccommodationDetailSnapshot.Policy(4, 0, 0), List.of(), List.of(),
 					new AccommodationDetailSnapshot.ReviewSummary(0, BigDecimal.ZERO)), false));
 
@@ -159,7 +159,7 @@ class AccommodationControllerTest extends ControllerDocsTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.address_summary.state").value(nullValue()))
 				.andExpect(jsonPath("$.data.address_summary.district").value(nullValue()))
-				.andExpect(jsonPath("$.data.host.nickname").value(nullValue()))
+				.andExpect(jsonPath("$.data.host.nickname").value(is("호스트")))
 				.andExpect(jsonPath("$.data.host.thumbnail_image_url").value(nullValue()))
 				.andExpect(jsonPath("$.data.amenities").isArray())
 				.andExpect(jsonPath("$.data.amenities").isEmpty())
