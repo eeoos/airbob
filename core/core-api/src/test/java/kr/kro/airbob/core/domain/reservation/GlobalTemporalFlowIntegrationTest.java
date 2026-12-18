@@ -199,7 +199,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 		assertOwnedLocalNights(accommodation, persisted.getId(), expected, "HOLD");
 
 		// 전액 정액 쿠폰으로 0원 체크아웃, 외부 결제사 없이 실제 확정 경로를 거침
-		// 기본 가격은 1원 이상(chk_accommodation_base_price)이라 쿠폰으로 0원 구성
+		// 기본 가격은 1원 이상이라 쿠폰으로 0원 구성
 		Accommodation complimentary = fixture(expected, 120_000L);
 		long fullDiscountCouponId = issueFullDiscountCoupon(120_000L * expected.nights());
 		String freeQuote = quote(complimentary, expected, 120_000L, fullDiscountCouponId);
@@ -222,7 +222,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 	@Test
 	void gapAtEitherStayEndpointRejectsQuoteWithoutAnyReservationOrOwnedInventory() {
 		clock.set(Instant.parse("2026-03-01T12:00:00Z"));
-		// 체크아웃은 체크인보다 늦을 수 없어(chk_accommodation_stay_times) 공백이 아닌 다음 날 02:00
+		// 체크아웃은 체크인보다 늦을 수 없어 공백이 아닌 다음 날 02:00
 		Accommodation checkInGap = fixture("America/New_York", LocalTime.of(2, 30), LocalTime.of(2, 0), 120_000);
 		Accommodation checkOutGap = fixture("America/New_York", LocalTime.of(15, 0), LocalTime.of(2, 30), 120_000);
 
