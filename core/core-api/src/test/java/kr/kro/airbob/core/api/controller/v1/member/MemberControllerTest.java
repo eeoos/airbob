@@ -136,7 +136,7 @@ class MemberControllerTest extends ControllerDocsTest {
 					requestFields(
 						fieldWithPath("nickname").description("회원 표시 이름. 1~20자, 공백만은 불가. 앞뒤 공백도 받은 그대로 저장"),
 						fieldWithPath("email").description(
-							"가입할 이메일. 이메일 형식, 최대 255자, 앞뒤 공백(U+00A0 같은 유니코드 공백 포함) 불가. 기존 회원(탈퇴·휴면 포함)과 대소문자만 달라도 중복"),
+							"가입할 이메일. 이메일 형식, 최대 255자, 앞뒤 공백(U+00A0 같은 유니코드 공백 포함) 불가. 기존 회원(탈퇴·휴면 포함)과 대소문자나 전각·반각만 달라도 중복"),
 						fieldWithPath("password").description("비밀번호. 8~20자, 공백만은 불가. 앞뒤 공백도 비밀번호의 일부"),
 						fieldWithPath("thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description(
@@ -269,7 +269,7 @@ class MemberControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(MEMBERS).contentType(MediaType.APPLICATION_JSON)
 				.content(
 					"{\"nickname\":\"여행자\",\"email\":\"docs@example.invalid\",\"password\":\"example-password\"}")),
-				ErrorType.EMAIL_DUPLICATION, "탈퇴·휴면을 포함한 기존 회원의 이메일(대소문자만 다른 주소, 동시 가입 포함)");
+				ErrorType.EMAIL_DUPLICATION, "탈퇴·휴면을 포함한 기존 회원의 이메일(대소문자나 전각·반각만 다른 주소, 동시 가입 포함)");
 		}
 
 		private List<String> errorFields(ResultActions actions) throws Exception {

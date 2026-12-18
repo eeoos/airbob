@@ -77,7 +77,7 @@ JSON 본문은 아래 형식으로 보낸다. 서버는 받으면 값이 바뀌�
 {"nickname":"여행자","email":"docs@example.invalid","password":"example-password","thumbnail_image_url":null}
 ```
 
-가입 시 역할은 MEMBER, 상태는 ACTIVE로 정해진다. 성공 응답은 201과 `{"result":"SUCCESS","data":null,"error":null}`이며 회원 ID나 세션 쿠키를 반환하지 않는다. 로그인 후 `GET /api/v1/auth/me`에서 ID를 확인한다. 탈퇴·휴면 회원을 포함해 등록된 이메일은 재사용할 수 없다. 이메일은 대소문자만 다른 주소를 같은 주소로 보고(로그인도 같다), 악센트나 `ß`가 다른 주소는 다른 주소로 본다. 동일 이메일로 가입이 경합해도 한 요청만 생성에 성공하고 중복 요청은 409/M002를 받는다.
+가입 시 역할은 MEMBER, 상태는 ACTIVE로 정해진다. 성공 응답은 201과 `{"result":"SUCCESS","data":null,"error":null}`이며 회원 ID나 세션 쿠키를 반환하지 않는다. 로그인 후 `GET /api/v1/auth/me`에서 ID를 확인한다. 탈퇴·휴면 회원을 포함해 등록된 이메일은 재사용할 수 없다. 이메일은 대소문자나 전각·반각(`1`과 `１` 등)만 다른 주소를 같은 주소로 보고(로그인도 같다), 악센트나 `ß`가 다른 주소는 다른 주소로 본다. 동일 이메일로 가입이 경합해도 한 요청만 생성에 성공하고 중복 요청은 409/M002를 받는다.
 
 `PATCH /api/v1/admin/members/{memberId}/role`은 활성 ADMIN 회원만 호출할 수 있다. 경로의 `memberId`에는 변경 대상의 ID를 넣고, 요청자의 ID나 세션 ID는 직접 입력하지 않는다.
 

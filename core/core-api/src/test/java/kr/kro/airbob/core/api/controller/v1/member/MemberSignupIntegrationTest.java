@@ -148,16 +148,21 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("이메일은 대소문자만 무시해, 대소문자만 다른 주소는 가입이 409(M002)이고 같은 회원으로 로그인된다")
-	void emailIgnoresCaseOnly() throws Exception {
-		String registered = "Case-" + id + "@Example.Invalid";
+	@DisplayName("이메일은 대소문자와 전각·반각 차이를 무시해, 그것만 다른 주소는 가입이 409(M002)이고 같은 회원으로 로그인된다")
+	void ignoresEmailCaseAndWidth() throws Exception {
+		String registered = "Case1-" + id + "@Example.Invalid";
+		String fullWidth = "Case\uFF11-" + id + "@Example.Invalid";
 		insertMember(registered, PASSWORD, MemberStatus.ACTIVE);
 
 		MockHttpServletResponse duplicated = signup(signupRequest().put("email", registered.toLowerCase()), null);
+		MockHttpServletResponse widthDuplicated = signup(signupRequest().put("email", fullWidth), null);
 		MockHttpServletResponse loggedIn = login(registered.toUpperCase(), PASSWORD, null);
+		MockHttpServletResponse widthLoggedIn = login(fullWidth, PASSWORD, null);
 
 		assertThat(duplicated.getStatus()).isEqualTo(409);
+		assertThat(widthDuplicated.getStatus()).isEqualTo(409);
 		assertThat(loggedIn.getStatus()).isEqualTo(200);
+		assertThat(widthLoggedIn.getStatus()).isEqualTo(200);
 		assertThat(memberCount(registered)).isEqualTo(1);
 	}
 
