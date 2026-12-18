@@ -192,7 +192,11 @@ main/retry 시도가 소진되면 DLT handler가 한 트랜잭션에서 다음�
 2. DB 작업이 여전히 같은 generation의 `QUEUED`일 때만 generation을 정확히 한 번 올리고
    새 실행 이벤트를 outbox에 기록한다.
 3. 원본 topic/partition/offset을 키로 중복 제거되는 운영 alert를 outbox에 기록한다.
-4. 위 트랜잭션이 커밋된 뒤에만 DLT record를 ACK한다.
+   원본 좌표 헤더 셋 중 하나라도 없거나 원본 topic이 결제 작업 topic이 아니면 DLT record 자신의
+   좌표(`PAYMENT_OPERATION.events.DLT`)를 쓴다.
+4. 위 트랜잭션이 커밋된 뒤에만 DLT record를 ACK한다. 트랜잭션이 실패하면 ACK하지 않고
+   `MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초) 뒤 같은 record를 다시 처리하며, 그동안
+   결제 DLT의 뒤 record는 기다린다.
 
 stale generation, 이미 진행되거나 종료된 작업, reservation UID 불일치는 재발행하지 않는다.
 poison payload는 operation을 재발행하지 않고 좌표 기반 alert만 남긴다. 동일 DLT record를
