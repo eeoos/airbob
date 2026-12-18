@@ -148,7 +148,7 @@ class MemberSignupIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("이메일은 대소문자와 전각·반각 차이를 무시해, 그것만 다른 주소는 가입이 409(M002)이고 같은 회원으로 로그인된다")
+	@DisplayName("이메일은 대소문자와 전각·반각 같은 글자 모양 차이를 무시해, 그것만 다른 주소는 가입이 409(M002)이고 같은 회원으로 로그인된다")
 	void ignoresEmailCaseAndWidth() throws Exception {
 		String registered = "Case1-" + id + "@Example.Invalid";
 		String fullWidth = "Case\uFF11-" + id + "@Example.Invalid";

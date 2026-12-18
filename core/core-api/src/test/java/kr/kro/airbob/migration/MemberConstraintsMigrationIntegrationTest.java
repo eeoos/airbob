@@ -22,7 +22,7 @@ import kr.kro.airbob.testsupport.SharedContainers;
 
 /**
  * 회원 스키마 제약 마이그레이션(V44) 확인
- * 필수 칸 NOT NULL, 닉네임 20자, 이메일은 대소문자와 전각·반각 차이만 무시하는 정렬 규칙
+ * 필수 칸 NOT NULL, 닉네임 20자, 이메일은 글자 모양 차이(대소문자, 전각·반각, 원문자·위첨자)는 무시하고 악센트는 구분하는 정렬 규칙
  * 끝 버전을 V44로 고정해 뒤 마이그레이션이 회원 테이블을 바꿔도 이 확인은 유지
  */
 @Tag("context")
@@ -69,7 +69,7 @@ class MemberConstraintsMigrationIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("V44 뒤에는 필수 값이 없는 회원·이력, 20자를 넘는 닉네임, 대소문자나 전각·반각만 다른 이메일을 DB가 거절하고 악센트·ß만 다른 이메일은 받는다")
+	@DisplayName("V44 뒤에는 필수 값이 없는 회원·이력, 20자를 넘는 닉네임, 대소문자·전각처럼 글자 모양만 다른 이메일을 DB가 거절하고 악센트·ß만 다른 이메일은 받는다")
 	void rejectsRowsBreakingTheRulesAfterMigration() throws SQLException {
 		flyway(CONSTRAINT_DATABASE, "44").migrate();
 

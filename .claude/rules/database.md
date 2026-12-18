@@ -105,11 +105,12 @@ paths:
 - V44: makes `member.email`/`password`/`nickname`/`role`/`created_at` and `member_history.role` NOT NULL (both
   `status` columns already were), limits `member.nickname` to `varchar(20)` like sign-up validation (MySQL counts code
   points and Java counts UTF-16 units, so every nickname the API accepts fits), and gives `member.email` the collation
-  `utf8mb4_0900_as_ci`, which ignores case and character width (`user1` and full-width `user１` are the same member)
-  but not accents: addresses that differ by an accent or `ß` are different members for sign-up and login. It treats
-  fewer strings as equal than the old `utf8mb4_0900_ai_ci`, so existing emails cannot newly collide on
-  `uk_member_email`. It deletes and fills nothing, so a legacy row that breaks these rules fails the ALTER (legacy
-  data is deleted before the reload, not repaired). Both ALTERs copy their tables and can run twice. Measured on
-  2026-12-18 in a separate local `mysql:8.4.11` container with the production compose options and 3 million members
-  and history rows each: 15 s for `member` and 6 s for `member_history`. Older binaries already obey the rules; after
-  V44 their login lookup also tells accented addresses apart.
+  `utf8mb4_0900_as_ci`, which ignores differences in letter form such as case, character width, and circled or
+  superscript forms (`user1`, full-width `user１`, and `user①` are the same member) but not accents: addresses that
+  differ by an accent or `ß` are different members for sign-up and login. It treats fewer strings as equal than the
+  old `utf8mb4_0900_ai_ci`, so existing emails cannot newly collide on `uk_member_email`. It deletes and fills
+  nothing, so a legacy row that breaks these rules fails the ALTER (legacy data is deleted before the reload, not
+  repaired). Both ALTERs copy their tables and can run twice. Measured on 2026-12-18 in a separate local
+  `mysql:8.4.11` container with the production compose options and 3 million members and history rows each: 15 s for
+  `member` and 6 s for `member_history`. Older binaries already obey the rules; after V44 their login lookup also
+  tells accented addresses apart.
