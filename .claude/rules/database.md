@@ -11,6 +11,9 @@ paths:
 - Roll forward only. Do not rewrite applied migrations, and do not automatically roll a V25+
   database back to a pre-inventory binary. CI (`scripts/ci/contracts.py`) rejects an edit, deletion,
   or rename of a migration that exists on the base side.
+- Schema constraints are NOT NULL, unique keys, and foreign keys. Value rules (allowed values, ranges, and conditions
+  across columns) stay in the code; do not add CHECK constraints. V45–V50 dropped the ones V35 and V39–V43 had added;
+  the earlier ones (V17, V19, V20, V23–V26) are reviewed with the reservation and payment code.
 - Earlier cutovers required stopping older readers/writers and passing guards before specific
   versions (V25, V28, V29, V30, V31, V32). Their procedures live in
   `docs/operations/reservation-inventory-cutover.md`, `docs/operations/coupon-issuance-operations.md`,
@@ -30,11 +33,11 @@ paths:
   `daily_revenue_stats`) with the features; their data was not backed up and will be reloaded when the
   features are rebuilt. A binary that still has those entities fails `ddl-auto: validate`, so roll forward.
 - V35: makes `wishlist.member_id`/`created_at` and `wishlist_accommodation.wishlist_id`/`accommodation_id`/
-  `created_at` NOT NULL and limits `wishlist.status` to `ACTIVE`/`DELETED` (`chk_wishlist_status`). It first
-  deletes, without backup, the rows that break these rules and the links of such wishlists (legacy data is
-  reloaded after the refactoring), and drops and re-adds the three foreign keys under the same names because
-  MySQL cannot change a column in a foreign key from NULL to NOT NULL in an ALTER that copies the table, such as one
-  that adds a CHECK (V39 avoids this with separate ALTERs). Older binaries already obey the rules.
+  `created_at` NOT NULL and limits `wishlist.status` to `ACTIVE`/`DELETED` (`chk_wishlist_status`, dropped in V45). It
+  first deletes, without backup, the rows that break these rules and the links of such wishlists (legacy data is
+  reloaded after the refactoring), and drops and re-adds the three foreign keys under the same names because MySQL
+  cannot change a column in a foreign key from NULL to NOT NULL in an ALTER that copies the table, such as one that
+  adds a CHECK (V39 avoids this with separate ALTERs). Older binaries already obey the rules.
 - V36: drops the unused denormalized `wishlist.accommodation_count` and `representative_accommodation_id` (from V3)
   with an explicit `ALGORITHM=INSTANT`, so the migration fails instead of rebuilding the table if MySQL cannot drop
   them instantly. Entities stopped mapping them in #300, so a binary from #300 on still passes `ddl-auto: validate`
@@ -57,20 +60,20 @@ paths:
 - V38: drops V36.1's `idx_payment_order_id`; `uk_payment_order_id` covers the same column.
 - V39: moves the review rules that the code already keeps into the schema. `review.rating`/`content`/`member_id`/
   `accommodation_id`/`created_at` and `review_image.review_id`/`image_url`/`created_at` become NOT NULL, the rating is
-  1–5 (`chk_review_rating`), the status is `PUBLISHED`/`DELETE` (`chk_review_status`; `HIDDEN` is gone from the code
-  too), and a member has at most one published review per accommodation (`uk_review_member_accommodation_published`,
-  whose last part is an expression that is NULL for deleted reviews, so those may repeat). That key starts with
-  `member_id` and replaces the index `FK_review_member_id`; the foreign key keeps its name. It first deletes, without
-  backup, the rows that break these rules (keeping the smallest ID of duplicated published reviews) and their image
-  links, then rebuilds `accommodation_review_summary` from the remaining published reviews. The foreign keys are never
-  dropped and everything that cannot run twice is in the last ALTER, so after a failure before that ALTER commits,
-  `flyway repair` and another run are enough; if only the Flyway history write failed after it, compare the
-  constraints with the history first. The unique key also serves the member foreign key, so deleting a review
-  (`PUBLISHED` → `DELETE` changes the key) now takes a shared lock on the author's `member` row, after the write lock
-  on the review; a key starting with `accommodation_id` would lock the accommodation row instead. V39 publishes no
-  search refresh event: after it, run a full reindex (`docs/operations/logstash-reindex.md`), or search keeps the old
-  review counts and averages. The detail cache expires by itself within 12 minutes. Older binaries already obey the
-  rules.
+  1–5 (`chk_review_rating`, dropped in V46), the status is `PUBLISHED`/`DELETE` (`chk_review_status`, dropped in V46;
+  `HIDDEN` is gone from the code too), and a member has at most one published review per accommodation
+  (`uk_review_member_accommodation_published`, whose last part is an expression that is NULL for deleted reviews, so
+  those may repeat). That key starts with `member_id` and replaces the index `FK_review_member_id`; the foreign key
+  keeps its name. It first deletes, without backup, the rows that break these rules (keeping the smallest ID of
+  duplicated published reviews) and their image links, then rebuilds `accommodation_review_summary` from the remaining
+  published reviews. The foreign keys are never dropped and everything that cannot run twice is in the last ALTER, so
+  after a failure before that ALTER commits, `flyway repair` and another run are enough; if only the Flyway history
+  write failed after it, compare the constraints with the history first. The unique key also serves the member foreign
+  key, so deleting a review (`PUBLISHED` → `DELETE` changes the key) now takes a shared lock on the author's `member`
+  row, after the write lock on the review; a key starting with `accommodation_id` would lock the accommodation row
+  instead. V39 publishes no search refresh event: after it, run a full reindex
+  (`docs/operations/logstash-reindex.md`), or search keeps the old review counts and averages. The detail cache
+  expires by itself within 12 minutes. Older binaries already obey the rules.
 - V40–V42: move the accommodation rules that the code already keeps into the schema, one table group per version so
   that each file has a single statement that cannot run twice, as its last. V40 (`accommodation`): `currency` and
   `created_at` become NOT NULL, the status is one of the four values compared in binary collation
@@ -91,7 +94,7 @@ paths:
   a separate local `mysql:8.4.11` container with the production compose options and production row counts (730,530
   accommodations, 4.5 million images, 11.1 million amenities): V40 took 25 s, V41 46 s, V42 13 s, and V43 0.1 s, about
   85 s in total. The last ALTER of each file copies its table (CHECK constraints need the COPY algorithm), and the
-  deploy keeps public admission closed while it runs.
+  deploy keeps public admission closed while it runs. V47–V49 dropped their CHECK constraints again.
 - V43: adds `accommodation_search_version` (accommodation UID → search version, no foreign key, so that the
   increment never takes a shared lock on the accommodation row). Every transaction that requests a search refresh
   increments its accommodations' versions just before commit, once per accommodation and in UID order, after
@@ -116,3 +119,11 @@ paths:
   twice. Measured on 2026-12-18 in a separate local `mysql:8.4.11` container with the production compose options and 3
   million members and history rows each: 15 s for `member` and 6 s for `member_history`. Older binaries already obey
   the rules; after V44 their login lookup also tells accented addresses apart.
+- V45–V50: drop the ten CHECK constraints that V35 and V39–V43 added, one table per version: `wishlist` (V45),
+  `review` (V46), `accommodation` (V47), `accommodation_amenity` (V48), `occupancy_policy` (V49), and
+  `accommodation_search_version` (V50). Each file is a single `ALTER TABLE ... ALGORITHM=INSTANT`, a metadata change
+  whose time does not depend on row counts; if MySQL cannot drop a constraint instantly the migration fails instead of
+  copying the table, and after a failure `flyway repair` and another run are enough. The code keeps every rule they
+  enforced (request validation, the status enums, and the search version write, which starts at 1 and adds 1), and no
+  code reacts to a CHECK violation, so older binaries keep running after them. NOT NULL columns, unique keys, and
+  foreign keys stay.
