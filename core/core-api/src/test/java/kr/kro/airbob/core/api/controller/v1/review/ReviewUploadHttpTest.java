@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,8 +39,6 @@ import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -77,14 +76,11 @@ class ReviewUploadHttpTest extends ContextTest {
 	@MockitoBean
 	ReviewImageService reviewImageService;
 	@MockitoBean
-	RedisTemplate<String, Object> redis;
+	SessionRedisRepository sessions;
 
 	@BeforeEach
 	void session() {
-		ValueOperations<String, Object> values = mock(ValueOperations.class);
-		given(redis.opsForValue()).willReturn(values);
-		given(values.get("SESSION:upload-contract-session")).willReturn(10L);
-		given(redis.hasKey("MEMBER_SESSION_ACTIVE:10")).willReturn(true);
+		given(sessions.touch("upload-contract-session")).willReturn(Optional.of(10L));
 	}
 
 	@Test

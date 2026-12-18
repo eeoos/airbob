@@ -2,7 +2,6 @@ package kr.kro.airbob.core.api.controller;
 
 import static org.hamcrest.Matchers.is;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.springframework.restdocs.cookies.CookieDocumentation.cookieWithName;
 import static org.springframework.restdocs.cookies.CookieDocumentation.requestCookies;
 import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
@@ -11,13 +10,13 @@ import static org.springframework.restdocs.request.RequestDocumentation.paramete
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.restdocs.test.autoconfigure.AutoConfigureRestDocs;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.restdocs.cookies.RequestCookiesSnippet;
 import org.springframework.restdocs.payload.FieldDescriptor;
 import org.springframework.restdocs.payload.JsonFieldType;
@@ -30,6 +29,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import jakarta.servlet.http.Cookie;
+import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.test.api.DocumentedErrors;
@@ -70,17 +70,14 @@ public abstract class ControllerDocsTest extends RestDocsTest {
 	protected MockMvc mockMvc;
 
 	@MockitoBean
-	private RedisTemplate<String, Object> redis;
+	private SessionRedisRepository sessions;
 
 	@Autowired
 	private MemberService memberService;
 
 	@BeforeEach
 	void signIn() {
-		ValueOperations<String, Object> values = mock(ValueOperations.class);
-		given(redis.opsForValue()).willReturn(values);
-		given(values.get("SESSION:documentation-session")).willReturn(MEMBER_ID);
-		given(redis.hasKey("MEMBER_SESSION_ACTIVE:" + MEMBER_ID)).willReturn(true);
+		given(sessions.touch("documentation-session")).willReturn(Optional.of(MEMBER_ID));
 	}
 
 	/**

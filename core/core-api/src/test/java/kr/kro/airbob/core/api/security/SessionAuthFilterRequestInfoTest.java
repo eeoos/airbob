@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
-import java.time.Clock;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -12,8 +12,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -36,16 +34,10 @@ class SessionAuthFilterRequestInfoTest {
 	private SessionAuthFilter filter;
 
 	@BeforeEach
-	@SuppressWarnings("unchecked")
 	void setUp() {
-		RedisTemplate<String, Object> redisTemplate = mock(RedisTemplate.class);
-		ValueOperations<String, Object> values = mock(ValueOperations.class);
-		given(redisTemplate.opsForValue()).willReturn(values);
-		given(values.get("SESSION:valid-session")).willReturn(10L);
-		given(redisTemplate.hasKey("MEMBER_SESSION_ACTIVE:10")).willReturn(true);
-		filter = new SessionAuthFilter(
-			new SessionAuthenticationService(
-				new SessionReader(new SessionRedisRepository(redisTemplate, Clock.systemUTC()))),
+		SessionRedisRepository sessions = mock(SessionRedisRepository.class);
+		given(sessions.touch("valid-session")).willReturn(Optional.of(10L));
+		filter = new SessionAuthFilter(new SessionAuthenticationService(new SessionReader(sessions)),
 			JsonMapper.builderWithJackson2Defaults().build());
 	}
 

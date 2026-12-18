@@ -1,7 +1,5 @@
 package kr.kro.airbob.core.domain.member;
 
-import java.util.Objects;
-
 import org.mindrot.jbcrypt.BCrypt;
 
 import jakarta.persistence.Column;
@@ -76,14 +74,6 @@ public class Member extends BaseEntity {
 		} catch (IllegalArgumentException exception) {
 			return false;
 		}
-	}
-
-	/**
-	 * 비밀번호 해시가 그대로인지. 비밀번호 확인과 세션 발급 사이에 비밀번호가 바뀌었는지 확인하는 데 쓴다.
-	 * 해시는 비교만 하며 다시 검증하지 않는다.
-	 */
-	public boolean hasPasswordHash(String passwordHash) {
-		return Objects.equals(password, passwordHash);
 	}
 
 	public void delete() {

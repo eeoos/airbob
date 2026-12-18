@@ -128,7 +128,7 @@ class ApplicationServerStartupTest extends ContextTest {
 			VALUES (10, '일반 회원', 'ACTIVE', 'MEMBER', NOW(6))
 			""");
 		String sessionId = UUID.randomUUID().toString();
-		sessions.saveSession(sessionId, 10L);
+		sessions.save(sessionId, 10L);
 		try {
 			// 관리자 쿠폰 경로는 POST만 있어 GET은 MVC에서라면 405
 			HttpResponse<String> response = HttpClient.newHttpClient().send(
@@ -142,7 +142,7 @@ class ApplicationServerStartupTest extends ContextTest {
 			assertThat(response.body()).contains("\"code\":\"M006\"");
 			assertThat(response.headers().firstValue("Allow")).isEmpty();
 		} finally {
-			sessions.deleteSession(sessionId);
+			sessions.delete(sessionId);
 		}
 	}
 
@@ -155,14 +155,14 @@ class ApplicationServerStartupTest extends ContextTest {
 			""");
 		String memberSession = UUID.randomUUID().toString();
 		String adminSession = UUID.randomUUID().toString();
-		sessions.saveSession(memberSession, 20L);
-		sessions.saveSession(adminSession, 21L);
+		sessions.save(memberSession, 20L);
+		sessions.save(adminSession, 21L);
 		try {
 			assertThat(oversizedMultipartStatusLine(memberSession)).startsWith("HTTP/1.1 403");
 			assertThat(oversizedMultipartStatusLine(adminSession)).startsWith("HTTP/1.1 413");
 		} finally {
-			sessions.deleteSession(memberSession);
-			sessions.deleteSession(adminSession);
+			sessions.delete(memberSession);
+			sessions.delete(adminSession);
 		}
 	}
 
