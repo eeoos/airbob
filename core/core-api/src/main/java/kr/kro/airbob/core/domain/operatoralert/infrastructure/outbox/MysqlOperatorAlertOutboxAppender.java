@@ -27,9 +27,9 @@ public class MysqlOperatorAlertOutboxAppender implements OperatorAlertOutboxAppe
 		  event_id, destination, partition_key, aggregate_type, aggregate_id,
 		  event_type, event_version, payload, occurred_at, deduplication_key,
 		  created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS incoming
 		ON DUPLICATE KEY UPDATE destination = CASE
-		  WHEN deduplication_key = VALUES(deduplication_key) THEN destination
+		  WHEN outbox.deduplication_key = incoming.deduplication_key THEN outbox.destination
 		  ELSE NULL
 		END
 		""";
@@ -84,9 +84,8 @@ public class MysqlOperatorAlertOutboxAppender implements OperatorAlertOutboxAppe
 			return false;
 		}
 		if (affected == 1) {
-			// Connector/J may report a no-op duplicate as one matched row unless
-			// useAffectedRows is enabled. The mutation is still the single atomic INSERT;
-			// this identifier-only read makes the result portable across both modes.
+			// useAffectedRows가 꺼진 연결에서는 바뀐 칸 없는 중복도 Connector/J가 1행(일치한 행 수)으로 돌려줄 수 있음
+			// 변경은 원자적인 INSERT 한 번뿐이고, 식별자만 읽는 이 조회로 두 설정의 결과를 같게 맞춤
 			Boolean inserted = jdbcTemplate.queryForObject(
 				EVENT_ID_EXISTS, Boolean.class, eventId.toString());
 			return Boolean.TRUE.equals(inserted);
