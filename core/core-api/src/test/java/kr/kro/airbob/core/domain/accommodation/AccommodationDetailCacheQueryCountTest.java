@@ -109,7 +109,7 @@ class AccommodationDetailCacheQueryCountTest {
 		host = memberRepository.save(Member.builder()
 			.email("cache-query@test.com")
 			.nickname("cache-query-host")
-			.build());
+			.password("synthetic-password-hash").build());
 		accommodation = accommodationRepository.save(Accommodation.builder().currency("KRW")
 			.member(host)
 			.name("cache-query-accommodation")
@@ -178,7 +178,8 @@ class AccommodationDetailCacheQueryCountTest {
 	@Test
 	void cachedSnapshotDoesNotShareWishlistStateAcrossViewers() {
 		Member other = memberRepository
-			.save(Member.builder().email("other-cache@test.invalid").nickname("other").build());
+			.save(Member.builder().email("other-cache@test.invalid").nickname("other")
+				.password("synthetic-password-hash").build());
 		Wishlist wishlist = Wishlist.builder().member(host).name("개인 저장 목록").build();
 		entityManager.persist(wishlist);
 		entityManager.persist(WishlistAccommodation.builder().wishlist(wishlist).accommodation(accommodation).build());

@@ -1083,20 +1083,23 @@ class PaymentOperationFlowIntegrationTest {
 	}
 
 	private void insertPendingReservationFixture() {
-		jdbc.update("""
-			INSERT INTO member (email, nickname, role, status, updated_at)
-			VALUES ('task10-owner@test.com', 'task10-owner', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+				VALUES ('task10-owner@test.com', 'task10-owner', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		ownerId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-		jdbc.update("""
-			INSERT INTO member (email, nickname, role, status, updated_at)
-			VALUES ('task10-non-owner@test.com', 'task10-non-owner', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+				VALUES ('task10-non-owner@test.com', 'task10-non-owner', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		nonOwnerId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-		jdbc.update("""
-			INSERT INTO member (email, nickname, role, status, updated_at)
-			VALUES ('task10-host@test.com', 'task10-host', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+				VALUES ('task10-host@test.com', 'task10-host', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		hostId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 
 		jdbc.update(

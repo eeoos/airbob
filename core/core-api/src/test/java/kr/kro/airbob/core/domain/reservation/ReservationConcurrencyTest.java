@@ -153,7 +153,8 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 		memberRepository.deleteAllInBatch();
 		addressRepository.deleteAllInBatch();
 
-		Member host = memberRepository.save(Member.builder().email("host@test.com").nickname("Host").build());
+		Member host = memberRepository
+			.save(Member.builder().email("host@test.com").nickname("Host").password("synthetic-password-hash").build());
 
 		accommodation = accommodationRepository.save(Accommodation.builder().currency("KRW")
 			.name("Test Accommodation")
@@ -174,7 +175,8 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 		guests = new ArrayList<>();
 		for (int i = 1; i <= THREAD_COUNT; i++) {
 			guests.add(memberRepository.save(
-				Member.builder().email("guest" + i + "@test.com").nickname("guest" + i).build()));
+				Member.builder().email("guest" + i + "@test.com").nickname("guest" + i)
+					.password("synthetic-password-hash").build()));
 		}
 	}
 
@@ -673,7 +675,8 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 	@DisplayName("서로 다른 숙소는 같은 날짜여도 동시 예약이 모두 성공해야 한다")
 	void differentAccommodations_bothSucceed() throws InterruptedException {
 		// given
-		Member host2 = memberRepository.save(Member.builder().email("host2@test.com").nickname("Host2").build());
+		Member host2 = memberRepository.save(
+			Member.builder().email("host2@test.com").nickname("Host2").password("synthetic-password-hash").build());
 		Accommodation accommodation2 = accommodationRepository.save(Accommodation.builder().currency("KRW")
 			.name("Test Accommodation 2")
 			.basePrice(200000L)

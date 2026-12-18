@@ -90,7 +90,8 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 	void setUp() {
 		new ElasticsearchAccommodationIndexAliasBootstrap(esClient).ensureReady();
 		host = new TransactionTemplate(transactionManager).execute(status -> memberRepository.save(Member.builder()
-			.email(UUID.randomUUID() + "@example.test").nickname("호스트").build()).getId());
+			.email(UUID.randomUUID() + "@example.test").nickname("호스트").password("synthetic-password-hash").build())
+			.getId());
 		willAnswer(invocation -> {
 			Object document = invocation.callRealMethod();
 			Pause current = pause.get();

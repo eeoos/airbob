@@ -85,10 +85,11 @@ class QueryCountMvcJpaPrometheusIntegrationTest extends ContainerContextTest {
 	void setUp() {
 		prometheusMeterRegistry.clear();
 		jdbcTemplate.update("DELETE FROM member");
-		jdbcTemplate.update("""
-			INSERT INTO member (email, nickname, role, status, updated_at)
-			VALUES ('monitoring@airbob.test', 'monitoring-member', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbcTemplate.update(
+			"""
+				INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+				VALUES ('monitoring@airbob.test', 'monitoring-member', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		memberId = jdbcTemplate.queryForObject("SELECT id FROM member", Long.class);
 	}
 

@@ -117,10 +117,12 @@ class AccommodationInventorySeedRepositoryIntegrationTest {
 	}
 
 	private static void insertOwnerFixture() {
-		jdbc.update("""
-			INSERT INTO member (id, email, nickname, role, status, updated_at)
-			VALUES (?, 'inventory-seed@test.com', 'inventory-seed', 'MEMBER', 'ACTIVE', NOW(6))
-			""", MEMBER_ID);
+		jdbc.update(
+			"""
+				INSERT INTO member (id, email, nickname, role, status, updated_at, password, created_at)
+				VALUES (?, 'inventory-seed@test.com', 'inventory-seed', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""",
+			MEMBER_ID);
 		jdbc.update("""
 			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
 			VALUES (?, '대한민국', '서울', '양화로', '04000', 37.5, 127.0, NOW(6))

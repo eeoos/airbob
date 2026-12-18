@@ -337,7 +337,7 @@ class CouponCampaignReadIntegrationTest {
 			jdbc.update("DELETE FROM coupon_issue_unit WHERE coupon_id = ? AND unit_no = ?", couponId, i + 1);
 			long memberId = couponId * 1000 + i + 1;
 			jdbc.update(
-				"INSERT INTO member (id,email,nickname,role,status,created_at,updated_at) VALUES (?,?,'member','MEMBER','ACTIVE',?,?)",
+				"INSERT INTO member (id,email,nickname,role,status,created_at,updated_at, password) VALUES (?,?,'member','MEMBER','ACTIVE',?,?, 'synthetic-password-hash')",
 				memberId, "issued-" + memberId + "@test.com", NOW, NOW);
 			jdbc.update(
 				"INSERT INTO member_coupon (coupon_id,member_id,used,created_at,updated_at) VALUES (?,?,false,?,?)",

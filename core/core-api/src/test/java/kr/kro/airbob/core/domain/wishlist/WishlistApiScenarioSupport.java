@@ -56,11 +56,13 @@ abstract class WishlistApiScenarioSupport extends ContainerContextTest {
 			"accommodation", "address", "occupancy_policy", "member")) {
 			jdbc.update("DELETE FROM " + table);
 		}
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, role, updated_at)
-			VALUES (?, '본인', 'ACTIVE', 'MEMBER', NOW(6)), (?, '다른 회원', 'ACTIVE', 'MEMBER', NOW(6)),
-				(?, '호스트', 'ACTIVE', 'MEMBER', NOW(6)), (?, '관리자', 'ACTIVE', 'ADMIN', NOW(6))
-			""", OWNER, OTHER, HOST, ADMIN);
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, role, updated_at, email, password, created_at)
+				VALUES (?, '본인', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)), (?, '다른 회원', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)),
+					(?, '호스트', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)), (?, '관리자', 'ACTIVE', 'ADMIN', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6))
+				""",
+			OWNER, OTHER, HOST, ADMIN);
 	}
 
 	@AfterEach

@@ -77,10 +77,11 @@ class RecentlyViewedQueryIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		redis.delete(List.of(KEY, OTHER_KEY));
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, updated_at)
-			VALUES (7, 'owner', 'ACTIVE', NOW(6)), (8, 'other', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, updated_at, email, password, role, created_at)
+				VALUES (7, 'owner', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6)), (8, 'other', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6))
+				""");
 		jdbc.update("""
 			INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
 			VALUES (21, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)

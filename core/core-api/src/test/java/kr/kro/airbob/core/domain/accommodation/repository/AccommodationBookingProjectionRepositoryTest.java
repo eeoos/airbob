@@ -40,7 +40,7 @@ class AccommodationBookingProjectionRepositoryTest {
 		Member host = memberRepository.save(Member.builder()
 			.email("booking-projection@test.com")
 			.nickname("booking-projection")
-			.build());
+			.password("synthetic-password-hash").build());
 		Accommodation published = saveAccommodation(host, AccommodationStatus.PUBLISHED, "America/New_York");
 		Accommodation draft = saveAccommodation(host, AccommodationStatus.DRAFT, "Asia/Seoul");
 

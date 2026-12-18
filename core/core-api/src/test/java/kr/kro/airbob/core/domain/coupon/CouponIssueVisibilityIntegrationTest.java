@@ -71,10 +71,12 @@ class CouponIssueVisibilityIntegrationTest extends ContainerContextTest {
 		jdbc.update("DELETE FROM member_coupon");
 		jdbc.update("DELETE FROM coupon");
 		jdbc.update("DELETE FROM member");
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, role, updated_at)
-			VALUES (?, '회원', 'ACTIVE', 'MEMBER', NOW(6)), (?, '관리자', 'ACTIVE', 'ADMIN', NOW(6))
-			""", MEMBER, ADMIN);
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, role, updated_at, email, password, created_at)
+				VALUES (?, '회원', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)), (?, '관리자', 'ACTIVE', 'ADMIN', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6))
+				""",
+			MEMBER, ADMIN);
 	}
 
 	@AfterEach

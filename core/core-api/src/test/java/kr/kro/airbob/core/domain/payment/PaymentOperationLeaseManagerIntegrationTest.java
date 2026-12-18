@@ -94,7 +94,7 @@ class PaymentOperationLeaseManagerIntegrationTest {
 		jdbc.update("DELETE FROM accommodation");
 		jdbc.update("DELETE FROM member");
 		jdbc.update(
-			"INSERT INTO member (email, nickname, role, status, updated_at) VALUES (?, ?, 'MEMBER', 'ACTIVE', NOW(6))",
+			"INSERT INTO member (email, nickname, role, status, updated_at, password, created_at) VALUES (?, ?, 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))",
 			"payment-lease@test.com", "payment-lease-member");
 		long memberId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 

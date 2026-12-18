@@ -58,8 +58,8 @@ class AccommodationImageRepositoryQueryTest {
 	void findsImagesByAccommodationIdWithoutAccommodationJoin() {
 		Member member = memberRepository.save(Member.builder()
 			.email("accommodation-image-query@test.com")
-			.nickname("accommodation-image-query")
-			.build());
+			.nickname("image-query")
+			.password("synthetic-password-hash").build());
 		Accommodation target = saveAccommodation(member, "target");
 		Accommodation withoutImages = saveAccommodation(member, "without-images");
 		AccommodationImage first = accommodationImageRepository.save(AccommodationImage.builder()

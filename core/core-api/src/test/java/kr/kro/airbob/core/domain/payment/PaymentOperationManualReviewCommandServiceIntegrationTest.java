@@ -395,10 +395,11 @@ class PaymentOperationManualReviewCommandServiceIntegrationTest {
 	}
 
 	private void insertManualReviewFixture(boolean notPaidEligible) {
-		jdbc.update("""
-			INSERT INTO member (email, nickname, role, status, updated_at)
-			VALUES ('manual-command@test.com', 'manual-command-admin', 'ADMIN', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+				VALUES ('manual-command@test.com', 'manual-command-admin', 'ADMIN', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		adminMemberId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 		jdbc.update(
 			"""

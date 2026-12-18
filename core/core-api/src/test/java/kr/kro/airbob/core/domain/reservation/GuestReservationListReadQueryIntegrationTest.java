@@ -82,13 +82,14 @@ class GuestReservationListReadQueryIntegrationTest {
 
 	@BeforeEach
 	void fixture() {
-		jdbc.update("""
-			INSERT INTO member (id, nickname, role, status, thumbnail_image_url, updated_at)
-			VALUES (10, 'host', 'MEMBER', 'ACTIVE', null, NOW(6)),
-			       (11, 'other host', 'MEMBER', 'ACTIVE', null, NOW(6)),
-			       (20, '예약 게스트', 'MEMBER', 'ACTIVE', '/guest.jpg', NOW(6)),
-			       (21, '다른 게스트', 'MEMBER', 'ACTIVE', null, NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, role, status, thumbnail_image_url, updated_at, email, password, created_at)
+				VALUES (10, 'host', 'MEMBER', 'ACTIVE', null, NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)),
+				       (11, 'other host', 'MEMBER', 'ACTIVE', null, NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)),
+				       (20, '예약 게스트', 'MEMBER', 'ACTIVE', '/guest.jpg', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)),
+				       (21, '다른 게스트', 'MEMBER', 'ACTIVE', null, NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6))
+				""");
 		jdbc.update("""
 			INSERT INTO address (id, country, city, street, updated_at, postal_code, latitude, longitude)
 			VALUES (35, '대한민국', '서울', 'Test Street', NOW(6), '04000', 37.5665, 126.978)

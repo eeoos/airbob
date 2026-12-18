@@ -777,10 +777,11 @@ class PaymentOperationFinalizerIntegrationTest {
 	}
 
 	private void insertExecutingOperationFixture() {
-		jdbc.update("""
-			INSERT INTO member (email, nickname, role, status, updated_at)
-			VALUES ('payment-finalizer@test.com', 'payment-finalizer-member', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+				VALUES ('payment-finalizer@test.com', 'finalizer-member', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		long memberId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 
 		jdbc.update(

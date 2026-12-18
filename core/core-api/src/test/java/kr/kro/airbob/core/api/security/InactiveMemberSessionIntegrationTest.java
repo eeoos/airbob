@@ -69,10 +69,12 @@ class InactiveMemberSessionIntegrationTest extends ContainerContextTest {
 			jdbc.update("DELETE FROM " + table);
 		}
 		jdbc.update("DELETE FROM member");
-		jdbc.update("""
-			INSERT INTO member (id, email, nickname, status, role, created_at, updated_at)
-			VALUES (?, 'inactive-session@example.invalid', '남은 세션 회원', 'ACTIVE', 'ADMIN', NOW(6), NOW(6))
-			""", MEMBER);
+		jdbc.update(
+			"""
+				INSERT INTO member (id, email, nickname, status, role, created_at, updated_at, password)
+				VALUES (?, 'inactive-session@example.invalid', '남은 세션 회원', 'ACTIVE', 'ADMIN', NOW(6), NOW(6), 'synthetic-password-hash')
+				""",
+			MEMBER);
 		sessions.save(SESSION.getValue(), MEMBER);
 	}
 

@@ -85,9 +85,10 @@ class ReservationRepositoryQueryTest {
 	@DisplayName("게스트 목록은 주소 없이 DTO를 조립하고 동률 커서·소유권·마지막 페이지를 보존한다")
 	void guestListSkipsAddressAndPreservesCursorPages(ReservationFilterType filter) {
 		Member guest = memberRepository.save(Member.builder()
-			.email("guest-list@test.com").nickname("guest-list").build());
+			.email("guest-list@test.com").nickname("guest-list").password("synthetic-password-hash").build());
 		Member other = memberRepository.save(Member.builder()
-			.email("other-guest-list@test.com").nickname("other-guest-list").build());
+			.email("other-guest-list@test.com").nickname("other-guest-list").password("synthetic-password-hash")
+			.build());
 		Accommodation accommodation = saveAccommodation(other, "guest-list-stay");
 		Address address = Address.builder().postalCode("04000").latitude(37.5665).longitude(126.978).country("KR")
 			.city("Seoul").street("Test street").build();
@@ -159,12 +160,12 @@ class ReservationRepositoryQueryTest {
 	void exactCheckoutIsPastAndNotUpcoming() {
 		Member host = memberRepository.save(Member.builder()
 			.email("reservation-boundary-host@test.com")
-			.nickname("reservation-boundary-host")
-			.build());
+			.nickname("boundary-host")
+			.password("synthetic-password-hash").build());
 		Member guest = memberRepository.save(Member.builder()
 			.email("reservation-boundary-guest@test.com")
-			.nickname("reservation-boundary-guest")
-			.build());
+			.nickname("boundary-guest")
+			.password("synthetic-password-hash").build());
 		Accommodation accommodation = saveAccommodation(host, "boundary-target");
 		Instant now = Instant.parse("2030-02-03T02:00:00Z");
 		Reservation reservation = saveReservation(
@@ -195,11 +196,11 @@ class ReservationRepositoryQueryTest {
 		Member host = memberRepository.save(Member.builder()
 			.email("review-status-host@test.com")
 			.nickname("review-status-host")
-			.build());
+			.password("synthetic-password-hash").build());
 		Member guest = memberRepository.save(Member.builder()
 			.email("review-status-guest@test.com")
 			.nickname("review-status-guest")
-			.build());
+			.password("synthetic-password-hash").build());
 		Instant now = Instant.parse("2030-02-03T02:00:00Z");
 
 		for (ReservationStatus status : ReservationStatus.values()) {
@@ -230,11 +231,11 @@ class ReservationRepositoryQueryTest {
 		Member host = memberRepository.save(Member.builder()
 			.email("filter-status-host@test.com")
 			.nickname("filter-status-host")
-			.build());
+			.password("synthetic-password-hash").build());
 		Member guest = memberRepository.save(Member.builder()
 			.email("filter-status-guest@test.com")
 			.nickname("filter-status-guest")
-			.build());
+			.password("synthetic-password-hash").build());
 		Accommodation accommodation = saveAccommodation(host, "filter-status-target");
 		Instant now = Instant.parse("2030-02-03T02:00:00Z");
 		List<Reservation> pastActive = new ArrayList<>();
@@ -306,8 +307,8 @@ class ReservationRepositoryQueryTest {
 	void findsExpiredPendingReservationsAtOrBeforeCutoff() {
 		Member member = memberRepository.save(Member.builder()
 			.email("reservation-expiry-query@test.com")
-			.nickname("reservation-expiry-query")
-			.build());
+			.nickname("expiry-query")
+			.password("synthetic-password-hash").build());
 		Accommodation accommodation = saveAccommodation(member, "expiry-target");
 		Instant cutoff = Instant.parse("2030-01-01T00:00:00.123456Z");
 		Reservation before = saveReservation(accommodation, member, ReservationStatus.PAYMENT_PENDING,
@@ -332,8 +333,8 @@ class ReservationRepositoryQueryTest {
 	void instantColumnsRoundTripWithMicrosecondPrecision() {
 		Member member = memberRepository.save(Member.builder()
 			.email("reservation-instant-roundtrip@test.com")
-			.nickname("reservation-instant-roundtrip")
-			.build());
+			.nickname("instant-roundtrip")
+			.password("synthetic-password-hash").build());
 		Accommodation accommodation = saveAccommodation(member, "instant-roundtrip-target");
 		Instant checkInAt = Instant.parse("2030-02-01T06:00:00.123456Z");
 		Instant checkOutAt = Instant.parse("2030-02-03T02:00:00.234567Z");
@@ -355,8 +356,8 @@ class ReservationRepositoryQueryTest {
 	void lockedLookupUsesForUpdate() {
 		Member member = memberRepository.save(Member.builder()
 			.email("reservation-lock-query@test.com")
-			.nickname("reservation-lock-query")
-			.build());
+			.nickname("lock-query")
+			.password("synthetic-password-hash").build());
 		Accommodation accommodation = saveAccommodation(member, "lock-target");
 		Reservation reservation = saveReservation(
 			accommodation,
@@ -378,8 +379,8 @@ class ReservationRepositoryQueryTest {
 	void updateAccommodationLookupUsesForUpdate() {
 		Member member = memberRepository.save(Member.builder()
 			.email("update-accommodation-lock@test.com")
-			.nickname("update-accommodation-lock")
-			.build());
+			.nickname("update-lock")
+			.password("synthetic-password-hash").build());
 		Accommodation accommodation = saveAccommodation(member, "update-accommodation-lock-target");
 		accommodationRepository.flush();
 		entityManager.clear();
@@ -396,8 +397,8 @@ class ReservationRepositoryQueryTest {
 	void futureInventoryReservationUsesStatusExpiryAndCheckoutBoundaries() {
 		Member member = memberRepository.save(Member.builder()
 			.email("future-inventory-guard@test.com")
-			.nickname("future-inventory-guard")
-			.build());
+			.nickname("inventory-guard")
+			.password("synthetic-password-hash").build());
 		Instant now = Instant.parse("2030-02-03T02:00:00Z");
 
 		for (ReservationStatus status : List.of(
@@ -467,7 +468,7 @@ class ReservationRepositoryQueryTest {
 		Member member = memberRepository.save(Member.builder()
 			.email("payment-lock-query@test.com")
 			.nickname("payment-lock-query")
-			.build());
+			.password("synthetic-password-hash").build());
 		Accommodation accommodation = saveAccommodation(member, "payment-lock-target");
 		Reservation reservation = saveReservation(
 			accommodation, member, ReservationStatus.CANCELLATION_PENDING,
@@ -496,8 +497,8 @@ class ReservationRepositoryQueryTest {
 	void idQueryReturnsConfirmedReservationRangesOverlappingWindow() {
 		Member member = memberRepository.save(Member.builder()
 			.email("reservation-window-query@test.com")
-			.nickname("reservation-window-query")
-			.build());
+			.nickname("window-query")
+			.password("synthetic-password-hash").build());
 		Accommodation target = saveAccommodation(member, "window-target");
 		Accommodation other = saveAccommodation(member, "window-other");
 		LocalDate windowStart = LocalDate.of(2030, 1, 1);

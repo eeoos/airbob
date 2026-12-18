@@ -200,6 +200,7 @@ class AccommodationOwnershipLockIntegrationTest extends ContainerContextTest {
 
 	private long createMember(String nickname) {
 		return new TransactionTemplate(transactionManager).execute(status -> memberRepository.save(Member.builder()
-			.email(UUID.randomUUID() + "@example.test").nickname(nickname).build()).getId());
+			.email(UUID.randomUUID() + "@example.test").nickname(nickname).password("synthetic-password-hash").build())
+			.getId());
 	}
 }

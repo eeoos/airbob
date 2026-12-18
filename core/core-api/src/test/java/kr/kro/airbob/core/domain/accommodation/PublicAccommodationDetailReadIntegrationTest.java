@@ -65,11 +65,12 @@ class PublicAccommodationDetailReadIntegrationTest {
 
 	@BeforeEach
 	void fixture() {
-		jdbc.update("""
-			INSERT INTO member (id, email, password, nickname, role, status, thumbnail_image_url, updated_at)
-			VALUES (20, 'public-host@test.invalid', 'synthetic-hash', '공개 상세 호스트', 'MEMBER', 'ACTIVE',
-				'/contract/public-host.jpg', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, email, password, nickname, role, status, thumbnail_image_url, updated_at, created_at)
+				VALUES (20, 'public-host@test.invalid', 'synthetic-hash', '공개 상세 호스트', 'MEMBER', 'ACTIVE',
+					'/contract/public-host.jpg', NOW(6), NOW(6))
+				""");
 		jdbc.update("""
 			INSERT INTO address (id, country, state, city, district, street, detail, postal_code,
 				latitude, longitude, updated_at)

@@ -71,10 +71,11 @@ class AccommodationInventoryBatchSeedIntegrationTest {
 		dataSource.setPassword(DATABASE.password());
 		dataSource.setMaximumPoolSize(4);
 		jdbc = new JdbcTemplate(dataSource);
-		jdbc.update("""
-			INSERT INTO member (id, email, nickname, role, status, updated_at)
-			VALUES (1, 'inventory-batch@test.invalid', 'inventory-batch', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, email, nickname, role, status, updated_at, password, created_at)
+				VALUES (1, 'inventory-batch@test.invalid', 'inventory-batch', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		// 숙소마다 숙소와 같은 id의 주소·인원 정책 연결
 		List<Object[]> idArgs = IDS.stream().map(id -> new Object[] {id}).toList();
 		jdbc.batchUpdate("""

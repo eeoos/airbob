@@ -106,8 +106,9 @@ class AccommodationTimeZoneMigrationIntegrationTest {
 	private long insertMember(String email) throws SQLException {
 		try (Connection connection = connection();
 			PreparedStatement statement = connection.prepareStatement("""
-				insert into member (email, nickname, status, updated_at)
-				values (?, 'host', 'ACTIVE', current_timestamp(6))
+				insert into member (email, nickname, status, updated_at, password, role, created_at)
+				values (?, 'host', 'ACTIVE', current_timestamp(6), 'synthetic-password-hash', 'MEMBER',
+				    current_timestamp(6))
 				""", Statement.RETURN_GENERATED_KEYS)) {
 			statement.setString(1, email);
 			statement.executeUpdate();

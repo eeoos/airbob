@@ -83,10 +83,11 @@ class MemberCouponReadIntegrationTest {
 	@BeforeEach
 	void fixture() {
 		given(timeProvider.now()).willReturn(NOW);
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, updated_at)
-			VALUES (7, 'owner', 'ACTIVE', NOW(6)), (8, 'other', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, updated_at, email, password, role, created_at)
+				VALUES (7, 'owner', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6)), (8, 'other', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6))
+				""");
 	}
 
 	@Test

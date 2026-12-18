@@ -56,10 +56,12 @@ class AdminPathAccessOrderIntegrationTest extends ContainerContextTest {
 		// 실제 서블릿 순서처럼 관리자 필터를 MVC 앞에 둠(세션 필터 대신 UserContext로 요청 회원을 정함)
 		mvc = MockMvcBuilders.webAppContextSetup(context).addFilter(adminAuthFilter, "/api/v1/admin/*").build();
 		jdbc.update("DELETE FROM member");
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, role, updated_at)
-			VALUES (?, '회원', 'ACTIVE', 'MEMBER', NOW(6)), (?, '관리자', 'ACTIVE', 'ADMIN', NOW(6))
-			""", MEMBER, ADMIN);
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, role, updated_at, email, password, created_at)
+				VALUES (?, '회원', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)), (?, '관리자', 'ACTIVE', 'ADMIN', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6))
+				""",
+			MEMBER, ADMIN);
 	}
 
 	@AfterEach

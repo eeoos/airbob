@@ -463,12 +463,15 @@ class ReservationInventoryCheckoutConcurrencyIntegrationTest extends ContainerCo
 
 	private void createFixture() {
 		Member host = memberRepository.save(
-			Member.builder().email("inventory-host@test.com").nickname("inventory-host").build());
+			Member.builder().email("inventory-host@test.com").nickname("inventory-host")
+				.password("synthetic-password-hash").build());
 		guests = List.of(
 			memberRepository.save(Member.builder()
-				.email("inventory-guest-a@test.com").nickname("inventory-guest-a").build()),
+				.email("inventory-guest-a@test.com").nickname("inventory-guest-a").password("synthetic-password-hash")
+				.build()),
 			memberRepository.save(Member.builder()
-				.email("inventory-guest-b@test.com").nickname("inventory-guest-b").build()));
+				.email("inventory-guest-b@test.com").nickname("inventory-guest-b").password("synthetic-password-hash")
+				.build()));
 		accommodation = accommodationRepository.save(Accommodation.builder()
 			.name("Inventory concurrency accommodation")
 			.basePrice(100_000L)

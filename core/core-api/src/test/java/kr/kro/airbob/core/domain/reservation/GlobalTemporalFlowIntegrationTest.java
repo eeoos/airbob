@@ -152,9 +152,9 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 		clock.set(INITIAL_NOW);
 		clearRows();
 		host = memberRepository.save(Member.builder().email("temporal-host@example.test")
-			.nickname("temporal-host").build());
+			.nickname("temporal-host").password("synthetic-password-hash").build());
 		guest = memberRepository.save(Member.builder().email("temporal-guest@example.test")
-			.nickname("temporal-guest").build());
+			.nickname("temporal-guest").password("synthetic-password-hash").build());
 		UserContext.set(new UserInfo(guest.getId()));
 		mvc = MockMvcBuilders.standaloneSetup(commandController, guestController, hostController)
 			.setControllerAdvice(new ApiControllerAdvice())
