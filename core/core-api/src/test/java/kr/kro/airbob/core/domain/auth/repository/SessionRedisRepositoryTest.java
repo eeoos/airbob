@@ -75,6 +75,19 @@ class SessionRedisRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("세대 키가 이미 있어도 새 세션을 저장하면 세대 키 수명을 다시 12시간으로 늘린다")
+	void extendsExistingGenerationOnSave() {
+		sessions.save("session-1", 10L);
+		redis.expire("AUTH_SESSION_GENERATION:10", Duration.ofSeconds(5));
+
+		sessions.save("session-2", 10L);
+
+		assertThat(redis.getExpire("AUTH_SESSION_GENERATION:10")).isBetween(43190L, 43200L);
+		assertThat(redis.opsForHash().get("AUTH_SESSION:session-2", "generation"))
+			.isEqualTo(redis.opsForHash().get("AUTH_SESSION:session-1", "generation"));
+	}
+
+	@Test
 	@DisplayName("같은 회원의 세션은 같은 세대를 쓰고, 마지막 요청 뒤 1시간 안에 다시 쓰면 그때부터 다시 1시간이다")
 	void slidesIdleTimeoutWhileUsed() {
 		sessions.save("session-1", 10L);
