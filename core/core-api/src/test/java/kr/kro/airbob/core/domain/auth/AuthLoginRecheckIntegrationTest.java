@@ -1,12 +1,13 @@
 package kr.kro.airbob.core.domain.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +16,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.LongConsumer;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -25,57 +25,44 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
-import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
-import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.servlet.http.Cookie;
-import kr.kro.airbob.core.api.config.ClockConfiguration;
-import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
-import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
-import kr.kro.airbob.core.api.controller.v1.auth.AuthController;
+import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.member.Member;
-import kr.kro.airbob.core.domain.member.MemberReader;
 import kr.kro.airbob.core.domain.member.MemberService;
-import kr.kro.airbob.core.domain.member.MemberWriter;
 import kr.kro.airbob.core.domain.member.repository.MemberHistoryRepository;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
-import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.json.JsonMapper;
 
-// 실제 빈(트랜잭션 프록시 포함)으로 로그인을 부르고, 세션 저장 직후·재확인 전에 실제 MySQL의 다른 연결로 회원을 바꿈
+// 앱 전체 컨텍스트(필터·트랜잭션 프록시 포함)로 로그인을 부르고, 세션 저장 직후·재확인 전에 실제 MySQL의 다른 연결로 회원을 바꿈
 // 세션 저장 시점에 트랜잭션과 회원 행 잠금이 없는지, 재확인이 DB의 현재 값과 커밋 전 회원 변경의 결과를 보는지 확인
-@ContainerDataJpaTest(showSql = false)
+@SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
-@ImportAutoConfiguration({DataRedisAutoConfiguration.class, JacksonAutoConfiguration.class})
-@Import({ClockConfiguration.class, JpaAuditingConfiguration.class, QueryDslConfiguration.class, AuthService.class,
-	SessionWriter.class, SessionRedisRepository.class, MemberService.class, MemberReader.class, MemberWriter.class})
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@MockElasticsearchAndS3
 @DisplayName("로그인의 세션 저장 뒤 재확인")
-class AuthLoginRecheckIntegrationTest {
+class AuthLoginRecheckIntegrationTest extends ContainerContextTest {
 
 	private static final String EMAIL = "recheck@example.invalid";
 	private static final String PASSWORD = "example-password";
 
 	@Autowired
-	private AuthService authService;
+	private MockMvc mvc;
 	@Autowired
 	private MemberService memberService;
 	@Autowired
@@ -95,7 +82,6 @@ class AuthLoginRecheckIntegrationTest {
 
 	private final List<String> duringSave = new ArrayList<>();
 	private LongConsumer afterSave = memberId -> {};
-	private MockMvc mvc;
 	private Long memberId;
 
 	@BeforeEach
@@ -115,10 +101,6 @@ class AuthLoginRecheckIntegrationTest {
 			afterSave.accept(invocation.getArgument(1));
 			return null;
 		}).given(sessions).save(anyString(), anyLong());
-		mvc = MockMvcBuilders.standaloneSetup(new AuthController(authService, memberService))
-			.setControllerAdvice(new ApiControllerAdvice())
-			.setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
-			.build();
 	}
 
 	@Test
@@ -170,16 +152,17 @@ class AuthLoginRecheckIntegrationTest {
 				.runAsync(() -> transaction.executeWithoutResult(status -> {
 					memberService.deleteMember(memberId, "탈퇴");
 					withdrawnUncommitted.countDown();
-					await(releaseCommit);
+					awaitRelease(releaseCommit);
 				}), executor);
 			assertThat(withdrawnUncommitted.await(5, TimeUnit.SECONDS)).isTrue();
 
 			CompletableFuture<MockHttpServletResponse> login = CompletableFuture.supplyAsync(this::loginUnchecked,
 				executor);
 
-			// 세션은 새 세대로 저장했지만 재확인이 탈퇴의 행 잠금을 기다려 끝나지 않음
+			// 세션은 새 세대로 저장했지만 재확인이 탈퇴의 행 잠금을 기다림
 			assertThat(sessionSaved.await(5, TimeUnit.SECONDS)).isTrue();
-			assertThatThrownBy(() -> login.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+			await().atMost(Duration.ofSeconds(10)).until(SharedContainers::hasLockWaits);
+			assertThat(login).isNotDone();
 
 			releaseCommit.countDown();
 			withdrawal.get(5, TimeUnit.SECONDS);
@@ -223,7 +206,7 @@ class AuthLoginRecheckIntegrationTest {
 			"SELECT 'locked' FROM member WHERE id = ? FOR UPDATE NOWAIT", String.class, member));
 	}
 
-	private static void await(CountDownLatch latch) {
+	private static void awaitRelease(CountDownLatch latch) {
 		try {
 			if (!latch.await(10, TimeUnit.SECONDS)) {
 				throw new IllegalStateException("Timed out waiting for the test to release the withdrawal commit");
