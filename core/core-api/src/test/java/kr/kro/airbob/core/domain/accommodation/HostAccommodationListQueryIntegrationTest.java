@@ -100,7 +100,7 @@ class HostAccommodationListQueryIntegrationTest {
 	@EnumSource(value = AccommodationStatus.class, names = {"PUBLISHED", "DRAFT", "UNPUBLISHED"})
 	@DisplayName("각 상태에서 열 개 컬럼만 읽고 호스트·정렬·커서·마지막 페이지를 보존한다")
 	void paginatesWithOnlyResponseAndCursorColumns(AccommodationStatus status) {
-		// 게시 숙소는 게시 제약(chk_accommodation_published)으로 빈 값 불가
+		// 게시 숙소는 게시 검증으로 빈 값 불가
 		boolean incompleteAllowed = status != AccommodationStatus.PUBLISHED;
 		for (long id = 31; id <= 34; id++) {
 			insertAccommodation(id, 7, status, incompleteAllowed && id == 34);

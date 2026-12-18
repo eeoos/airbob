@@ -367,7 +367,7 @@ class AccommodationAmenityDeleteIntegrationTest extends ContainerContextTest {
 		return new Fixture(target, control, codes, codes.getFirst(), 77);
 	}
 
-	/** 게시 제약(chk_accommodation_published)을 채운 게시 상태로 전환 */
+	/** 게시 숙소의 필수 열(설명·유형·요금·주소·인원 정책)을 채우고 SQL로 게시 상태로 직접 변경 */
 	private void publish(long accommodationId) {
 		jdbcTemplate.update("""
 			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)

@@ -1,4 +1,4 @@
-// Airbob ERD, Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약만 반영, V31~V33 변경은 미반영)
+// Airbob ERD, Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제만 반영, V31~V33 변경은 미반영)
 // history, failed_indexing_events, coupon_issue_unit_composite 제외
 // 테이블 25개, 열 314개, DB 외래 키 32개, 논리 참조 3개
 // 실선은 DB 외래 키, 점선(inactive)은 코드에서만 쓰고 DB 제약이 없는 논리 참조
@@ -6,7 +6,7 @@
 
 Project Airbob {
   database_type: 'MySQL'
-  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약만 반영, V31~V33 변경은 미반영). history, failed_indexing_events, coupon_issue_unit_composite 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
+  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제만 반영, V31~V33 변경은 미반영). history, failed_indexing_events, coupon_issue_unit_composite 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
 }
 
 // 회원
@@ -149,11 +149,6 @@ Table review {
     (member_id, accommodation_id, `(case when (status = _utf8mb4\'PUBLISHED\') then 1 end)`) [unique, name: 'uk_review_member_accommodation_published']
   }
 
-  checks {
-    `(rating between 1 and 5)` [name: 'chk_review_rating']
-    `(status collate utf8mb4_0900_bin in (_utf8mb4\'PUBLISHED\',_utf8mb4\'DELETE\'))` [name: 'chk_review_status']
-  }
-
   Note: '회원이 작성한 숙소 리뷰. 회원 한 명은 숙소 하나에 게시 리뷰를 하나만 가진다.'
 }
 
@@ -200,10 +195,6 @@ Table wishlist {
 
   indexes {
     member_id [name: 'FK_wishlist_member_id']
-  }
-
-  checks {
-    `(status collate utf8mb4_0900_bin in (_utf8mb4\'ACTIVE\',_utf8mb4\'DELETED\'))` [name: 'chk_wishlist_status']
   }
 
   Note: '회원의 위시리스트. 숙소 수와 표지는 조회 때 게시된 숙소 기준으로 계산한다.'
