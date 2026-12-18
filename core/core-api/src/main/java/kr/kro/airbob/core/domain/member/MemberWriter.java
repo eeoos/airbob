@@ -27,7 +27,7 @@ public class MemberWriter {
 	private final MemberHistoryRepository historyRepository;
 	private final Clock clock;
 
-	public Member create(NewMember newMember) {
+	public void create(NewMember newMember) {
 		if (memberRepository.existsByEmail(newMember.email())) {
 			throw new CoreException(ErrorType.EMAIL_DUPLICATION);
 		}
@@ -47,7 +47,6 @@ public class MemberWriter {
 		// 첫 데이터(CREATE)부터 이력 기록 — 가입은 비인증 컨텍스트라 source_system 명시
 		historyRepository.save(MemberHistory.openSystem(
 			member, ChangeType.CREATE, "신규 회원가입", "API", utcNow()));
-		return member;
 	}
 
 	/** 잠근 회원의 역할을 바꾼다. */
