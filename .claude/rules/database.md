@@ -123,7 +123,8 @@ paths:
   `review` (V46), `accommodation` (V47), `accommodation_amenity` (V48), `occupancy_policy` (V49), and
   `accommodation_search_version` (V50). Each file is a single `ALTER TABLE ... ALGORITHM=INSTANT`, a metadata change
   whose time does not depend on row counts; if MySQL cannot drop a constraint instantly the migration fails instead of
-  copying the table, and after a failure `flyway repair` and another run are enough. The code keeps every rule they
-  enforced (request validation, the status enums, and the search version write, which starts at 1 and adds 1), and no
-  code reacts to a CHECK violation, so older binaries keep running after them. NOT NULL columns, unique keys, and
-  foreign keys stay.
+  copying the table, and after a failure before the ALTER commits, `flyway repair` and another run are enough; if only
+  the Flyway history write failed after it, compare the constraints with the history first. The code keeps every rule
+  they enforced (request validation, the status enums, and the search version write, which starts at 1 and adds 1),
+  and no code reacts to a CHECK violation, so older binaries keep running after them. NOT NULL columns, unique keys,
+  and foreign keys stay.
