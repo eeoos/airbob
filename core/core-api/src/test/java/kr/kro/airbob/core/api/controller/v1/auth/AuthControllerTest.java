@@ -83,7 +83,8 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(cookie().maxAge("SESSION_ID", 43200))
 				.andDo(documentHandler(
 					requestCookies(cookieWithName("SESSION_ID").optional()
-						.description("이미 가진 세션 ID. 로그인에 성공하면 이 세션을 무효화하고, 실패하면 그대로 둠")),
+						.description(
+							"이미 가진 세션 ID. 로그인에 성공하면 이 세션을 무효화하고, 거절(401)되면 그대로 둠. 세션 저장소 오류(500)면 무효화되었을 수 있음")),
 					requestFields(
 						fieldWithPath("email").description("가입한 활성 회원의 이메일. 빈 값·공백만은 불가, 가입과 같은 이메일 형식"),
 						fieldWithPath("password").description("회원 비밀번호. 빈 값·공백만은 불가")),
