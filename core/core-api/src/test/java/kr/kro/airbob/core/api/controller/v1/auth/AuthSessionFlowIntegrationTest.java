@@ -95,6 +95,15 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 		if (jdbc.queryForObject("SELECT COUNT(*) FROM accommodation WHERE id = ?", Long.class, ACCOMMODATION) == 0) {
 			insertPublishedAccommodation();
 		}
+		// 회원 A가 찜한 숙소라 A의 세션으로 본 상세는 익명 응답과 다름
+		jdbc.update("""
+			INSERT INTO wishlist (name, member_id, status, created_at, updated_at)
+			VALUES ('흐름 찜', ?, 'ACTIVE', NOW(6), NOW(6))
+			""", memberA);
+		jdbc.update("""
+			INSERT INTO wishlist_accommodation (wishlist_id, accommodation_id, created_at, updated_at)
+			SELECT id, ?, NOW(6), NOW(6) FROM wishlist WHERE member_id = ?
+			""", ACCOMMODATION, memberA);
 	}
 
 	@Test
@@ -172,9 +181,10 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("로그아웃한 세션으로 숙소 상세·리뷰 목록·로그인을 부르면 쿠키 없이 보낸 요청과 같은 응답이다")
-	void loggedOutSessionActsAsAnonymous() throws Exception {
+	@DisplayName("로그아웃한 세션으로 숙소 상세·리뷰 목록·로그인을 부르면 찜 여부가 보이지 않고 쿠키 없이 보낸 요청과 같은 응답이다")
+	void treatsLoggedOutSessionAsAnonymous() throws Exception {
 		Cookie loggedOut = sessionOf(memberA);
+		assertWishlisted(loggedOut);
 		mvc.perform(post("/api/v1/auth/logout").cookie(loggedOut));
 
 		assertSameAsAnonymous(get(detailPath()), loggedOut);
@@ -227,9 +237,10 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("세션 저장소에 연결하지 못해도 유효한 쿠키의 숙소 상세·리뷰 목록은 비로그인과 같은 200이다")
-	void sessionStoreFailureOnPublicPaths() throws Exception {
+	@DisplayName("세션 저장소에 연결하지 못해도 유효한 쿠키의 숙소 상세·리뷰 목록은 찜 여부 없이 비로그인과 같은 200이다")
+	void servesPublicPathsAsAnonymousOnSessionStoreFailure() throws Exception {
 		Cookie session = sessionOf(memberA);
+		assertWishlisted(session);
 		willThrow(new RedisConnectionFailureException("session store down")).given(sessions).touch(anyString());
 
 		assertSameAsAnonymous(get(detailPath()), session);
@@ -325,6 +336,13 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 		long admin = insertMember("flow-admin-" + id + "@example.invalid");
 		jdbc.update("UPDATE member SET role = 'ADMIN' WHERE id = ?", admin);
 		return admin;
+	}
+
+	private void assertWishlisted(Cookie cookie) throws Exception {
+		MockHttpServletResponse response = mvc.perform(get(detailPath()).cookie(cookie)).andReturn().getResponse();
+
+		assertThat(response.getStatus()).isEqualTo(200);
+		assertThat(mapper.readTree(response.getContentAsString()).at("/data/is_in_wishlist").asBoolean()).isTrue();
 	}
 
 	private void assertSameAsAnonymous(MockHttpServletRequestBuilder request, Cookie cookie) throws Exception {
