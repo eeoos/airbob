@@ -110,7 +110,9 @@ paths:
   differ by an accent or `ß` are different members for sign-up and login. It treats fewer strings as equal than the
   old `utf8mb4_0900_ai_ci`, so existing emails cannot newly collide on `uk_member_email`. It deletes and fills
   nothing, so a legacy row that breaks these rules fails the ALTER (legacy data is deleted before the reload, not
-  repaired). Both ALTERs copy their tables and can run twice. Measured on 2026-12-18 in a separate local
-  `mysql:8.4.11` container with the production compose options and 3 million members and history rows each: 15 s for
-  `member` and 6 s for `member_history`. Older binaries already obey the rules; after V44 their login lookup also
-  tells accented addresses apart.
+  repaired). On the 2026-12-18 local copy of production (3,000,131 members and as many history rows) no required
+  column was NULL, but 5,523 nicknames were longer than 20 characters, so V44 fails there with `Data too long` (strict
+  mode) until those legacy rows are removed; it ships with the data reload. Both ALTERs copy their tables and can run
+  twice. Measured on 2026-12-18 in a separate local `mysql:8.4.11` container with the production compose options and 3
+  million members and history rows each: 15 s for `member` and 6 s for `member_history`. Older binaries already obey
+  the rules; after V44 their login lookup also tells accented addresses apart.
