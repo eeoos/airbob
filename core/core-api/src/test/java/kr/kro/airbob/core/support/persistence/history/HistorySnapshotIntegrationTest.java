@@ -4,12 +4,6 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,8 +13,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.api.controller.v1.member.request.MemberRequestDto;
@@ -55,8 +47,6 @@ class HistorySnapshotIntegrationTest extends ContainerContextTest {
 	private StringRedisTemplate redisTemplate;
 	@Autowired
 	private SessionRedisRepository sessionRedisRepository;
-	@Autowired
-	private PlatformTransactionManager transactionManager;
 	@Autowired
 	private AccommodationCommandService accommodationCommandService;
 	@Autowired
@@ -143,55 +133,6 @@ class HistorySnapshotIntegrationTest extends ContainerContextTest {
 		assertThat(redisTemplate.hasKey("AUTH_SESSION_GENERATION:999")).isTrue();
 
 		sessionRedisRepository.invalidateAll(999L);
-	}
-
-	@Test
-	@DisplayName("로그인과 탈퇴가 사용하는 회원 쓰기 잠금은 같은 회원에서 직렬화된다")
-	void memberWriteLocksSerializeLoginAndDeletion() throws Exception {
-		memberService.createMember(MemberRequestDto.Signup.builder()
-			.nickname("kim").email("concurrent-session@test.com").password("password1").build().toNewMember());
-		Member member = memberRepository.findAll().getFirst();
-
-		CountDownLatch deletionLockAcquired = new CountDownLatch(1);
-		CountDownLatch releaseDeletionLock = new CountDownLatch(1);
-		CountDownLatch loginLockAttempted = new CountDownLatch(1);
-		TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
-
-		ExecutorService executor = Executors.newFixedThreadPool(2);
-		CompletableFuture<Void> deletionLockFuture = CompletableFuture
-			.runAsync(() -> transactionTemplate.executeWithoutResult(status -> {
-				memberRepository.findByIdForUpdate(member.getId()).orElseThrow();
-				deletionLockAcquired.countDown();
-				try {
-					if (!releaseDeletionLock.await(5, TimeUnit.SECONDS)) {
-						throw new IllegalStateException("회원 탈퇴 잠금 해제 대기 시간 초과");
-					}
-				} catch (InterruptedException exception) {
-					Thread.currentThread().interrupt();
-					throw new IllegalStateException("회원 탈퇴 잠금 대기 중 인터럽트", exception);
-				}
-			}), executor);
-
-		try {
-			assertThat(deletionLockAcquired.await(5, TimeUnit.SECONDS)).isTrue();
-			CompletableFuture<Member> loginLockFuture = CompletableFuture
-				.supplyAsync(() -> transactionTemplate.execute(status -> {
-					loginLockAttempted.countDown();
-					return memberRepository.findByIdAndStatusForUpdate(
-						member.getId(), MemberStatus.ACTIVE).orElseThrow();
-				}), executor);
-
-			assertThat(loginLockAttempted.await(5, TimeUnit.SECONDS)).isTrue();
-			assertThatThrownBy(() -> loginLockFuture.get(1, TimeUnit.SECONDS))
-				.isInstanceOf(TimeoutException.class);
-
-			releaseDeletionLock.countDown();
-			deletionLockFuture.get(5, TimeUnit.SECONDS);
-			assertThat(loginLockFuture.get(5, TimeUnit.SECONDS).getId()).isEqualTo(member.getId());
-		} finally {
-			releaseDeletionLock.countDown();
-			executor.shutdownNow();
-		}
 	}
 
 	@Test

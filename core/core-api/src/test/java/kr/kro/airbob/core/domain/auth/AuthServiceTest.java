@@ -51,7 +51,7 @@ class AuthServiceTest {
 		given(memberRepository.findByEmailAndStatus("guest@airbob.test", MemberStatus.ACTIVE))
 			.willReturn(Optional.of(member));
 		given(sessionWriter.create(1L)).willReturn("session-1");
-		given(memberRepository.findPasswordByIdAndStatus(1L, MemberStatus.ACTIVE))
+		given(memberRepository.findPasswordByIdAndStatusForShare(1L, MemberStatus.ACTIVE))
 			.willReturn(Optional.of(member.getPassword()));
 
 		String sessionId = authService.login("guest@airbob.test", "password1", null);
@@ -69,7 +69,7 @@ class AuthServiceTest {
 		given(memberRepository.findByEmailAndStatus("guest@airbob.test", MemberStatus.ACTIVE))
 			.willReturn(Optional.of(member));
 		given(sessionWriter.create(1L)).willReturn("new-session");
-		given(memberRepository.findPasswordByIdAndStatus(1L, MemberStatus.ACTIVE))
+		given(memberRepository.findPasswordByIdAndStatusForShare(1L, MemberStatus.ACTIVE))
 			.willReturn(Optional.of(member.getPassword()));
 
 		assertThat(authService.login("guest@airbob.test", "password1", "presented-session"))
@@ -89,7 +89,7 @@ class AuthServiceTest {
 		given(memberRepository.findByEmailAndStatus("guest@airbob.test", MemberStatus.ACTIVE))
 			.willReturn(Optional.of(member));
 		given(sessionWriter.create(1L)).willReturn("new-session");
-		given(memberRepository.findPasswordByIdAndStatus(1L, MemberStatus.ACTIVE)).willReturn(currentHash);
+		given(memberRepository.findPasswordByIdAndStatusForShare(1L, MemberStatus.ACTIVE)).willReturn(currentHash);
 
 		assertThatThrownBy(() -> authService.login("guest@airbob.test", "password1", "presented-session"))
 			.isInstanceOfSatisfying(CoreException.class,

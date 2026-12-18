@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -46,10 +47,12 @@ public class MemberReader {
 	/**
 	 * 회원이 지금 활성이고 비밀번호 해시가 그대로인지
 	 * 로그인이 세션을 저장한 뒤 다시 확인할 때 씀
+	 * 자기 트랜잭션에서 회원 행을 FOR SHARE로 읽어, 커밋 전인 회원 변경(탈퇴와 세션 무효화 등)이 있으면 그 커밋을 기다린 뒤 판단
 	 * 엔티티가 아닌 값으로 읽어 늘 DB의 현재 값과 비교
 	 */
+	@Transactional(readOnly = true)
 	public boolean hasActivePasswordHash(Long memberId, String passwordHash) {
-		return memberRepository.findPasswordByIdAndStatus(memberId, MemberStatus.ACTIVE)
+		return memberRepository.findPasswordByIdAndStatusForShare(memberId, MemberStatus.ACTIVE)
 			.filter(passwordHash::equals)
 			.isPresent();
 	}

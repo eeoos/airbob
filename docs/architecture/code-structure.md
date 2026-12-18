@@ -148,6 +148,7 @@ auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`
 `SessionWriter`(세션 생성·삭제·회원 세션 전체 무효화)를 쓴다.
 로그인은 트랜잭션 없이 비밀번호를 비교하고 세션을 저장한 뒤, `MemberReader`로 MySQL을 다시 읽어 그 사이 회원이 활성이 아니게 되었거나
 비밀번호가 바뀌었으면 새 세션을 지우고 거절한다. 세션 저장소가 늦어도 회원 행 잠금과 DB 연결을 쥐지 않기 위해서다.
+재확인은 자기 트랜잭션에서 회원 행을 `FOR SHARE`로 읽는다. 회원 변경이 세션 무효화를 커밋 전에 하더라도 그 커밋을 기다린 뒤 판단한다.
 image는 숙소·리뷰 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, 파일 검사(`ImageFileValidator`), S3 업로드·삭제(`S3ImageUploader`)가
 `core.domain.image`에 있다. 저장소 파일을 언제 올리고 지울지는 각 도메인 서비스가 정하며 트랜잭션 밖에서 한다. 업로드는 트랜잭션 전에 파일을 보내고 저장이 확정되기 전에 실패하면 보낸 파일을 지우며, 삭제는 커밋된 뒤 한 번만 시도한다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
 숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 둔다.

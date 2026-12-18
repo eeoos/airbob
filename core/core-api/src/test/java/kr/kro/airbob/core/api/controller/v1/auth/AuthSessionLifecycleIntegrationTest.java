@@ -268,7 +268,8 @@ class AuthSessionLifecycleIntegrationTest {
 		Member member = Member.builder().id(id).email(email).password(PASSWORD_HASH)
 			.nickname("여행자").status(MemberStatus.ACTIVE).build();
 		given(members.findByEmailAndStatus(email, MemberStatus.ACTIVE)).willReturn(Optional.of(member));
-		given(members.findPasswordByIdAndStatus(id, MemberStatus.ACTIVE)).willReturn(Optional.of(PASSWORD_HASH));
+		given(members.findPasswordByIdAndStatusForShare(id, MemberStatus.ACTIVE))
+			.willReturn(Optional.of(PASSWORD_HASH));
 		given(members.findProfileByIdAndStatus(id, MemberStatus.ACTIVE))
 			.willReturn(Optional.of(new MemberProfile(id, email, "여행자")));
 	}

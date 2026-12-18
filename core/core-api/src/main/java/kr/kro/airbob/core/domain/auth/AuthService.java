@@ -25,8 +25,9 @@ public class AuthService {
 
 	/**
 	 * 로그인, 새 세션 ID 반환
-	 * 트랜잭션 없이 단계마다 따로 읽고 씀, 세션 저장소가 늦어도 회원 행 잠금과 DB 연결을 쥐지 않음
+	 * 이 메서드는 트랜잭션 없이 단계마다 따로 읽고 씀, 세션 저장소가 늦어도 회원 행 잠금과 DB 연결을 쥐지 않음
 	 * 비밀번호 확인 뒤 세션을 저장하고 MySQL을 다시 읽어, 그사이 활성이 아니게 되었거나 비밀번호가 바뀌었으면 새 세션을 지우고 거절
+	 * 재확인은 짧은 트랜잭션의 FOR SHARE 조회라 커밋 전인 회원 변경(탈퇴하며 세션을 무효화하는 중 등)의 결과를 기다려 봄
 	 * 성공하면 요청에 실려 온 이전 세션(presentedSessionId, 없으면 null)을 무효화, 실패하면 그대로 둠
 	 */
 	public String login(String email, String password, String presentedSessionId) {
