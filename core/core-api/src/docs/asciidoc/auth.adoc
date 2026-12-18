@@ -1,7 +1,9 @@
 [[auth]]
 == 인증
 
-로그인하면 세션 쿠키(`SESSION_ID`)가 발급된다. 브라우저는 이 쿠키를 저장해 이후 요청에 자동으로 보낸다. 세션은 발급 후 최대 1시간 유효하다.
+로그인하면 세션 쿠키(`SESSION_ID`)가 발급된다. 브라우저는 이 쿠키를 저장해 이후 요청에 자동으로 보낸다.
+세션은 마지막 요청 뒤 1시간 동안 요청이 없거나, 발급 뒤 12시간이 지나면 무효다. 쓰는 동안은 요청할 때마다 1시간이 다시 시작되지만 발급 뒤 12시간을 넘지는 않는다. 무효한 세션으로 로그인이 필요한 API를 부르면 401(`M004`)이다.
+세션 저장소 장애로 세션을 확인하지 못하면 로그인이 필요한 API는 500(`C003`)이다. 로그인이 필요 없는 API는 쿠키 없이 보낸 요청과 같게 처리한다.
 
 [[auth-login]]
 === 로그인
@@ -10,10 +12,15 @@
 
 가입한 활성 회원의 이메일과 비밀번호로 로그인한다. 성공하면 ``Set-Cookie``로 HttpOnly·Secure·SameSite=Lax `SESSION_ID` 쿠키를 발급하고, 응답 본문에는 세션 ID를 담지 않는다. 다른 사이트에서 보낸 fetch·XHR 요청과 폼 POST에는 이 쿠키가 실리지 않고, 다른 사이트의 링크를 따라 최상위 페이지로 이동하는 GET 요청에는 실린다.
 브라우저 정책상 JavaScript에서는 `Set-Cookie` 헤더와 HttpOnly 쿠키 값을 읽을 수 없다. 로그인한 뒤 로그인 회원 조회의 200 응답으로 세션을 확인한다.
-없는 이메일, 탈퇴·휴면 회원, 틀린 비밀번호는 계정이 있는지 드러내지 않도록 모두 같은 401(`M003`)이다.
+없는 이메일, 탈퇴·휴면 회원, 틀린 비밀번호는 계정이 있는지 드러내지 않도록 모두 같은 401(`M003`)이다. 비밀번호를 확인한 뒤 세션을 발급하기 전에 회원이 활성이 아니게 되거나 비밀번호가 바뀌어도 같은 401(`M003`)이고 세션을 만들지 않는다.
+요청에 이미 세션 쿠키가 있으면 로그인에 성공할 때 그 세션을 무효화하고 새 세션 쿠키로 바꾼다. 로그인에 실패하면 그 세션은 그대로다. 같은 회원이 다른 기기에서 쓰는 세션은 유지된다.
+로그인은 쿠키로 회원을 확인하지 않으므로, 무효한 세션 쿠키가 실려 있어도 401(`M004`)이 아니다.
 
 .요청
 include::{snippets}/auth/login/http-request.adoc[]
+
+.쿠키
+include::{snippets}/auth/login/request-cookies.adoc[]
 
 .요청 필드
 include::{snippets}/auth/login/request-fields.adoc[]
@@ -39,7 +46,8 @@ include::{snippets}/auth/login/error-codes.adoc[]
 `POST /api/v1/auth/logout`
 
 요청에 실린 세션 하나만 무효화한다. 다른 로그인 세션은 유지된다.
-브라우저 쿠키를 지우는 ``Set-Cookie``는 보내지 않지만, 무효화한 세션으로 로그인이 필요한 API를 호출하면 401(`M004`)이다. 로그인이 필요 없는 API는 그대로 호출된다. 쿠키가 없거나 이미 무효화된 세션으로 로그아웃해도 401(`M004`)이다.
+성공하면 브라우저의 세션 쿠키를 바로 만료시키는 ``Set-Cookie``(빈 값, `Max-Age=0`)를 보낸다. 무효화한 세션으로 로그인이 필요한 API를 호출하면 401(`M004`)이다. 로그인이 필요 없는 API는 그대로 호출된다. 쿠키가 없거나 이미 무효화된 세션으로 로그아웃해도 401(`M004`)이다.
+세션 저장소 장애로 세션을 지우지 못하면 500(`C003`)이고 쿠키를 만료시키지 않는다.
 
 .요청
 include::{snippets}/auth/logout/http-request.adoc[]
@@ -49,6 +57,9 @@ include::{snippets}/auth/logout/request-cookies.adoc[]
 
 .응답
 include::{snippets}/auth/logout/http-response.adoc[]
+
+.응답 쿠키
+include::{snippets}/auth/logout/response-cookies.adoc[]
 
 .응답 필드
 include::{snippets}/auth/logout/response-fields.adoc[]

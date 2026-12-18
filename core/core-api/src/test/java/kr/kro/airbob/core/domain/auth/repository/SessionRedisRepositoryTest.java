@@ -1,138 +1,201 @@
 package kr.kro.airbob.core.domain.auth.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.data.redis.core.ZSetOperations;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
-@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
-@DisplayName("세션 Redis 저장소 단위 테스트")
+import kr.kro.airbob.testsupport.SharedContainers;
+
+// 실제 Redis에서 저장 형식, 수명, 무효화를 확인
+// 수명 판단은 주입한 시계로 하므로 시계를 옮겨 1시간·12시간 경계를 확인
+@ExtendWith(SharedContainers.CleanupExtension.class)
+@Tag("context")
+@DisplayName("세션 Redis 저장소")
 class SessionRedisRepositoryTest {
 
-	private static final Duration SESSION_TTL = Duration.ofHours(1);
-	private static final Instant NOW = Instant.parse("2026-11-25T00:00:00Z");
+	private static final Instant LOGIN = Instant.parse("2026-12-18T00:00:00Z");
+	private static final Duration ALMOST_HOUR = Duration.ofMinutes(59).plusSeconds(59);
 
-	@Mock
-	private RedisTemplate<String, Object> redisTemplate;
+	private static LettuceConnectionFactory connections;
+	private static StringRedisTemplate redis;
 
-	@Mock
-	private ValueOperations<String, Object> valueOperations;
+	private final AdjustableClock clock = new AdjustableClock(LOGIN);
+	private SessionRedisRepository sessions;
 
-	@Mock
-	private ZSetOperations<String, Object> zSetOperations;
+	@BeforeAll
+	static void connect() {
+		connections = new LettuceConnectionFactory(SharedContainers.REDIS.getHost(),
+			SharedContainers.REDIS.getMappedPort(6379));
+		connections.afterPropertiesSet();
+		redis = new StringRedisTemplate(connections);
+	}
 
-	private SessionRedisRepository sessionRedisRepository;
+	@AfterAll
+	static void disconnect() {
+		connections.destroy();
+	}
 
 	@BeforeEach
 	void setUp() {
-		sessionRedisRepository = new SessionRedisRepository(redisTemplate, Clock.fixed(NOW, ZoneOffset.UTC));
+		try (var connection = connections.getConnection()) {
+			connection.serverCommands().flushDb();
+		}
+		sessions = new SessionRedisRepository(redis, clock);
 	}
 
 	@Test
-	@DisplayName("세션 저장 시 만료 시각을 가진 회원별 세션 인덱스와 TTL도 함께 저장한다")
-	void saveSessionStoresMemberSessionIndex() {
-		given(redisTemplate.opsForValue()).willReturn(valueOperations);
-		given(redisTemplate.opsForZSet()).willReturn(zSetOperations);
-		ArgumentCaptor<Double> cleanupThreshold = ArgumentCaptor.forClass(Double.class);
-		ArgumentCaptor<Double> expiresAt = ArgumentCaptor.forClass(Double.class);
+	@DisplayName("세션은 회원 ID·세대·발급 시각·마지막 사용 시각을 담고 1시간 뒤 만료되며, 세대 키는 12시간 뒤 만료된다")
+	void savesSessionWithGenerationAndLifetimes() {
+		sessions.save("session-1", 10L);
 
-		sessionRedisRepository.saveSession("session-1", 10L);
-
-		then(valueOperations).should()
-			.set("SESSION:session-1", 10L, SESSION_TTL);
-		then(valueOperations).should()
-			.set("MEMBER_SESSION_ACTIVE:10", true, SESSION_TTL);
-		then(zSetOperations).should()
-			.removeRangeByScore(eq("MEMBER_SESSIONS:10"), eq(0D), cleanupThreshold.capture());
-		then(zSetOperations).should()
-			.add(eq("MEMBER_SESSIONS:10"), eq("session-1"), expiresAt.capture());
-		assertThat(cleanupThreshold.getValue()).isEqualTo((double)NOW.toEpochMilli());
-		assertThat(expiresAt.getValue()).isEqualTo((double)NOW.plus(SESSION_TTL).toEpochMilli());
-		then(redisTemplate).should()
-			.expire("MEMBER_SESSIONS:10", SESSION_TTL);
+		assertThat(redis.<String, String>opsForHash().entries("AUTH_SESSION:session-1"))
+			.containsEntry("member_id", "10")
+			.containsEntry("generation", redis.opsForValue().get("AUTH_SESSION_GENERATION:10"))
+			.containsEntry("issued_at", Long.toString(LOGIN.toEpochMilli()))
+			.containsEntry("last_used_at", Long.toString(LOGIN.toEpochMilli()));
+		assertThat(redis.getExpire("AUTH_SESSION:session-1")).isBetween(3590L, 3600L);
+		assertThat(redis.getExpire("AUTH_SESSION_GENERATION:10")).isBetween(43190L, 43200L);
+		assertThat(sessions.touch("session-1")).contains(10L);
 	}
 
 	@Test
-	@DisplayName("단일 로그아웃 시 정방향 세션과 회원별 세션 인덱스를 함께 제거한다")
-	void deleteSessionRemovesBothSessionIndexes() {
-		given(redisTemplate.opsForValue()).willReturn(valueOperations);
-		given(valueOperations.get("SESSION:session-1")).willReturn(10L);
-		given(redisTemplate.opsForZSet()).willReturn(zSetOperations);
+	@DisplayName("같은 회원의 세션은 같은 세대를 쓰고, 마지막 요청 뒤 1시간 안에 다시 쓰면 그때부터 다시 1시간이다")
+	void slidesIdleTimeoutWhileUsed() {
+		sessions.save("session-1", 10L);
+		sessions.save("session-2", 10L);
+		assertThat(redis.opsForHash().get("AUTH_SESSION:session-2", "generation"))
+			.isEqualTo(redis.opsForHash().get("AUTH_SESSION:session-1", "generation"));
 
-		sessionRedisRepository.deleteSession("session-1");
+		clock.set(LOGIN.plus(ALMOST_HOUR));
+		assertThat(sessions.touch("session-1")).contains(10L);
+		assertThat(redis.opsForHash().get("AUTH_SESSION:session-1", "last_used_at"))
+			.isEqualTo(Long.toString(clock.millis()));
+		assertThat(redis.getExpire("AUTH_SESSION:session-1")).isBetween(3590L, 3600L);
 
-		then(redisTemplate).should().delete("SESSION:session-1");
-		then(zSetOperations).should()
-			.remove("MEMBER_SESSIONS:10", "session-1");
+		clock.set(LOGIN.plus(ALMOST_HOUR).plus(ALMOST_HOUR));
+		assertThat(sessions.touch("session-1")).contains(10L);
 	}
 
 	@Test
-	@DisplayName("이미 만료된 세션 로그아웃도 오류 없이 처리한다")
-	void deleteExpiredSessionIsIdempotent() {
-		given(redisTemplate.opsForValue()).willReturn(valueOperations);
-		given(valueOperations.get("SESSION:expired-session")).willReturn(null);
+	@DisplayName("마지막 요청 뒤 정확히 1시간이 지나면 무효이고 그 세션 키를 지운다")
+	void expiresAfterIdleTimeout() {
+		sessions.save("session-1", 10L);
 
-		sessionRedisRepository.deleteSession("expired-session");
+		clock.set(LOGIN.plus(Duration.ofHours(1)));
 
-		then(redisTemplate).should().delete("SESSION:expired-session");
-		then(zSetOperations).shouldHaveNoInteractions();
+		assertThat(sessions.touch("session-1")).isEmpty();
+		assertThat(redis.hasKey("AUTH_SESSION:session-1")).isFalse();
 	}
 
 	@Test
-	@DisplayName("회원의 모든 정방향 세션과 회원별 세션 인덱스를 제거한다")
-	void invalidateAllRemovesEverySessionForMember() {
-		given(redisTemplate.opsForZSet()).willReturn(zSetOperations);
-		given(zSetOperations.range("MEMBER_SESSIONS:10", 0, -1))
-			.willReturn(Set.of("session-1", "session-2"));
+	@DisplayName("1시간 안쪽 간격으로 계속 써도 발급 뒤 12시간이 되면 무효이고, 그 직전 만료는 남은 시간까지만 늘린다")
+	void expiresAfterAbsoluteTimeout() {
+		sessions.save("session-1", 10L);
+		Instant now = LOGIN;
+		while (now.plus(ALMOST_HOUR).isBefore(LOGIN.plus(Duration.ofHours(12)))) {
+			now = now.plus(ALMOST_HOUR);
+			clock.set(now);
+			assertThat(sessions.touch("session-1")).as(now.toString()).contains(10L);
+		}
+		assertThat(redis.getExpire("AUTH_SESSION:session-1", TimeUnit.MILLISECONDS))
+			.isLessThanOrEqualTo(Duration.between(now, LOGIN.plus(Duration.ofHours(12))).toMillis());
 
-		sessionRedisRepository.invalidateAll(10L);
+		clock.set(LOGIN.plus(Duration.ofHours(12)));
 
-		then(redisTemplate).should().delete(Set.of(
-			"SESSION:session-1",
-			"SESSION:session-2"));
-		then(redisTemplate).should().delete("MEMBER_SESSIONS:10");
+		assertThat(sessions.touch("session-1")).isEmpty();
+		assertThat(redis.hasKey("AUTH_SESSION:session-1")).isFalse();
 	}
 
 	@Test
-	@DisplayName("역인덱스가 축출돼도 회원별 세션 활성 상태를 먼저 제거한다")
-	void invalidateAllRevokesMemberWhenReverseIndexIsMissing() {
-		given(redisTemplate.opsForZSet()).willReturn(zSetOperations);
-		given(zSetOperations.range("MEMBER_SESSIONS:10", 0, -1))
-			.willReturn(Set.of());
+	@DisplayName("회원의 모든 세션 무효화는 세대 키 하나를 지우고, 다른 회원의 세션은 그대로다")
+	void invalidatesAllSessionsOfOneMember() {
+		sessions.save("session-1", 10L);
+		sessions.save("session-2", 10L);
+		sessions.save("other-session", 20L);
 
-		sessionRedisRepository.invalidateAll(10L);
+		sessions.invalidateAll(10L);
 
-		then(redisTemplate).should().delete("MEMBER_SESSION_ACTIVE:10");
-		then(redisTemplate).should().delete("MEMBER_SESSIONS:10");
+		assertThat(redis.hasKey("AUTH_SESSION_GENERATION:10")).isFalse();
+		assertThat(sessions.touch("session-1")).isEmpty();
+		assertThat(sessions.touch("session-2")).isEmpty();
+		assertThat(sessions.touch("other-session")).contains(20L);
 	}
 
 	@Test
-	@DisplayName("세션 값의 형식이 틀리면 비어 있는 결과를 주고 로그에 세션 ID를 남기지 않는다")
-	void returnsEmptyForMalformedSessionValueWithoutLoggingSessionId(CapturedOutput output) {
-		given(redisTemplate.opsForValue()).willReturn(valueOperations);
-		given(valueOperations.get("SESSION:secret-session-id")).willReturn("not-a-member-id");
+	@DisplayName("무효화 뒤 다시 로그인해 새 세대가 생겨도 무효화 전 세션은 되살아나지 않는다")
+	void keepsInvalidatedSessionsDeadAfterNextLogin() {
+		sessions.save("before-invalidation", 10L);
+		sessions.invalidateAll(10L);
 
-		assertThat(sessionRedisRepository.getMemberIdBySession("secret-session-id")).isEmpty();
+		sessions.save("after-invalidation", 10L);
 
-		assertThat(output).contains("java.lang.String").doesNotContain("secret-session-id");
+		assertThat(sessions.touch("before-invalidation")).isEmpty();
+		assertThat(sessions.touch("after-invalidation")).contains(10L);
+	}
+
+	@Test
+	@DisplayName("세션 삭제는 그 세션만 무효로 하고 같은 회원의 다른 세션은 그대로다")
+	void deletesOnlyOneSession() {
+		sessions.save("session-1", 10L);
+		sessions.save("session-2", 10L);
+
+		sessions.delete("session-1");
+
+		assertThat(redis.hasKey("AUTH_SESSION:session-1")).isFalse();
+		assertThat(sessions.touch("session-1")).isEmpty();
+		assertThat(sessions.touch("session-2")).contains(10L);
+	}
+
+	@Test
+	@DisplayName("없는 세션과 이전 형식(SESSION:·MEMBER_SESSION_ACTIVE:)의 세션은 무효다")
+	void rejectsUnknownAndPreviousFormatSessions() {
+		redis.opsForValue().set("SESSION:previous-format", "10");
+		redis.opsForValue().set("MEMBER_SESSION_ACTIVE:10", "true");
+
+		assertThat(sessions.touch("previous-format")).isEmpty();
+		assertThat(sessions.touch("unknown")).isEmpty();
+	}
+
+	static final class AdjustableClock extends Clock {
+		private final AtomicReference<Instant> instant;
+
+		private AdjustableClock(Instant instant) {
+			this.instant = new AtomicReference<>(instant);
+		}
+
+		void set(Instant instant) {
+			this.instant.set(instant);
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return Clock.fixed(instant(), zone);
+		}
+
+		@Override
+		public Instant instant() {
+			return instant.get();
+		}
 	}
 }

@@ -34,6 +34,13 @@ public interface MemberRepository extends JpaRepository<Member, Long>, MemberRep
 
 	boolean existsByIdAndStatusAndRole(Long id, MemberStatus status, MemberRole role);
 
+	@Query("SELECT m.password FROM Member m WHERE m.id = :id AND m.status = :status")
+	Optional<String> findPasswordByIdAndStatus(
+		@Param("id")
+		Long id,
+		@Param("status")
+		MemberStatus status);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT m FROM Member m WHERE m.id = :id AND m.status = :status")
 	Optional<Member> findByIdAndStatusForUpdate(

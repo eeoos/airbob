@@ -4,6 +4,7 @@ import org.springframework.http.ResponseCookie;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import kr.kro.airbob.core.domain.auth.SessionLifetime;
 
 /**
  * 로그인 세션 ID를 담는 HttpOnly·Secure·SameSite=Lax 쿠키
@@ -16,22 +17,22 @@ public final class SessionCookie {
 
 	public static final String NAME = "SESSION_ID";
 
-	// 서버의 세션 TTL(1시간)과 같다.
-	private static final int MAX_AGE_SECONDS = 3600;
+	// 서버 세션의 절대 수명(12시간), 유휴 수명(1시간)은 서버가 요청마다 판단
+	// 유휴 수명으로 맞추면 계속 쓰는 중에도 브라우저가 1시간 뒤 쿠키를 버림
+	private static final long MAX_AGE_SECONDS = SessionLifetime.ABSOLUTE_TIMEOUT.toSeconds();
 
 	private SessionCookie() {}
 
 	public static ResponseCookie create(String sessionId) {
-		return ResponseCookie.from(NAME, sessionId)
-			.httpOnly(true)
-			.secure(true)
-			.sameSite("Lax")
-			.path("/")
-			.maxAge(MAX_AGE_SECONDS)
-			.build();
+		return builder(sessionId).maxAge(MAX_AGE_SECONDS).build();
 	}
 
-	/** 요청의 세션 ID. 쿠키가 없으면 null이다. */
+	/** 브라우저의 세션 쿠키를 바로 지우는 쿠키(Max-Age=0), 경로와 속성은 발급 때와 같음 */
+	public static ResponseCookie createExpired() {
+		return builder("").maxAge(0).build();
+	}
+
+	/** 요청의 세션 ID, 쿠키가 없으면 null */
 	public static String read(HttpServletRequest request) {
 		Cookie[] cookies = request.getCookies();
 		if (cookies == null) {
@@ -43,5 +44,13 @@ public final class SessionCookie {
 			}
 		}
 		return null;
+	}
+
+	private static ResponseCookie.ResponseCookieBuilder builder(String value) {
+		return ResponseCookie.from(NAME, value)
+			.httpOnly(true)
+			.secure(true)
+			.sameSite("Lax")
+			.path("/");
 	}
 }

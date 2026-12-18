@@ -8,6 +8,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.restdocs.cookies.CookieDocumentation.cookieWithName;
+import static org.springframework.restdocs.cookies.CookieDocumentation.requestCookies;
 import static org.springframework.restdocs.cookies.CookieDocumentation.responseCookies;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
@@ -33,6 +34,7 @@ import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.web.servlet.ResultActions;
 
+import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.member.MemberProfile;
@@ -67,7 +69,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("활성 회원의 이메일과 비밀번호가 맞으면 HttpOnly·Secure·SameSite=Lax 세션 쿠키를 발급하고 data가 null인 성공으로 응답한다")
 		void issuesHttpOnlySessionCookie() throws Exception {
-			given(authService.login("docs@example.invalid", "example-password")).willReturn("issued-session");
+			given(authService.login("docs@example.invalid", "example-password", null)).willReturn("issued-session");
 
 			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(CREDENTIALS))
 				.andExpect(status().isOk())
@@ -78,15 +80,31 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(cookie().secure("SESSION_ID", true))
 				.andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("; SameSite=Lax")))
 				.andExpect(cookie().path("SESSION_ID", "/"))
-				.andExpect(cookie().maxAge("SESSION_ID", 3600))
+				.andExpect(cookie().maxAge("SESSION_ID", 43200))
 				.andDo(documentHandler(
+					requestCookies(cookieWithName("SESSION_ID").optional()
+						.description("이미 가진 세션 ID. 로그인에 성공하면 이 세션을 무효화하고, 실패하면 그대로 둠")),
 					requestFields(
 						fieldWithPath("email").description("가입한 활성 회원의 이메일. 빈 값·공백만은 불가, 가입과 같은 이메일 형식"),
 						fieldWithPath("password").description("회원 비밀번호. 빈 값·공백만은 불가")),
 					responseCookies(cookieWithName("SESSION_ID")
-						.description(
-							"세션 ID. HttpOnly, Secure, SameSite=Lax, Path=/, Max-Age=3600(서버 세션과 같은 1시간). 응답 본문에는 없음")),
+						.description("새 세션 ID. HttpOnly, Secure, SameSite=Lax, Path=/, "
+							+ "Max-Age=43200(서버 세션의 최대 수명 12시간). 응답 본문에는 없음")),
 					emptySuccessResponse()));
+		}
+
+		@Test
+		@DisplayName("요청에 실려 온 세션 쿠키를 로그인에 넘겨 성공할 때 무효화하게 하고, 새 세션 쿠키로 바꾼다")
+		void passesPresentedSessionToLogin() throws Exception {
+			given(authService.login("docs@example.invalid", "example-password", "previous-session"))
+				.willReturn("issued-session");
+
+			mockMvc.perform(post(LOGIN).cookie(new Cookie("SESSION_ID", "previous-session"))
+				.contentType(MediaType.APPLICATION_JSON).content(CREDENTIALS))
+				.andExpect(status().isOk())
+				.andExpect(cookie().value("SESSION_ID", "issued-session"));
+
+			then(authService).should().login("docs@example.invalid", "example-password", "previous-session");
 		}
 
 		@ParameterizedTest
@@ -137,7 +155,7 @@ class AuthControllerTest extends ControllerDocsTest {
 		@DisplayName("활성 회원이 없거나 비밀번호가 틀리면 모두 401(M003)로 세션 없이 응답한다")
 		void rejectsUnknownMemberOrWrongPassword(CoreException error, ErrorType expected, String situation)
 			throws Exception {
-			willThrow(error).given(authService).login("docs@example.invalid", "example-password");
+			willThrow(error).given(authService).login("docs@example.invalid", "example-password", null);
 
 			ResultActions actions = mockMvc.perform(
 				post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(CREDENTIALS));
@@ -152,16 +170,36 @@ class AuthControllerTest extends ControllerDocsTest {
 	class LogoutTest {
 
 		@Test
-		@DisplayName("요청한 세션 하나만 무효화하고 쿠키를 지우는 Set-Cookie 없이 성공으로 응답한다")
+		@DisplayName("요청한 세션 하나만 무효화하고 브라우저의 세션 쿠키를 바로 만료시키는 Set-Cookie와 함께 성공으로 응답한다")
 		void invalidatesRequestedSession() throws Exception {
 			mockMvc.perform(post(LOGOUT).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data").value(nullValue()))
-				.andExpect(header().doesNotExist("Set-Cookie"))
-				.andDo(documentHandler(sessionCookie(), emptySuccessResponse()));
+				.andExpect(cookie().value("SESSION_ID", ""))
+				.andExpect(cookie().maxAge("SESSION_ID", 0))
+				.andExpect(cookie().path("SESSION_ID", "/"))
+				.andExpect(cookie().httpOnly("SESSION_ID", true))
+				.andExpect(cookie().secure("SESSION_ID", true))
+				.andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("; SameSite=Lax")))
+				.andDo(documentHandler(sessionCookie(),
+					responseCookies(cookieWithName("SESSION_ID")
+						.description("빈 값과 Max-Age=0. 브라우저에 남은 세션 쿠키를 바로 지움")),
+					emptySuccessResponse()));
 
 			then(authService).should().logout("documentation-session");
+		}
+
+		@Test
+		@DisplayName("세션 삭제가 실패하면 500(C003)이고 쿠키를 지우는 Set-Cookie를 보내지 않는다")
+		void keepsCookieWhenSessionDeletionFails() throws Exception {
+			willThrow(new IllegalStateException("session store down")).given(authService)
+				.logout("documentation-session");
+
+			mockMvc.perform(post(LOGOUT).cookie(SESSION))
+				.andExpect(status().isInternalServerError())
+				.andExpect(jsonPath("$.error.code").value(is(ErrorType.INTERNAL_SERVER_ERROR.getCode().name())))
+				.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
 		}
 	}
 

@@ -69,7 +69,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 	@AfterEach
 	void clearDatabase() {
 		UserContext.clear();
-		sessionRedisRepository.deleteSession(EXISTING_SESSION_ID);
+		sessionRedisRepository.delete(EXISTING_SESSION_ID);
 		memberHistoryRepository.deleteAllInBatch();
 		memberRepository.deleteAllInBatch();
 	}
@@ -103,9 +103,9 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 	void existingSessionImmediatelyReflectsPromotionAndRevocation() throws Exception {
 		Member actor = createAdmin("session-actor@test.com");
 		Member target = createMember("session-target@test.com");
-		sessionRedisRepository.saveSession(EXISTING_SESSION_ID, target.getId());
+		sessionRedisRepository.save(EXISTING_SESSION_ID, target.getId());
 
-		assertThat(sessionRedisRepository.getMemberIdBySession(EXISTING_SESSION_ID))
+		assertThat(sessionRedisRepository.touch(EXISTING_SESSION_ID))
 			.contains(target.getId());
 
 		changeRoleAs(actor.getId(), target.getId(), MemberRole.ADMIN, "기존 세션 관리자 승격");
@@ -115,7 +115,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 		} finally {
 			UserContext.clear();
 		}
-		assertThat(sessionRedisRepository.getMemberIdBySession(EXISTING_SESSION_ID))
+		assertThat(sessionRedisRepository.touch(EXISTING_SESSION_ID))
 			.contains(target.getId());
 
 		changeRoleAs(actor.getId(), target.getId(), MemberRole.MEMBER, "기존 세션 관리자 권한 회수");
@@ -125,7 +125,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 		} finally {
 			UserContext.clear();
 		}
-		assertThat(sessionRedisRepository.getMemberIdBySession(EXISTING_SESSION_ID))
+		assertThat(sessionRedisRepository.touch(EXISTING_SESSION_ID))
 			.contains(target.getId());
 	}
 

@@ -27,12 +27,16 @@ public class AuthController {
 	private final AuthService authService;
 	private final MemberService memberService;
 
+	// 요청에 실려 온 세션 쿠키는 로그인에 성공할 때 무효화할 이전 세션
 	@PostMapping("/v1/auth/login")
 	public ApiResponse<Void> login(
 		@Valid
 		@RequestBody
-		Login request, HttpServletResponse response) {
-		String sessionId = authService.login(request.getEmail(), request.getPassword());
+		Login request,
+		@CookieValue(name = SessionCookie.NAME, required = false)
+		String presentedSessionId,
+		HttpServletResponse response) {
+		String sessionId = authService.login(request.getEmail(), request.getPassword(), presentedSessionId);
 
 		response.addHeader(HttpHeaders.SET_COOKIE, SessionCookie.create(sessionId).toString());
 
@@ -42,8 +46,10 @@ public class AuthController {
 	@PostMapping("/v1/auth/logout")
 	public ApiResponse<Void> logout(
 		@CookieValue(SessionCookie.NAME)
-		String sessionId) {
+		String sessionId,
+		HttpServletResponse response) {
 		authService.logout(sessionId);
+		response.addHeader(HttpHeaders.SET_COOKIE, SessionCookie.createExpired().toString());
 		return ApiResponse.success();
 	}
 

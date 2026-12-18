@@ -3,8 +3,6 @@ package kr.kro.airbob.core.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.mock;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 
@@ -30,14 +28,13 @@ import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfig
 import org.springframework.boot.webmvc.autoconfigure.error.ErrorMvcAutoConfiguration;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.auth.AuthService;
+import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.review.ReviewService;
@@ -81,7 +78,7 @@ class InputParsingHttpTest extends ContextTest {
 	@Autowired
 	AccommodationSearchService accommodationSearchService;
 	@MockitoBean
-	RedisTemplate<String, Object> redis;
+	SessionRedisRepository sessions;
 
 	@Test
 	@DisplayName("폼 본문의 잘못된 퍼센트 인코딩은 400(C004)으로 응답하고 매개변수 값을 로그에 남기지 않는다")
@@ -210,19 +207,30 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@Test
-	@SuppressWarnings("unchecked")
 	@DisplayName("필터에서 새어 나온 예외의 /error 응답은 공통 봉투의 500(C003)이고 예외 문구·경로를 담지 않는다")
 	void answersFilterFailuresWithEnvelope() throws Exception {
-		// 세션 값은 읽히고 회원별 활성 키 확인이 실패하면 세션 필터 밖으로 예외가 나감(SessionReader)
-		ValueOperations<String, Object> sessionValues = mock(ValueOperations.class);
-		given(redis.opsForValue()).willReturn(sessionValues);
-		given(sessionValues.get(anyString())).willReturn(1L);
-		willThrow(new IllegalStateException(SECRET)).given(redis).hasKey(anyString());
+		// 로그인이 필요한 경로에서 세션 저장소가 실패하면 세션 필터 밖으로 예외가 나감(SessionAuthFilter)
+		willThrow(new IllegalStateException(SECRET)).given(sessions).touch(anyString());
 
 		RawResponse response = send("GET /api/v1/members/wishlists", "", "Cookie: SESSION_ID=x2-session");
 
 		assertError(response, 500, "C003");
 		assertThat(response.body()).doesNotContain(SECRET).doesNotContain("wishlists").doesNotContain("Exception");
+	}
+
+	@Test
+	@DisplayName("공개 GET은 세션 저장소가 실패해도 쿠키 없이 보낸 요청과 같은 응답이고 세션 값을 로그에 남기지 않는다")
+	void answersPublicGetAnonymouslyWhenSessionStoreFails(CapturedOutput output) throws Exception {
+		willThrow(new IllegalStateException("session store down")).given(sessions).touch(anyString());
+		willThrow(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND))
+			.given(commonCodeService).getCodes("NO_SUCH_GROUP");
+
+		RawResponse withCookie = send("GET /api/v1/common-codes/NO_SUCH_GROUP", "", "Cookie: SESSION_ID=" + SECRET);
+		RawResponse withoutCookie = send("GET /api/v1/common-codes/NO_SUCH_GROUP", "");
+
+		assertError(withCookie, 404, "CC001");
+		assertThat(withCookie.body()).isEqualTo(withoutCookie.body());
+		assertThat(output).contains("session store down").doesNotContain(SECRET);
 	}
 
 	@ParameterizedTest

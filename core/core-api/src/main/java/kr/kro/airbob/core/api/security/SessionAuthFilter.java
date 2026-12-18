@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.security;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
@@ -28,8 +29,10 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 	private final ObjectMapper objectMapper;
 	private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
-	// 인증이 필요 없는 경로 목록 (메서드 무관)
-	private static final Set<String> PUBLIC_PATHS = Set.of(
+	// 세션을 확인하지 않는 경로 목록(메서드 무관)
+	// 로그인한 채 가입해도 감사 기록(생성자·가입 이력 작성자)에 요청자가 남지 않고, 무효 쿠키·세션 저장소 장애와 무관
+	// 로그인은 요청의 쿠키를 성공 때 무효화할 이전 세션으로만 씀(AuthController)
+	private static final Set<String> SESSION_FREE_PATHS = Set.of(
 		"/api/v1/auth/login", // 로그인
 		"/api/v1/members" // 회원가입
 	);
@@ -60,27 +63,22 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 
 		String path = request.getRequestURI();
 		String method = request.getMethod();
-
-		// HTTP 메서드와 무관하게 항상 공개되는 경로
-		boolean isPublicPath = PUBLIC_PATHS.stream()
-			.anyMatch(p -> pathMatcher.match(p, path));
-
-		// GET 메서드일 때만 공개되는 경로
-		// Spring MVC가 HEAD를 GET 핸들러로 처리하므로 HEAD도 같게 공개
-		boolean isPublicGet = ("GET".equals(method) || "HEAD".equals(method)) &&
-			Arrays.stream(PUBLIC_GET_PATHS)
-				.anyMatch(p -> pathMatcher.match(p, path));
-
 		String sessionId = SessionCookie.read(request);
-		Long memberId = sessionId == null ? null
-			: sessionAuthenticationService.authenticate(sessionId).orElse(null);
+		Long memberId = null;
 
-		// 인증 검사 로직
-		// 공개 경로도 아니고, 공개 GET 경로도 아닌데 memberId(인증)가 없으면 401
-		if (!isPublicPath && !isPublicGet && memberId == null) {
-			log.warn("[SessionAuthFilter] Authentication required (401): {} {}", method, path);
-			sendUnauthorizedError(response);
-			return;
+		if (isPublicGet(method, path)) {
+			memberId = authenticateOrAnonymous(sessionId, method, path);
+		} else if (SESSION_FREE_PATHS.stream().noneMatch(p -> pathMatcher.match(p, path))) {
+			// 쿠키가 없으면 세션 저장소와 관계없이 401
+			// 세션 저장소 오류는 필터 밖으로 던져 /error의 500(C003), 회원의 로그인 상태를 401로 단정하지 않음
+			Optional<Long> authenticated = sessionId == null ? Optional.empty()
+				: sessionAuthenticationService.authenticate(sessionId);
+			if (authenticated.isEmpty()) {
+				log.warn("[SessionAuthFilter] Authentication required (401): {} {}", method, path);
+				sendUnauthorizedError(response);
+				return;
+			}
+			memberId = authenticated.get();
 		}
 
 		try {
@@ -93,6 +91,27 @@ public class SessionAuthFilter extends OncePerRequestFilter {
 			filterChain.doFilter(request, response);
 		} finally {
 			UserContext.clear();
+		}
+	}
+
+	// GET 메서드일 때만 공개되는 경로
+	// Spring MVC가 HEAD를 GET 핸들러로 처리하므로 HEAD도 같게 공개
+	private boolean isPublicGet(String method, String path) {
+		return ("GET".equals(method) || "HEAD".equals(method))
+			&& Arrays.stream(PUBLIC_GET_PATHS).anyMatch(p -> pathMatcher.match(p, path));
+	}
+
+	// 공개 GET은 쿠키가 유효하면 회원으로, 무효하거나 세션 저장소 장애·시간 초과로 확인하지 못하면 쿠키 없는 요청과 같게 처리
+	private Long authenticateOrAnonymous(String sessionId, String method, String path) {
+		if (sessionId == null) {
+			return null;
+		}
+		try {
+			return sessionAuthenticationService.authenticate(sessionId).orElse(null);
+		} catch (RuntimeException exception) {
+			log.warn("[SessionAuthFilter] Session check failed on a public path; continuing anonymously: {} {}",
+				method, path, exception);
+			return null;
 		}
 	}
 

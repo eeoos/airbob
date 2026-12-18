@@ -41,6 +41,15 @@ spring:
         connectionTimeZone: UTC
         forceConnectionTimeZoneToSession: true
 
+  data:
+    redis:
+      # 일반 Redis(세션, 최근 본 숙소)의 명령·연결 제한 시간
+      # 넘기면 로그인이 필요한 요청은 500(C003), 공개 GET의 세션 확인은 비로그인으로 계속
+      # 비워 두면 Lettuce 기본값 60초라 장애 동안 앱 스레드가 그만큼 묶임
+      # 주소는 프로필마다 정함
+      timeout: 2s
+      connect-timeout: 2s
+
   servlet:
     multipart:
       max-file-size: 10MB

@@ -43,7 +43,21 @@ public class MemberReader {
 		return memberRepository.findByEmailAndStatus(email, MemberStatus.ACTIVE);
 	}
 
-	/** 활성 회원 행을 잠근다. 세션 발급처럼 회원 상태·비밀번호 변경과 직렬화해야 하는 작업이 쓴다. */
+	/**
+	 * 회원이 지금 활성이고 비밀번호 해시가 그대로인지
+	 * 로그인이 세션을 저장한 뒤 다시 확인할 때 씀
+	 * 엔티티가 아닌 값으로 읽어 늘 DB의 현재 값과 비교
+	 */
+	public boolean hasActivePasswordHash(Long memberId, String passwordHash) {
+		return memberRepository.findPasswordByIdAndStatus(memberId, MemberStatus.ACTIVE)
+			.filter(passwordHash::equals)
+			.isPresent();
+	}
+
+	/**
+	 * 활성 회원 행 잠금
+	 * 리뷰 작성처럼 같은 회원의 작업을 직렬화할 때 씀
+	 */
 	public Member readActiveForUpdate(Long memberId) {
 		return memberRepository.findByIdAndStatusForUpdate(memberId, MemberStatus.ACTIVE)
 			.orElseThrow(() -> new CoreException(ErrorType.MEMBER_NOT_FOUND));
