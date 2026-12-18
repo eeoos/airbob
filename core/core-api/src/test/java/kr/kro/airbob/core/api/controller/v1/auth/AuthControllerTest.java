@@ -126,8 +126,9 @@ class AuthControllerTest extends ControllerDocsTest {
 
 		@ParameterizedTest
 		@ValueSource(strings = {"invalid-email", "docs@", "@example.invalid", "docs@@example.invalid",
-			"docs example@example.invalid"})
-		@DisplayName("이메일이 가입과 같은 이메일 형식이 아니면 회원을 찾지 않고 세션 없이 400(C001)과 email 항목으로 거절한다")
+			"docs example@example.invalid", " docs@example.invalid", "docs@example.invalid ",
+			" unknown@example.invalid"})
+		@DisplayName("이메일이 가입과 같은 이메일 형식이 아니면(앞뒤 공백 포함, 가입 여부와 무관) 회원을 찾지 않고 세션 없이 400(C001)과 email 항목으로 거절한다")
 		void rejectsMalformedEmailBeforeAccountLookup(String email) throws Exception {
 			ResultActions actions = mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"" + email + "\",\"password\":\"example-password\"}"));
@@ -137,6 +138,20 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.error.data[0].reason").value(is("이메일 형식이 아닙니다."))),
 				ErrorType.INVALID_INPUT_VALUE, "이메일이 이메일 형식이 아님");
 			actions.andExpect(cookie().doesNotExist("SESSION_ID"));
+			then(authService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("유효한 로그인 본문에 회원 ID 필드를 실으면 회원을 찾지 않고 세션 없이 400(C001)과 member_id 항목으로 거절한다")
+		void rejectsMemberIdInBody() throws Exception {
+			mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"docs@example.invalid\",\"password\":\"example-password\",\"member_id\":8}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value(is("C001")))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("member_id")))
+				.andExpect(cookie().doesNotExist("SESSION_ID"));
+
 			then(authService).shouldHaveNoInteractions();
 		}
 
@@ -192,6 +207,18 @@ class AuthControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
+		@DisplayName("본문과 등록되지 않은 쿼리를 실어도 무시하고 요청한 세션 하나만 무효화한다")
+		void ignoresBodyAndUnknownQuery() throws Exception {
+			mockMvc.perform(post(LOGOUT).queryParam("all", "true").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"all\":true}"))
+				.andExpect(status().isOk())
+				.andExpect(cookie().maxAge("SESSION_ID", 0));
+
+			then(authService).should().logout("documentation-session");
+			then(authService).shouldHaveNoMoreInteractions();
+		}
+
+		@Test
 		@DisplayName("세션 삭제가 실패하면 500(C003)이고 쿠키를 지우는 Set-Cookie를 보내지 않는다")
 		void keepsCookieWhenSessionDeletionFails() throws Exception {
 			willThrow(new IllegalStateException("session store down")).given(authService)
@@ -228,6 +255,20 @@ class AuthControllerTest extends ControllerDocsTest {
 							.description("회원 이메일. 과거 데이터는 null"),
 						fieldWithPath("nickname").optional().type(JsonFieldType.STRING)
 							.description("회원 닉네임. 과거 데이터는 null"))));
+		}
+
+		@Test
+		@DisplayName("본문과 등록되지 않은 쿼리를 실어도 무시하고 세션 회원을 응답한다")
+		void ignoresBodyAndUnknownQuery() throws Exception {
+			given(memberService.getMemberInfo(MEMBER_ID))
+				.willReturn(new MemberProfile(MEMBER_ID, "docs@example.invalid", "여행자"));
+
+			mockMvc.perform(get(ME).queryParam("member_id", "8").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"member_id\":8}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.id").value(is((int)MEMBER_ID)));
+
+			then(memberService).should().getMemberInfo(MEMBER_ID);
 		}
 
 		@Test

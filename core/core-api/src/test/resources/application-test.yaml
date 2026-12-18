@@ -46,7 +46,7 @@ cloud:
     s3:
       bucket: dummy-bucket
   cloudfront:
-    domain: dummy_cloudfront.cloudfront.net
+    domain: https://images.airbob.test
 
 # 더미 값
 google:

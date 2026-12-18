@@ -67,7 +67,7 @@ import kr.kro.airbob.testsupport.SharedContainers;
 @ActiveProfiles("test")
 class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 
-	private static final String CLOUDFRONT = "dummy_cloudfront.cloudfront.net/";
+	private static final String CLOUDFRONT = "https://images.airbob.test/";
 	private static final String OK = "ok";
 
 	/** 저장소에 있는 파일의 키 */
@@ -749,7 +749,8 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 
 	private long createMember() {
 		return new TransactionTemplate(transactionManager).execute(status -> memberRepository.save(Member.builder()
-			.email(UUID.randomUUID() + "@example.test").nickname("호스트").build()).getId());
+			.email(UUID.randomUUID() + "@example.test").nickname("호스트").password("synthetic-password-hash").build())
+			.getId());
 	}
 
 	private long accommodation(String status) {
