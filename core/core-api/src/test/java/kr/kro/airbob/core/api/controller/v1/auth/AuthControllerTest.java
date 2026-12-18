@@ -31,7 +31,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import jakarta.servlet.http.Cookie;
@@ -251,10 +250,8 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(),
 					successResponse(
 						fieldWithPath("id").description("로그인한 회원 ID"),
-						fieldWithPath("email").optional().type(JsonFieldType.STRING)
-							.description("회원 이메일. 과거 데이터는 null"),
-						fieldWithPath("nickname").optional().type(JsonFieldType.STRING)
-							.description("회원 닉네임. 과거 데이터는 null"))));
+						fieldWithPath("email").description("회원 이메일"),
+						fieldWithPath("nickname").description("회원 닉네임"))));
 		}
 
 		@Test
@@ -269,19 +266,6 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.id").value(is((int)MEMBER_ID)));
 
 			then(memberService).should().getMemberInfo(MEMBER_ID);
-		}
-
-		@Test
-		@DisplayName("과거 데이터의 빈 이메일과 닉네임은 null로 응답한다")
-		void writesNullLegacyFields() throws Exception {
-			given(memberService.getMemberInfo(MEMBER_ID)).willReturn(new MemberProfile(MEMBER_ID, null, null));
-
-			mockMvc.perform(get(ME).cookie(SESSION))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
-				.andExpect(jsonPath("$.data.id").value(is((int)MEMBER_ID)))
-				.andExpect(jsonPath("$.data.email").value(nullValue()))
-				.andExpect(jsonPath("$.data.nickname").value(nullValue()));
 		}
 
 		@Test

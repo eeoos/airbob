@@ -142,7 +142,7 @@ API의 상태 문자열을 그대로 사용한다. 관리자 API의 내부 작�
 
 게스트 상세의 도로명·상세 주소·우편번호(`address.street`·`detail`·`postal_code`)와 좌표(`coordinate`)는 유효 예약에만 값이 있다. 결제 대기·처리 중, 만료, 취소 완료 예약은 두 객체를 그대로 두고 이 값들만 null이며 국가·시·도·시·군·구·동은 준다.
 
-`check_in_date_time`, `check_out_date_time`은 오프셋 없는 숙소 현지 일시이며 `time_zone_id`와 함께 읽는다. 게스트 상세의 `check_in_time`, `check_out_time`은 `15:00:00`, `11:00:00` 같은 문자열이다. `created_at`, `server_time`, `hold_expires_at`은 UTC다. 결제 기록이 없으면 `payment`는 null이며 과거 회원 데이터의 닉네임·이메일도 null일 수 있다.
+`check_in_date_time`, `check_out_date_time`은 오프셋 없는 숙소 현지 일시이며 `time_zone_id`와 함께 읽는다. 게스트 상세의 `check_in_time`, `check_out_time`은 `15:00:00`, `11:00:00` 같은 문자열이다. `created_at`, `server_time`, `hold_expires_at`은 UTC다. 결제 기록이 없으면 `payment`는 null이다.
 
 `can_write_review`는 조회한 예약 한 건을 기준으로 리뷰 작성 API와 같은 조건을 본다. 작성 API는 그 숙소에 대한 회원의 예약 중 하나라도 조건을 채우면 받으므로, 다른 예약의 값과 다를 수 있다. 숙소가 PUBLISHED 또는 UNPUBLISHED이고, 본인이 숙소 호스트가 아니며, 예약이 CONFIRMED 또는 CANCELLATION_FAILED이고, 체크아웃 시각에 도달했고, 같은 숙소에 본인의 게시된 리뷰가 없을 때 true다.
 

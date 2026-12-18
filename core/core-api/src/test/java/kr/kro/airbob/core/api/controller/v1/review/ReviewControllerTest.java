@@ -536,8 +536,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 						fieldWithPath("reviews[].content").description("현재 본문"),
 						fieldWithPath("reviews[].reviewed_at")
 							.description("최초 작성 UTC 시각(마이크로초까지). 수정해도 바뀌지 않음"),
-						fieldWithPath("reviews[].reviewer.nickname").optional().type(JsonFieldType.STRING)
-							.description("작성자의 현재 닉네임. 탈퇴한 작성자는 \"탈퇴한 회원\", 휴면 작성자는 원래 닉네임. 과거 데이터는 null"),
+						fieldWithPath("reviews[].reviewer.nickname")
+							.description("작성자의 현재 닉네임. 탈퇴한 작성자는 \"탈퇴한 회원\", 휴면 작성자는 원래 닉네임"),
 						fieldWithPath("reviews[].reviewer.thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description("작성자의 현재 프로필 이미지. 없거나 탈퇴한 작성자면 null(휴면 작성자는 원래 이미지)"),
 						fieldWithPath("reviews[].images").description("첨부 이미지. 없으면 빈 배열, 이미지 ID 오름차순"),
@@ -584,17 +584,17 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("닉네임이 없는 과거 회원의 리뷰는 닉네임을 null로 응답한다")
-		void writesMissingNicknameAsNull() throws Exception {
+		@DisplayName("프로필 이미지가 없는 작성자의 리뷰는 이미지를 null로 응답한다")
+		void writesMissingThumbnailAsNull() throws Exception {
 			given(reviewService.getReviews(eq(101L), any(), eq(ReviewSortType.LATEST))).willReturn(new ReviewPage(
-				List.of(new ReviewItem(203, 4, CONTENT, LocalDateTime.parse("2027-01-09T08:00:00"), null, null,
+				List.of(new ReviewItem(203, 4, CONTENT, LocalDateTime.parse("2027-01-09T08:00:00"), "여행자", null,
 					List.of())),
 				new CursorResponse.PageInfo(false, null, 1)));
 
 			mockMvc.perform(get(ACCOMMODATION_REVIEWS, 101))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.reviews[0].content").value(is(CONTENT)))
-				.andExpect(jsonPath("$.data.reviews[0].reviewer.nickname").value(nullValue()))
+				.andExpect(jsonPath("$.data.reviews[0].reviewer.nickname").value(is("여행자")))
 				.andExpect(jsonPath("$.data.reviews[0].reviewer.thumbnail_image_url").value(nullValue()))
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()));
 		}

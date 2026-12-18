@@ -355,10 +355,8 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 						fieldWithPath("hold_expires_at").optional().type(JsonFieldType.STRING)
 							.description("결제 대기의 UTC 보유 기한. 기본 15분, 정리 전에는 지난 시각일 수 있고 다른 상태에서는 null"),
 						fieldWithPath("server_time").description("서버의 현재 UTC 시각. 남은 시간 판단 기준"),
-						fieldWithPath("customer_email").optional().type(JsonFieldType.STRING)
-							.description("게스트의 현재 이메일. 과거 데이터는 null"),
-						fieldWithPath("customer_name").optional().type(JsonFieldType.STRING)
-							.description("게스트의 현재 닉네임. 과거 데이터는 null"))));
+						fieldWithPath("customer_email").description("게스트의 현재 이메일"),
+						fieldWithPath("customer_name").description("게스트의 현재 닉네임"))));
 
 			then(reservationQuoteService).shouldHaveNoInteractions();
 		}
@@ -399,12 +397,13 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("0원 예약은 확정 상태로 결제 없이 응답하고 보유 기한과 과거 데이터의 고객 정보는 null로 응답한다")
+		@DisplayName("0원 예약은 확정 상태로 결제 없이 응답하고 보유 기한은 null로 응답한다")
 		void returnsConfirmedZeroPriceReservation() throws Exception {
 			given(reservationCheckoutService.checkout(any(), anyLong(), anyString()))
 				.willReturn(
 					new ReservationReady(UUID.fromString(RESERVATION_UID), "서울 하우스", CHECK_IN, CHECK_OUT, 2, 10000L,
-						10000L, 0L, "KRW", ReservationStatus.CONFIRMED, false, false, null, NOW, null, null));
+						10000L, 0L, "KRW", ReservationStatus.CONFIRMED, false, false, null, NOW, "docs@example.invalid",
+						"여행자"));
 
 			mockMvc.perform(post(RESERVATIONS).cookie(SESSION).header("Idempotency-Key", IDEMPOTENCY_KEY)
 				.contentType(MediaType.APPLICATION_JSON).content(CHECKOUT_BODY))
@@ -413,9 +412,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.amount").value(is(0)))
 				.andExpect(jsonPath("$.data.payment_required").value(is(false)))
 				.andExpect(jsonPath("$.data.payment_allowed").value(is(false)))
-				.andExpect(jsonPath("$.data.hold_expires_at").value(nullValue()))
-				.andExpect(jsonPath("$.data.customer_email").value(nullValue()))
-				.andExpect(jsonPath("$.data.customer_name").value(nullValue()));
+				.andExpect(jsonPath("$.data.hold_expires_at").value(nullValue()));
 		}
 
 		@ParameterizedTest(name = "[{index}] {0}")
