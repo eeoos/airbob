@@ -93,7 +93,8 @@ class HistorySnapshotIntegrationTest extends ContainerContextTest {
 	@Test
 	@DisplayName("accommodation: 생성 시 CREATE 스냅샷 1행, 삭제 시 직전행 close + DELETE 스냅샷 open (SCD2)")
 	void accommodationHistoryScd2() {
-		Member host = memberRepository.save(Member.builder().email("host@test.com").nickname("host").build());
+		Member host = memberRepository
+			.save(Member.builder().email("host@test.com").nickname("host").password("synthetic-password-hash").build());
 
 		Long accommodationId = accommodationCommandService.createAccommodation(host.getId());
 

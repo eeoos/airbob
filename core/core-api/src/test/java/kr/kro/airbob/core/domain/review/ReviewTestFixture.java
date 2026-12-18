@@ -56,8 +56,9 @@ class ReviewTestFixture {
 	}
 
 	void insertMember(long id) {
-		jdbc.update("INSERT INTO member (id, nickname, status, created_at, updated_at) "
-			+ "VALUES (?, ?, 'ACTIVE', NOW(6), NOW(6))", id, "회원 " + id);
+		jdbc.update("INSERT INTO member (id, nickname, status, created_at, updated_at, email, password, role) "
+			+ "VALUES (?, ?, 'ACTIVE', NOW(6), NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', "
+			+ "'MEMBER')", id, "회원 " + id);
 	}
 
 	private void insertAccommodation(long id) {

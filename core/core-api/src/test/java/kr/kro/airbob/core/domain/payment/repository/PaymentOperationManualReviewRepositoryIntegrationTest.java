@@ -60,10 +60,11 @@ class PaymentOperationManualReviewRepositoryIntegrationTest {
 		jdbc.update("DELETE FROM accommodation");
 		jdbc.update("DELETE FROM member");
 
-		jdbc.update("""
-			INSERT INTO member (email, nickname, role, status, updated_at)
-			VALUES ('manual-review@test.com', 'manual-review', 'ADMIN', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+				VALUES ('manual-review@test.com', 'manual-review', 'ADMIN', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		memberId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 		jdbc.update(
 			"""

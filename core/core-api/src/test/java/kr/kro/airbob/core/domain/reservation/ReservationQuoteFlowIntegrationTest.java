@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -67,6 +68,7 @@ import kr.kro.airbob.core.domain.reservation.policy.ReservationStayPricePolicy;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationQuoteRepository;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
+import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
@@ -93,6 +95,8 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 	private ReservationQuoteService quoteService;
 	@Autowired
 	private ReservationCheckoutService checkoutService;
+	@Autowired
+	private ReservationQueryService reservationQueryService;
 	@Autowired
 	private ReservationQuoteRepository quoteRepository;
 	@Autowired
@@ -308,7 +312,8 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 	void checkoutDoesNotRevealAnotherMembersQuote() {
 		ReservationResponseDto.Quote quote = createQuote(null);
 		Member outsider = memberRepository.save(
-			Member.builder().email("quote-outsider@test.com").nickname("quote-outsider").build());
+			Member.builder().email("quote-outsider@test.com").nickname("quote-outsider")
+				.password("synthetic-password-hash").build());
 
 		assertThatThrownBy(() -> ReservationResponseDto.Ready.from(checkoutService.checkout(
 			checkoutRequest(quote, null).toCheckout(), outsider.getId(), "cross-member-quote")))
@@ -384,7 +389,8 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 		ReservationResponseDto.Quote quote = createQuote(coupon.getId());
 		advanceClock(NOW.plusSeconds(60 * 60));
 		Member competitor = memberRepository.save(
-			Member.builder().email("quote-competitor@test.com").nickname("quote-competitor").build());
+			Member.builder().email("quote-competitor@test.com").nickname("quote-competitor")
+				.password("synthetic-password-hash").build());
 		ReservationResponseDto.Quote competitorQuote = createQuote(competitor, null);
 		ReservationResponseDto.Ready.from(checkoutService.checkout(
 			new ReservationRequestDto.Checkout(competitorQuote.quoteUid(), null).toCheckout(),
@@ -408,10 +414,11 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"DELETED", "DORMANT"})
-	@DisplayName("게스트가 활성이 아니게 되어도 그 확정 예약은 날짜를 계속 점유해 같은 날짜 체크아웃을 거절한다")
+	@DisplayName("게스트가 활성이 아니게 되어도 그 확정 예약은 날짜를 계속 점유해 같은 날짜 체크아웃을 거절하고, 재고는 그대로이며 호스트의 목록·상세에 남는다")
 	void inactiveGuestConfirmedReservationKeepsOccupyingDates(String status) {
 		Member competitor = memberRepository.save(
-			Member.builder().email("inactive-guest-competitor@test.com").nickname("inactive-guest-competitor").build());
+			Member.builder().email("inactive-guest-competitor@test.com").nickname("inactive-competitor")
+				.password("synthetic-password-hash").build());
 		ReservationResponseDto.Quote competitorQuote = createQuote(competitor, null);
 		checkout(createQuote(null), "inactive-guest-reservation", null);
 		// 결제가 끝난 확정 예약(날짜 행 OCCUPIED)으로 만든 뒤 게스트를 활성이 아니게 하고 결제 hold 시간을 넘김
@@ -420,6 +427,7 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 			+ "WHERE reservation_id IS NOT NULL");
 		jdbcTemplate.update("UPDATE member SET status = ? WHERE id = ?", status, guest.getId());
 		advanceClock(NOW.plusSeconds(60 * 60));
+		List<Map<String, Object>> inventory = inventoryRows();
 
 		assertThatThrownBy(() -> checkoutService.checkout(
 			new ReservationRequestDto.Checkout(competitorQuote.quoteUid(), null).toCheckout(),
@@ -432,6 +440,20 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 				assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
 				assertThat(reservation.getGuest().getId()).isEqualTo(guest.getId());
 			});
+		assertThat(inventoryRows()).isEqualTo(inventory);
+		UUID reservationUid = reservationRepository.findAll().getFirst().getReservationUid();
+		assertThat(reservationQueryService.getHostReservations(host.getId(),
+			new CursorRequest.CursorPageRequest(null, null, null), ReservationFilterType.UPCOMING).reservations())
+			.extracting(HostReservationListProjection::reservationUid).containsExactly(reservationUid);
+		assertThat(reservationQueryService.getHostReservationDetail(reservationUid, host.getId()).status())
+			.isEqualTo(ReservationStatus.CONFIRMED);
+	}
+
+	private List<Map<String, Object>> inventoryRows() {
+		return jdbcTemplate.queryForList("""
+			SELECT stay_date, state, reservation_id, hold_expires_at FROM accommodation_inventory_day
+			WHERE accommodation_id = ? ORDER BY stay_date
+			""", accommodation.getId());
 	}
 
 	@Test
@@ -522,7 +544,8 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 	@DisplayName("같은 멱등성 키도 회원이 다르면 각 회원의 quote와 예약으로 격리된다")
 	void idempotencyKeyIsScopedByMember() {
 		Member otherGuest = memberRepository.save(
-			Member.builder().email("quote-other@test.com").nickname("quote-other").build());
+			Member.builder().email("quote-other@test.com").nickname("quote-other").password("synthetic-password-hash")
+				.build());
 		ReservationResponseDto.Quote firstQuote = createQuote(null);
 		LocalDate otherCheckIn = CHECK_OUT.plusDays(1);
 		ReservationResponseDto.Quote secondQuote = createQuote(
@@ -601,9 +624,11 @@ class ReservationQuoteFlowIntegrationTest extends ContainerContextTest {
 
 	private void createFixture() {
 		host = memberRepository.save(
-			Member.builder().email("quote-host@test.com").nickname("quote-host").build());
+			Member.builder().email("quote-host@test.com").nickname("quote-host").password("synthetic-password-hash")
+				.build());
 		guest = memberRepository.save(
-			Member.builder().email("quote-guest@test.com").nickname("quote-guest").build());
+			Member.builder().email("quote-guest@test.com").nickname("quote-guest").password("synthetic-password-hash")
+				.build());
 		accommodation = accommodationRepository.save(Accommodation.builder()
 			.name("Quote flow accommodation")
 			.basePrice(NIGHTLY_PRICE)

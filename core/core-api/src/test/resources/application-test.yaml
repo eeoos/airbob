@@ -46,7 +46,7 @@ cloud:
     s3:
       bucket: dummy-bucket
   cloudfront:
-    domain: dummy_cloudfront.cloudfront.net
+    domain: https://images.airbob.test
 
 # 더미 값
 google:
@@ -76,8 +76,8 @@ management:
     health:
       group:
         readiness:
-          # Limited @SpringBootTest contexts may not scan the inventory health bean.
-          # Wildcard membership keeps the test profile independent of a particular contributor.
+          # 범위를 좁힌 @SpringBootTest 컨텍스트에는 재고 헬스 빈이 없을 수 있음
+          # 와일드카드 포함으로 테스트 프로필이 특정 헬스 기여자에 묶이지 않음
           include: "*"
 
 toss:

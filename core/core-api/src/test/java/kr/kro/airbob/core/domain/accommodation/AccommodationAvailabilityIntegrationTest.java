@@ -81,11 +81,13 @@ class AccommodationAvailabilityIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		given(clock.getZone()).willReturn(ZoneOffset.UTC);
-		jdbc.update("INSERT INTO member (email, nickname, role, status, created_at, updated_at) "
-			+ "VALUES ('calendar-host@test.invalid', '호스트', 'MEMBER', 'ACTIVE', NOW(6), NOW(6))");
+		jdbc.update("INSERT INTO member (email, nickname, role, status, created_at, updated_at, password) "
+			+ "VALUES ('calendar-host@test.invalid', '호스트', 'MEMBER', 'ACTIVE', NOW(6), NOW(6), "
+			+ "'synthetic-password-hash')");
 		long host = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-		jdbc.update("INSERT INTO member (email, nickname, role, status, created_at, updated_at) "
-			+ "VALUES ('calendar-guest@test.invalid', '손님', 'MEMBER', 'ACTIVE', NOW(6), NOW(6))");
+		jdbc.update("INSERT INTO member (email, nickname, role, status, created_at, updated_at, password) "
+			+ "VALUES ('calendar-guest@test.invalid', '손님', 'MEMBER', 'ACTIVE', NOW(6), NOW(6), "
+			+ "'synthetic-password-hash')");
 		guest = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 		jdbc.update("INSERT INTO address (country, state, city, district, street, postal_code, latitude, longitude, "
 			+ "created_at, updated_at) VALUES ('대한민국', '서울특별시', '서울', '마포구', '양화로', '04000', 37.5665, "

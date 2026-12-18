@@ -589,7 +589,7 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 			long id = create();
 			jdbc.update("UPDATE member SET nickname = '새 닉네임', thumbnail_image_url = 'https://cdn.example.com/me.png' "
 				+ "WHERE id = ?", GUEST);
-			jdbc.update("UPDATE member SET status = 'DELETED', nickname = NULL WHERE id = 1201");
+			jdbc.update("UPDATE member SET status = 'DELETED' WHERE id = 1201");
 
 			List<ReviewResponseDto.ReviewInfo> reviews = firstPage().reviews();
 

@@ -81,11 +81,12 @@ class HostAccommodationDetailReadIntegrationTest {
 
 	@BeforeEach
 	void fixture() {
-		jdbc.update("""
-			INSERT INTO member (id, email, nickname, role, status, updated_at)
-			VALUES (202, 'editor-host@test.invalid', '호스트', 'MEMBER', 'ACTIVE', NOW(6)),
-			       (203, 'other-host@test.invalid', '다른 호스트', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, email, nickname, role, status, updated_at, password, created_at)
+				VALUES (202, 'editor-host@test.invalid', '호스트', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6)),
+				       (203, 'other-host@test.invalid', '다른 호스트', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		jdbc.update("""
 			INSERT INTO address (id, country, state, city, district, street, detail, postal_code,
 				latitude, longitude, updated_at)

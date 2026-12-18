@@ -1234,7 +1234,8 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 
 	private long createMember() {
 		return new TransactionTemplate(transactionManager).execute(status -> memberRepository.save(Member.builder()
-			.email(UUID.randomUUID() + "@example.test").nickname("회원").build()).getId());
+			.email(UUID.randomUUID() + "@example.test").nickname("회원").password("synthetic-password-hash").build())
+			.getId());
 	}
 
 	private long accommodation(String status) {

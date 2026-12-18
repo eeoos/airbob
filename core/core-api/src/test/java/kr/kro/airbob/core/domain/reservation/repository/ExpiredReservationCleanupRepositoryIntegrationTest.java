@@ -112,10 +112,11 @@ class ExpiredReservationCleanupRepositoryIntegrationTest {
 	}
 
 	private long insertMember() {
-		jdbc.update("""
-			INSERT INTO member (email, nickname, role, status, updated_at)
-			VALUES ('reservation-cleanup@test.com', 'reservation-cleanup', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+				VALUES ('reservation-cleanup@test.com', 'reservation-cleanup', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 	}
 

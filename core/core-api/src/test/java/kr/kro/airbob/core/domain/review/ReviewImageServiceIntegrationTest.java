@@ -64,7 +64,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 @Import(ReviewTestFixture.class)
 class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 
-	private static final String CLOUDFRONT = "dummy_cloudfront.cloudfront.net/";
+	private static final String CLOUDFRONT = "https://images.airbob.test/";
 
 	/** 저장소에 있는 파일의 키 */
 	private final Set<String> storedKeys = ConcurrentHashMap.newKeySet();

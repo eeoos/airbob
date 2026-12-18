@@ -17,6 +17,10 @@ import jakarta.validation.Payload;
 	ElementType.RECORD_COMPONENT})
 @Retention(RetentionPolicy.RUNTIME)
 public @interface NotBlankWhenPresent{
+	// 이 제약이 공백으로 보는 문자로 시작하거나 끝나지 않는 값, @Email의 regexp에 DOTALL 플래그와 함께 씀
+	String NO_SURROUNDING_BLANK = "(?![\\p{javaWhitespace}\\p{javaSpaceChar}\\x{85}]).*"
+		+ "(?<![\\p{javaWhitespace}\\p{javaSpaceChar}\\x{85}])";
+
 	String message() default "공백일 수 없습니다.";
 
 	Class<?>[] groups() default {};

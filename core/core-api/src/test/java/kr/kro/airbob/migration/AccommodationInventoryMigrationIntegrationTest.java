@@ -119,10 +119,11 @@ class AccommodationInventoryMigrationIntegrationTest {
 
 	private void insertLegacyReservationFixture() throws SQLException {
 		try (Connection connection = connection(); Statement statement = connection.createStatement()) {
-			statement.executeUpdate("""
-				INSERT INTO member (email, nickname, role, status, updated_at)
-				VALUES ('inventory-migration@test.com', 'inventory-migration', 'MEMBER', 'ACTIVE', NOW(6))
-				""");
+			statement.executeUpdate(
+				"""
+					INSERT INTO member (email, nickname, role, status, updated_at, password, created_at)
+					VALUES ('inventory-migration@test.com', 'inventory-migration', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+					""");
 			// 예약이 0건이면 남은 게시 숙소가 컷오버를 막지 않음을 보도록, 이후 V40~V42 제약도 지키는 게시 숙소
 			statement.executeUpdate("""
 				INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)

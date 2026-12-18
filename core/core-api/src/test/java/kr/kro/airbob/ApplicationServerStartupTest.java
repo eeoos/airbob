@@ -123,10 +123,11 @@ class ApplicationServerStartupTest extends ContextTest {
 	@DisplayName("관리자 인가 필터가 세션 필터 다음, 핸들러 조회 전에 돌아 일반 회원의 지원하지 않는 메서드 요청을 405 대신 403(M006)으로 거절한다")
 	void rejectsMemberOnAdminPathBeforeMethodCheck() throws Exception {
 		// 이 테스트만 쓰는 빈 데이터베이스라 고정 ID로 일반 회원 하나를 만듦
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, role, updated_at)
-			VALUES (10, '일반 회원', 'ACTIVE', 'MEMBER', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, role, updated_at, email, password, created_at)
+				VALUES (10, '일반 회원', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6))
+				""");
 		String sessionId = UUID.randomUUID().toString();
 		sessions.save(sessionId, 10L);
 		try {
@@ -149,10 +150,11 @@ class ApplicationServerStartupTest extends ContextTest {
 	@Test
 	@DisplayName("20MB를 넘는 multipart를 관리자 경로에 보내면 일반 회원은 413 대신 403, 관리자는 413을 받는다")
 	void rejectsMemberOnAdminPathBeforeMultipartSizeCheck() throws Exception {
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, role, updated_at)
-			VALUES (20, '큰 본문 회원', 'ACTIVE', 'MEMBER', NOW(6)), (21, '큰 본문 관리자', 'ACTIVE', 'ADMIN', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, role, updated_at, email, password, created_at)
+				VALUES (20, '큰 본문 회원', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)), (21, '큰 본문 관리자', 'ACTIVE', 'ADMIN', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6))
+				""");
 		String memberSession = UUID.randomUUID().toString();
 		String adminSession = UUID.randomUUID().toString();
 		sessions.save(memberSession, 20L);

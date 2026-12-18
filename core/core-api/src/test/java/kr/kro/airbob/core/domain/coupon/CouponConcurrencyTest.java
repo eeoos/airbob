@@ -82,7 +82,8 @@ class CouponConcurrencyTest extends ContainerContextTest {
 		users = new ArrayList<>();
 		for (int i = 0; i < 48; i++)
 			users.add(members.save(Member.builder()
-				.email("coupon-" + i + "@test.com").nickname("member-" + i).build()));
+				.email("coupon-" + i + "@test.com").nickname("member-" + i).password("synthetic-password-hash")
+				.build()));
 	}
 
 	@Test

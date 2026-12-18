@@ -167,8 +167,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 						fieldWithPath("coordinate.longitude").optional().type(JsonFieldType.NUMBER)
 							.description(
 								"숙소의 현재 경도. 유효 예약(CONFIRMED·CANCELLATION_PENDING·CANCELLATION_FAILED)에만 주고 그 밖의 상태와 값이 없으면 null"),
-						fieldWithPath("host.nickname").optional().type(JsonFieldType.STRING)
-							.description("호스트의 현재 닉네임. 과거 데이터는 null"),
+						fieldWithPath("host.nickname").description("호스트의 현재 닉네임"),
 						fieldWithPath("host.thumbnail_image_url").optional().type(JsonFieldType.STRING)
 							.description("호스트 프로필 이미지 URL. 없으면 null"),
 						fieldWithPath("payment").optional().type(JsonFieldType.OBJECT)
@@ -219,7 +218,7 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.willReturn(GuestReservationDetail.of(new GuestReservationDetailProjection(
 					UUID.fromString(RESERVATION_UID), "AB12CD", ReservationStatus.CONFIRMED, null, 0L, null, 2,
 					CHECK_IN_AT, CHECK_OUT_AT, "Asia/Seoul", null, 101L, "서울 하우스", null, AccommodationStatus.PUBLISHED,
-					null, null, null, null, null, null, null, null, null, 30L, null, null, null, null, null, null,
+					null, null, null, null, null, null, null, null, null, 30L, "호스트", null, null, null, null, null,
 					null),
 					false, Instant.parse("2027-01-01T00:00:00Z")));
 
@@ -237,7 +236,6 @@ class ReservationGuestControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.address.postal_code").value(nullValue()))
 				.andExpect(jsonPath("$.data.coordinate.latitude").value(nullValue()))
 				.andExpect(jsonPath("$.data.coordinate.longitude").value(nullValue()))
-				.andExpect(jsonPath("$.data.host.nickname").value(nullValue()))
 				.andExpect(jsonPath("$.data.host.thumbnail_image_url").value(nullValue()))
 				.andExpect(jsonPath("$.data.payment").value(nullValue()));
 		}

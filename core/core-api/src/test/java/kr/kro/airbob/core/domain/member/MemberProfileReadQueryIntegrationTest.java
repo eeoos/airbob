@@ -64,12 +64,13 @@ class MemberProfileReadQueryIntegrationTest {
 
 	@BeforeEach
 	void fixture() {
-		jdbc.update("""
-			INSERT INTO member (id, email, password, nickname, role, status, thumbnail_image_url, updated_at)
-			VALUES (41, 'profile@test.invalid', 'synthetic-password-hash', '예약 회원', 'MEMBER', 'ACTIVE',
-				'/images/profile.jpg', NOW(6)),
-			       (42, 'another@test.invalid', 'synthetic-other-hash', '다른 회원', 'MEMBER', 'ACTIVE', null, NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, email, password, nickname, role, status, thumbnail_image_url, updated_at, created_at)
+				VALUES (41, 'profile@test.invalid', 'synthetic-password-hash', '예약 회원', 'MEMBER', 'ACTIVE',
+					'/images/profile.jpg', NOW(6), NOW(6)),
+				       (42, 'another@test.invalid', 'synthetic-other-hash', '다른 회원', 'MEMBER', 'ACTIVE', null, NOW(6), NOW(6))
+				""");
 		historyRepository = mock(MemberHistoryRepository.class);
 		service = new MemberService(new MemberReader(memberRepository),
 			new MemberWriter(memberRepository, historyRepository, Clock.systemUTC()));

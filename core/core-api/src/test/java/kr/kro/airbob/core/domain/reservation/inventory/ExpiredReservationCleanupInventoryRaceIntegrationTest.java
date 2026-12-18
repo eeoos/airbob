@@ -291,12 +291,14 @@ class ExpiredReservationCleanupInventoryRaceIntegrationTest extends ContainerCon
 	private void createFixture() {
 		Member host = memberRepository.save(
 			Member.builder().email("cleanup-race-host@test.com")
-				.nickname("cleanup-race-host").build());
+				.nickname("cleanup-race-host").password("synthetic-password-hash").build());
 		guests = List.of(
 			memberRepository.save(Member.builder()
-				.email("cleanup-race-old@test.com").nickname("cleanup-race-old").build()),
+				.email("cleanup-race-old@test.com").nickname("cleanup-race-old").password("synthetic-password-hash")
+				.build()),
 			memberRepository.save(Member.builder()
-				.email("cleanup-race-new@test.com").nickname("cleanup-race-new").build()));
+				.email("cleanup-race-new@test.com").nickname("cleanup-race-new").password("synthetic-password-hash")
+				.build()));
 		accommodation = accommodationRepository.save(Accommodation.builder()
 			.name("Inventory cleanup race accommodation")
 			.basePrice(100_000L)

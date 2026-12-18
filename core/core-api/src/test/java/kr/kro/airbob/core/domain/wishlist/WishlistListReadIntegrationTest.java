@@ -74,10 +74,11 @@ class WishlistListReadIntegrationTest {
 
 	@BeforeEach
 	void fixture() {
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, updated_at)
-			VALUES (7, 'owner', 'ACTIVE', NOW(6)), (8, 'other', 'ACTIVE', NOW(6)), (9, 'empty', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, updated_at, email, password, role, created_at)
+				VALUES (7, 'owner', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6)), (8, 'other', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6)), (9, 'empty', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6))
+				""");
 		// 게시 숙소 31·33은 각자의 주소·인원 정책 필수, 비공개 숙소 32는 둘 다 없음
 		jdbc.update("""
 			INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)

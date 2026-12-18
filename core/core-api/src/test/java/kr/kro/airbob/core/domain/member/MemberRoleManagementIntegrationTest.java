@@ -20,6 +20,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -113,6 +115,34 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 					assertThat(history.getChangeReason()).isEqualTo("운영 관리자 지정");
 					assertThat(history.getHistoryCreatedBy()).isEqualTo(actor.getId());
 				});
+	}
+
+	@Test
+	@DisplayName("앞뒤 공백을 지운 사유가 255자면 잘리지 않고 지운 값 그대로 이력에 남는다")
+	void storesStrippedReasonWithoutTruncation() throws Exception {
+		Member actor = createAdmin("reason-actor@test.com");
+		Member target = createMember("reason-target@test.com");
+		String reason = "가".repeat(255);
+
+		MockHttpServletResponse response = call(patch("/api/v1/admin/members/{memberId}/role", target.getId())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(mapper.createObjectNode().put("role", "ADMIN").put("reason", " " + reason + "\n").toString()),
+			session(actor));
+
+		assertThat(response.getStatus()).isEqualTo(200);
+		assertThat(roleChangeHistories(target.getId())).singleElement()
+			.satisfies(history -> assertThat(history.getChangeReason()).isEqualTo(reason));
+	}
+
+	@ParameterizedTest
+	@ValueSource(longs = {999_999, 0, -1})
+	@DisplayName("없는 회원 ID(0·음수 포함)의 역할 변경은 404(M001)이고 이력을 남기지 않는다")
+	void leavesNoHistoryForMissingTarget(long targetId) throws Exception {
+		Member actor = createAdmin("missing-target-actor@test.com");
+
+		assertRejected(changeRoleByApi(session(actor), targetId, "ADMIN"), 404, "M001");
+
+		assertThat(memberHistoryRepository.count()).isZero();
 	}
 
 	@Test
@@ -372,7 +402,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 		return memberRepository.saveAndFlush(Member.builder()
 			.email(email)
 			.password("password")
-			.nickname(email)
+			.nickname("역할 관리 회원")
 			.build());
 	}
 

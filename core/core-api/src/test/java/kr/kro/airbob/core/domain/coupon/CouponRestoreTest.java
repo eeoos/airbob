@@ -46,7 +46,8 @@ class CouponRestoreTest extends ContainerContextTest {
 		couponRepository.deleteAllInBatch();
 		memberRepository.deleteAllInBatch();
 
-		member = memberRepository.save(Member.builder().email("u@test.com").nickname("u").build());
+		member = memberRepository
+			.save(Member.builder().email("u@test.com").nickname("u").password("synthetic-password-hash").build());
 		coupon = couponRepository.save(Coupon.builder()
 			.name("10% 할인")
 			.discountType(DiscountType.PERCENTAGE)

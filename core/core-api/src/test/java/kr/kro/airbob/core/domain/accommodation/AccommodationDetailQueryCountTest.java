@@ -198,7 +198,7 @@ class AccommodationDetailQueryCountTest {
 	@Test
 	@DisplayName("공개 숙소 상세는 리뷰 요약을 포함해 SELECT 세 번으로 조회한다")
 	void findsPublicAccommodationDetailWithReviewSummaryInThreeSelects() {
-		Member host = saveHost("accommodation-detail-query");
+		Member host = saveHost("detail-query");
 		Accommodation accommodation = savePublishedAccommodation(host, "query-count-accommodation");
 		saveReviewSummary(accommodation, 4, 18L, "4.50");
 		Statistics statistics = prepareQueryMeasurement();
@@ -218,7 +218,7 @@ class AccommodationDetailQueryCountTest {
 	@Test
 	@DisplayName("리뷰 요약이 없는 공개 숙소도 조회하고 리뷰 수와 평점을 0으로 반환한다")
 	void findsPublicAccommodationWithoutReviewSummary() {
-		Member host = saveHost("accommodation-without-review-summary");
+		Member host = saveHost("no-review-summary");
 		Accommodation accommodation = savePublishedAccommodation(host, "accommodation-without-review-summary");
 		Accommodation otherAccommodation = savePublishedAccommodation(host, "other-accommodation-with-review-summary");
 		saveReviewSummary(otherAccommodation, 9, 45L, "5.00");
@@ -235,7 +235,7 @@ class AccommodationDetailQueryCountTest {
 	@Test
 	@DisplayName("로그인한 공개 숙소 상세는 찜 조회를 포함해 SELECT 네 번으로 조회한다")
 	void findsAuthenticatedAccommodationDetailInFourSelects() {
-		Member host = saveHost("authenticated-accommodation-detail-query");
+		Member host = saveHost("auth-detail-query");
 		Accommodation accommodation = savePublishedAccommodation(host, "authenticated-query-count-accommodation");
 		saveReviewSummary(accommodation, 2, 9L, "4.50");
 		Statistics statistics = prepareQueryMeasurement();
@@ -250,7 +250,7 @@ class AccommodationDetailQueryCountTest {
 	@Test
 	@DisplayName("숙소 예약 가능 정보는 숙소 JPA SELECT 1회와 inventory snapshot 1회로 조회한다")
 	void findsAccommodationAvailabilityWithOneJpaSelectAndOneInventorySnapshot() {
-		Member host = saveHost("accommodation-availability-query");
+		Member host = saveHost("availability-query");
 		Accommodation accommodation = savePublishedAccommodation(host, "availability-query-accommodation");
 		LocalDate windowStart = LocalDate.of(2026, 8, 12);
 		LocalDate windowEndExclusive = LocalDate.of(2026, 11, 12);
@@ -272,7 +272,7 @@ class AccommodationDetailQueryCountTest {
 		return memberRepository.save(Member.builder()
 			.email(nickname + "@test.com")
 			.nickname(nickname)
-			.build());
+			.password("synthetic-password-hash").build());
 	}
 
 	private Accommodation savePublishedAccommodation(Member host, String name) {

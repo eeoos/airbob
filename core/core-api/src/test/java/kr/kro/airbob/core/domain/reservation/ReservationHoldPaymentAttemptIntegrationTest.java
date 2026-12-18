@@ -596,11 +596,14 @@ class ReservationHoldPaymentAttemptIntegrationTest extends ContainerContextTest 
 
 	private void createFixture() {
 		Member host = memberRepository.save(
-			Member.builder().email("hold-host@test.com").nickname("hold-host").build());
+			Member.builder().email("hold-host@test.com").nickname("hold-host").password("synthetic-password-hash")
+				.build());
 		guest = memberRepository.save(
-			Member.builder().email("hold-guest@test.com").nickname("hold-guest").build());
+			Member.builder().email("hold-guest@test.com").nickname("hold-guest").password("synthetic-password-hash")
+				.build());
 		outsider = memberRepository.save(
-			Member.builder().email("hold-outsider@test.com").nickname("hold-outsider").build());
+			Member.builder().email("hold-outsider@test.com").nickname("hold-outsider")
+				.password("synthetic-password-hash").build());
 		accommodation = accommodationRepository.save(Accommodation.builder()
 			.name("Hold flow accommodation")
 			.basePrice(NIGHTLY_PRICE)

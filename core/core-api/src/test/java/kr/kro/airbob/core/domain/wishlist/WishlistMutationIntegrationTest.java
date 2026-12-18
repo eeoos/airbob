@@ -65,10 +65,11 @@ class WishlistMutationIntegrationTest {
 			"occupancy_policy", "member")) {
 			jdbc.update("DELETE FROM " + table);
 		}
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, created_at, updated_at)
-			VALUES (10, '여행자', 'ACTIVE', NOW(6), NOW(6)), (20, '다른 여행자', 'ACTIVE', NOW(6), NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, created_at, updated_at, email, password, role)
+				VALUES (10, '여행자', 'ACTIVE', NOW(6), NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER'), (20, '다른 여행자', 'ACTIVE', NOW(6), NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER')
+				""");
 		// 게시 숙소마다 같은 ID의 주소·인원 정책 필수(숙소끼리 공유 불가)
 		for (int id = 101; id <= 110; id++) {
 			jdbc.update("""

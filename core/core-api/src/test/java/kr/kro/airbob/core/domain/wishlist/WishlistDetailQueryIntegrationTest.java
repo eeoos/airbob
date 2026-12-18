@@ -84,10 +84,12 @@ class WishlistDetailQueryIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		jdbc.update("""
-			INSERT INTO member (id, nickname, status, updated_at)
-			VALUES (?, 'owner', 'ACTIVE', NOW(6)), (?, 'other', 'ACTIVE', NOW(6))
-			""", OWNER_ID, OTHER_MEMBER_ID);
+		jdbc.update(
+			"""
+				INSERT INTO member (id, nickname, status, updated_at, email, password, role, created_at)
+				VALUES (?, 'owner', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6)), (?, 'other', 'ACTIVE', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', 'MEMBER', NOW(6))
+				""",
+			OWNER_ID, OTHER_MEMBER_ID);
 		jdbc.update("""
 			INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
 			VALUES (?, '여름 여행', ?, 'ACTIVE', NOW(6), NOW(6)), (?, '다른 여행', ?, 'ACTIVE', NOW(6), NOW(6))

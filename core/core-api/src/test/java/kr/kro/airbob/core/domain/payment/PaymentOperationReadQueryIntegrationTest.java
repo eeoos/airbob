@@ -74,11 +74,12 @@ class PaymentOperationReadQueryIntegrationTest {
 
 	@BeforeEach
 	void fixture() {
-		jdbc.update("""
-			INSERT INTO member (id, email, nickname, role, status, updated_at)
-			VALUES (10, 'operation-owner@test.invalid', 'owner', 'MEMBER', 'ACTIVE', NOW(6)),
-			       (20, 'reservation-guest@test.invalid', 'guest', 'MEMBER', 'ACTIVE', NOW(6))
-			""");
+		jdbc.update(
+			"""
+				INSERT INTO member (id, email, nickname, role, status, updated_at, password, created_at)
+				VALUES (10, 'operation-owner@test.invalid', 'owner', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6)),
+				       (20, 'reservation-guest@test.invalid', 'guest', 'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
+				""");
 		jdbc.update("""
 			INSERT INTO accommodation (id, member_id, accommodation_uid, status,
 				check_in_time, check_out_time, time_zone_id, updated_at, currency, created_at)

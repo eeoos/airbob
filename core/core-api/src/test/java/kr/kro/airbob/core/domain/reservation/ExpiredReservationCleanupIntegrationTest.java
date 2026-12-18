@@ -158,10 +158,12 @@ class ExpiredReservationCleanupIntegrationTest {
 	}
 
 	private void createFixture(int expiredCount) {
-		jdbc.update("""
-			INSERT INTO member (id, email, nickname, role, status, created_at, updated_at)
-			VALUES (10, 'cleanup-history@test.com', 'cleanup-history', 'MEMBER', 'ACTIVE', ?, ?)
-			""", CREATED_AT, CREATED_AT);
+		jdbc.update(
+			"""
+				INSERT INTO member (id, email, nickname, role, status, created_at, updated_at, password)
+				VALUES (10, 'cleanup-history@test.com', 'cleanup-history', 'MEMBER', 'ACTIVE', ?, ?, 'synthetic-password-hash')
+				""",
+			CREATED_AT, CREATED_AT);
 		jdbc.update("""
 			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
 			VALUES (20, '대한민국', '서울', '양화로', '04000', 37.5, 127.0, ?)

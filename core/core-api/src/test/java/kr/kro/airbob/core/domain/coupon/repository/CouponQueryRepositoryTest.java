@@ -134,8 +134,8 @@ class CouponQueryRepositoryTest {
 
 	private long insertMember(String suffix) {
 		jdbc.update("""
-			INSERT INTO member (email, nickname, role, status, created_at, updated_at)
-			VALUES (?, '쿠폰 회원', 'MEMBER', 'ACTIVE', NOW(6), NOW(6))
+			INSERT INTO member (email, nickname, role, status, created_at, updated_at, password)
+			VALUES (?, '쿠폰 회원', 'MEMBER', 'ACTIVE', NOW(6), NOW(6), 'synthetic-password-hash')
 			""", suffix + "-coupon-query@test.com");
 		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 	}

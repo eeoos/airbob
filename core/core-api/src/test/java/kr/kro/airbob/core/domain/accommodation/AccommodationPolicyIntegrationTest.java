@@ -138,7 +138,8 @@ class AccommodationPolicyIntegrationTest {
 	private Fixture createAccommodation(OccupancyPolicy policy) {
 		return new TransactionTemplate(transactionManager).execute(status -> {
 			Member host = memberRepository.save(Member.builder()
-				.email(UUID.randomUUID() + "@example.test").nickname("policy-host").build());
+				.email(UUID.randomUUID() + "@example.test").nickname("policy-host").password("synthetic-password-hash")
+				.build());
 			Accommodation accommodation = Accommodation.createAccommodation(host);
 			accommodation.updateOccupancyPolicy(policy);
 			Accommodation saved = accommodationRepository.save(accommodation);

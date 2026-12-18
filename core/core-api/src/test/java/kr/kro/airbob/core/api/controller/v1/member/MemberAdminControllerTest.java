@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.member;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -67,7 +68,8 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 					pathParameters(parameterWithName("memberId").description("역할을 바꿀 대상 회원 ID. 요청자는 세션으로 정함")),
 					requestFields(
 						fieldWithPath("role").description("바꿀 역할. `MEMBER`(일반 회원) 또는 `ADMIN`(관리자)"),
-						fieldWithPath("reason").description("변경 사유. 앞뒤 공백을 지운 뒤 1~255자, 같은 역할을 다시 요청할 때도 필수")),
+						fieldWithPath("reason").description(
+							"변경 사유. 앞뒤의 줄바꿈·공백(전각 공백 포함, U+00A0 같은 줄바꿈 없는 공백 제외)을 지운 뒤 1~255자, 유니코드 공백만은 불가, 같은 역할을 다시 요청할 때도 필수")),
 					successResponse(
 						fieldWithPath("member_id").description("역할 변경 대상 회원 ID"),
 						fieldWithPath("role").description("처리 후 대상 회원의 역할. 이미 같은 역할이면 그대로"))));
@@ -85,10 +87,56 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 			then(memberAdminService).should().changeRole(MEMBER_ID, 20L, MemberRole.ADMIN, "a".repeat(255));
 		}
 
+		@Test
+		@DisplayName("사유 앞뒤의 줄바꿈과 전각 공백(U+3000)은 지워 넘기고 줄바꿈 없는 공백(U+00A0)은 남긴다")
+		void stripsLineBreakAndIdeographicSpaceButKeepsNoBreakSpace() throws Exception {
+			given(memberAdminService.changeRole(anyLong(), anyLong(), any(), any())).willReturn(MemberRole.ADMIN);
+
+			mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"role\":\"ADMIN\",\"reason\":\"\\u3000운영 관리자 지정\\n\"}"))
+				.andExpect(status().isOk());
+			mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"role\":\"ADMIN\",\"reason\":\"\\u00A0지정\\u00A0\"}"))
+				.andExpect(status().isOk());
+
+			then(memberAdminService).should().changeRole(MEMBER_ID, 20L, MemberRole.ADMIN, "운영 관리자 지정");
+			then(memberAdminService).should().changeRole(MEMBER_ID, 20L, MemberRole.ADMIN, "\u00A0지정\u00A0");
+		}
+
+		@Test
+		@DisplayName("유효한 본문에 회원 ID 필드를 실으면 서비스를 부르지 않고 400(C001)과 member_id 항목으로 거절한다")
+		void rejectsMemberIdInBody() throws Exception {
+			mockMvc.perform(patch(ROLE, 7).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"role\":\"ADMIN\",\"reason\":\"지정\",\"member_id\":8}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value(is("C001")))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("member_id")));
+
+			then(memberAdminService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("입력 형식을 대상·자기 강등보다 먼저 검사해, 자기 ID에 빈 사유면 400(C001) reason이고 없는 대상에 읽을 수 없는 역할이면 400(C004) role이다")
+		void checksInputBeforeTargetAndSelfDemotion() throws Exception {
+			mockMvc.perform(patch(ROLE, MEMBER_ID).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("MEMBER", "")))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value(is("C001")))
+				.andExpect(jsonPath("$.error.data[*].field").value(everyItem(is("reason"))));
+			mockMvc.perform(patch(ROLE, 999_999).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("admin", "x")))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value(is("C004")))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("role")));
+
+			then(memberAdminService).shouldHaveNoInteractions();
+		}
+
 		@ParameterizedTest
 		@ValueSource(strings = {"{}", "{\"role\":\"ADMIN\",\"reason\":\"   \"}", "{\"role\":\"ADMIN\"}",
-			"{\"reason\":\"운영 관리자 지정\"}"})
-		@DisplayName("역할이 없고, 사유가 없거나 공백뿐이면 400(C001)으로 거절한다")
+			"{\"reason\":\"운영 관리자 지정\"}", "{\"role\":\"ADMIN\",\"reason\":\"\\u00A0\\u2007\\u202F\"}"})
+		@DisplayName("역할이 없고, 사유가 없거나 공백뿐(U+00A0 같은 유니코드 공백 포함)이면 400(C001)으로 거절한다")
 		void rejectsInvalidRoleOrReason(String body) throws Exception {
 			documentError(mockMvc.perform(patch(ROLE, 20).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content(body)), ErrorType.INVALID_INPUT_VALUE, "역할 누락, 사유가 없거나 공백뿐이거나 255자 초과");
@@ -120,11 +168,14 @@ class MemberAdminControllerTest extends ControllerDocsTest {
 			then(memberAdminService).shouldHaveNoInteractions();
 		}
 
-		@Test
-		@DisplayName("대상 회원 ID가 숫자가 아니면 400(C004)으로 거절한다")
-		void rejectsNonNumericMemberId() throws Exception {
-			documentError(mockMvc.perform(patch(ROLE, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(toRoleJson("MEMBER", "관리자 권한 회수"))), ErrorType.INVALID_TYPE_VALUE, "memberId가 숫자가 아님");
+		@ParameterizedTest
+		@ValueSource(strings = {"abc", "1.5", "0x10"})
+		@DisplayName("대상 회원 ID를 10진 정수로 읽을 수 없으면(소수·16진 표기 포함) 400(C004)과 memberId 항목으로 거절한다")
+		void rejectsNonNumericMemberId(String memberId) throws Exception {
+			documentError(mockMvc.perform(patch(ROLE, memberId).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content(toRoleJson("MEMBER", "관리자 권한 회수")))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("memberId"))),
+				ErrorType.INVALID_TYPE_VALUE, "memberId가 숫자가 아님");
 
 			then(memberAdminService).shouldHaveNoInteractions();
 		}

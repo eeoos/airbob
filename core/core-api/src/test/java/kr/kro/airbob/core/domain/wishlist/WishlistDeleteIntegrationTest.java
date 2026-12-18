@@ -195,8 +195,8 @@ class WishlistDeleteIntegrationTest extends ContainerContextTest {
 		jdbcTemplate.update(connection -> {
 			var statement = connection.prepareStatement(
 				"""
-					INSERT INTO member (email, nickname, role, status, created_at, updated_at)
-					VALUES (?, ?, 'MEMBER', 'ACTIVE', NOW(6), NOW(6))
+					INSERT INTO member (email, nickname, role, status, created_at, updated_at, password)
+					VALUES (?, ?, 'MEMBER', 'ACTIVE', NOW(6), NOW(6), 'synthetic-password-hash')
 					""",
 				Statement.RETURN_GENERATED_KEYS);
 			statement.setString(1, "wishlist-test-owner@example.test");

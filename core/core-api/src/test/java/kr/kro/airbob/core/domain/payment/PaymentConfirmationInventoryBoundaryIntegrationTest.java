@@ -236,11 +236,14 @@ class PaymentConfirmationInventoryBoundaryIntegrationTest extends ContainerConte
 
 	private void createFixture() {
 		Member host = memberRepository.save(
-			Member.builder().email("boundary-host@test.com").nickname("boundary-host").build());
+			Member.builder().email("boundary-host@test.com").nickname("boundary-host")
+				.password("synthetic-password-hash").build());
 		confirmingGuest = memberRepository.save(
-			Member.builder().email("boundary-confirm@test.com").nickname("boundary-confirm").build());
+			Member.builder().email("boundary-confirm@test.com").nickname("boundary-confirm")
+				.password("synthetic-password-hash").build());
 		competingGuest = memberRepository.save(
-			Member.builder().email("boundary-create@test.com").nickname("boundary-create").build());
+			Member.builder().email("boundary-create@test.com").nickname("boundary-create")
+				.password("synthetic-password-hash").build());
 
 		accommodation = accommodationRepository.save(Accommodation.builder()
 			.name("Boundary accommodation")

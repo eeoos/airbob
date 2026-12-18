@@ -114,9 +114,9 @@ class ReservationInventorySeedConcurrencyIntegrationTest {
 
 	private static void insertAccommodationFixture() {
 		jdbcTemplate.update("""
-			INSERT INTO member (id, email, nickname, role, status, updated_at)
+			INSERT INTO member (id, email, nickname, role, status, updated_at, password, created_at)
 			VALUES (?, 'inventory-seed-race@test.com', 'inventory-seed-race',
-			        'MEMBER', 'ACTIVE', NOW(6))
+			        'MEMBER', 'ACTIVE', NOW(6), 'synthetic-password-hash', NOW(6))
 			""", MEMBER_ID);
 		jdbcTemplate.update("""
 			INSERT INTO address (id, country, city, street, postal_code, latitude, longitude, updated_at)
