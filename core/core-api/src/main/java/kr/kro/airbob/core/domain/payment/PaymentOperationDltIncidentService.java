@@ -45,7 +45,7 @@ public class PaymentOperationDltIncidentService {
 	public void record(String message, OperatorAlertSourcePosition sourcePosition) {
 		String topic = sourcePosition.topic();
 		if (!PaymentOperationExecutionRequestedV1.TOPIC.equals(topic)
-			&& !IntegrationEventDestination.dltTopic(PaymentOperationExecutionRequestedV1.TOPIC).equals(topic)) {
+			&& !IntegrationEventDestination.toDltTopic(PaymentOperationExecutionRequestedV1.TOPIC).equals(topic)) {
 			throw new IllegalArgumentException("payment DLT source topic must be the payment topic or its DLT");
 		}
 		Optional<PaymentOperationExecutionRequestedV1> decoded = decode(message);

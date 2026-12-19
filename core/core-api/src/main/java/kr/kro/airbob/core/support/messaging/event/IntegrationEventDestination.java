@@ -19,11 +19,7 @@ public enum IntegrationEventDestination {
 		return topic;
 	}
 
-	public String dltTopic() {
-		return dltTopic(topic);
-	}
-
-	public static String dltTopic(String topic) {
+	public static String toDltTopic(String topic) {
 		return topic + Topic.DLT_SUFFIX;
 	}
 
@@ -33,7 +29,7 @@ public enum IntegrationEventDestination {
 	 */
 	public static boolean isOperatorAlertDltSource(String topic) {
 		for (IntegrationEventDestination destination : values()) {
-			if (destination.topic.equals(topic) || destination.dltTopic().equals(topic)) {
+			if (destination.topic.equals(topic) || toDltTopic(destination.topic).equals(topic)) {
 				return destination.operatorAlertDltSource;
 			}
 		}

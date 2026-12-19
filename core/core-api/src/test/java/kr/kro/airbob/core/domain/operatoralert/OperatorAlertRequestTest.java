@@ -116,7 +116,7 @@ class OperatorAlertRequestTest {
 
 	@Test
 	@DisplayName("수동 해결 조치는 조치마다 다른 요약 코드로 알린다")
-	void manualResolutionActionsUseTheirOwnSummaryCodes() {
+	void usesOwnSummaryCodeForEachManualResolutionAction() {
 		assertThat(List.of(
 			OperatorAlertRequest.paymentReconciliationRequested(OPERATION_UID, 7),
 			OperatorAlertRequest.paymentReconciliationApplied(OPERATION_UID, 7),

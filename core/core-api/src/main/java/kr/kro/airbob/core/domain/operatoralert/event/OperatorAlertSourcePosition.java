@@ -35,7 +35,7 @@ public record OperatorAlertSourcePosition(
 		Objects.requireNonNull(trustedSource, "trustedSource must not be null");
 		String trustedTopic = trustedSource.destination();
 		if (!trustedTopic.equals(topic)
-			&& !IntegrationEventDestination.dltTopic(trustedTopic).equals(topic)) {
+			&& !IntegrationEventDestination.toDltTopic(trustedTopic).equals(topic)) {
 			throw new IllegalArgumentException(
 				"source topic does not match trusted descriptor");
 		}

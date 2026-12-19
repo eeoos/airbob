@@ -94,7 +94,7 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 
 	@Test
 	@DisplayName("같은 알림을 다시 넣으면 outbox 행을 바꾸지 않아 binlog에 그 테이블의 행 변경이 남지 않는다")
-	void duplicateAppendLeavesNoOutboxRowChangeInTheBinlog() {
+	void leavesNoOutboxRowChangeInTheBinlogOnDuplicateAppend() {
 		BinlogPosition beforeFirst = binlogPosition();
 		assertThat(enqueueService.enqueue(request()).appended()).isTrue();
 		assertThat(outboxRowEventsSince(beforeFirst)).isNotEmpty();
@@ -109,7 +109,7 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 
 	@Test
 	@DisplayName("종류와 대상이 같아도 원본 offset이 다른 DLT 알림은 각각 남긴다")
-	void alertsThatDifferOnlyBySourceOffsetAreBothAppended() {
+	void appendsBothAlertsThatDifferOnlyBySourceOffset() {
 		OperatorAlertSourcePosition first = new OperatorAlertSourcePosition("ACCOMMODATION_INDEX.events", 1, 11L);
 		OperatorAlertSourcePosition next = new OperatorAlertSourcePosition("ACCOMMODATION_INDEX.events", 1, 12L);
 

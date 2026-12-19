@@ -163,7 +163,7 @@ class OperatorAlertKafkaIntegrationTest {
 
 	@Test
 	@DisplayName("계약에 맞지 않는 값은 재시도 없이 바로 DLT에 가고 Slack·실패 지표·새 알림 없이 DLT 지표만 오른다")
-	void poisonGoesStraightToDltWithoutRetryOrSecrets(CapturedOutput output) throws Exception {
+	void sendsPoisonStraightToDltWithoutRetryOrSecrets(CapturedOutput output) throws Exception {
 		String poisonValue = "not-json paymentKey=" + RAW_SECRET;
 		ProducerRecord<String, String> poison = new ProducerRecord<>(
 			ALERT_TOPIC, 2, "secret-key-" + RAW_SECRET, poisonValue);
@@ -198,7 +198,7 @@ class OperatorAlertKafkaIntegrationTest {
 	@ParameterizedTest
 	@ValueSource(ints = {404, 429, 503})
 	@DisplayName("Slack이 같은 오류로 계속 답하면 4번 시도한 뒤 DLT에 남고 전달 지표는 오르지 않으며 새 알림도 만들지 않는다")
-	void persistentSlackErrorEndsInDltAfterAllAttempts(int status) throws Exception {
+	void endsInDltAfterAllAttemptsOnPersistentSlackError(int status) throws Exception {
 		slack.respondAlways(status);
 		String message = message();
 

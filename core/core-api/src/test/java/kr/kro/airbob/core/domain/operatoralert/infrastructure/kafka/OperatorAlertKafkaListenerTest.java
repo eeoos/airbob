@@ -109,7 +109,7 @@ class OperatorAlertKafkaListenerTest {
 
 	@Test
 	@DisplayName("알림 DLT는 Slack을 부르지 않고 DLT 지표를 올린 뒤 ACK하며, 로그에는 알림 UUID와 원본 좌표만 남긴다")
-	void dltDoesNotCallTheGatewayAndLogsAlertUidWithOriginalCoordinates(CapturedOutput output) {
+	void logsAlertUidWithOriginalCoordinatesInDltWithoutCallingTheGateway(CapturedOutput output) {
 		listener.handleDlt(
 			dltRecord(message, OperatorAlertRequestedV1.TOPIC, 2, 99L), acknowledgment);
 
@@ -124,7 +124,7 @@ class OperatorAlertKafkaListenerTest {
 
 	@Test
 	@DisplayName("알림 DLT 로그는 조작한 원본 topic 대신 DLT 레코드 자신의 좌표를 남기고, 읽을 수 없는 값은 알림 UUID 없이 남긴다")
-	void dltLogUsesReceivedCoordinatesForForgedOriginalTopic(CapturedOutput output) {
+	void logsReceivedDltCoordinatesForForgedOriginalTopic(CapturedOutput output) {
 		listener.handleDlt(
 			dltRecord("not-json", "EVIL.events", 2, 99L), acknowledgment);
 
