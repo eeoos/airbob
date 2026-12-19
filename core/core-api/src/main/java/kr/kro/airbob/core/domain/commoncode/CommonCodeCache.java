@@ -86,7 +86,7 @@ public class CommonCodeCache {
 		if (!group.get().isActive()) {
 			return GroupCodes.INACTIVE;
 		}
-		return GroupCodes.active(commonCodeRepository
+		return new GroupCodes(true, commonCodeRepository
 			.findByGroupCodeAndActiveTrueOrderBySortOrderAscCodeAsc(groupCode)
 			.stream()
 			.map(CommonCodeDetail::from)
@@ -121,8 +121,8 @@ public class CommonCodeCache {
 
 		private static final GroupCodes INACTIVE = new GroupCodes(false, List.of());
 
-		private static GroupCodes active(List<CommonCodeDetail> codes) {
-			return new GroupCodes(true, List.copyOf(codes));
+		GroupCodes {
+			codes = List.copyOf(codes);
 		}
 	}
 }
