@@ -6,7 +6,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
@@ -25,21 +27,28 @@ import kr.kro.airbob.core.domain.reservation.policy.CheckInCutoff;
 import kr.kro.airbob.core.domain.reservation.policy.StayTimeZones;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import lombok.RequiredArgsConstructor;
 
 /**
  * 숙소 색인 검색 구현 컴포넌트
  * 검색 엔진 장애는 빈 결과가 아니라 SEARCH_UNAVAILABLE(503)로 알림
  */
 @Component
-@RequiredArgsConstructor
 public class AccommodationDocumentReader {
+
+	// 풀 대기·연결·응답을 합쳐 10초로 제한한 검색 조회 전용 클라이언트(ElasticsearchConfiguration)
+	public static final String SEARCH_CLIENT = "accommodationSearchClient";
 
 	private static final String INDEX = "accommodations";
 	// 색인의 checkInTime 형식(hour_minute_second)
 	private static final DateTimeFormatter CHECK_IN_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
 	private final ElasticsearchClient esClient;
+
+	public AccommodationDocumentReader(
+		@Qualifier(SEARCH_CLIENT)
+		ElasticsearchClient esClient) {
+		this.esClient = esClient;
+	}
 
 	public AccommodationDocumentHits search(
 		AccommodationSearchCondition condition,
@@ -60,6 +69,12 @@ public class AccommodationDocumentReader {
 			res = esClient.search(searchReq, AccommodationDocument.class);
 		} catch (IOException | ElasticsearchException e) {
 			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
+		} catch (RuntimeException e) {
+			// 연결 풀 대기 초과는 IOException이 아니라 시간 초과를 원인으로 감싼 RuntimeException
+			if (e.getCause() instanceof TimeoutException) {
+				throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
+			}
+			throw e;
 		}
 
 		List<AccommodationDocument> docs = res.hits().hits()

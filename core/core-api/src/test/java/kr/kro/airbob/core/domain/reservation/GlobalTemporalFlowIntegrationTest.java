@@ -32,6 +32,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -76,6 +77,7 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventorySeede
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.AccommodationDocument;
+import kr.kro.airbob.core.domain.search.AccommodationDocumentReader;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
 import kr.kro.airbob.core.domain.search.AccommodationSearchSnapshotReader;
 import kr.kro.airbob.core.support.context.UserContext;
@@ -140,6 +142,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 	private TimeZoneResolver timeZoneResolver;
 
 	@Autowired
+	@Qualifier(AccommodationDocumentReader.SEARCH_CLIENT)
 	private ElasticsearchClient elasticsearchClient;
 
 	private MockMvc mvc;

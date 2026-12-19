@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -170,6 +171,36 @@ class AccommodationSearchServiceTest {
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
 		then(wishlistReader).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("연결 풀을 기다리다 시간이 지나 클라이언트가 시간 초과를 원인으로 실패하면 검색 서비스 장애로 명시한다")
+	void throwsServiceUnavailableWhenConnectionPoolWaitTimesOut() throws IOException {
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
+		request.setDestination("Seoul");
+		// Rest5Client는 풀 대기 초과(DeadlineTimeoutException)를 이 메시지의 RuntimeException으로 감쌈
+		RuntimeException poolTimeout = new RuntimeException("error while performing request",
+			new TimeoutException("connection pool deadline"));
+		willThrow(poolTimeout).given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+
+		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()), 0, null))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE))
+			.hasCause(poolTimeout);
+	}
+
+	@Test
+	@DisplayName("시간 초과가 원인이 아닌 클라이언트 실행 오류는 검색 서비스 장애로 바꾸지 않는다")
+	void keepsOtherClientRuntimeFailures() throws IOException {
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
+		request.setDestination("Seoul");
+		RuntimeException failure = new IllegalStateException("unexpected");
+		willThrow(failure).given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+
+		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()), 0, null))
+			.isSameAs(failure);
 	}
 
 	@Test
