@@ -77,7 +77,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			fieldWithPath("code").description("그룹 내 고유 코드. 수정 경로의 code에 사용"),
 			fieldWithPath("name").description("코드 표시명"),
 			fieldWithPath("description").optional().type(JsonFieldType.STRING).description("코드 설명. 없으면 null 또는 빈 문자열"),
-			fieldWithPath("sort_order").description("정렬 값. 오름차순, 같으면 code 오름차순, 음수 가능"),
+			fieldWithPath("sort_order").description("정렬 값. 오름차순, 같으면 code의 글자 코드 순서(숫자 → 대문자 → 밑줄), 음수 가능"),
 			fieldWithPath("active").description("코드 자체의 활성 여부. 그룹의 활성 여부와 별개. 입력 이름은 is_active")};
 	}
 

@@ -70,7 +70,7 @@ public class CommonCodeReader {
 			.collect(Collectors.toUnmodifiableSet());
 	}
 
-	/** 관리자용 전체 그룹, 그룹 코드 오름차순 */
+	/** 관리자용 전체 그룹, 그룹 코드의 글자 코드 순서 */
 	public List<CommonCodeGroup> readGroups() {
 		return groupRepository.findAllByOrderByGroupCodeAsc();
 	}
@@ -85,7 +85,7 @@ public class CommonCodeReader {
 		return groupRepository.existsById(groupCode);
 	}
 
-	/** 관리자용 비활성 포함 전체 코드, sortOrder·code 오름차순 */
+	/** 관리자용 비활성 포함 전체 코드, sortOrder 오름차순·같으면 code의 글자 코드 순서 */
 	public List<CommonCode> readAllCodes(String groupCode) {
 		return commonCodeRepository.findByGroupCodeOrderBySortOrderAscCodeAsc(groupCode);
 	}

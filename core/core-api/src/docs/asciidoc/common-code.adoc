@@ -10,7 +10,7 @@
 
 `GET /api/v1/common-codes/{group}`
 
-로그인 없이 활성 그룹의 활성 코드를 `sort_order` 오름차순(같으면 `code` 오름차순)으로 조회한다.
+로그인 없이 활성 그룹의 활성 코드를 `sort_order` 오름차순(같으면 `code`의 글자 코드 순서, 숫자 → 대문자 → 밑줄)으로 조회한다.
 활성 코드가 없는 활성 그룹은 빈 배열이고, 없거나 비활성인 그룹은 404(`CC001`)이다.
 있는 그룹의 결과는 서버 인스턴스마다 적재 뒤 1분간 캐시한다. 관리자 변경이 커밋되면 그 요청을 처리한 서버의 캐시는 바로 비우지만, 다른 서버에서는 이전 결과가 최대 1분 보일 수 있다. 없는 그룹은 캐시하지 않는다.
 
@@ -37,7 +37,7 @@ include::{snippets}/common-code/get-common-codes/error-codes.adoc[]
 
 `GET /api/v1/admin/common-code-groups`
 
-활성·비활성 그룹 전체를 `group_code` 오름차순으로 조회한다. 캐시하지 않는다. ``active``는 그룹 자체의 활성 여부다.
+활성·비활성 그룹 전체를 `group_code`의 글자 코드 순서로 조회한다. 캐시하지 않는다. ``active``는 그룹 자체의 활성 여부다.
 
 .요청
 include::{snippets}/common-code-admin/get-groups/http-request.adoc[]
@@ -125,7 +125,7 @@ include::{snippets}/common-code-admin/update-group/error-codes.adoc[]
 
 `GET /api/v1/admin/common-codes/{group}`
 
-그룹의 활성 여부와 관계없이 활성·비활성 코드 전체를 `sort_order` 오름차순(같으면 `code` 오름차순)으로 조회한다. 캐시하지 않는다.
+그룹의 활성 여부와 관계없이 활성·비활성 코드 전체를 `sort_order` 오름차순(같으면 `code`의 글자 코드 순서, 숫자 → 대문자 → 밑줄)으로 조회한다. 캐시하지 않는다.
 코드가 없는 그룹은 빈 배열, 없는 그룹은 404(`CC001`)이다.
 
 .요청

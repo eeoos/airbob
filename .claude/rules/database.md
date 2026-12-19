@@ -139,7 +139,9 @@ paths:
   `utf8mb4_bin` is PAD SPACE and ignores trailing spaces), and makes both tables' `created_at` NOT NULL, keeping its
   default. The server stores and looks up identifiers in upper case, so case sensitivity changes no lookup of a stored
   upper-case value; a path value with an accent, a full-width letter, or a trailing space no longer finds a row (404).
-  The comparison is stricter than `utf8mb4_0900_ai_ci`, so existing keys cannot newly collide. MySQL cannot change the collation of a column in a foreign
+  The comparison is stricter than `utf8mb4_0900_ai_ci`, so existing keys cannot newly collide. List order changes with
+  it: `group_code` and, among codes with the same `sort_order`, `code` now sort by code point, which puts `_` after
+  digits and letters (the old collation put it before them); the V6 seed has no equal `sort_order` within a group. MySQL cannot change the collation of a column in a foreign
   key (ERROR 3780), so V51 drops `fk_common_code_group` first and re-adds it under the same name in its last ALTER; the
   last two ALTERs copy their tables. Each statement commits on its own, so after a failure return to the state before
   V51, then run `flyway repair` and the migration again: if the second ALTER (the group table) failed, only the foreign

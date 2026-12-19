@@ -17,12 +17,12 @@ public interface CommonCodeRepository
 	extends JpaRepository<CommonCode, CommonCodeId>, CommonCodeRepositoryCustom {
 
 	/**
-	 * 활성 그룹 전제하에, 활성 공통 코드를 sortOrder, code 오름차순으로 조회
-	 * (그룹 자체의 활성 여부는 서비스 캐시 로더에서 확인)
+	 * 활성 그룹 전제의 활성 공통 코드, sortOrder 오름차순·같으면 code의 글자 코드 순서
+	 * 그룹 자체의 활성 여부는 CommonCodeCache 적재에서 확인
 	 */
 	List<CommonCode> findByGroupCodeAndActiveTrueOrderBySortOrderAscCodeAsc(String groupCode);
 
-	// 관리자용: 비활성 포함 전체를 sortOrder, code 오름차순으로 조회
+	// 관리자용 비활성 포함 전체, sortOrder 오름차순·같으면 code의 글자 코드 순서
 	List<CommonCode> findByGroupCodeOrderBySortOrderAscCodeAsc(String groupCode);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)

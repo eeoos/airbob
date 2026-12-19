@@ -57,7 +57,8 @@ class CommonCodeControllerTest extends ControllerDocsTest {
 					successListResponse(
 						fieldWithPath("code").description("그룹 내 고유 코드. 숙소 유형·편의시설 입력에는 표시명이 아닌 이 값을 사용"),
 						fieldWithPath("name").description("화면에 표시할 이름"),
-						fieldWithPath("sort_order").description("정렬 값. 오름차순, 같으면 code 오름차순, 음수 가능"))));
+						fieldWithPath("sort_order")
+							.description("정렬 값. 오름차순, 같으면 code의 글자 코드 순서(숫자 → 대문자 → 밑줄), 음수 가능"))));
 		}
 
 		@Test

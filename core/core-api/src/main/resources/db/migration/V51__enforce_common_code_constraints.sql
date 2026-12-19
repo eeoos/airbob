@@ -5,6 +5,8 @@
 --    - utf8mb4_bin은 뒤 공백을 무시(PAD SPACE)해 'WIFI '도 WIFI를 찾으므로 뒤 공백까지 구분하는 NO PAD인 0900_bin
 --    - 서버가 대문자로 바꿔 저장·조회하므로 대소문자를 구분해도 같은 값이 갈리지 않음
 --    - 지금 규칙보다 좁게 같다고 보므로 기존 기본 키끼리 새로 겹치는 일 없음
+--    - 목록 정렬(group_code, 같은 sort_order 안의 code)도 글자 코드 순서로 바뀜, 지금 규칙은 밑줄을 숫자·영문자 앞에, 새 규칙은 뒤에 둠
+--      V6 시드는 그룹 안의 sort_order가 모두 달라 지금 목록 순서는 그대로
 --  * 생성 시각 NOT NULL, 생략하면 지금처럼 DB가 채움(기본값 유지)
 --  * 코드를 참조하는 테이블(숙소 유형 accommodation.type, 편의시설 accommodation_amenity.amenity_code)에는 외래 키를 두지 않음
 --    - 기본 키가 (group_code, code) 복합 키라 참조하려면 테이블마다 늘 같은 값인 그룹 코드 열을 더해야 함
