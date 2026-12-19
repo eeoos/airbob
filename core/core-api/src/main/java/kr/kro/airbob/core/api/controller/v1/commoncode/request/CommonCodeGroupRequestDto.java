@@ -17,12 +17,6 @@ public class CommonCodeGroupRequestDto {
 		@NotBlank @Size(max = 100) @NotBlankWhenPresent String groupName,
 		@Size(max = 255) String description,
 		Boolean isActive) {
-		public Create {
-			if (groupCode != null) {
-				groupCode = groupCode.trim();
-			}
-		}
-
 		public NewCommonCodeGroup toNewCommonCodeGroup() {
 			return new NewCommonCodeGroup(groupCode, groupName, description, isActive);
 		}
