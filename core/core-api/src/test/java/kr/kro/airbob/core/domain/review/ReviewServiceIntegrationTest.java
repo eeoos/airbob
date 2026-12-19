@@ -825,8 +825,8 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		private void assertShownEverywhere(long wishlistId, int count, String average) {
 			var detail = detailReader.read(STAY).reviewSummary();
 			var document = documentBuilder.buildAccommodationDocument(fixture.accommodationUid(STAY));
-			var viewed = accommodationReader.readWithAddressAndReviewSummaryByIdInAndStatus(
-				List.of(STAY), AccommodationStatus.PUBLISHED).getFirst();
+			var viewed = accommodationReader.readWithAddressAndReviewSummaryByIdInAndStatusNot(
+				List.of(STAY), AccommodationStatus.DELETED).getFirst();
 			var saved = wishlistReader.readPublishedAccommodations(
 				wishlistId, new CursorRequest.CursorPageRequest(20, null, null)).getContent().getFirst();
 

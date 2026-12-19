@@ -31,6 +31,7 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.PathParametersSnippet;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedAccommodation;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedService;
@@ -142,12 +143,12 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		void returnsRecentlyViewedAccommodations() throws Exception {
 			given(recentlyViewedService.getRecentlyViewed(MEMBER_ID)).willReturn(List.of(
 				new RecentlyViewedAccommodation(Instant.parse("2027-01-10T02:00:00.123Z"),
-					new RecentlyViewedAccommodationProjection(101L, "서울 하우스",
+					new RecentlyViewedAccommodationProjection(101L, AccommodationStatus.PUBLISHED, "서울 하우스",
 						"https://cdn.example.com/accommodation-301.png", "대한민국", "서울특별시", "서울", "종로구", 2,
 						new BigDecimal("4.50")),
 					true),
 				new RecentlyViewedAccommodation(Instant.parse("2027-01-09T00:00:00Z"),
-					new RecentlyViewedAccommodationProjection(102L, null, null, null, null, null, null, null, null),
+					new RecentlyViewedAccommodationProjection(102L, AccommodationStatus.PUBLISHED, null, null, null, null, null, null, null, null),
 					false)));
 
 			mockMvc.perform(get(RECENTLY_VIEWED).cookie(SESSION))
@@ -196,7 +197,8 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 							.description("현재 평균 평점(소수 둘째 자리까지 반올림). 리뷰가 없으면 0"),
 						fieldWithPath("accommodations[].is_in_wishlist")
 							.description("본인의 활성 위시리스트 중 하나라도 이 숙소를 포함하는지 여부"),
-						fieldWithPath("total_count").description("이번 accommodations 배열의 길이. 정리된 기록은 세지 않음, 최대 100"))));
+						fieldWithPath("total_count")
+							.description("이번 accommodations 배열의 길이. 숨긴(게시 중단) 기록과 지운 기록은 세지 않음, 최대 100"))));
 		}
 
 		@Test

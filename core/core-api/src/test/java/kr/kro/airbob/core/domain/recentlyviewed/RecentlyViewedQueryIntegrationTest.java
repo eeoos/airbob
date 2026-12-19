@@ -1,12 +1,19 @@
 package kr.kro.airbob.core.domain.recentlyviewed;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.willAnswer;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.LongStream;
+
+import javax.sql.DataSource;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
@@ -29,6 +36,12 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -39,6 +52,8 @@ import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyView
 import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 import tools.jackson.databind.ObjectMapper;
 
@@ -52,7 +67,7 @@ import tools.jackson.databind.ObjectMapper;
 	RecentlyViewedService.class,
 	RecentlyViewedReader.class, RecentlyViewedWriter.class, WishlistReader.class, AccommodationReader.class,
 	RecentlyViewedQueryIntegrationTest.ReadTestConfiguration.class})
-@DisplayName("최근 본 숙소 조회 계약 MySQL·Redis 통합 테스트")
+@DisplayName("최근 본 숙소 기록·조회 MySQL·Redis 통합 테스트")
 class RecentlyViewedQueryIntegrationTest {
 
 	private static final long MEMBER_ID = 7L;
@@ -73,6 +88,12 @@ class RecentlyViewedQueryIntegrationTest {
 	private EntityManagerFactory entityManagerFactory;
 	@Autowired
 	private SqlCapture sqlCapture;
+	@Autowired
+	private DataSource dataSource;
+	@MockitoSpyBean
+	private RecentlyViewedReader recentlyViewedReader;
+	@MockitoSpyBean
+	private RecentlyViewedWriter recentlyViewedWriter;
 
 	@BeforeEach
 	void setUp() {
@@ -89,8 +110,8 @@ class RecentlyViewedQueryIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("두 SELECT로 최근 순서·동점 순서·찜 소유권·빈 요약을 보존하고 비공개 기록만 정리한다")
-	void returnsFrontendContractInTwoSelectsAndCleansUnavailableHistory() throws Exception {
+	@DisplayName("두 SELECT로 최근 순서·동점 순서·찜 소유권·빈 요약을 보존하고, 삭제·없는 숙소 기록만 지우며 초안·게시 중단 기록은 숨긴다")
+	void returnsFrontendContractInTwoSelectsAndForgetsOnlyDeletedOrMissingHistory() throws Exception {
 		insertMixedHistory();
 		Statistics statistics = prepareMeasurement();
 
@@ -99,7 +120,9 @@ class RecentlyViewedQueryIntegrationTest {
 
 		assertContract(result);
 		assertCardRead(statistics);
-		assertHistoryCleaned();
+		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1))
+			.containsExactly(member(33), member(41), member(40), member(32), member(31));
+		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly(member(40));
 	}
 
 	@Test
@@ -143,8 +166,9 @@ class RecentlyViewedQueryIntegrationTest {
 		assertThat(card.viewedAt()).isEqualTo(Instant.parse("2026-09-06T00:00:00Z"));
 		assertThat(card.isInWishlist()).isFalse();
 		assertCardRead(statistics);
-		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1)).containsExactly("33", "31");
-		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly("31", "40");
+		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1))
+			.containsExactly(member(33), member(41), member(40), member(32), member(31));
+		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly(member(31), member(40));
 
 		statistics = prepareMeasurement();
 		RecentlyViewedAccommodationInfos otherResult = RecentlyViewedAccommodationInfos
@@ -156,8 +180,9 @@ class RecentlyViewedQueryIntegrationTest {
 				Instant.parse("2026-09-08T00:00:00Z"), card.accommodationId(), card.accommodationName(),
 				card.thumbnailUrl(), card.addressSummary(), card.reviewSummary(), true));
 		assertCardRead(statistics);
-		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly("31");
-		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1)).containsExactly("33", "31");
+		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly(member(31), member(40));
+		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1))
+			.containsExactly(member(33), member(41), member(40), member(32), member(31));
 	}
 
 	@ParameterizedTest(name = "최근 본 숙소 {0}개: SELECT 2회 유지")
@@ -188,7 +213,7 @@ class RecentlyViewedQueryIntegrationTest {
 		}
 		addHistory(OTHER_KEY, 999, "2026-09-06T00:00:00Z");
 		for (int index = 0; index < ids.size(); index++) {
-			redis.opsForZSet().add(KEY, ids.get(index).toString(), 2_000D - index);
+			redis.opsForZSet().add(KEY, member(ids.get(index)), 2_000D - index);
 		}
 		var history = redis.opsForZSet().reverseRangeWithScores(KEY, 0, -1);
 		Statistics statistics = prepareMeasurement();
@@ -205,7 +230,7 @@ class RecentlyViewedQueryIntegrationTest {
 			assertThat(card.reviewSummary().averageRating()).isEqualByComparingTo("4.50");
 		});
 		assertThat(redis.opsForZSet().reverseRangeWithScores(KEY, 0, -1)).isEqualTo(history);
-		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly("999");
+		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly(member(999));
 	}
 
 	@Test
@@ -220,7 +245,7 @@ class RecentlyViewedQueryIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("유효한 숙소가 없으면 한 SELECT 후 기록을 정리하고 찜 조회를 생략한다")
+	@DisplayName("보일 숙소가 없으면 한 SELECT로 끝내 찜 조회를 생략하고, 없는 숙소 기록만 지우고 게시 중단 기록은 남긴다")
 	void unavailableHistorySkipsDependentReads() {
 		insertAccommodation(40, "UNPUBLISHED", 21L);
 		addHistory(KEY, 40, "2026-09-07T00:00:00Z");
@@ -231,10 +256,102 @@ class RecentlyViewedQueryIntegrationTest {
 
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(statistics.getEntityLoadCount()).isZero();
-		assertThat(redis.hasKey(KEY)).isFalse();
+		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1)).containsExactly(member(40));
 		statistics.clear();
 		assertEmpty(RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(MEMBER_ID)));
-		assertThat(statistics.getPrepareStatementCount()).isZero();
+		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("게시 중단한 숙소의 기록은 숨겼다가 다시 게시하면 원래 viewed_at 자리에 보이고, 숨긴 사이 회원이 지운 기록은 돌아오지 않는다")
+	void restoresHiddenHistoryAtOriginalViewedAtOnRepublish() {
+		insertPublishedTrio();
+		addHistory(KEY, 31, "2026-09-06T00:00:00Z");
+		addHistory(KEY, 32, "2026-09-07T00:00:00Z");
+		addHistory(KEY, 33, "2026-09-08T00:00:00Z");
+		jdbc.update("UPDATE accommodation SET status = 'UNPUBLISHED' WHERE id IN (32, 33)");
+
+		assertThat(service.getRecentlyViewed(MEMBER_ID)).extracting(RecentlyViewedAccommodation::viewedAt)
+			.containsExactly(Instant.parse("2026-09-06T00:00:00Z"));
+		service.removeRecentlyViewed(33L, MEMBER_ID);
+		jdbc.update("UPDATE accommodation SET status = 'PUBLISHED' WHERE id IN (32, 33)");
+
+		var result = RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(MEMBER_ID));
+		assertThat(result.accommodations())
+			.extracting(RecentlyViewedAccommodationInfo::accommodationId, RecentlyViewedAccommodationInfo::viewedAt)
+			.containsExactly(tuple(32L, Instant.parse("2026-09-07T00:00:00Z")),
+				tuple(31L, Instant.parse("2026-09-06T00:00:00Z")));
+		assertThat(result.totalCount()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("삭제한 숙소의 기록은 조회할 때 응답에서 빼고 기록에서도 지운다")
+	void forgetsHistoryOfDeletedAccommodation() {
+		insertPublishedTrio();
+		addHistory(KEY, 31, "2026-09-06T00:00:00Z");
+		addHistory(KEY, 32, "2026-09-07T00:00:00Z");
+		jdbc.update("UPDATE accommodation SET status = 'DELETED' WHERE id = 32");
+
+		assertThat(RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(MEMBER_ID)).accommodations())
+			.extracting(RecentlyViewedAccommodationInfo::accommodationId).containsExactly(31L);
+		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1)).containsExactly(member(31));
+	}
+
+	@Test
+	@DisplayName("호스트가 활성이 아니어도 게시 숙소는 기록되고 목록에 나온다")
+	void recordsAndListsPublishedAccommodationOfInactiveHost() {
+		insertPublishedTrio();
+		jdbc.update("UPDATE accommodation SET member_id = 8 WHERE id = 31");
+		jdbc.update("UPDATE member SET status = 'DORMANT' WHERE id = 8");
+
+		service.addRecentlyViewed(31L, MEMBER_ID);
+
+		assertThat(RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(MEMBER_ID)).accommodations())
+			.extracting(RecentlyViewedAccommodationInfo::accommodationId).containsExactly(31L);
+	}
+
+	@ParameterizedTest(name = "숙소 {0}")
+	@ValueSource(longs = {40L, 41L, 42L, 999L})
+	@DisplayName("초안·게시 중단·삭제·없는 숙소는 실제 상태로 확인해 404(A001)로 거절하고 기존 기록을 바꾸지 않는다")
+	void rejectsRecordingOfAccommodationThatIsNotPublished(long accommodationId) {
+		insertAccommodation(40, "DRAFT", null);
+		insertAccommodation(41, "UNPUBLISHED", null);
+		insertAccommodation(42, "DELETED", null);
+		addHistory(KEY, 40, "2026-09-06T00:00:00Z");
+
+		assertThatThrownBy(() -> service.addRecentlyViewed(accommodationId, MEMBER_ID))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
+		assertThat(redis.opsForZSet().reverseRangeWithScores(KEY, 0, -1))
+			.extracting(ZSetOperations.TypedTuple::getValue, ZSetOperations.TypedTuple::getScore)
+			.containsExactly(tuple(member(40), (double)Instant.parse("2026-09-06T00:00:00Z").toEpochMilli()));
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("목록 조회는 DB 연결을 하나도 쥐지 않은 채 Redis의 기록을 읽고 지운다")
+	void callsRedisWithoutHoldingDatabaseConnection() throws Exception {
+		HikariPoolMXBean pool = dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
+		List<Integer> activeConnectionsDuringRedis = new ArrayList<>();
+		willAnswer(invocation -> {
+			activeConnectionsDuringRedis.add(pool.getActiveConnections());
+			return invocation.callRealMethod();
+		}).given(recentlyViewedReader).readRecent(MEMBER_ID);
+		willAnswer(invocation -> {
+			activeConnectionsDuringRedis.add(pool.getActiveConnections());
+			return invocation.callRealMethod();
+		}).given(recentlyViewedWriter).removeAll(anyCollection(), eq(MEMBER_ID));
+		addHistory(KEY, 999, "2026-09-06T00:00:00Z");
+		try {
+			assertEmpty(RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(MEMBER_ID)));
+
+			assertThat(activeConnectionsDuringRedis).containsExactly(0, 0);
+			assertThat(redis.hasKey(KEY)).isFalse();
+		} finally {
+			// 트랜잭션 없이 커밋된 setUp 행을 지워 같은 클래스의 다음 테스트와 충돌 방지
+			jdbc.update("DELETE FROM address WHERE id = 21");
+			jdbc.update("DELETE FROM member WHERE id IN (7, 8)");
+		}
 	}
 
 	@Test
@@ -284,6 +401,18 @@ class RecentlyViewedQueryIntegrationTest {
 		addHistory(OTHER_KEY, 40, "2026-09-07T00:00:00Z");
 	}
 
+	/** 주소 21·22·23을 하나씩 쓰는 게시 숙소 31·32·33 */
+	private void insertPublishedTrio() {
+		jdbc.update("""
+			INSERT INTO address (id, country, city, district, updated_at, street, postal_code, latitude, longitude)
+			VALUES (22, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978),
+				(23, '대한민국', '서울', '마포구', NOW(6), '양화로', '04000', 37.5665, 126.978)
+			""");
+		insertAccommodation(31, "PUBLISHED", 21L);
+		insertAccommodation(32, "PUBLISHED", 22L);
+		insertAccommodation(33, "PUBLISHED", 23L);
+	}
+
 	/** 숙소마다 같은 ID의 인원 정책을 먼저 넣어 연결(게시 숙소에 필수이고 숙소끼리 공유 불가) */
 	private void insertAccommodation(long id, String status, Long addressId) {
 		jdbc.update("""
@@ -301,7 +430,12 @@ class RecentlyViewedQueryIntegrationTest {
 	}
 
 	private void addHistory(String key, long id, String viewedAt) {
-		redis.opsForZSet().add(key, String.valueOf(id), Instant.parse(viewedAt).toEpochMilli());
+		redis.opsForZSet().add(key, member(id), Instant.parse(viewedAt).toEpochMilli());
+	}
+
+	/** 저장 형식(19자리 0 채움 숫자)의 ZSET 멤버 */
+	private static String member(long id) {
+		return String.format("%019d", id);
 	}
 
 	private Statistics prepareMeasurement() {
@@ -318,7 +452,7 @@ class RecentlyViewedQueryIntegrationTest {
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		assertThat(sqlCapture.statements.stream()
 			.map(sql -> sql.substring("select ".length(), sql.indexOf(" from ")).split(",").length))
-			.containsExactly(9, 1);
+			.containsExactly(10, 1);
 		assertThat(sqlCapture.statements.getFirst())
 			.contains("left join address", "left join accommodation_review_summary")
 			.doesNotContain(".description", ".base_price", ".street", ".detail", ".latitude", ".longitude",
@@ -331,12 +465,6 @@ class RecentlyViewedQueryIntegrationTest {
 			assertThat(objectMapper.readTree(objectMapper.writeValueAsString(result)))
 				.isEqualTo(objectMapper.readTree(fixture));
 		}
-	}
-
-	private void assertHistoryCleaned() {
-		assertThat(redis.opsForZSet().reverseRangeWithScores(KEY, 0, -1))
-			.extracting(ZSetOperations.TypedTuple::getValue).containsExactly("33", "32", "31");
-		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly("40");
 	}
 
 	private void assertEmpty(RecentlyViewedAccommodationInfos result) {

@@ -7,20 +7,21 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.BDDMockito.willAnswer;
-import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.IntStream;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -33,7 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ZSetOperations;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.testcontainers.containers.GenericContainer;
 
 import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto;
@@ -48,17 +49,21 @@ import kr.kro.airbob.testsupport.SharedContainers;
 
 @ExtendWith(SharedContainers.CleanupExtension.class)
 @Tag("context")
+@DisplayName("최근 본 숙소 기록 Redis 통합 테스트")
 class RecentlyViewedHistoryIntegrationTest {
 
 	private static final String KEY = "recently_viewed:7";
 	private static final String OTHER_KEY = "recently_viewed:8";
 	private static final long TTL_SECONDS = Duration.ofDays(7).toSeconds();
+	private static final Instant BASE = Instant.parse("2027-01-10T02:00:00.123Z");
 
 	private static final GenericContainer<?> REDIS = SharedContainers.REDIS;
 	private static LettuceConnectionFactory connections;
 	private static StringRedisTemplate redis;
+	private final AdjustableClock clock = new AdjustableClock(BASE);
 	private AccommodationRepository accommodations;
 	private WishlistReader wishlists;
+	private RecentlyViewedReader reader;
 	private RecentlyViewedService service;
 
 	@BeforeAll
@@ -80,113 +85,207 @@ class RecentlyViewedHistoryIntegrationTest {
 		redis.delete(List.of(KEY, OTHER_KEY));
 		accommodations = mock(AccommodationRepository.class);
 		wishlists = mock(WishlistReader.class);
-		service = new RecentlyViewedService(
-			new RecentlyViewedReader(redis), new RecentlyViewedWriter(redis, Clock.systemUTC()),
-			new AccommodationReader(accommodations),
-			wishlists);
+		reader = new RecentlyViewedReader(redis);
+		// MySQL은 목 저장소라 트랜잭션은 흉내만
+		service = new RecentlyViewedService(reader, new RecentlyViewedWriter(redis, clock),
+			new AccommodationReader(accommodations), wishlists, mock(PlatformTransactionManager.class));
 	}
 
 	@Test
+	@DisplayName("같은 숙소를 다시 기록하면 항목을 늘리지 않고 시각만 바꿔 맨 앞으로 옮기며 목록 전체의 만료를 7일로 다시 잡는다")
 	void revisitingUpdatesTheTimestampWithoutDuplicatingTheAccommodationAndRefreshesWholeHistoryTtl() {
-		redis.opsForZSet().add(KEY, "31", 1D);
-		redis.opsForZSet().add(KEY, "32", 2D);
-		redis.expire(KEY, Duration.ofHours(1));
 		givenPublished();
-		long before = System.currentTimeMillis();
-		service.addRecentlyViewed(31L, 7L);
-		long after = System.currentTimeMillis();
+		recordAt(31, BASE);
+		recordAt(32, BASE.plusSeconds(1));
+		redis.expire(KEY, Duration.ofHours(1));
 
+		recordAt(31, BASE.plusSeconds(2));
+
+		assertThat(reader.readRecent(7L)).containsExactly(
+			new RecentlyViewedEntry(31L, BASE.plusSeconds(2)), new RecentlyViewedEntry(32L, BASE.plusSeconds(1)));
 		assertThat(redis.opsForZSet().size(KEY)).isEqualTo(2);
-		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1)).containsExactly("31", "32");
-		assertThat(redis.opsForZSet().score(KEY, "31")).isBetween((double)before, (double)after);
-		assertThat(redis.opsForZSet().score(KEY, "32")).isEqualTo(2D);
 		assertThat(redis.getExpire(KEY)).isBetween(TTL_SECONDS - 5, TTL_SECONDS);
-		then(accommodations).should().existsByIdAndStatus(31L, AccommodationStatus.PUBLISHED);
+		then(accommodations).should(times(3))
+			.existsByIdAndStatus(anyLong(), eq(AccommodationStatus.PUBLISHED));
 		then(accommodations).shouldHaveNoMoreInteractions();
 		then(wishlists).shouldHaveNoInteractions();
 	}
 
 	@Test
+	@DisplayName("100개에서 새 숙소를 기록하면 가장 오래된 기록 하나만 빠지고 다른 회원의 기록은 그대로다")
 	void addingPastTheLimitKeepsTheLatestHundredAndDoesNotTouchAnotherMember() {
-		seedHundred();
-		redis.opsForZSet().add(OTHER_KEY, "1", 1D);
 		givenPublished();
-		service.addRecentlyViewed(101L, 7L);
+		seedHundred();
+		redis.opsForZSet().add(OTHER_KEY, member(1), 1D);
 
-		assertThat(redis.opsForZSet().size(KEY)).isEqualTo(100);
-		assertThat(redis.opsForZSet().score(KEY, "1")).isNull();
-		assertThat(redis.opsForZSet().reverseRange(KEY, 0, 0)).containsExactly("101");
-		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly("1");
+		recordAt(101, BASE.plusSeconds(101));
+
+		assertThat(recordedIds()).hasSize(100).first().isEqualTo(101L);
+		assertThat(recordedIds()).doesNotContain(1L).contains(2L);
+		assertThat(redis.opsForZSet().reverseRange(OTHER_KEY, 0, -1)).containsExactly(member(1));
 		assertThat(redis.getExpire(KEY)).isBetween(TTL_SECONDS - 5, TTL_SECONDS);
 	}
 
 	@Test
+	@DisplayName("100개에서 이미 있는 숙소를 다시 기록하면 아무 기록도 지우지 않고 그 숙소만 맨 앞으로 옮긴다")
+	void reRecordingAtTheLimitRemovesNothing() {
+		givenPublished();
+		seedHundred();
+
+		recordAt(1, BASE.plusSeconds(101));
+
+		assertThat(recordedIds()).hasSize(100).first().isEqualTo(1L);
+		assertThat(recordedIds()).containsExactlyInAnyOrderElementsOf(LongStream.rangeClosed(1, 100).boxed().toList());
+	}
+
+	@Test
+	@DisplayName("100개에 새 숙소 8개를 동시에 기록하면 최신 100개만 남는다")
 	void concurrentAddsKeepExactlyTheLatestHundredUniqueIds() throws Exception {
-		seedHundred();
 		givenPublished();
-		StringRedisTemplate interleavedTemplate = spy(redis);
-		ZSetOperations<String, String> operations = spy(redis.opsForZSet());
-		willReturn(operations).given(interleavedTemplate).opsForZSet();
-		var boundary = new CyclicBarrier(8);
-		// 별도 ZCARD와 삭제 명령 사이에 다른 요청이 끼는 순서를 실제 Redis에서 고정한다.
-		willAnswer(invocation -> {
-			boundary.await(10, TimeUnit.SECONDS);
-			Long size = redis.opsForZSet().size(KEY);
-			boundary.await(10, TimeUnit.SECONDS);
-			return size;
-		}).given(operations).size(KEY);
-		var concurrentService = new RecentlyViewedService(new RecentlyViewedReader(interleavedTemplate),
-			new RecentlyViewedWriter(interleavedTemplate, Clock.systemUTC()), new AccommodationReader(accommodations),
-			wishlists);
-		try (var executor = Executors.newFixedThreadPool(8)) {
-			var futures = IntStream.rangeClosed(101, 108)
-				.mapToObj(id -> executor.submit(() -> concurrentService.addRecentlyViewed((long)id, 7L))).toList();
-			for (var future : futures)
-				future.get(20, TimeUnit.SECONDS);
-		}
-		assertThat(redis.opsForZSet().range(KEY, 0, -1))
-			.containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(9, 108).mapToObj(String::valueOf).toList());
+		seedHundred();
+		clock.set(BASE.plusSeconds(101));
+
+		recordConcurrently(LongStream.rangeClosed(101, 108).boxed().toList());
+
+		assertThat(recordedIds()).containsExactlyInAnyOrderElementsOf(LongStream.rangeClosed(9, 108).boxed().toList());
 		assertThat(redis.getExpire(KEY)).isBetween(TTL_SECONDS - 5, TTL_SECONDS);
 	}
 
 	@Test
+	@DisplayName("99개에 새 숙소 둘을 동시에 기록하면 둘 다 남고 가장 오래된 기존 기록 하나만 빠진다")
+	void concurrentAddsOfTwoNewAccommodationsAtNinetyNineDropOnlyTheOldest() throws Exception {
+		givenPublished();
+		seedNinetyNineAnHourAgo();
+		redis.expire(KEY, Duration.ofHours(1));
+		clock.set(BASE);
+
+		recordConcurrently(List.of(201L, 202L));
+
+		assertThat(recordedIds()).hasSize(100).contains(201L, 202L).doesNotContain(1L).contains(2L);
+		assertThat(redis.getExpire(KEY)).isBetween(TTL_SECONDS - 5, TTL_SECONDS);
+	}
+
+	@Test
+	@DisplayName("99개에 같은 새 숙소를 두 번 동시에 기록하면 기존 99개와 그 숙소 하나가 남는다")
+	void concurrentAddsOfTheSameAccommodationAtNinetyNineKeepOneEntry() throws Exception {
+		givenPublished();
+		seedNinetyNineAnHourAgo();
+		redis.expire(KEY, Duration.ofHours(1));
+		clock.set(BASE);
+
+		recordConcurrently(List.of(201L, 201L));
+
+		assertThat(recordedIds()).hasSize(100).first().isEqualTo(201L);
+		assertThat(recordedIds()).containsAll(LongStream.rangeClosed(1, 99).boxed().toList());
+		assertThat(redis.getExpire(KEY)).isBetween(TTL_SECONDS - 5, TTL_SECONDS);
+	}
+
+	@Test
+	@DisplayName("같은 밀리초 기록은 숙소 ID를 숫자로 비교해 내림차순이고, 저장 값은 19자리 0 채움 숫자다")
+	void sameMillisecondRecordsAreOrderedByNumericIdDescending() {
+		givenPublished();
+		clock.set(BASE);
+		for (long id : List.of(9L, 31L, 10L))
+			service.addRecentlyViewed(id, 7L);
+
+		assertThat(recordedIds()).containsExactly(31L, 10L, 9L);
+		assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1))
+			.containsExactly("0000000000000000031", "0000000000000000010", "0000000000000000009");
+	}
+
+	@Test
+	@DisplayName("같은 밀리초의 가장 오래된 기록이 여럿이면 한도로 밀려나는 것은 목록 맨 끝 기록이다")
+	void limitDropsTheLastRecordOfTheListWithinTheSameMillisecond() {
+		givenPublished();
+		clock.set(BASE);
+		service.addRecentlyViewed(9L, 7L);
+		service.addRecentlyViewed(10L, 7L);
+		for (long id = 101; id <= 198; id++)
+			recordAt(id, BASE.plusSeconds(id));
+		assertThat(recordedIds()).hasSize(100).endsWith(10L, 9L);
+
+		recordAt(199, BASE.plusSeconds(199));
+
+		assertThat(recordedIds()).hasSize(100).endsWith(10L).doesNotContain(9L);
+	}
+
+	@Test
+	@DisplayName("같은 숙소의 기록이 늦게 도착해도 저장된 시각보다 이르면 시각을 되돌리지 않는다")
+	void staleRecordArrivingLaterDoesNotMoveTheTimestampBack() {
+		givenPublished();
+		recordAt(32, BASE.plusSeconds(1));
+		recordAt(31, BASE.plusSeconds(2));
+
+		recordAt(31, BASE);
+
+		assertThat(reader.readRecent(7L)).containsExactly(
+			new RecentlyViewedEntry(31L, BASE.plusSeconds(2)), new RecentlyViewedEntry(32L, BASE.plusSeconds(1)));
+	}
+
+	@Test
+	@DisplayName("삭제는 같은 요청을 다시 보내도, 없거나 0 이하인 숙소 ID여도 성공하고 남은 기록의 만료와 다른 회원의 기록을 바꾸지 않는다")
 	void removalIsIdempotentAndDoesNotRefreshTheRemainingHistoryTtl() {
-		redis.opsForZSet().add(KEY, "31", 1D);
-		redis.opsForZSet().add(KEY, "32", 2D);
-		redis.opsForZSet().add(OTHER_KEY, "31", 1D);
+		givenPublished();
+		recordAt(31, BASE);
+		recordAt(32, BASE.plusSeconds(1));
+		redis.opsForZSet().add(OTHER_KEY, member(31), 1D);
 		redis.expire(KEY, Duration.ofHours(1));
 
 		service.removeRecentlyViewed(31L, 7L);
 		service.removeRecentlyViewed(31L, 7L);
 		service.removeRecentlyViewed(999L, 7L);
-		assertThat(redis.opsForZSet().range(KEY, 0, -1)).containsExactly("32");
+		service.removeRecentlyViewed(0L, 7L);
+		service.removeRecentlyViewed(-1L, 7L);
+		assertThat(recordedIds()).containsExactly(32L);
 		assertThat(redis.getExpire(KEY)).isBetween(3595L, 3600L);
-		assertThat(redis.opsForZSet().range(OTHER_KEY, 0, -1)).containsExactly("31");
+		assertThat(redis.opsForZSet().range(OTHER_KEY, 0, -1)).containsExactly(member(31));
 		service.removeRecentlyViewed(32L, 7L);
 		assertThat(redis.hasKey(KEY)).isFalse();
-		then(accommodations).shouldHaveNoInteractions();
 		then(wishlists).shouldHaveNoInteractions();
 	}
 
 	@ParameterizedTest
 	@ValueSource(longs = {0L, -1L, 999L})
-	@DisplayName("게시 숙소가 아니면(없는 숙소, 0 이하 ID 포함) 404(A001)로 거절하고 기록하지 않는다")
+	@DisplayName("게시 숙소가 아니면(없는 숙소, 0 이하 ID 포함) 404(A001)로 거절하고 기존 기록과 만료를 바꾸지 않는다")
 	void rejectsAccommodationThatIsNotPublishedWithoutRecording(long accommodationId) {
+		given(accommodations.existsByIdAndStatus(31L, AccommodationStatus.PUBLISHED)).willReturn(true);
+		recordAt(31, BASE);
+		redis.expire(KEY, Duration.ofHours(1));
+
 		assertThatThrownBy(() -> service.addRecentlyViewed(accommodationId, 7L))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.ACCOMMODATION_NOT_FOUND));
 
-		assertThat(redis.hasKey(KEY)).isFalse();
+		assertThat(reader.readRecent(7L)).containsExactly(new RecentlyViewedEntry(31L, BASE));
+		assertThat(redis.getExpire(KEY)).isBetween(3595L, 3600L);
 		then(accommodations).should().existsByIdAndStatus(accommodationId, AccommodationStatus.PUBLISHED);
 		then(wishlists).shouldHaveNoInteractions();
 	}
 
 	@Test
-	@DisplayName("기록한 뒤 게시가 끝난 숙소는 조회할 때 응답에서 빼고 기록에서도 지운다")
-	void readRemovesHistoryOfAccommodationNoLongerPublished() {
-		redis.opsForZSet().add(KEY, "999", 1D);
+	@DisplayName("숨긴(게시 중단) 기록도 100개에 세어 새 기록이 넘치면 숨긴 것을 포함해 가장 오래된 기록 하나만 빠진다")
+	void hiddenHistoryCountsTowardTheLimit() {
+		givenPublished();
+		seedHundred();
+		given(accommodations.findWithAddressAndReviewSummaryByIdInAndStatusNot(anyList(),
+			eq(AccommodationStatus.DELETED))).willReturn(LongStream.rangeClosed(1, 100)
+				.mapToObj(id -> card(id, id == 50 ? AccommodationStatus.UNPUBLISHED : AccommodationStatus.PUBLISHED))
+				.toList());
+		given(wishlists.readWishlistedAccommodationIds(eq(7L), anyList())).willReturn(Set.of());
+
+		assertThat(service.getRecentlyViewed(7L)).hasSize(99);
+		recordAt(101, BASE.plusSeconds(101));
+
+		assertThat(recordedIds()).hasSize(100).contains(50L).doesNotContain(1L);
+	}
+
+	@Test
+	@DisplayName("없는 숙소의 기록은 조회할 때 응답에서 빼고 기록에서도 지운다")
+	void readForgetsHistoryOfMissingAccommodation() {
+		redis.opsForZSet().add(KEY, member(999), 1D);
 		given(
-			accommodations.findWithAddressAndReviewSummaryByIdInAndStatus(anyList(), eq(AccommodationStatus.PUBLISHED)))
+			accommodations.findWithAddressAndReviewSummaryByIdInAndStatusNot(anyList(),
+				eq(AccommodationStatus.DELETED)))
 			.willReturn(List.of());
 
 		var result = RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L));
@@ -197,20 +296,23 @@ class RecentlyViewedHistoryIntegrationTest {
 	}
 
 	@Test
-	void readKeepsRedisTieOrderAndDoesNotRefreshExpiry() {
-		long score = Instant.parse("2027-01-10T02:00:00.123Z").toEpochMilli();
-		for (String id : List.of("9", "10", "31"))
-			redis.opsForZSet().add(KEY, id, score);
+	@DisplayName("조회는 저장된 순서(같은 밀리초는 숫자 ID 내림차순)대로 응답하고 만료를 바꾸지 않는다")
+	void readKeepsStoredOrderAndDoesNotRefreshExpiry() {
+		givenPublished();
+		clock.set(BASE);
+		for (long id : List.of(9L, 10L, 31L))
+			service.addRecentlyViewed(id, 7L);
 		redis.expire(KEY, Duration.ofHours(1));
 		given(
-			accommodations.findWithAddressAndReviewSummaryByIdInAndStatus(anyList(), eq(AccommodationStatus.PUBLISHED)))
+			accommodations.findWithAddressAndReviewSummaryByIdInAndStatusNot(anyList(),
+				eq(AccommodationStatus.DELETED)))
 			.willReturn(List.of(card(10L), card(31L), card(9L)));
 		given(wishlists.readWishlistedAccommodationIds(eq(7L), anyList())).willReturn(Set.of(10L));
 
 		var result = RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L));
-		assertThat(result.accommodations()).extracting(item -> item.accommodationId()).containsExactly(9L, 31L, 10L);
+		assertThat(result.accommodations()).extracting(item -> item.accommodationId()).containsExactly(31L, 10L, 9L);
 		assertThat(result.accommodations()).allSatisfy(item -> {
-			assertThat(item.viewedAt()).isEqualTo(Instant.ofEpochMilli(score));
+			assertThat(item.viewedAt()).isEqualTo(BASE);
 			assertThat(item.reviewSummary().totalCount()).isZero();
 			assertThat(item.reviewSummary().averageRating()).isZero();
 		});
@@ -219,8 +321,9 @@ class RecentlyViewedHistoryIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("만료된 기록은 MySQL을 읽지 않고 빈 목록이다")
 	void expiredHistoryReturnsAnEmptyListWithoutReadingMySql() {
-		redis.opsForZSet().add(KEY, "31", 1D);
+		redis.opsForZSet().add(KEY, member(31), 1D);
 		redis.expire(KEY, Duration.ZERO);
 		assertThat(
 			RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(7L)).totalCount())
@@ -233,11 +336,81 @@ class RecentlyViewedHistoryIntegrationTest {
 		given(accommodations.existsByIdAndStatus(anyLong(), eq(AccommodationStatus.PUBLISHED))).willReturn(true);
 	}
 
+	private void recordAt(long id, Instant viewedAt) {
+		clock.set(viewedAt);
+		service.addRecentlyViewed(id, 7L);
+	}
+
+	/** 숙소 1~100을 1초 간격으로 기록, 1이 가장 오래됨 */
 	private void seedHundred() {
-		IntStream.rangeClosed(1, 100).forEach(id -> redis.opsForZSet().add(KEY, String.valueOf(id), (double)id));
+		LongStream.rangeClosed(1, 100).forEach(id -> recordAt(id, BASE.plusSeconds(id)));
+	}
+
+	/** 숙소 1~99를 1시간 전부터 1초 간격으로 기록, 1이 가장 오래됨 */
+	private void seedNinetyNineAnHourAgo() {
+		Instant anHourAgo = BASE.minus(Duration.ofHours(1));
+		LongStream.rangeClosed(1, 99).forEach(id -> recordAt(id, anHourAgo.plusSeconds(id)));
+	}
+
+	/** 같은 순간에 출발시킨 기록 요청들, 시각은 지금 시계 값 */
+	private void recordConcurrently(List<Long> ids) throws Exception {
+		var start = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(ids.size())) {
+			var futures = ids.stream().map(id -> executor.submit(() -> {
+				start.await(10, TimeUnit.SECONDS);
+				service.addRecentlyViewed(id, 7L);
+				return null;
+			})).toList();
+			start.countDown();
+			for (var future : futures)
+				future.get(20, TimeUnit.SECONDS);
+		}
+	}
+
+	/** 최근 본 순서의 숙소 ID */
+	private List<Long> recordedIds() {
+		return reader.readRecent(7L).stream().map(RecentlyViewedEntry::accommodationId).toList();
+	}
+
+	/** 저장 형식(19자리 0 채움 숫자)의 ZSET 멤버 */
+	private static String member(long id) {
+		return String.format("%019d", id);
 	}
 
 	private RecentlyViewedAccommodationProjection card(long id) {
-		return new RecentlyViewedAccommodationProjection(id, "테스트 숙소", null, null, null, null, null, null, null);
+		return card(id, AccommodationStatus.PUBLISHED);
+	}
+
+	private RecentlyViewedAccommodationProjection card(long id, AccommodationStatus status) {
+		return new RecentlyViewedAccommodationProjection(id, status, "테스트 숙소", null, null, null, null, null, null,
+			null);
+	}
+
+	/** 테스트가 기록 시각을 정하는 시계 */
+	static final class AdjustableClock extends Clock {
+		private final AtomicReference<Instant> instant;
+
+		private AdjustableClock(Instant instant) {
+			this.instant = new AtomicReference<>(instant);
+		}
+
+		void set(Instant instant) {
+			this.instant.set(instant);
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return Clock.fixed(instant(), zone);
+		}
+
+		@Override
+		public Instant instant() {
+			return instant.get();
+		}
 	}
 }

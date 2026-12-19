@@ -29,7 +29,7 @@ public interface AccommodationRepositoryCustom {
 		AccommodationStatus status,
 		Pageable pageable);
 
-	List<RecentlyViewedAccommodationProjection> findWithAddressAndReviewSummaryByIdInAndStatus(
+	List<RecentlyViewedAccommodationProjection> findWithAddressAndReviewSummaryByIdInAndStatusNot(
 		List<Long> accommodationIds, AccommodationStatus status);
 
 	Optional<HostAccommodationDetailProjection> findWithDetailsByIdAndHostId(Long accommodationId, Long hostId);
