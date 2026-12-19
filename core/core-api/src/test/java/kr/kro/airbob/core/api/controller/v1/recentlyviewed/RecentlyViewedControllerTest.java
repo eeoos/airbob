@@ -27,10 +27,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.http.MediaType;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.PathParametersSnippet;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.accommodation.RecentlyViewedAccommodationProjection;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedAccommodation;
 import kr.kro.airbob.core.domain.recentlyviewed.RecentlyViewedService;
@@ -71,6 +75,16 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		@DisplayName("쿼리의 memberId는 무시하고 세션 회원의 기록에 남긴다")
 		void ignoresMemberIdQuery() throws Exception {
 			mockMvc.perform(post(ITEM, 999).cookie(SESSION).param("memberId", "777"))
+				.andExpect(status().isOk());
+
+			then(recentlyViewedService).should().addRecentlyViewed(999L, MEMBER_ID);
+		}
+
+		@Test
+		@DisplayName("본문이 없는 API라 본문의 member_id는 통째로 무시하고 세션 회원의 기록에 남긴다")
+		void ignoresMemberIdInBody() throws Exception {
+			mockMvc.perform(post(ITEM, 999).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"member_id\":777}"))
 				.andExpect(status().isOk());
 
 			then(recentlyViewedService).should().addRecentlyViewed(999L, MEMBER_ID);
@@ -122,6 +136,15 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 			then(recentlyViewedService).should().removeRecentlyViewed(999L, MEMBER_ID);
 		}
 
+		@Test
+		@DisplayName("0 이하 숙소 ID도 확인 없이 서비스에 넘겨 200으로 응답한다")
+		void passesNonPositiveIdWithoutCheck() throws Exception {
+			mockMvc.perform(delete(ITEM, 0).cookie(SESSION))
+				.andExpect(status().isOk());
+
+			then(recentlyViewedService).should().removeRecentlyViewed(0L, MEMBER_ID);
+		}
+
 		@ParameterizedTest
 		@ValueSource(strings = {"invalid", "9223372036854775808"})
 		@DisplayName("숙소 ID가 64비트 정수가 아니면 400(C004)으로 거절한다")
@@ -142,12 +165,13 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 		void returnsRecentlyViewedAccommodations() throws Exception {
 			given(recentlyViewedService.getRecentlyViewed(MEMBER_ID)).willReturn(List.of(
 				new RecentlyViewedAccommodation(Instant.parse("2027-01-10T02:00:00.123Z"),
-					new RecentlyViewedAccommodationProjection(101L, "서울 하우스",
+					new RecentlyViewedAccommodationProjection(101L, AccommodationStatus.PUBLISHED, "서울 하우스",
 						"https://cdn.example.com/accommodation-301.png", "대한민국", "서울특별시", "서울", "종로구", 2,
 						new BigDecimal("4.50")),
 					true),
 				new RecentlyViewedAccommodation(Instant.parse("2027-01-09T00:00:00Z"),
-					new RecentlyViewedAccommodationProjection(102L, null, null, null, null, null, null, null, null),
+					new RecentlyViewedAccommodationProjection(102L, AccommodationStatus.PUBLISHED, null, null, null,
+						null, null, null, null, null),
 					false)));
 
 			mockMvc.perform(get(RECENTLY_VIEWED).cookie(SESSION))
@@ -196,7 +220,19 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 							.description("현재 평균 평점(소수 둘째 자리까지 반올림). 리뷰가 없으면 0"),
 						fieldWithPath("accommodations[].is_in_wishlist")
 							.description("본인의 활성 위시리스트 중 하나라도 이 숙소를 포함하는지 여부"),
-						fieldWithPath("total_count").description("이번 accommodations 배열의 길이. 정리된 기록은 세지 않음, 최대 100"))));
+						fieldWithPath("total_count")
+							.description("이번 accommodations 배열의 길이. 숨긴(게시 중단) 기록과 지운 기록은 세지 않음, 최대 100"))));
+		}
+
+		@Test
+		@DisplayName("쿼리의 memberId는 무시하고 세션 회원의 기록을 응답한다")
+		void ignoresMemberIdQuery() throws Exception {
+			given(recentlyViewedService.getRecentlyViewed(MEMBER_ID)).willReturn(List.of());
+
+			mockMvc.perform(get(RECENTLY_VIEWED).cookie(SESSION).param("memberId", "777"))
+				.andExpect(status().isOk());
+
+			then(recentlyViewedService).should().getRecentlyViewed(MEMBER_ID);
 		}
 
 		@Test
@@ -210,6 +246,28 @@ class RecentlyViewedControllerTest extends ControllerDocsTest {
 					content().json(
 						"{\"result\":\"SUCCESS\",\"data\":{\"accommodations\":[],\"total_count\":0},\"error\":null}",
 						true));
+		}
+	}
+
+	@Nested
+	@DisplayName("최근 본 숙소 저장소 장애")
+	class StoreFailureTest {
+
+		@Test
+		@DisplayName("기록 저장소 명령이 제한 시간을 넘기거나 실패하면 기록·조회·삭제 모두 500(C003)이다")
+		void answersInternalServerErrorOnStoreFailure() throws Exception {
+			willThrow(new QueryTimeoutException("recently viewed store timed out")).given(recentlyViewedService)
+				.addRecentlyViewed(101L, MEMBER_ID);
+			willThrow(new QueryTimeoutException("recently viewed store timed out")).given(recentlyViewedService)
+				.getRecentlyViewed(MEMBER_ID);
+			willThrow(new RedisConnectionFailureException("recently viewed store down")).given(recentlyViewedService)
+				.removeRecentlyViewed(101L, MEMBER_ID);
+
+			for (var request : List.of(post(ITEM, 101), get(RECENTLY_VIEWED), delete(ITEM, 101))) {
+				mockMvc.perform(request.cookie(SESSION))
+					.andExpect(status().isInternalServerError())
+					.andExpect(jsonPath("$.error.code").value(is(ErrorType.INTERNAL_SERVER_ERROR.getCode().name())));
+			}
 		}
 	}
 }

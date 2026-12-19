@@ -130,11 +130,11 @@ public class AccommodationReader {
 	}
 
 	/**
-	 * 최근 본 숙소 목록용 주소·리뷰 요약
-	 * 상태가 다르거나 없는 숙소는 빠짐
+	 * 최근 본 숙소 목록용 상태·주소·리뷰 요약
+	 * 주어진 상태이거나 없는 숙소는 빠짐
 	 */
-	public List<RecentlyViewedAccommodationProjection> readWithAddressAndReviewSummaryByIdInAndStatus(
+	public List<RecentlyViewedAccommodationProjection> readWithAddressAndReviewSummaryByIdInAndStatusNot(
 		List<Long> accommodationIds, AccommodationStatus status) {
-		return accommodationRepository.findWithAddressAndReviewSummaryByIdInAndStatus(accommodationIds, status);
+		return accommodationRepository.findWithAddressAndReviewSummaryByIdInAndStatusNot(accommodationIds, status);
 	}
 }

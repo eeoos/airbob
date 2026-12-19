@@ -130,11 +130,11 @@ public class AccommodationRepositoryImpl implements AccommodationRepositoryCusto
 	}
 
 	@Override
-	public List<RecentlyViewedAccommodationProjection> findWithAddressAndReviewSummaryByIdInAndStatus(
+	public List<RecentlyViewedAccommodationProjection> findWithAddressAndReviewSummaryByIdInAndStatusNot(
 		List<Long> accommodationIds, AccommodationStatus status) {
 		JPAQuery<RecentlyViewedAccommodationProjection> query = jpaQueryFactory
 			.select(new QRecentlyViewedAccommodationProjection(
-				accommodation.id, accommodation.name, accommodation.thumbnailUrl,
+				accommodation.id, accommodation.status, accommodation.name, accommodation.thumbnailUrl,
 				address.country, address.state, address.city, address.district,
 				accommodationReviewSummary.totalReviewCount,
 				accommodationReviewSummary.averageRating))
@@ -144,7 +144,7 @@ public class AccommodationRepositoryImpl implements AccommodationRepositoryCusto
 			.on(accommodationReviewSummary.accommodationId.eq(accommodation.id));
 		return query.where(
 			accommodation.id.in(accommodationIds),
-			accommodation.status.eq(status))
+			accommodation.status.ne(status))
 			.fetch();
 	}
 
