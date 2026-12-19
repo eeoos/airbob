@@ -3,18 +3,27 @@ package kr.kro.airbob.core.domain.operatoralert.infrastructure.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -51,8 +60,9 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 	private static final UUID SUBJECT_UID = UUID.fromString("4929fed6-2ff1-4867-b099-59311ef194a1");
 	private static final UUID OCCURRENCE_UID = UUID.fromString("55eacfc3-cce9-470b-88f1-4df081320322");
 
-	private static final SharedContainers.Database DATABASE = SharedContainers.createDatabase("airbob_operator_alert",
-		"connectionTimeZone=UTC", "forceConnectionTimeZoneToSession=true");
+	private static final String DATABASE_NAME = "airbob_operator_alert";
+	private static final SharedContainers.Database DATABASE = migratedDatabase();
+	private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
 	private final JdbcTemplate jdbcTemplate;
 	private final OperatorAlertEnqueueService enqueueService;
@@ -79,27 +89,37 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		jdbcTemplate.execute("""
-			CREATE TABLE IF NOT EXISTS outbox (
-			  id bigint NOT NULL AUTO_INCREMENT,
-			  event_id varchar(36) NOT NULL,
-			  destination varchar(255) NOT NULL,
-			  partition_key varchar(255) NOT NULL,
-			  aggregate_type varchar(255) NOT NULL,
-			  aggregate_id varchar(255) NOT NULL,
-			  event_type varchar(255) NOT NULL,
-			  event_version varchar(30) NOT NULL,
-			  payload text NOT NULL,
-			  occurred_at datetime(6) NOT NULL,
-			  deduplication_key varchar(255) DEFAULT NULL,
-			  created_at datetime(6) NOT NULL,
-			  updated_at datetime(6) NOT NULL,
-			  PRIMARY KEY (id),
-			  UNIQUE KEY uk_outbox_event_id (event_id),
-			  UNIQUE KEY uk_outbox_deduplication_key (deduplication_key)
-			) ENGINE=InnoDB
-			""");
 		jdbcTemplate.update("DELETE FROM outbox");
+	}
+
+	@Test
+	@DisplayName("같은 알림을 다시 넣으면 outbox 행을 바꾸지 않아 binlog에 그 테이블의 행 변경이 남지 않는다")
+	void leavesNoOutboxRowChangeInTheBinlogOnDuplicateAppend() {
+		BinlogPosition beforeFirst = binlogPosition();
+		assertThat(enqueueService.enqueue(request()).appended()).isTrue();
+		assertThat(outboxRowEventsSince(beforeFirst)).isNotEmpty();
+
+		BinlogPosition beforeDuplicate = binlogPosition();
+		assertThat(enqueueService.enqueue(request()).appended()).isFalse();
+
+		assertThat(outboxRowEventsSince(beforeDuplicate)).isEmpty();
+		assertThat(jdbcTemplate.queryForObject(
+			"SELECT COUNT(*) FROM outbox", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("종류와 대상이 같아도 원본 offset이 다른 DLT 알림은 각각 남긴다")
+	void appendsBothAlertsThatDifferOnlyBySourceOffset() {
+		OperatorAlertSourcePosition first = new OperatorAlertSourcePosition("ACCOMMODATION_INDEX.events", 1, 11L);
+		OperatorAlertSourcePosition next = new OperatorAlertSourcePosition("ACCOMMODATION_INDEX.events", 1, 12L);
+
+		assertThat(enqueueService.enqueue(
+			OperatorAlertRequest.accommodationIndexQuarantined(SUBJECT_UID, first)).appended()).isTrue();
+		assertThat(enqueueService.enqueue(
+			OperatorAlertRequest.accommodationIndexQuarantined(SUBJECT_UID, next)).appended()).isTrue();
+
+		assertThat(jdbcTemplate.queryForObject(
+			"SELECT COUNT(*) FROM outbox", Integer.class)).isEqualTo(2);
 	}
 
 	@Test
@@ -110,7 +130,7 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 			List<Future<OperatorAlertPublication>> calls = List.of(
 				executor.submit(() -> enqueueTogether(ready, start)),
 				executor.submit(() -> enqueueTogether(ready, start)));
-			ready.await();
+			assertThat(ready.await(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
 			start.countDown();
 
 			List<OperatorAlertPublication> results = calls.stream().map(this::get).toList();
@@ -175,16 +195,71 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 		CountDownLatch ready,
 		CountDownLatch start) throws InterruptedException {
 		ready.countDown();
-		start.await();
+		if (!start.await(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
+			throw new AssertionError("concurrent enqueue did not start");
+		}
 		return enqueueService.enqueue(request());
 	}
 
 	private OperatorAlertPublication get(Future<OperatorAlertPublication> call) {
 		try {
-			return call.get();
+			return call.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS);
 		} catch (Exception exception) {
 			throw new AssertionError("concurrent enqueue failed", exception);
 		}
+	}
+
+	private static SharedContainers.Database migratedDatabase() {
+		SharedContainers.Database database = SharedContainers.createDatabase(DATABASE_NAME,
+			"connectionTimeZone=UTC", "forceConnectionTimeZoneToSession=true");
+		Flyway.configure()
+			.dataSource(database.jdbcUrl(), database.username(), database.password())
+			.locations("classpath:db/migration")
+			.load()
+			.migrate();
+		return database;
+	}
+
+	private BinlogPosition binlogPosition() {
+		try (Connection connection = rootConnection();
+			Statement statement = connection.createStatement();
+			ResultSet status = statement.executeQuery("SHOW BINARY LOG STATUS")) {
+			assertThat(status.next()).as("binary log enabled").isTrue();
+			return new BinlogPosition(status.getString("File"), status.getLong("Position"));
+		} catch (SQLException exception) {
+			throw new IllegalStateException("Failed to read the binary log position", exception);
+		}
+	}
+
+	/**
+	 * from 이후 binlog에서 이 데이터베이스 outbox 테이블의 행 변경(ROW 형식의 Table_map 이벤트)
+	 */
+	private List<String> outboxRowEventsSince(BinlogPosition from) {
+		List<String> events = new ArrayList<>();
+		try (Connection connection = rootConnection();
+			Statement statement = connection.createStatement();
+			ResultSet rows = statement.executeQuery(
+				"SHOW BINLOG EVENTS IN '" + from.file() + "' FROM " + from.position())) {
+			while (rows.next()) {
+				String info = rows.getString("Info");
+				if ("Table_map".equals(rows.getString("Event_type"))
+					&& info.contains("(" + DATABASE_NAME + ".outbox)")) {
+					events.add(info);
+				}
+			}
+		} catch (SQLException exception) {
+			throw new IllegalStateException("Failed to read binary log events", exception);
+		}
+		return events;
+	}
+
+	private Connection rootConnection() throws SQLException {
+		// 앱 계정(airbob)에는 binlog를 볼 REPLICATION CLIENT 권한이 없어 root로 조회
+		return DriverManager.getConnection(
+			SharedContainers.MYSQL.getJdbcUrl(), "root", SharedContainers.MYSQL.getPassword());
+	}
+
+	private record BinlogPosition(String file, long position) {
 	}
 
 	private OperatorAlertRequest request() {

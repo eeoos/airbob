@@ -8,11 +8,13 @@ import static org.mockito.Mockito.inOrder;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -29,10 +31,13 @@ import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCache;
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.event.AccommodationDetailCacheInvalidationRequestedV1;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertEnqueueService;
+import kr.kro.airbob.core.domain.operatoralert.OperatorAlertRequest;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertKind;
+import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
+import kr.kro.airbob.core.support.messaging.kafka.DltIncidentAcknowledger;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +46,7 @@ class AccommodationDetailCacheInvalidationKafkaListenerTest {
 
 	private static final String TOPIC = AccommodationDetailCacheInvalidationRequestedV1.TOPIC;
 	private static final UUID EVENT_ID = UUID.fromString("12f4c680-6c60-4b60-a1c8-8ef1ea285207");
+	private static final Duration DLT_RETRY_INTERVAL = Duration.ofSeconds(30);
 
 	@Mock
 	private AccommodationDetailCache cache;
@@ -57,7 +63,7 @@ class AccommodationDetailCacheInvalidationKafkaListenerTest {
 		IntegrationEventCodec codec = new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults()
 			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
 		listener = new AccommodationDetailCacheInvalidationKafkaListener(
-			codec, cache, alertEnqueueService);
+			codec, cache, alertEnqueueService, new DltIncidentAcknowledger(DLT_RETRY_INTERVAL));
 		message = codec.encode(EventEnvelope.of(
 			EVENT_ID,
 			Instant.parse("2026-08-16T05:30:00Z"),
@@ -112,13 +118,30 @@ class AccommodationDetailCacheInvalidationKafkaListenerTest {
 	}
 
 	@Test
-	void rejectsForgedOriginalTopicBeforeAlertingOrAcknowledging() {
+	@DisplayName("조작한 original topic 대신 DLT 레코드 자신의 좌표로 알린 뒤 ACK한다")
+	void alertsWithDltCoordinatesWhenOriginalTopicIsForged() {
 		ConsumerRecord<String, String> record = dltRecord(message, "EVIL.events");
 
-		assertThatThrownBy(() -> listener.handleDlt(record, acknowledgment))
-			.isInstanceOf(IllegalArgumentException.class);
-		then(alertEnqueueService).shouldHaveNoInteractions();
-		then(acknowledgment).shouldHaveNoInteractions();
+		listener.handleDlt(record, acknowledgment);
+
+		InOrder order = inOrder(alertEnqueueService, acknowledgment);
+		then(alertEnqueueService).should(order).enqueue(OperatorAlertRequest.accommodationCacheQuarantined(
+			new OperatorAlertSourcePosition(TOPIC + ".DLT", 0, 7L)));
+		then(acknowledgment).should(order).acknowledge();
+	}
+
+	@Test
+	@DisplayName("알림 저장이 실패하면 DLT를 ACK하지 않고 간격을 두고 같은 레코드를 다시 받는다")
+	void redeliversDltRecordWhenAlertEnqueueFails() {
+		ConsumerRecord<String, String> record = dltRecord(message, TOPIC);
+		willThrow(new IllegalStateException("operator alert outbox unavailable"))
+			.given(alertEnqueueService).enqueue(OperatorAlertRequest.accommodationCacheQuarantined(
+				new OperatorAlertSourcePosition(TOPIC, 2, 41L)));
+
+		listener.handleDlt(record, acknowledgment);
+
+		then(acknowledgment).should().nack(DLT_RETRY_INTERVAL);
+		then(acknowledgment).shouldHaveNoMoreInteractions();
 	}
 
 	@Test

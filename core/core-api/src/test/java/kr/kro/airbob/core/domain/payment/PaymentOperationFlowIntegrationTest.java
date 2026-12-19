@@ -222,7 +222,7 @@ class PaymentOperationFlowIntegrationTest {
 			.setCustomArgumentResolvers(new CurrentMemberIdArgumentResolver())
 			.setMessageConverters(new JacksonJsonHttpMessageConverter(objectMapper))
 			.build();
-		listener = new PaymentOperationExecutionListener(eventCodec, executor, null);
+		listener = new PaymentOperationExecutionListener(eventCodec, executor, null, null);
 	}
 
 	@AfterEach

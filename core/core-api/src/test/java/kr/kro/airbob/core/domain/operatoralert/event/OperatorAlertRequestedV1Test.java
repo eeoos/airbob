@@ -43,12 +43,49 @@ class OperatorAlertRequestedV1Test {
 			java.time.Instant.parse("2026-08-17T00:00:00Z"),
 			event));
 
-		assertThat(encoded)
-			.contains("\"alert_uid\"", "\"kind\"", "\"subject_uid\"",
-				"\"source_topic\"", "\"source_partition\"", "\"source_offset\"",
-				"\"summary_code\"")
-			.doesNotContain("occurrence", "exception", "provider_key",
-				"webhook_url", "payment_key", "user_text");
+		JsonMapper reader = JsonMapper.builder().build();
+		assertThat(reader.readTree(encoded)).isEqualTo(reader.readTree("""
+			{
+			  "event_id": "0e129431-0b47-46fd-af02-3874571cbb16",
+			  "event_type": "OPERATOR_ALERT_REQUESTED",
+			  "event_version": "1",
+			  "occurred_at": "2026-08-17T00:00:00Z",
+			  "payload": {
+			    "alert_uid": "%s",
+			    "kind": "PAYMENT_OPERATION_QUARANTINED",
+			    "subject_uid": "%s",
+			    "source_topic": "PAYMENT_OPERATION.events",
+			    "source_partition": 2,
+			    "source_offset": 41,
+			    "summary_code": "MESSAGE_PROCESSING_FAILED"
+			  }
+			}
+			""".formatted(event.alertUid(), SUBJECT_UID)));
+	}
+
+	@Test
+	@DisplayName("출처가 없는 알림은 출처 칸을 null로 두고 다른 칸을 더하지 않는다")
+	void encodesAlertWithoutSourceWithNullSourceFieldsOnly() {
+		OperatorAlertRequestedV1 event = event(OCCURRENCE_UID);
+		IntegrationEventCodec codec = new IntegrationEventCodec(
+			JsonMapper.builderWithJackson2Defaults().build());
+		String encoded = codec.encode(EventEnvelope.of(
+			UUID.fromString("0e129431-0b47-46fd-af02-3874571cbb16"),
+			java.time.Instant.parse("2026-08-17T00:00:00Z"),
+			event));
+
+		JsonMapper reader = JsonMapper.builder().build();
+		assertThat(reader.readTree(encoded).get("payload")).isEqualTo(reader.readTree("""
+			{
+			  "alert_uid": "%s",
+			  "kind": "PAYMENT_OPERATION_QUARANTINED",
+			  "subject_uid": "%s",
+			  "source_topic": null,
+			  "source_partition": null,
+			  "source_offset": null,
+			  "summary_code": "MESSAGE_PROCESSING_FAILED"
+			}
+			""".formatted(event.alertUid(), SUBJECT_UID)));
 	}
 
 	@Test
@@ -78,6 +115,38 @@ class OperatorAlertRequestedV1Test {
 			2,
 			41L))
 			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	@DisplayName("원본 좌표를 모를 때는 신뢰 목적지의 DLT 토픽만 출처로 받는다")
+	void acceptsOnlyTheTrustedDestinationsDltTopic() {
+		OperatorAlertSourcePosition source = OperatorAlertSourcePosition.from(
+			PaymentOperationExecutionRequestedV1.DESCRIPTOR,
+			PaymentOperationExecutionRequestedV1.TOPIC + ".DLT",
+			2,
+			41L);
+
+		assertThat(source).isEqualTo(new OperatorAlertSourcePosition(
+			PaymentOperationExecutionRequestedV1.TOPIC + ".DLT", 2, 41L));
+		assertThatThrownBy(() -> OperatorAlertSourcePosition.from(
+			PaymentOperationExecutionRequestedV1.DESCRIPTOR,
+			"ACCOMMODATION_INDEX.events.DLT",
+			2,
+			41L))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new OperatorAlertSourcePosition(
+			OperatorAlertRequestedV1.TOPIC + ".DLT", 0, 1L))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	@DisplayName("partition과 offset은 0부터 출처로 받는다")
+	void acceptsZeroPartitionAndOffset() {
+		OperatorAlertSourcePosition source = new OperatorAlertSourcePosition(
+			PaymentOperationExecutionRequestedV1.TOPIC, 0, 0L);
+
+		assertThat(source.partition()).isZero();
+		assertThat(source.offset()).isZero();
 	}
 
 	@Test

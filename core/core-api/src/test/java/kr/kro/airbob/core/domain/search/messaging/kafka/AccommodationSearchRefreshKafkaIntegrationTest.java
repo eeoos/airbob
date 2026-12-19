@@ -1,10 +1,14 @@
 package kr.kro.airbob.core.domain.search.messaging.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -73,7 +78,8 @@ import kr.kro.airbob.core.support.messaging.kafka.SanitizingRetryKafkaTemplateFa
 	"accommodation.indexing.kafka.group=accommodation-indexing-group",
 	"accommodation.indexing.kafka.attempts=2",
 	"accommodation.indexing.kafka.backoff-ms=100",
-	"accommodation.indexing.kafka.auto-startup=true"
+	"accommodation.indexing.kafka.auto-startup=true",
+	"messaging.kafka.dlt-incident-retry-interval-ms=200"
 })
 @EmbeddedKafka(partitions = 1, topics = {
 	AccommodationSearchRefreshKafkaIntegrationTest.INDEXING_TOPIC,
@@ -135,8 +141,8 @@ class AccommodationSearchRefreshKafkaIntegrationTest {
 	void setUp() {
 		retryConsumer = consumer("accommodation-indexing-retry-assertion");
 		dltConsumer = consumer("accommodation-indexing-dlt-assertion");
-		broker.consumeFromAnEmbeddedTopic(retryConsumer, INDEXING_RETRY_TOPIC);
-		broker.consumeFromAnEmbeddedTopic(dltConsumer, INDEXING_DLT_TOPIC);
+		broker.consumeFromAnEmbeddedTopic(retryConsumer, true, INDEXING_RETRY_TOPIC);
+		broker.consumeFromAnEmbeddedTopic(dltConsumer, true, INDEXING_DLT_TOPIC);
 		reset(indexingService, alertEnqueueService);
 	}
 
@@ -152,8 +158,8 @@ class AccommodationSearchRefreshKafkaIntegrationTest {
 		willThrow(new IllegalStateException("elasticsearch unavailable"))
 			.given(indexingService).refreshAccommodationIndex(ACCOMMODATION_UID);
 
-		kafkaTemplate.send(INDEXING_TOPIC, ACCOMMODATION_UID.toString(), MESSAGE)
-			.get(10, TimeUnit.SECONDS);
+		long eventOffset = kafkaTemplate.send(INDEXING_TOPIC, ACCOMMODATION_UID.toString(), MESSAGE)
+			.get(10, TimeUnit.SECONDS).getRecordMetadata().offset();
 
 		ConsumerRecord<String, String> retried = KafkaTestUtils.getSingleRecord(
 			retryConsumer, INDEXING_RETRY_TOPIC, Duration.ofSeconds(15));
@@ -172,7 +178,7 @@ class AccommodationSearchRefreshKafkaIntegrationTest {
 		then(alertEnqueueService).should(timeout(15_000)).enqueue(
 			OperatorAlertRequest.accommodationIndexQuarantined(
 				ACCOMMODATION_UID,
-				new OperatorAlertSourcePosition(INDEXING_TOPIC, 0, 0L)));
+				new OperatorAlertSourcePosition(INDEXING_TOPIC, 0, eventOffset)));
 
 		String malicious = MESSAGE.replace(
 			"\"accommodation_uid\": \"" + ACCOMMODATION_UID + "\"",
@@ -190,7 +196,8 @@ class AccommodationSearchRefreshKafkaIntegrationTest {
 			KafkaHeaders.ORIGINAL_PARTITION, intBytes(999));
 		poisoned.headers().add(
 			KafkaHeaders.ORIGINAL_OFFSET, longBytes(999L));
-		kafkaTemplate.send(poisoned).get(10, TimeUnit.SECONDS);
+		long poisonOffset = kafkaTemplate.send(poisoned).get(10, TimeUnit.SECONDS)
+			.getRecordMetadata().offset();
 
 		ConsumerRecord<String, String> sanitizedRetry = KafkaTestUtils.getSingleRecord(
 			retryConsumer, INDEXING_RETRY_TOPIC, Duration.ofSeconds(15));
@@ -203,7 +210,7 @@ class AccommodationSearchRefreshKafkaIntegrationTest {
 		assertThat(readIntHeader(sanitizedDlt, KafkaHeaders.ORIGINAL_PARTITION)).isZero();
 		long originalPoisonOffset = readLongHeader(
 			sanitizedDlt, KafkaHeaders.ORIGINAL_OFFSET);
-		assertThat(originalPoisonOffset).isNotNegative();
+		assertThat(originalPoisonOffset).isEqualTo(poisonOffset);
 		assertThat(readIntHeader(sanitizedRetry, RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS))
 			.isEqualTo(2);
 		then(alertEnqueueService).should(timeout(15_000)).enqueue(
@@ -211,6 +218,36 @@ class AccommodationSearchRefreshKafkaIntegrationTest {
 				null,
 				new OperatorAlertSourcePosition(INDEXING_TOPIC, 0, originalPoisonOffset)));
 		assertThat(output).doesNotContain(RAW_SECRET, malicious);
+	}
+
+	@Test
+	@DisplayName("DLT 알림 저장이 한 번 실패하면 같은 DLT 레코드를 다시 처리해 알림을 남기고, 그동안 뒤 DLT 레코드는 기다린다")
+	void redeliversDltRecordUntilAlertIsSavedBeforeLaterRecords() throws Exception {
+		UUID firstUid = UUID.fromString("5c1d3f2a-8f4b-4d55-9a3e-0d6c2b7e9f10");
+		UUID secondUid = UUID.fromString("6d2e4a3b-9a5c-4e66-8b4f-1e7d3c8f0a21");
+		willThrow(new IllegalStateException("elasticsearch unavailable"))
+			.given(indexingService).refreshAccommodationIndex(any());
+		willThrow(new IllegalStateException("operator alert outbox unavailable"))
+			.willAnswer(invocation -> null)
+			.given(alertEnqueueService).enqueue(argThat(alert -> firstUid.equals(alert.subjectUid())));
+
+		long firstOffset = kafkaTemplate.send(INDEXING_TOPIC, 0, firstUid.toString(), message(firstUid))
+			.get(10, TimeUnit.SECONDS).getRecordMetadata().offset();
+		long secondOffset = kafkaTemplate.send(INDEXING_TOPIC, 0, secondUid.toString(), message(secondUid))
+			.get(10, TimeUnit.SECONDS).getRecordMetadata().offset();
+		OperatorAlertRequest firstAlert = OperatorAlertRequest.accommodationIndexQuarantined(
+			firstUid, new OperatorAlertSourcePosition(INDEXING_TOPIC, 0, firstOffset));
+		OperatorAlertRequest secondAlert = OperatorAlertRequest.accommodationIndexQuarantined(
+			secondUid, new OperatorAlertSourcePosition(INDEXING_TOPIC, 0, secondOffset));
+
+		then(alertEnqueueService).should(timeout(30_000)).enqueue(secondAlert);
+		InOrder order = inOrder(alertEnqueueService);
+		then(alertEnqueueService).should(order, times(2)).enqueue(firstAlert);
+		then(alertEnqueueService).should(order).enqueue(secondAlert);
+	}
+
+	private String message(UUID accommodationUid) {
+		return MESSAGE.replace(ACCOMMODATION_UID.toString(), accommodationUid.toString());
 	}
 
 	private void assertSafePoisonRecord(ConsumerRecord<String, String> record) {
