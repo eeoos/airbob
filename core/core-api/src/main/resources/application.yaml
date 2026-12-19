@@ -110,7 +110,7 @@ google:
 
 messaging:
   kafka:
-    # 결제 작업·검색 색인·상세 캐시 DLT에서 운영자 알림 저장이 실패한 레코드를 다시 처리하기까지의 간격
+    # 결제 작업·검색 색인·상세 캐시 DLT에서 사건 기록(운영자 알림 저장, 결제는 격리 세대 재배차까지 한 트랜잭션)이 실패한 레코드를 다시 처리하기까지의 간격
     dlt-incident-retry-interval-ms: ${MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS:30000}
 
 operator-alert:

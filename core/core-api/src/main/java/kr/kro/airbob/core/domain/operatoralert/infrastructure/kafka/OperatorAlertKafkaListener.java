@@ -40,12 +40,12 @@ public class OperatorAlertKafkaListener {
 		this.metrics = metrics;
 	}
 
-	@RetryableTopic(attempts = "${operator-alert.kafka.attempts:4}", backOff = @BackOff(delayString = "${operator-alert.kafka.backoff-ms:30000}"), kafkaTemplate = "operatorAlertRetryKafkaTemplate", listenerContainerFactory = OperatorAlertKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false", exclude = InvalidIntegrationEventException.class)
-	@KafkaListener(topics = OperatorAlertRequestedV1.TOPIC, groupId = "${operator-alert.kafka.group:operator-alert-delivery-group}", containerFactory = OperatorAlertKafkaConsumerConfiguration.CONTAINER_FACTORY, autoStartup = "${operator-alert.kafka.auto-startup:true}")
 	/**
 	 * 알림 하나를 Slack으로 전송
 	 * 계약에 맞지 않는 값은 전송 실패가 아니라 재시도 없이 바로 DLT(실패 지표도 올리지 않음)
 	 */
+	@RetryableTopic(attempts = "${operator-alert.kafka.attempts:4}", backOff = @BackOff(delayString = "${operator-alert.kafka.backoff-ms:30000}"), kafkaTemplate = "operatorAlertRetryKafkaTemplate", listenerContainerFactory = OperatorAlertKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false", exclude = InvalidIntegrationEventException.class)
+	@KafkaListener(topics = OperatorAlertRequestedV1.TOPIC, groupId = "${operator-alert.kafka.group:operator-alert-delivery-group}", containerFactory = OperatorAlertKafkaConsumerConfiguration.CONTAINER_FACTORY, autoStartup = "${operator-alert.kafka.auto-startup:true}")
 	public void handle(
 		@Payload
 		String message, Acknowledgment acknowledgment) {

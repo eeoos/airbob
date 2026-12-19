@@ -42,10 +42,11 @@ Operations: `docs/operations/outbox-operations.md` and
 
 - Payment manual-review transitions, manual-resolution actions, and payment/search/cache DLT
   incidents append an operator-alert event transactionally.
-- DLT handlers append the alert in their own transaction and ack the DLT record only after it
-  commits (`DltIncidentAcknowledger`). When the append fails they nack the record for a retry
-  interval instead of throwing: `FAIL_ON_ERROR` skips a DLT record whose handler throws, so the
-  alert would be lost.
+- DLT handlers record the incident in their own transaction (the alert append; for payment also the
+  quarantined generation's redispatch) and ack the DLT record only after it commits
+  (`DltIncidentAcknowledger`). When any part of that recording fails they nack the record for a
+  retry interval instead of throwing: `FAIL_ON_ERROR` skips a DLT record whose handler throws, so
+  the incident would be lost.
 - An alert's source coordinates are the original topic, partition, and offset only when all three
   headers are present and the topic is the trusted one; otherwise they are the DLT record's own.
 - Alerts contain closed kind/summary values and safe source coordinates. Do not include payloads,
