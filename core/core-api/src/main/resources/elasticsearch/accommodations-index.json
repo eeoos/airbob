@@ -35,6 +35,7 @@
       "type": { "type": "keyword" },
       "status": { "type": "keyword" },
       "timeZoneId": { "type": "keyword" },
+      "checkInTime": { "type": "date", "format": "hour_minute_second" },
       "createdAt": { "type": "date", "format": "date_time" },
       "location": { "type": "geo_point" },
       "country": { "type": "keyword" },

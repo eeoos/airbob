@@ -33,7 +33,12 @@ public @interface NotBlankWhenPresent{
 
 		@Override
 		public boolean isValid(CharSequence value, ConstraintValidatorContext context) {
-			return value == null || value.toString().codePoints().anyMatch(character -> !isBlank(character));
+			return value == null || !isBlank(value);
+		}
+
+		// 빈 값이거나 모든 글자가 이 제약이 공백으로 보는 문자인 값
+		public static boolean isBlank(CharSequence value) {
+			return value.codePoints().allMatch(Validator::isBlank);
 		}
 
 		// 자바 공백(isWhitespace), 유니코드 공백 문자(isSpaceChar), NEL(U+0085)

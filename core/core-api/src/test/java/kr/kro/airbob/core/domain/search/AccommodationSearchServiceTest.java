@@ -2,17 +2,23 @@ package kr.kro.airbob.core.domain.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,12 +28,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.PageRequest;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.RangeRelation;
@@ -39,6 +44,7 @@ import co.elastic.clients.elasticsearch.core.search.TotalHits;
 import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
+import kr.kro.airbob.core.domain.reservation.policy.StayTimeZones;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -48,7 +54,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 class AccommodationSearchServiceTest {
 
 	@Mock
-	private ElasticsearchClient esClient;
+	private ElasticsearchAsyncClient esClient;
 
 	@Mock
 	private SearchWishlistReader wishlistReader;
@@ -71,11 +77,11 @@ class AccommodationSearchServiceTest {
 			LocalDate.of(2026, 11, 12), LocalDate.of(2026, 11, 13));
 		request.setDestination("Seoul");
 		given(bookingWindowProvider.eligibleTimeZonesForStay(
-			request.getCheckIn(), request.getCheckOut())).willReturn(Set.of());
+			request.getCheckIn(), request.getCheckOut())).willReturn(StayTimeZones.NONE);
 
 		var result = accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18),
+			0,
 			null);
 
 		assertThat(result.items()).isEmpty();
@@ -91,7 +97,7 @@ class AccommodationSearchServiceTest {
 
 		Query query = new AccommodationDocumentReader(esClient).buildQuery(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			Set.of("Asia/Seoul", "Pacific/Auckland"));
+			new StayTimeZones(Set.of("Asia/Seoul", "Pacific/Auckland"), Map.of()));
 
 		assertThat(query.bool().filter())
 			.anySatisfy(filter -> {
@@ -116,12 +122,12 @@ class AccommodationSearchServiceTest {
 	void throwsServiceUnavailableWhenElasticsearchCannotBeReached() throws IOException {
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
-		willThrow(new IOException("connection refused"))
-			.given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(new IOException("connection refused")));
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18),
+			0,
 			null))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
@@ -136,14 +142,15 @@ class AccommodationSearchServiceTest {
 		logs.start();
 		readerLogger.addAppender(logs);
 		IOException cause = new IOException("connection refused");
-		willThrow(cause).given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(cause));
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
 
 		try {
 			assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 				request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-				PageRequest.of(0, 18),
+				0,
 				null))
 				.isInstanceOfSatisfying(CoreException.class,
 					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE))
@@ -159,16 +166,107 @@ class AccommodationSearchServiceTest {
 	void throwsServiceUnavailableWhenElasticsearchRejectsSearch() throws IOException {
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
-		willThrow(mock(ElasticsearchException.class))
-			.given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(mock(ElasticsearchException.class)));
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18),
+			0,
 			null))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
 		then(wishlistReader).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("연결 풀을 기다리다 시간이 지나면 검색 서비스 장애로 명시한다")
+	void throwsServiceUnavailableWhenConnectionPoolWaitTimesOut() throws IOException {
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
+		request.setDestination("Seoul");
+		// 비동기 호출은 풀 대기 초과(DeadlineTimeoutException, TimeoutException)를 그대로 실패 원인으로 줌
+		TimeoutException poolTimeout = new TimeoutException("connection pool deadline");
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(poolTimeout));
+
+		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()), 0, null))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE))
+			.hasCause(poolTimeout);
+	}
+
+	@Test
+	@DisplayName("검색 엔진·연결·시간 초과가 아닌 클라이언트 실행 오류는 검색 서비스 장애로 바꾸지 않는다")
+	void keepsOtherClientRuntimeFailures() throws IOException {
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
+		request.setDestination("Seoul");
+		RuntimeException failure = new IllegalStateException("unexpected");
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(failure));
+
+		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
+			request.toCondition(new AccommodationSearchRequestDto.MapBounds()), 0, null))
+			.isSameAs(failure);
+	}
+
+	@Test
+	@DisplayName("검색 클라이언트가 Error로 실패하면 같은 Error를 그대로 던진다")
+	void rethrowsTheSameErrorFromTheSearchClient() {
+		AssertionError error = new AssertionError("broken");
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(error));
+
+		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(seoulSearch(), 0, null)).isSameAs(error);
+	}
+
+	@Test
+	@DisplayName("검색을 기다리다 인터럽트되면 검색을 취소하고 인터럽트 상태를 남긴 채 검색 서비스 장애로 명시한다")
+	void cancelsSearchAndKeepsInterruptStatusWhenInterrupted() throws Exception {
+		CompletableFuture<SearchResponse<AccommodationDocument>> pending = new CompletableFuture<>();
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class))).willReturn(pending);
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		AtomicBoolean interrupted = new AtomicBoolean();
+		Thread searching = Thread.ofPlatform().start(() -> {
+			try {
+				accommodationSearchService.getSearchResults(seoulSearch(), 0, null);
+			} catch (Throwable thrown) {
+				failure.set(thrown);
+				interrupted.set(Thread.currentThread().isInterrupted());
+			}
+		});
+		await().atMost(Duration.ofSeconds(5)).until(() -> searching.getState() == Thread.State.TIMED_WAITING);
+
+		searching.interrupt();
+		searching.join(Duration.ofSeconds(5));
+
+		assertThat(failure.get()).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
+		assertThat(interrupted).isTrue();
+		assertThat(pending).isCancelled();
+	}
+
+	@Test
+	@DisplayName("검색 요청을 시작하는 데 걸린 시간도 10초 기한에 넣는다")
+	void countsTheTimeToStartTheSearchWithinTheDeadline() {
+		// 새 연결의 DNS 조회처럼 요청 시작이 호출 스레드에서 2초 걸림
+		CompletableFuture<SearchResponse<AccommodationDocument>> pending = new CompletableFuture<>();
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class))).willAnswer(invocation -> {
+			Thread.sleep(2_000);
+			return pending;
+		});
+		long startedAt = System.nanoTime();
+
+		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(seoulSearch(), 0, null))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
+		assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(11));
+		assertThat(pending).isCancelled();
+	}
+
+	private static AccommodationSearchCondition seoulSearch() {
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
+		request.setDestination("Seoul");
+		return request.toCondition(new AccommodationSearchRequestDto.MapBounds());
 	}
 
 	@Test
@@ -198,18 +296,18 @@ class AccommodationSearchServiceTest {
 			.relation(TotalHitsRelation.Gte)));
 		given(response.hits()).willReturn(hits);
 		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
-			.willReturn(response);
+			.willReturn(CompletableFuture.completedFuture(response));
 
 		var result = accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18),
+			0,
 			null);
 
 		ArgumentCaptor<SearchRequest> requestCaptor = ArgumentCaptor.forClass(SearchRequest.class);
 		then(esClient).should().search(requestCaptor.capture(), eq(AccommodationDocument.class));
 		assertThat(requestCaptor.getValue().trackTotalHits()).isNull();
 		assertThat(result.totalElements()).isEqualTo(10_000L);
-		assertThat(result.totalPages()).isEqualTo(556);
+		assertThat(result.totalPages()).isEqualTo(15);
 	}
 
 	private AccommodationSearchRequestDto.Condition dateRequest(

@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.*;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
@@ -37,9 +39,26 @@ class BookingWindowProviderTest {
 			LocalDate.of(2026, 11, 11),
 			LocalDate.of(2026, 11, 12));
 
-		assertThat(eligibleTimeZones)
+		assertThat(eligibleTimeZones.timeZoneIds())
 			.contains("Asia/Seoul")
 			.doesNotContain("America/New_York");
+		assertThat(eligibleTimeZones.checkInTodayByCutoff()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("체크인 날짜가 현지 오늘인 시간대만 같은 시점의 체크인 마감 기준별로 묶는다")
+	void groupsTimeZonesCheckingInTodayByCutoff() {
+		// 서울·도쿄 현지 2026-08-12 09:30:15, 뉴욕 현지 2026-08-11 20:30
+		BookingWindowProvider provider = new BookingWindowProvider(
+			Clock.fixed(Instant.parse("2026-08-12T00:30:15.700Z"), ZoneOffset.UTC));
+
+		var eligibleTimeZones = provider.eligibleTimeZonesForStay(LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 13));
+
+		assertThat(eligibleTimeZones.timeZoneIds()).contains("Asia/Seoul", "Asia/Tokyo", "America/New_York");
+		assertThat(eligibleTimeZones.checkInTodayByCutoff().get(new CheckInCutoff(LocalTime.of(9, 30, 15), List.of())))
+			.contains("Asia/Seoul", "Asia/Tokyo");
+		assertThat(eligibleTimeZones.checkInTodayByCutoff().values())
+			.allSatisfy(timeZoneIds -> assertThat(timeZoneIds).doesNotContain("America/New_York"));
 	}
 
 	@Test

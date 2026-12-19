@@ -54,6 +54,7 @@ public class AccommodationDocumentBuilder {
 			.type(accommodation.getType())
 			.status(accommodation.getStatus().name())
 			.timeZoneId(accommodation.getTimeZoneId())
+			.checkInTime(accommodation.getCheckInTime())
 			.createdAt(accommodation.getCreatedAt().toInstant(ZoneOffset.UTC))
 			.location(AccommodationDocument.Location.builder()
 				.lat(accommodation.getAddress().getLatitude())

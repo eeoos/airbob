@@ -1,17 +1,25 @@
 package kr.kro.airbob.core.domain.search;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
-import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.GeoLocation;
+import co.elastic.clients.elasticsearch._types.SortOrder;
 import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.RangeRelation;
@@ -19,39 +27,54 @@ import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
+import kr.kro.airbob.core.domain.reservation.policy.CheckInCutoff;
+import kr.kro.airbob.core.domain.reservation.policy.StayTimeZones;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
-import lombok.RequiredArgsConstructor;
 
 /**
  * 숙소 색인 검색 구현 컴포넌트
  * 검색 엔진 장애는 빈 결과가 아니라 SEARCH_UNAVAILABLE(503)로 알림
  */
 @Component
-@RequiredArgsConstructor
 public class AccommodationDocumentReader {
 
-	private static final String INDEX = "accommodations";
+	// 검색 조회 전용 비동기 클라이언트(ElasticsearchConfiguration)
+	public static final String SEARCH_CLIENT = "accommodationSearchClient";
+	// 웹 서버 한도(60초)보다 짧은 검색 호출 전체 기한
+	// 응답 대기 제한은 바이트가 올 때마다 다시 세어, 응답을 조금씩 보내면 그것만으로는 끝나지 않음
+	public static final Duration SEARCH_DEADLINE = Duration.ofSeconds(10);
 
-	private final ElasticsearchClient esClient;
+	private static final String INDEX = "accommodations";
+	// 색인의 checkInTime 형식(hour_minute_second)
+	private static final DateTimeFormatter CHECK_IN_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+	private final ElasticsearchAsyncClient esClient;
+
+	public AccommodationDocumentReader(
+		@Qualifier(SEARCH_CLIENT)
+		ElasticsearchAsyncClient esClient) {
+		this.esClient = esClient;
+	}
 
 	public AccommodationDocumentHits search(
 		AccommodationSearchCondition condition,
-		Set<String> eligibleTimeZones,
-		Pageable pageable) {
+		StayTimeZones eligibleTimeZones,
+		int page) {
+		// 같은 점수는 숙소 ID 순이라 쪽을 넘겨도 순서가 바뀌지 않음
 		SearchRequest searchReq = new SearchRequest.Builder()
 			.index(INDEX)
 			.query(buildQuery(condition, eligibleTimeZones))
-			.from((int)pageable.getOffset())
-			.size(pageable.getPageSize())
+			.sort(sort -> sort.score(score -> score.order(SortOrder.Desc)))
+			.sort(sort -> sort.field(field -> field.field("accommodationId").order(SortOrder.Asc)))
+			.from(page * AccommodationSearchPage.PAGE_SIZE)
+			.size(AccommodationSearchPage.PAGE_SIZE)
 			.build();
 
-		SearchResponse<AccommodationDocument> res;
-		try {
-			res = esClient.search(searchReq, AccommodationDocument.class);
-		} catch (IOException | ElasticsearchException e) {
-			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
-		}
+		// 요청 시작(새 연결의 DNS 조회 등, 호출 스레드에서 실행)도 기한에 넣음
+		long deadline = System.nanoTime() + SEARCH_DEADLINE.toNanos();
+		SearchResponse<AccommodationDocument> res = await(esClient.search(searchReq, AccommodationDocument.class),
+			deadline);
 
 		List<AccommodationDocument> docs = res.hits().hits()
 			.stream()
@@ -63,7 +86,39 @@ public class AccommodationDocumentReader {
 		return new AccommodationDocumentHits(docs, total);
 	}
 
-	Query buildQuery(AccommodationSearchCondition condition, Set<String> eligibleTimeZones) {
+	// 기한 안에 끝나지 않으면 기다림을 끝내고 요청 취소, 취소가 전달되지 않아도 연결은 검색 클라이언트의 교환 기한이 버림
+	// 요청 시작이 기한을 넘겨 돌아오면 끝나지 않은 요청은 바로 취소
+	private static <T> T await(CompletableFuture<T> pending, long deadline) {
+		try {
+			return pending.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+		} catch (TimeoutException e) {
+			pending.cancel(true);
+			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
+		} catch (InterruptedException e) {
+			pending.cancel(true);
+			Thread.currentThread().interrupt();
+			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
+		} catch (ExecutionException e) {
+			throw toFailure(e.getCause());
+		}
+	}
+
+	// 검색 엔진 오류·연결 실패·연결 풀 대기 초과(DeadlineTimeoutException)는 SEARCH_UNAVAILABLE, 그 밖의 실패는 그대로
+	private static RuntimeException toFailure(Throwable cause) {
+		if (cause instanceof IOException || cause instanceof ElasticsearchException
+			|| cause instanceof TimeoutException) {
+			return new CoreException(ErrorType.SEARCH_UNAVAILABLE, cause);
+		}
+		if (cause instanceof Error error) {
+			throw error;
+		}
+		if (cause instanceof RuntimeException runtime) {
+			return runtime;
+		}
+		return new IllegalStateException("Unexpected search failure", cause);
+	}
+
+	Query buildQuery(AccommodationSearchCondition condition, StayTimeZones eligibleTimeZones) {
 
 		BoolQuery.Builder b = new BoolQuery.Builder();
 
@@ -90,7 +145,6 @@ public class AccommodationDocumentReader {
 					"city^4",
 					"district^3",
 					"street^2",
-					"addressDetail^1.5",
 					"country",
 					"name^2",
 					"description")));
@@ -130,13 +184,11 @@ public class AccommodationDocumentReader {
 		}
 
 		if (condition.hasDateRange()) {
-			List<FieldValue> timeZoneValues = eligibleTimeZones.stream()
-				.sorted()
-				.map(FieldValue::of)
-				.toList();
 			b.filter(f -> f.terms(t -> t
 				.field("timeZoneId")
-				.terms(values -> values.value(timeZoneValues))));
+				.terms(values -> values.value(toFieldValues(eligibleTimeZones.timeZoneIds())))));
+			eligibleTimeZones.checkInTodayByCutoff().forEach((cutoff, timeZoneIds) -> b.mustNot(mn -> mn
+				.bool(closed -> addClosedCheckIn(closed, cutoff, timeZoneIds))));
 			b.mustNot(mn -> mn.range(r -> r
 				.date(d -> d
 					.field("reservationRanges")
@@ -148,5 +200,32 @@ public class AccommodationDocumentReader {
 		return new Query.Builder()
 			.bool(b.build())
 			.build();
+	}
+
+	// 체크인 날짜가 현지 오늘인 시간대 중 체크인 시각이 마감 기준에 걸리는 숙소
+	private static BoolQuery.Builder addClosedCheckIn(BoolQuery.Builder closed, CheckInCutoff cutoff,
+		Set<String> timeZoneIds) {
+		closed.filter(f -> f.terms(t -> t
+			.field("timeZoneId")
+			.terms(values -> values.value(toFieldValues(timeZoneIds)))));
+		closed.should(s -> s.range(r -> r.date(d -> d
+			.field("checkInTime")
+			.lte(format(cutoff.closedThrough())))));
+		cutoff.closedRanges().forEach(range -> closed.should(s -> s.range(r -> r.date(d -> d
+			.field("checkInTime")
+			.gte(format(range.from()))
+			.lte(format(range.through()))))));
+		return closed.minimumShouldMatch("1");
+	}
+
+	private static List<FieldValue> toFieldValues(Set<String> timeZoneIds) {
+		return timeZoneIds.stream()
+			.sorted()
+			.map(FieldValue::of)
+			.toList();
+	}
+
+	private static String format(LocalTime time) {
+		return time.format(CHECK_IN_TIME);
 	}
 }

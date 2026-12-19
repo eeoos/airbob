@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.accommodation;
 
+import java.time.LocalTime;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -90,16 +91,19 @@ public class AccommodationCommandService {
 	}
 
 	// 바뀐 값이 없으면 이력과 이벤트를 남기지 않음
-	// 검색 문서에 없는 값(체크인·체크아웃 시간, 편의시설 개수)만 바뀌면 검색 갱신 없이 상세 캐시만 비움
+	// 검색 문서에 없는 값(체크아웃 시간, 편의시설 개수)만 바뀌면 검색 갱신 없이 상세 캐시만 비움
 	private void update(Accommodation accommodation, AccommodationUpdate update,
 		Map<String, Integer> amenityCountMap, ResolvedLocation resolvedLocation) {
 		String previousTimeZoneId = accommodation.getTimeZoneId();
+		LocalTime previousCheckInTime = accommodation.getCheckInTime();
 		AccommodationPatch patch = update.patch();
 
 		accommodationValidator.validateTurnoverTimes(accommodation, patch);
 		accommodationValidator.validateScheduleChange(accommodation, patch, resolvedLocation);
 		boolean searchDocumentChanged = accommodation.updateAccommodation(patch);
 		boolean turnoverTimesChanged = accommodation.updateTurnoverTimes(patch.checkInTime(), patch.checkOutTime());
+		// 체크인 시각은 오늘 체크인 검색의 마감 판정에 쓰는 검색 문서 값
+		searchDocumentChanged |= !Objects.equals(previousCheckInTime, accommodation.getCheckInTime());
 		searchDocumentChanged |= accommodationWriter.updateLocation(accommodation, resolvedLocation);
 		searchDocumentChanged |= accommodationWriter.updateOccupancyPolicy(accommodation, update.occupancyPolicy());
 		AmenityChange amenityChange = accommodationWriter.replaceAmenities(accommodation, amenityCountMap);

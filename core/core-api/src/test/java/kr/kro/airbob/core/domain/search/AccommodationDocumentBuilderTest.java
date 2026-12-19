@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -103,6 +104,8 @@ class AccommodationDocumentBuilderTest {
 			.type("HOUSE")
 			.status(AccommodationStatus.PUBLISHED)
 			.timeZoneId("Asia/Seoul")
+			.checkInTime(LocalTime.of(14, 30))
+			.thumbnailUrl("https://cdn.example.com/41.png")
 			.createdAt(LocalDateTime.of(2026, 8, 1, 9, 0))
 			.address(Address.builder()
 				.country("KR")
@@ -153,10 +156,49 @@ class AccommodationDocumentBuilderTest {
 				LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 13)));
 		assertThat(document.createdAt()).isEqualTo(Instant.parse("2026-08-01T09:00:00Z"));
 		assertThat(document.timeZoneId()).isEqualTo("Asia/Seoul");
+		assertThat(document.checkInTime()).isEqualTo(LocalTime.of(14, 30));
+		// 유형 코드는 공통 코드의 활성 여부와 관계없이 저장된 값 그대로
+		assertThat(document).extracting(AccommodationDocument::id, AccommodationDocument::accommodationId,
+			AccommodationDocument::name, AccommodationDocument::thumbnailUrl, AccommodationDocument::type,
+			AccommodationDocument::basePrice, AccommodationDocument::currency, AccommodationDocument::status)
+			.containsExactly(accommodationUid.toString(), 41L, "Range House", "https://cdn.example.com/41.png",
+				"HOUSE", 150_000L, "KRW", "PUBLISHED");
+		assertThat(document).extracting(AccommodationDocument::country, AccommodationDocument::state,
+			AccommodationDocument::city, AccommodationDocument::district, AccommodationDocument::street,
+			AccommodationDocument::addressDetail, AccommodationDocument::postalCode)
+			.containsExactly("KR", "Seoul", "Seoul", "Jongno", "Sejong-daero", "110", "03172");
+		assertThat(document.location()).isEqualTo(new AccommodationDocument.Location(37.5665, 126.9780));
+		assertThat(document).extracting(AccommodationDocument::maxGuests, AccommodationDocument::maxInfants,
+			AccommodationDocument::maxPets).containsExactly(4, 1, 0);
 		assertThat(document.reviewCount()).isEqualTo(3);
 		assertThat(document.averageRating()).isEqualTo(4.33);
 		then(reservationRepository).should()
 			.findActiveReservationRangesByAccommodationId(
 				accommodation.getId(), window.startInclusive(), window.endExclusive());
+	}
+
+	@Test
+	@DisplayName("리뷰 집계가 없는 숙소는 리뷰 0건·평점 0으로 만든다")
+	void writesZeroReviewSummaryWithoutAggregate() {
+		UUID accommodationUid = UUID.fromString("2c1d0f5e-8b7a-4c3d-9e2f-1a0b9c8d7e6f");
+		Accommodation accommodation = Accommodation.builder()
+			.id(42L)
+			.accommodationUid(accommodationUid)
+			.status(AccommodationStatus.PUBLISHED)
+			.createdAt(LocalDateTime.of(2026, 8, 1, 9, 0))
+			.address(Address.builder().latitude(37.5).longitude(127.0).build())
+			.occupancyPolicy(OccupancyPolicy.builder().maxOccupancy(2).infantOccupancy(0).petOccupancy(0).build())
+			.build();
+		given(accommodationRepository.findWithDetailsByAccommodationUid(accommodationUid))
+			.willReturn(Optional.of(accommodation));
+		given(bookingWindowProvider.currentIndexingWindow())
+			.willReturn(new ReservationIndexingWindow(LocalDate.of(2026, 8, 11), LocalDate.of(2026, 11, 13)));
+		given(reviewSummaryRepository.findByAccommodationAccommodationUid(accommodationUid))
+			.willReturn(Optional.empty());
+
+		AccommodationDocument document = documentBuilder.buildAccommodationDocument(accommodationUid);
+
+		assertThat(document.reviewCount()).isZero();
+		assertThat(document.averageRating()).isZero();
 	}
 }

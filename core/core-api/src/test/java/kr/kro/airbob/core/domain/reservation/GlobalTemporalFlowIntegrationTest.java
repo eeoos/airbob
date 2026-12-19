@@ -20,6 +20,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -32,12 +33,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,7 +48,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
@@ -77,6 +78,7 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventorySeede
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
 import kr.kro.airbob.core.domain.reservation.repository.ReservationRepository;
 import kr.kro.airbob.core.domain.search.AccommodationDocument;
+import kr.kro.airbob.core.domain.search.AccommodationDocumentReader;
 import kr.kro.airbob.core.domain.search.AccommodationSearchService;
 import kr.kro.airbob.core.domain.search.AccommodationSearchSnapshotReader;
 import kr.kro.airbob.core.support.context.UserContext;
@@ -141,7 +143,8 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 	private TimeZoneResolver timeZoneResolver;
 
 	@Autowired
-	private ElasticsearchClient elasticsearchClient;
+	@Qualifier(AccommodationDocumentReader.SEARCH_CLIENT)
+	private ElasticsearchAsyncClient elasticsearchClient;
 
 	private MockMvc mvc;
 	private Member host;
@@ -294,7 +297,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW));
-		assertThat(bookingWindowProvider.eligibleTimeZonesForStay(checkIn, checkOut))
+		assertThat(bookingWindowProvider.eligibleTimeZonesForStay(checkIn, checkOut).timeZoneIds())
 			.contains("Asia/Seoul").doesNotContain("America/New_York");
 	}
 
@@ -413,13 +416,13 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			.timedOut(false).shards(shards -> shards.total(1).successful(1).failed(0))
 			.hits(hits -> hits.hits(List.of())));
 		given(elasticsearchClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
-			.willReturn(emptyResponse);
+			.willReturn(CompletableFuture.completedFuture(emptyResponse));
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Temporal");
 		request.setCheckIn(expected.checkIn());
 		request.setCheckOut(expected.checkOut());
 		searchService.getSearchResults(request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18), null);
+			0, null);
 		ArgumentCaptor<SearchRequest> captured = ArgumentCaptor.forClass(SearchRequest.class);
 		then(elasticsearchClient).should().search(captured.capture(), eq(AccommodationDocument.class));
 		Query query = captured.getValue().query();

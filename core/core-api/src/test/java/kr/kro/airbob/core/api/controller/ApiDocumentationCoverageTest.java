@@ -20,12 +20,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.MethodParameter;
-import org.springframework.data.domain.Pageable;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import jakarta.servlet.http.HttpServletResponse;
-import kr.kro.airbob.core.api.controller.v1.search.AccommodationSearchController;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.api.security.SessionCookie;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
@@ -89,8 +87,7 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 
 	/**
 	 * 표준 어노테이션이 아닌 핸들러 매개변수의 요청 입력
-	 * {@code Pageable}은 정렬을 읽지 않는 검색 핸들러({@code AccommodationSearchController#getSearchResults})만 page·size
-	 * 다른 핸들러(같은 컨트롤러 포함)의 {@code Pageable}은 sort도 읽을 수 있어 해석 불가로 실패
+	 * {@code Pageable}은 sort도 읽을 수 있어 해석 불가로 실패
 	 */
 	private static Optional<Map<String, Set<String>>> readProjectInputs(MethodParameter parameter) {
 		CursorParam cursor = parameter.getParameterAnnotation(CursorParam.class);
@@ -99,11 +96,6 @@ class ApiDocumentationCoverageTest extends ControllerDocsTest {
 		}
 		if (parameter.hasParameterAnnotation(CurrentMemberId.class)) {
 			return Optional.of(Map.of(REQUEST_COOKIES, Set.of(SessionCookie.NAME)));
-		}
-		if (parameter.getParameterType() == Pageable.class
-			&& parameter.getDeclaringClass() == AccommodationSearchController.class
-			&& parameter.getMethod().getName().equals("getSearchResults")) {
-			return Optional.of(Map.of(QUERY_PARAMETERS, Set.of("page", "size")));
 		}
 		if (parameter.getParameterType() == HttpServletResponse.class) {
 			return Optional.of(Map.of());
