@@ -19,7 +19,7 @@ review checks.
 - Capitalize only the first letter of an abbreviation, two-letter ones included: `userId`, `ioError`, not
   `userID`. Do not copy an enum constant into a method name (`returnsCardDescription`, not `CARD_description`).
 - Name classes with nouns and interfaces with nouns or adjectives. Start methods with a verb or a
-  preposition (`toCondition`, `withTicker`). In test code, a helper that builds or reads and returns a value
+  preposition (`toCondition`). In test code, a helper that builds or reads and returns a value
   (test data, a fixture, a REST Docs descriptor or snippet, or a value read from the database or an API response)
   may instead be named with a noun for what it returns (`sessionCookie`, `pageInfoFields`, `accommodation(...)`,
   `rows`, `tableExists`); a verb name such as `createValidRequest` or `readTimeZone` is also fine.

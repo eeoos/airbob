@@ -365,7 +365,7 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 	void otherServerCacheKeepsExistingGroupsForOneMinute() {
 		AtomicLong nanos = new AtomicLong();
 		// 관리자 변경이 비우지 않는 다른 서버의 캐시
-		var otherServer = new CommonCodeReader(groupRepository, commonCodeRepository, CommonCodeCache.withTicker(
+		var otherServer = new CommonCodeReader(groupRepository, commonCodeRepository, CommonCodeCache.of(
 			groupRepository, commonCodeRepository, TransactionOperations.withoutTransaction(), nanos::get));
 		assertThatThrownBy(() -> otherServer.readActiveCodes("DOC_CACHE_GROUP"))
 			.isInstanceOfSatisfying(CoreException.class,

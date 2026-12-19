@@ -46,7 +46,7 @@ class CommonCodeReaderTest {
 	@BeforeEach
 	void setUp() {
 		ticker = new TestTicker();
-		commonCodeCache = CommonCodeCache.withTicker(groupRepository, commonCodeRepository,
+		commonCodeCache = CommonCodeCache.of(groupRepository, commonCodeRepository,
 			TransactionOperations.withoutTransaction(), ticker);
 		commonCodeReader = new CommonCodeReader(groupRepository, commonCodeRepository, commonCodeCache);
 	}

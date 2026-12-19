@@ -35,7 +35,7 @@ class CommonCodeAdminServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		CommonCodeCache cache = CommonCodeCache.withTicker(groupRepository, commonCodeRepository,
+		CommonCodeCache cache = CommonCodeCache.of(groupRepository, commonCodeRepository,
 			TransactionOperations.withoutTransaction(), Ticker.systemTicker());
 		adminService = new CommonCodeAdminService(new CommonCodeReader(groupRepository, commonCodeRepository, cache),
 			new CommonCodeWriter(groupRepository, commonCodeRepository), cache);

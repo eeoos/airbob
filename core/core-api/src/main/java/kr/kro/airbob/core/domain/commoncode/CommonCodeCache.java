@@ -43,7 +43,7 @@ public class CommonCodeCache {
 		this(groupRepository, commonCodeRepository, loadTransaction(transactionManager), Ticker.systemTicker());
 	}
 
-	static CommonCodeCache withTicker(
+	static CommonCodeCache of(
 		CommonCodeGroupRepository groupRepository,
 		CommonCodeRepository commonCodeRepository,
 		TransactionOperations loadTransaction,
