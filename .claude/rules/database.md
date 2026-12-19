@@ -14,6 +14,10 @@ paths:
 - Schema constraints are NOT NULL, unique keys, and foreign keys. Value rules (allowed values, ranges, and conditions
   across columns) stay in the code; do not add CHECK constraints. V45–V50 dropped the ones V35 and V39–V43 had added;
   the earlier ones (V17, V19, V20, V23–V26) are reviewed with the reservation and payment code.
+- Common-code references (`accommodation.type`, `accommodation_amenity.amenity_code`) have no foreign key by design
+  (user decision): `common_code`'s key is `(group_code, code)`, so a foreign key would add a fixed group column to every
+  referencing table and a reference check to every write. `CommonCodeReader.isValidCode` checks the code before the
+  write instead (active code of an active group); keep it that way and do not add those foreign keys.
 - Earlier cutovers required stopping older readers/writers and passing guards before specific
   versions (V25, V28, V29, V30, V31, V32). Their procedures live in
   `docs/operations/reservation-inventory-cutover.md`, `docs/operations/coupon-issuance-operations.md`,
@@ -128,3 +132,13 @@ paths:
   they enforced (request validation, the status enums, the accommodation's check-in and check-out time validation and
   publish validation, and the search version write, which starts at 1 and adds 1), and no code reacts to a CHECK
   violation, so older binaries keep running after them. NOT NULL columns, unique keys, and foreign keys stay.
+- V51: gives `common_code_group.group_code` and `common_code.group_code`/`code` the collation `utf8mb4_0900_bin`, so
+  identifiers are equal only when every character is (case, accents, width, and trailing spaces all count;
+  `utf8mb4_bin` is PAD SPACE and ignores trailing spaces), and makes both tables' `created_at` NOT NULL, keeping its
+  default. The server stores and looks up identifiers in upper case, so case sensitivity changes no lookup of a stored
+  upper-case value; a path value with an accent, a full-width letter, or a trailing space no longer finds a row (404).
+  The comparison is stricter than `utf8mb4_0900_ai_ci`, so existing keys cannot newly collide. MySQL cannot change the collation of a column in a foreign
+  key (ERROR 3780), so V51 drops `fk_common_code_group` first and re-adds it under the same name in its last ALTER; the
+  last two ALTERs copy their tables. After a failure between the first and the last ALTER the foreign key is missing
+  and a rerun fails at the first statement, so run the rest by hand or re-add the key first. It deletes and fills
+  nothing, so a legacy row whose `created_at` is NULL fails the ALTER. Older binaries keep running after it.
