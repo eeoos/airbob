@@ -5,16 +5,19 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -45,6 +48,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import io.awspring.cloud.s3.S3Template;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
@@ -87,6 +91,8 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	private SessionRedisRepository sessions;
 	@MockitoSpyBean
 	private MemberRepository memberRepository;
+	@Autowired
+	private S3Template s3Template;
 
 	@BeforeEach
 	void setUp() {
@@ -214,16 +220,18 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃·숙소 이미지 업로드는 500(C003), 쿠키 없는 조회는 401(M004)이다")
+	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃과 숙소 주인의 PNG 업로드는 500(C003)이고 파일을 올리지 않으며, 쿠키 없는 조회는 401(M004)이다")
 	void failsProtectedPathsOnSessionStoreFailure() throws Exception {
 		Cookie session = sessionOf(memberA);
+		Cookie hostSession = sessionOf(HOST);
 		willThrow(new RedisConnectionFailureException("session store down")).given(sessions).touch(anyString());
 
 		assertRejected(overHttp("GET", "/api/v1/auth/me", session), 500, "C003");
 		assertRejected(overHttp("POST", "/api/v1/auth/logout", session), 500, "C003");
-		assertRejected(uploadImageOverHttp(session), 500, "C003");
+		assertRejected(uploadImageOverHttp(hostSession), 500, "C003");
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accommodation_image WHERE accommodation_id = ?",
 			Long.class, ACCOMMODATION)).isZero();
+		then(s3Template).shouldHaveNoInteractions();
 		assertRejected(mvc.perform(get("/api/v1/auth/me")).andReturn().getResponse(), 401, "M004");
 	}
 
@@ -377,17 +385,22 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	}
 
 	// 1바이트 PNG 파트 하나를 담은 숙소 이미지 업로드
+	/** 정상 세션이면 저장되는 PNG 서명 파일 하나의 숙소 이미지 업로드 */
 	private HttpResponse<String> uploadImageOverHttp(Cookie cookie) throws Exception {
 		String boundary = "session-flow-boundary";
-		String body = "--" + boundary + "\r\n"
+		ByteArrayOutputStream body = new ByteArrayOutputStream();
+		body.writeBytes(("--" + boundary + "\r\n"
 			+ "Content-Disposition: form-data; name=\"images\"; filename=\"room.png\"\r\n"
-			+ "Content-Type: image/png\r\n\r\nx\r\n--" + boundary + "--\r\n";
+			+ "Content-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+		body.writeBytes(new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
+		body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
 		try (HttpClient client = HttpClient.newHttpClient()) {
 			return client.send(HttpRequest.newBuilder(
 				URI.create("http://localhost:" + port + "/api/v1/accommodations/" + ACCOMMODATION + "/images"))
 				.header(HttpHeaders.COOKIE, "SESSION_ID=" + cookie.getValue())
 				.header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
-				.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+				.POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(),
+				HttpResponse.BodyHandlers.ofString());
 		}
 	}
 
