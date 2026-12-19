@@ -86,7 +86,7 @@ public class AccommodationDocumentReader {
 		return new AccommodationDocumentHits(docs, total);
 	}
 
-	// 기한 안에 끝나지 않으면 기다림을 끝내고 요청 취소, 취소가 전달되지 않아도 연결은 검색 클라이언트의 응답 소비자가 닫음
+	// 기한 안에 끝나지 않으면 기다림을 끝내고 요청 취소, 취소가 전달되지 않아도 연결은 검색 클라이언트의 교환 기한이 버림
 	// 요청 시작이 기한을 넘겨 돌아오면 끝나지 않은 요청은 바로 취소
 	private static <T> T await(CompletableFuture<T> pending, long deadline) {
 		try {

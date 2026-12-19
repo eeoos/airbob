@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -58,7 +59,7 @@ class ElasticsearchConfigurationTest {
 			Rest5Client restClient = ElasticsearchConfiguration.createRestClient(
 				"http://127.0.0.1:" + silentServer.getLocalPort(), "", "",
 				new ElasticsearchConfiguration.ClientTimeouts(Timeout.ofSeconds(1), Timeout.ofSeconds(1),
-					Timeout.ofMilliseconds(300)))) {
+					Timeout.ofMilliseconds(300), Optional.empty()))) {
 			assertThatThrownBy(() -> restClient.performRequest(new Request("GET", "/")))
 				.isInstanceOf(SocketTimeoutException.class);
 		}
@@ -87,19 +88,22 @@ class ElasticsearchConfigurationTest {
 	}
 
 	@Test
-	@DisplayName("색인·별칭·Spring Data가 쓰는 기본 클라이언트는 풀 대기 30초, 연결 10초, 응답 대기 30초를 쓴다")
+	@DisplayName("색인·별칭·Spring Data가 쓰는 기본 클라이언트는 풀 대기 30초, 연결 10초, 응답 대기 30초를 쓰고 교환 기한은 없다")
 	void usesTheHttpClient4DeadlinesForTheDefaultClient() {
 		assertThat(ElasticsearchConfiguration.DEFAULT_TIMEOUTS).isEqualTo(new ElasticsearchConfiguration.ClientTimeouts(
-			Timeout.ofSeconds(30), Timeout.ofSeconds(10), Timeout.ofSeconds(30)));
+			Timeout.ofSeconds(30), Timeout.ofSeconds(10), Timeout.ofSeconds(30), Optional.empty()));
 	}
 
 	@Test
 	@org.junit.jupiter.api.Timeout(value = 30, unit = TimeUnit.SECONDS)
-	@DisplayName("검색 엔진이 응답을 조금씩 보내 응답 대기 제한에 걸리지 않아도 호출 10초에 503(SE001)이고, 응답 상태(200·500)와 연결 재사용에 관계없이 그 연결을 닫는다")
+	@DisplayName("검색 엔진이 응답을 조금씩 보내 응답 대기 제한에 걸리지 않아도 호출 10초에 503(SE001)이고, 응답 상태·재시도·인증 요구·응답 머리·압축·연결 재사용에 관계없이 그 연결을 닫는다")
 	void failsSearchAtTheDeadlineAndClosesTheConnectionWhenTheResponseTrickles() throws Exception {
-		// 네 경우를 동시에 돌려 기다림은 한 번(10초)
-		List<TrickleCase> cases = List.of(new TrickleCase("200 OK", 0), new TrickleCase("200 OK", 1),
-			new TrickleCase("500 Internal Server Error", 0), new TrickleCase("500 Internal Server Error", 1));
+		// 여러 경우를 동시에 돌려 기다림은 한 번(10초)
+		List<TrickleCase> cases = List.of(new TrickleCase(TrickledResponse.OK_BODY, 0),
+			new TrickleCase(TrickledResponse.OK_BODY, 1), new TrickleCase(TrickledResponse.ERROR_BODY, 0),
+			new TrickleCase(TrickledResponse.ERROR_BODY, 1), new TrickleCase(TrickledResponse.RETRIED_BODY, 0),
+			new TrickleCase(TrickledResponse.AUTH_CHALLENGE_BODY, 0), new TrickleCase(TrickledResponse.HEAD, 1),
+			new TrickleCase(TrickledResponse.GZIP_BODY, 0));
 		try (ExecutorService searches = Executors.newVirtualThreadPerTaskExecutor()) {
 			List<CompletableFuture<TrickleOutcome>> outcomes = cases.stream()
 				.map(trickleCase -> CompletableFuture.supplyAsync(() -> searchTricklingServer(trickleCase), searches))
@@ -110,23 +114,61 @@ class ElasticsearchConfigurationTest {
 				assertThat(outcome.elapsed()).as(outcome.trickleCase().toString())
 					.isBetween(SEARCH_DEADLINE, SEARCH_DEADLINE.plusSeconds(1));
 				assertThat(outcome.connectionClosed()).as(outcome.trickleCase().toString()).isTrue();
+				// 앞선 정상 검색이 있으면 그 연결을 재사용한 요청
+				assertThat(outcome.trickledSocket()).as(outcome.trickleCase().toString()).isEqualTo(1);
 			});
 		}
 	}
 
-	// 조금씩 보내는 응답의 상태 줄, 그 전에 같은 서버에서 끝낸 정상 검색 수
-	private record TrickleCase(String status, int earlierSearches) {
+	// 머리를 먼저 보내고 나머지 바이트를 2초마다 하나씩 보내는 응답
+	private enum TrickledResponse {
+		OK_BODY(head("200 OK", ""), repeat(' ')),
+		ERROR_BODY(head("500 Internal Server Error", ""), repeat(' ')),
+		// HTTP 클라이언트가 본문을 버린 뒤 자동 재시도하는 상태
+		RETRIED_BODY(head("503 Service Unavailable", ""), repeat(' ')),
+		// HTTP 클라이언트가 인증 재요청을 판단하는 응답
+		AUTH_CHALLENGE_BODY(head("401 Unauthorized", "WWW-Authenticate: Basic realm=\"es\"\r\n"), repeat(' ')),
+		// 머리가 끝나지 않음
+		HEAD("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Slow: ", repeat('a')),
+		// 압축 해제 결과가 나오기 전의 gzip 머리 바이트
+		GZIP_BODY(head("200 OK", "Content-Encoding: gzip\r\n"),
+			new byte[] {0x1f, (byte)0x8b, 0x08, 0, 0, 0, 0, 0, 0, (byte)0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+
+		private final byte[] head;
+		private final byte[] trickle;
+
+		TrickledResponse(String head, byte[] trickle) {
+			this.head = head.getBytes(StandardCharsets.US_ASCII);
+			this.trickle = trickle;
+		}
+
+		private static String head(String status, String extraHeaders) {
+			return "HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nX-Elastic-Product: Elasticsearch\r\n"
+				+ extraHeaders + "Content-Length: 100\r\n\r\n";
+		}
+
+		private static byte[] repeat(char filler) {
+			byte[] bytes = new byte[20];
+			java.util.Arrays.fill(bytes, (byte)filler);
+			return bytes;
+		}
 	}
 
-	private record TrickleOutcome(TrickleCase trickleCase, Duration elapsed, boolean connectionClosed) {
+	// 조금씩 보내는 응답, 그 전에 같은 서버에서 끝낸 정상 검색 수
+	private record TrickleCase(TrickledResponse response, int earlierSearches) {
 	}
 
-	// 503까지 걸린 시간과 그 뒤 3초 안에 조금씩 보내던 연결이 닫혔는지
+	// 503까지 걸린 시간, 그 뒤 3초 안에 조금씩 보내던 연결이 닫혔는지, 조금씩 보낸 요청이 몇 번째로 연 소켓에서 왔는지
+	private record TrickleOutcome(TrickleCase trickleCase, Duration elapsed, boolean connectionClosed,
+		int trickledSocket) {
+	}
+
 	private static TrickleOutcome searchTricklingServer(TrickleCase trickleCase) {
 		CountDownLatch trickledConnectionClosed = new CountDownLatch(1);
+		AtomicInteger trickledSocket = new AtomicInteger();
 		try (ServerSocket server = new ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"));
 			ElasticsearchAsyncClient client = searchClient("http://127.0.0.1:" + server.getLocalPort())) {
-			Thread.ofVirtual().start(() -> serve(server, trickleCase, trickledConnectionClosed));
+			Thread.ofVirtual().start(() -> serve(server, trickleCase, trickledSocket, trickledConnectionClosed));
 			AccommodationDocumentReader reader = new AccommodationDocumentReader(client);
 			for (int search = 0; search < trickleCase.earlierSearches(); search++) {
 				assertThat(reader.search(SEOUL, StayTimeZones.NONE, 0).documents()).isEmpty();
@@ -134,45 +176,49 @@ class ElasticsearchConfigurationTest {
 
 			Duration elapsed = failedAfter(reader, System.nanoTime());
 
-			return new TrickleOutcome(trickleCase, elapsed, trickledConnectionClosed.await(3, TimeUnit.SECONDS));
+			return new TrickleOutcome(trickleCase, elapsed, trickledConnectionClosed.await(3, TimeUnit.SECONDS),
+				trickledSocket.get());
 		} catch (IOException | InterruptedException e) {
 			throw new IllegalStateException(e);
 		}
 	}
 
-	// 처음 earlierSearches개의 요청은 빈 검색 결과로 답하고, 그 뒤 요청은 응답 머리 뒤 본문을 2초마다 1바이트씩 보냄
-	// 응답을 조금씩 보내 응답 대기 제한(6초)에는 걸리지 않음, 연결마다 가상 스레드 하나
-	private static void serve(ServerSocket server, TrickleCase trickleCase, CountDownLatch trickledConnectionClosed) {
+	// 처음 earlierSearches개의 요청은 빈 검색 결과로 답하고, 그 뒤 요청에는 조금씩 보내는 응답
+	// 2초마다 바이트를 보내 응답 대기 제한(6초)에는 걸리지 않음, 연결마다 가상 스레드 하나
+	private static void serve(ServerSocket server, TrickleCase trickleCase, AtomicInteger trickledSocket,
+		CountDownLatch trickledConnectionClosed) {
 		AtomicInteger requests = new AtomicInteger();
 		try {
-			while (true) {
+			for (int socketNumber = 1;; socketNumber++) {
 				Socket socket = server.accept();
-				Thread.ofVirtual()
-					.start(() -> serveConnection(socket, trickleCase, requests, trickledConnectionClosed));
+				int number = socketNumber;
+				Thread.ofVirtual().start(() -> serveConnection(socket, number, trickleCase, requests, trickledSocket,
+					trickledConnectionClosed));
 			}
 		} catch (IOException serverClosed) {
 			// 시험이 서버 소켓을 닫으면 끝남
 		}
 	}
 
-	private static void serveConnection(Socket socket, TrickleCase trickleCase, AtomicInteger requests,
-		CountDownLatch trickledConnectionClosed) {
+	private static void serveConnection(Socket socket, int socketNumber, TrickleCase trickleCase,
+		AtomicInteger requests, AtomicInteger trickledSocket, CountDownLatch trickledConnectionClosed) {
 		try (socket) {
 			InputStream in = socket.getInputStream();
 			OutputStream out = socket.getOutputStream();
 			while (true) {
 				readRequest(in);
 				if (requests.incrementAndGet() <= trickleCase.earlierSearches()) {
-					writeHead(out, "200 OK", EMPTY_SEARCH_RESPONSE.length);
-					out.write(EMPTY_SEARCH_RESPONSE);
-					out.flush();
+					writeEmptySearchResponse(out);
 					continue;
 				}
+				trickledSocket.compareAndSet(0, socketNumber);
 				Thread.ofVirtual().start(() -> notifyWhenClosed(in, trickledConnectionClosed));
-				writeHead(out, trickleCase.status(), 100);
-				for (int second = 0; second < 40 && trickledConnectionClosed.getCount() > 0; second += 2) {
+				out.write(trickleCase.response().head);
+				out.flush();
+				for (int index = 0; index < trickleCase.response().trickle.length
+					&& trickledConnectionClosed.getCount() > 0; index++) {
 					Thread.sleep(2_000);
-					out.write(' ');
+					out.write(trickleCase.response().trickle[index]);
 					out.flush();
 				}
 				return;
@@ -182,9 +228,10 @@ class ElasticsearchConfigurationTest {
 		}
 	}
 
-	private static void writeHead(OutputStream out, String status, int contentLength) throws IOException {
-		out.write(("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nX-Elastic-Product: Elasticsearch\r\n"
-			+ "Content-Length: " + contentLength + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+	private static void writeEmptySearchResponse(OutputStream out) throws IOException {
+		out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Elastic-Product: Elasticsearch\r\n"
+			+ "Content-Length: " + EMPTY_SEARCH_RESPONSE.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+		out.write(EMPTY_SEARCH_RESPONSE);
 		out.flush();
 	}
 
