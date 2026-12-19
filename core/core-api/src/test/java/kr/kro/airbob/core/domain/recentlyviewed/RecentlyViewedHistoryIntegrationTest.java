@@ -52,8 +52,8 @@ import kr.kro.airbob.testsupport.SharedContainers;
 @DisplayName("최근 본 숙소 기록 Redis 통합 테스트")
 class RecentlyViewedHistoryIntegrationTest {
 
-	private static final String KEY = "recently_viewed:7";
-	private static final String OTHER_KEY = "recently_viewed:8";
+	private static final String KEY = "recently_viewed_v2:7";
+	private static final String OTHER_KEY = "recently_viewed_v2:8";
 	private static final long TTL_SECONDS = Duration.ofDays(7).toSeconds();
 	private static final Instant BASE = Instant.parse("2027-01-10T02:00:00.123Z");
 

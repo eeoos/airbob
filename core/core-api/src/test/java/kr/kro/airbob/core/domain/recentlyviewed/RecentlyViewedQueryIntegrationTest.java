@@ -71,8 +71,8 @@ import tools.jackson.databind.ObjectMapper;
 class RecentlyViewedQueryIntegrationTest {
 
 	private static final long MEMBER_ID = 7L;
-	private static final String KEY = "recently_viewed:7";
-	private static final String OTHER_KEY = "recently_viewed:8";
+	private static final String KEY = "recently_viewed_v2:7";
+	private static final String OTHER_KEY = "recently_viewed_v2:8";
 
 	@Autowired
 	private RecentlyViewedService service;

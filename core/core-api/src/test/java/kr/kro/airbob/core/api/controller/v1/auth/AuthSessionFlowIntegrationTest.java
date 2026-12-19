@@ -225,7 +225,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	void failsProtectedPathsOnSessionStoreFailure() throws Exception {
 		Cookie session = sessionOf(memberA);
 		Cookie hostSession = sessionOf(HOST);
-		String recentlyViewedKey = "recently_viewed:" + memberA;
+		String recentlyViewedKey = "recently_viewed_v2:" + memberA;
 		redis.opsForZSet().add(recentlyViewedKey, "%019d".formatted(ACCOMMODATION), 1D);
 		willThrow(new RedisConnectionFailureException("session store down")).given(sessions).touch(anyString());
 
