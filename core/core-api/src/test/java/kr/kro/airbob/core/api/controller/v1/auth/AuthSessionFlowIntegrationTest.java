@@ -5,6 +5,8 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -49,12 +52,19 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.core.SearchRequest;
+import co.elastic.clients.elasticsearch.core.SearchResponse;
+import co.elastic.clients.elasticsearch.core.search.Hit;
+import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
 import io.awspring.cloud.s3.S3Template;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.member.MemberStatus;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
+import kr.kro.airbob.core.domain.search.AccommodationDocument;
+import kr.kro.airbob.core.domain.search.AccommodationDocumentReader;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -94,6 +104,9 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	private MemberRepository memberRepository;
 	@Autowired
 	private S3Template s3Template;
+	@Autowired
+	@Qualifier(AccommodationDocumentReader.SEARCH_CLIENT)
+	private ElasticsearchClient searchClient;
 
 	@BeforeEach
 	void setUp() {
@@ -264,6 +277,20 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 		assertSameAsAnonymous(get(detailPath()), session);
 		assertSameAsAnonymous(get(reviewsPath()), session);
+	}
+
+	@Test
+	@DisplayName("세션 저장소에 연결하지 못해도 유효한 쿠키의 숙소 검색은 찜 여부 없이 비로그인과 같은 200이다")
+	void servesSearchAsAnonymousOnSessionStoreFailure() throws Exception {
+		Cookie session = sessionOf(memberA);
+		given(searchClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(searchHitOfAccommodation());
+		MockHttpServletResponse loggedIn = mvc.perform(searchRequest().cookie(session)).andReturn().getResponse();
+		assertThat(mapper.readTree(loggedIn.getContentAsString())
+			.at("/data/stay_search_result_listing/0/is_in_wishlist").asBoolean()).isTrue();
+		willThrow(new RedisConnectionFailureException("session store down")).given(sessions).touch(anyString());
+
+		assertSameAsAnonymous(searchRequest(), session);
 	}
 
 	@ParameterizedTest
@@ -451,6 +478,25 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	private static String recentlyViewedPath() {
 		return "/api/v1/members/recently-viewed/" + ACCOMMODATION;
+	}
+
+	private static MockHttpServletRequestBuilder searchRequest() {
+		return get("/api/v1/search/accommodations").param("destination", "흐름");
+	}
+
+	// 회원 A가 찜한 숙소 하나가 맞는 검색 결과
+	private static SearchResponse<AccommodationDocument> searchHitOfAccommodation() {
+		AccommodationDocument document = AccommodationDocument.builder()
+			.accommodationId(ACCOMMODATION)
+			.name("흐름 숙소")
+			.basePrice(100_000L)
+			.currency("KRW")
+			.type("ENTIRE_PLACE")
+			.build();
+		return SearchResponse.of(response -> response.took(1).timedOut(false)
+			.shards(shards -> shards.total(1).successful(1).failed(0))
+			.hits(hits -> hits.total(total -> total.value(1).relation(TotalHitsRelation.Eq))
+				.hits(Hit.of(hit -> hit.index("accommodations").id("flow").source(document)))));
 	}
 
 	private static String reviewsPath() {
