@@ -43,7 +43,7 @@ public class AccommodationDocumentReader {
 	public static final String SEARCH_CLIENT = "accommodationSearchClient";
 	// 웹 서버 한도(60초)보다 짧은 검색 호출 전체 기한
 	// 응답 대기 제한은 바이트가 올 때마다 다시 세어, 응답을 조금씩 보내면 그것만으로는 끝나지 않음
-	private static final Duration SEARCH_DEADLINE = Duration.ofSeconds(10);
+	public static final Duration SEARCH_DEADLINE = Duration.ofSeconds(10);
 
 	private static final String INDEX = "accommodations";
 	// 색인의 checkInTime 형식(hour_minute_second)
@@ -86,7 +86,7 @@ public class AccommodationDocumentReader {
 		return new AccommodationDocumentHits(docs, total);
 	}
 
-	// 기한 안에 끝나지 않으면 요청을 취소해 그 연결도 닫음
+	// 기한 안에 끝나지 않으면 기다림을 끝내고 요청 취소, 취소가 전달되지 않아도 연결은 검색 클라이언트의 응답 소비자가 닫음
 	// 요청 시작이 기한을 넘겨 돌아오면 끝나지 않은 요청은 바로 취소
 	private static <T> T await(CompletableFuture<T> pending, long deadline) {
 		try {

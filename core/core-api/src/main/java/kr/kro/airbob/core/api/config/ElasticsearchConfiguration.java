@@ -14,7 +14,9 @@ import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.json.jackson.Jackson3JsonpMapper;
 import co.elastic.clients.transport.ElasticsearchTransport;
+import co.elastic.clients.transport.rest5_client.Rest5ClientOptions;
 import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
+import co.elastic.clients.transport.rest5_client.SafeResponseConsumer;
 import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import kr.kro.airbob.core.domain.search.AccommodationDocumentReader;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,14 +40,15 @@ public class ElasticsearchConfiguration {
 		@Value("${spring.elasticsearch.password:}")
 		String password) {
 		ElasticsearchTransport transport = new Rest5ClientTransport(
-			createRestClient(elasticsearchUrl, username, password, DEFAULT_TIMEOUTS, true),
+			createRestClient(elasticsearchUrl, username, password, DEFAULT_TIMEOUTS),
 			new Jackson3JsonpMapper(jsonMapper));
 
 		return new ElasticsearchClient(transport);
 	}
 
-	// 검색 조회 전용 비동기 클라이언트, 호출 기한이 지나면 진행 중인 요청을 취소하려고 비동기로 둠
-	// 연결을 재사용하지 않음, 풀에서 바로 얻은 연결의 요청은 취소가 전달되지 않아 기한 뒤에도 연결을 점유
+	// 검색 조회 전용 비동기 클라이언트, 호출 기한이 지나면 호출자가 기다림을 끝내고 요청을 취소하려고 비동기로 둠
+	// 취소는 요청에 전달되지 않을 때가 있어(재사용한 연결, 연결 완료 콜백이 먼저 돈 새 연결, 400 이상 응답) 연결은 응답 소비자가 기한 뒤 다음 바이트에서 닫음
+	// 응답이 아예 없으면 응답 대기 제한(6초)이 닫음
 	// 타입으로 주입받는 곳의 후보가 아님
 	@Bean(name = AccommodationDocumentReader.SEARCH_CLIENT, defaultCandidate = false)
 	public ElasticsearchAsyncClient accommodationSearchClient(JsonMapper jsonMapper,
@@ -55,27 +58,29 @@ public class ElasticsearchConfiguration {
 		String username,
 		@Value("${spring.elasticsearch.password:}")
 		String password) {
-		return new ElasticsearchAsyncClient(new Rest5ClientTransport(
-			createRestClient(elasticsearchUrl, username, password, SEARCH_TIMEOUTS, false),
+		ElasticsearchAsyncClient client = new ElasticsearchAsyncClient(new Rest5ClientTransport(
+			createRestClient(elasticsearchUrl, username, password, SEARCH_TIMEOUTS),
 			new Jackson3JsonpMapper(jsonMapper)));
+		// 기본 머리(User-Agent 등)를 담은 전송 옵션에 응답 소비자만 바꿈
+		return client.withTransportOptions(options -> {
+			((Rest5ClientOptions.Builder)options).restClientRequestOptionsBuilder()
+				.setHttpAsyncResponseConsumerFactory(() -> new DeadlineResponseConsumer(
+					SafeResponseConsumer.DEFAULT_FACTORY.createHttpAsyncResponseConsumer(),
+					AccommodationDocumentReader.SEARCH_DEADLINE));
+			return options;
+		});
 	}
 
 	// 타임아웃은 클라이언트 단위로만 지정(요청별 RequestOptions 없음)
 	// Rest5Client는 요청을 보낼 때 요청 설정의 응답 타임아웃(빌더 기본 0, 무제한)으로 소켓 타임아웃을 덮어 응답 타임아웃도 지정
-	// reuseConnections가 false면 응답마다 연결을 닫음
-	static Rest5Client createRestClient(String url, String username, String password, ClientTimeouts timeouts,
-		boolean reuseConnections) {
+	static Rest5Client createRestClient(String url, String username, String password, ClientTimeouts timeouts) {
 		BasicCredentialsProvider credentialsProvider = new BasicCredentialsProvider();
 		credentialsProvider.setCredentials(new AuthScope(null, -1),
 			new UsernamePasswordCredentials(username, password.toCharArray()));
 
 		return Rest5Client.builder(URI.create(url))
-			.setHttpClientConfigCallback(httpClientBuilder -> {
-				httpClientBuilder.setDefaultCredentialsProvider(credentialsProvider);
-				if (!reuseConnections) {
-					httpClientBuilder.setConnectionReuseStrategy((request, response, context) -> false);
-				}
-			})
+			.setHttpClientConfigCallback(httpClientBuilder -> httpClientBuilder
+				.setDefaultCredentialsProvider(credentialsProvider))
 			.setConnectionConfigCallback(connectionConfig -> connectionConfig
 				.setConnectTimeout(timeouts.connect())
 				.setSocketTimeout(timeouts.response()))
