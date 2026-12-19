@@ -36,14 +36,14 @@ public record CheckInCutoff(
 	}
 
 	/** 지금 이 시간대의 현지 오늘 밤 체크인 마감 기준 */
-	public static CheckInCutoff at(Instant now, ZoneId timeZone) {
+	public static CheckInCutoff of(Instant now, ZoneId timeZone) {
 		ZonedDateTime localNow = now.atZone(timeZone);
 		ZoneRules rules = timeZone.getRules();
-		return new CheckInCutoff(closedThrough(localNow, rules), closedGaps(localNow.toLocalDate(), rules));
+		return new CheckInCutoff(findClosedThrough(localNow, rules), findClosedGaps(localNow.toLocalDate(), rules));
 	}
 
 	// 지금이 두 번 있는 현지 시각의 두 번째면 겹친 구간의 끝 직전까지, 아니면 지금 현지 시각(초 단위)까지
-	private static LocalTime closedThrough(ZonedDateTime localNow, ZoneRules rules) {
+	private static LocalTime findClosedThrough(ZonedDateTime localNow, ZoneRules rules) {
 		LocalDateTime local = localNow.toLocalDateTime();
 		List<ZoneOffset> offsets = rules.getValidOffsets(local);
 		if (offsets.size() > 1 && !localNow.getOffset().equals(offsets.getFirst())) {
@@ -55,7 +55,7 @@ public record CheckInCutoff(
 	}
 
 	// 오늘 안에 걸친, 시간대 전환으로 없는 현지 시각 구간
-	private static List<ClosedRange> closedGaps(LocalDate today, ZoneRules rules) {
+	private static List<ClosedRange> findClosedGaps(LocalDate today, ZoneRules rules) {
 		LocalDateTime dayStart = today.atStartOfDay();
 		LocalDateTime nextDayStart = today.plusDays(1).atStartOfDay();
 		// 오프셋은 ±18시간 안이라 UTC로 읽은 앞뒤 이틀이면 오늘에 걸친 전환을 모두 지남
@@ -68,8 +68,8 @@ public record CheckInCutoff(
 			if (!transition.isGap()) {
 				continue;
 			}
-			LocalDateTime from = later(transition.getDateTimeBefore(), dayStart);
-			LocalDateTime to = earlier(transition.getDateTimeAfter(), nextDayStart);
+			LocalDateTime from = pickLater(transition.getDateTimeBefore(), dayStart);
+			LocalDateTime to = pickEarlier(transition.getDateTimeAfter(), nextDayStart);
 			if (from.isBefore(to)) {
 				ranges.add(new ClosedRange(from.toLocalTime(), to.minusSeconds(1).toLocalTime()));
 			}
@@ -77,11 +77,11 @@ public record CheckInCutoff(
 		return ranges;
 	}
 
-	private static LocalDateTime later(LocalDateTime first, LocalDateTime second) {
+	private static LocalDateTime pickLater(LocalDateTime first, LocalDateTime second) {
 		return first.isAfter(second) ? first : second;
 	}
 
-	private static LocalDateTime earlier(LocalDateTime first, LocalDateTime second) {
+	private static LocalDateTime pickEarlier(LocalDateTime first, LocalDateTime second) {
 		return first.isBefore(second) ? first : second;
 	}
 }

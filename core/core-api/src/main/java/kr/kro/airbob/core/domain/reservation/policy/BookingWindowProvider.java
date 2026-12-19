@@ -53,7 +53,7 @@ public class BookingWindowProvider {
 			}
 			timeZoneIds.add(timeZone.getId());
 			if (now.atZone(timeZone).toLocalDate().equals(checkInDate)) {
-				checkInTodayByCutoff.computeIfAbsent(CheckInCutoff.at(now, timeZone), cutoff -> new TreeSet<>())
+				checkInTodayByCutoff.computeIfAbsent(CheckInCutoff.of(now, timeZone), cutoff -> new TreeSet<>())
 					.add(timeZone.getId());
 			}
 		}

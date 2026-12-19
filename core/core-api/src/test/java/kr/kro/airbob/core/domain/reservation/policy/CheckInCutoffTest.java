@@ -59,7 +59,7 @@ class CheckInCutoffTest {
 		ZoneId timeZone = ZoneId.of(timeZoneId);
 		LocalDate today = now.atZone(timeZone).toLocalDate();
 
-		CheckInCutoff cutoff = CheckInCutoff.at(now, timeZone);
+		CheckInCutoff cutoff = CheckInCutoff.of(now, timeZone);
 
 		assertThat(candidateCheckInTimes(today, timeZone, now)).allSatisfy(checkInTime -> assertThat(
 			closedByCutoff(cutoff, checkInTime))
@@ -70,7 +70,7 @@ class CheckInCutoffTest {
 	@Test
 	@DisplayName("뉴욕 서머타임 시작일 00:30에는 지금까지와 없는 시각 02:00~02:59:59를 마감으로 둔다")
 	void closesTheSkippedHourLaterToday() {
-		CheckInCutoff cutoff = CheckInCutoff.at(Instant.parse("2027-03-14T05:30:00Z"), ZoneId.of("America/New_York"));
+		CheckInCutoff cutoff = CheckInCutoff.of(Instant.parse("2027-03-14T05:30:00Z"), ZoneId.of("America/New_York"));
 
 		assertThat(cutoff).isEqualTo(new CheckInCutoff(LocalTime.of(0, 30),
 			List.of(new CheckInCutoff.ClosedRange(LocalTime.of(2, 0), LocalTime.of(2, 59, 59)))));
@@ -81,9 +81,9 @@ class CheckInCutoffTest {
 	void closesTheWholeRepeatedHourDuringItsSecondOccurrence() {
 		ZoneId london = ZoneId.of("Europe/London");
 
-		assertThat(CheckInCutoff.at(Instant.parse("2027-10-31T00:30:00Z"), london).closedThrough())
+		assertThat(CheckInCutoff.of(Instant.parse("2027-10-31T00:30:00Z"), london).closedThrough())
 			.isEqualTo(LocalTime.of(1, 30));
-		assertThat(CheckInCutoff.at(Instant.parse("2027-10-31T01:30:00Z"), london).closedThrough())
+		assertThat(CheckInCutoff.of(Instant.parse("2027-10-31T01:30:00Z"), london).closedThrough())
 			.isEqualTo(LocalTime.of(1, 59, 59));
 	}
 

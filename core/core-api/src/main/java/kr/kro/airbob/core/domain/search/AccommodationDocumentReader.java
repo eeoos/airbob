@@ -155,9 +155,9 @@ public class AccommodationDocumentReader {
 		if (condition.hasDateRange()) {
 			b.filter(f -> f.terms(t -> t
 				.field("timeZoneId")
-				.terms(values -> values.value(timeZoneValues(eligibleTimeZones.timeZoneIds())))));
+				.terms(values -> values.value(toFieldValues(eligibleTimeZones.timeZoneIds())))));
 			eligibleTimeZones.checkInTodayByCutoff().forEach((cutoff, timeZoneIds) -> b.mustNot(mn -> mn
-				.bool(closed -> closedCheckIn(closed, cutoff, timeZoneIds))));
+				.bool(closed -> addClosedCheckIn(closed, cutoff, timeZoneIds))));
 			b.mustNot(mn -> mn.range(r -> r
 				.date(d -> d
 					.field("reservationRanges")
@@ -172,11 +172,11 @@ public class AccommodationDocumentReader {
 	}
 
 	// 체크인 날짜가 현지 오늘인 시간대 중 체크인 시각이 마감 기준에 걸리는 숙소
-	private static BoolQuery.Builder closedCheckIn(BoolQuery.Builder closed, CheckInCutoff cutoff,
+	private static BoolQuery.Builder addClosedCheckIn(BoolQuery.Builder closed, CheckInCutoff cutoff,
 		Set<String> timeZoneIds) {
 		closed.filter(f -> f.terms(t -> t
 			.field("timeZoneId")
-			.terms(values -> values.value(timeZoneValues(timeZoneIds)))));
+			.terms(values -> values.value(toFieldValues(timeZoneIds)))));
 		closed.should(s -> s.range(r -> r.date(d -> d
 			.field("checkInTime")
 			.lte(format(cutoff.closedThrough())))));
@@ -187,7 +187,7 @@ public class AccommodationDocumentReader {
 		return closed.minimumShouldMatch("1");
 	}
 
-	private static List<FieldValue> timeZoneValues(Set<String> timeZoneIds) {
+	private static List<FieldValue> toFieldValues(Set<String> timeZoneIds) {
 		return timeZoneIds.stream()
 			.sorted()
 			.map(FieldValue::of)

@@ -116,7 +116,7 @@ public class AccommodationSearchRequestDto {
 
 			@Override
 			public boolean isValid(Condition condition, ConstraintValidatorContext context) {
-				List<String> dates = rejectedDates(condition.getCheckIn(), condition.getCheckOut());
+				List<String> dates = findRejectedDates(condition.getCheckIn(), condition.getCheckOut());
 				Integer minPrice = condition.getMinPrice();
 				Integer maxPrice = condition.getMaxPrice();
 				List<String> prices = minPrice != null && maxPrice != null && minPrice > maxPrice
@@ -130,7 +130,7 @@ public class AccommodationSearchRequestDto {
 				return false;
 			}
 
-			private static List<String> rejectedDates(LocalDate checkIn, LocalDate checkOut) {
+			private static List<String> findRejectedDates(LocalDate checkIn, LocalDate checkOut) {
 				if (checkIn == null && checkOut == null) {
 					return List.of();
 				}
