@@ -268,7 +268,7 @@ Business의 입력과 출력, 도메인 레코드를 두는 기준이다. wishli
 - **시도마다 새 트랜잭션을 여는 흐름**: 재시도 횟수·시간 예산과 시도별 트랜잭션 설정(`TransactionTemplate`의 전파·격리 수준·제한 시간)은 Business에 둔다. 시도 한 번의 데이터 작업은 Implement에 둔다(예: `CouponSkipLockedIssueService`와 `CouponIssuer`). 잠금과 트랜잭션 계약을 한 곳에서 볼 수 있게 하기 위해서다.
 - **다른 도메인이 쓰는 기능**: Service가 아니라 Reader/Writer에 둔다. Service는 Controller용 흐름만 갖는다.
   예: 숙소의 코드 검증은 `CommonCodeService`가 아니라 `CommonCodeReader.isValidCode`를 쓴다.
-- **값 정규화 규칙**: 코드 대문자화처럼 저장 값의 규칙은 엔티티 정적 메서드에 둔다(예: `CommonCode.normalizeCode`). 요청 DTO의 공백 제거는 검증 전에 필요하므로 그대로 둔다.
+- **값 정규화 규칙**: 코드 대문자화처럼 저장 값의 규칙은 엔티티 정적 메서드에 둔다(예: `CommonCode.normalizeCode`). 공백을 지워야 하는 입력은 검증 전에 필요하므로 요청 DTO에서 지운다(예: 역할 변경 사유, `MemberAdminRequestDto`). 공통 코드 식별자는 지우지 않고 앞뒤 공백이 붙으면 400으로 거절한다.
 - **엔티티 입력**: 엔티티 팩터리와 변경 메서드는 요청 DTO나 외부 연동 결과(`GeocodeResult` 등) 대신 도메인 입력 레코드나 값을 받는다(예: `Address.createAddress(NewAddress, 위도, 경도)`). 변환은 요청 DTO의 `toXxx()`가 맡는다.
 - **잠금 후 다시 읽기**: `EntityManager.refresh(..., PESSIMISTIC_WRITE)`처럼 영속성 컨텍스트를 직접 다루는 일은 Repository 커스텀 메서드에 둔다(예: `MemberRepository.refreshWithWriteLock`). Business·Implement는 `EntityManager`를 직접 쓰지 않는다.
 - **도메인 레코드 위치**: Business가 반환하는 조회 결과는 도메인 루트 패키지에 둔다(예: `WishlistSummary`, `WishlistAccommodationItem`).
