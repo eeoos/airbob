@@ -51,16 +51,21 @@ public class AccommodationCommandService {
 	 * 좌표를 찾는 외부 호출이 숙소 행을 잡고 있지 않아 그동안의 체크아웃(FOR SHARE NOWAIT)을 막지 않음
 	 * 잠그기 전 확인 때는 좌표가 필요 없었는데 그사이 다른 요청이 주소를 바꿔 필요해지면 잠근 채로 찾음
 	 * 잠금 밖 조회의 실패도 잠근 뒤 소유와 좌표 필요 여부를 다시 확인하고 여전히 필요할 때만 응답
+	 * 유형·편의시설 코드는 잠금 밖에서 한 번, 잠근 뒤 저장 직전에 같은 캐시로 다시 검사
 	 */
 	public void updateAccommodation(Long accommodationId, AccommodationUpdate update, Long memberId) {
 		boolean locationExpected = readOnly(() -> locationResolver.needsResolution(
 			accommodationReader.readOwned(accommodationId, memberId), update.address()));
+		// 좌표를 찾기 전에 잘못된 코드를 빨리 거절
 		accommodationValidator.validateType(update.patch().type());
-		Map<String, Integer> amenityCountMap = accommodationValidator.normalizeAmenities(update.amenities());
+		accommodationValidator.normalizeAmenities(update.amenities());
 		Supplier<ResolvedLocation> preparedLocation = locationExpected ? prepareLocation(update.address()) : null;
 
 		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 			Accommodation accommodation = accommodationReader.readOwnedForUpdate(accommodationId, memberId);
+			// 첫 검사와 행 잠금 사이(좌표 조회 중)에 관리자가 비활성화한 코드를 저장 직전에 다시 거절
+			accommodationValidator.validateType(update.patch().type());
+			Map<String, Integer> amenityCountMap = accommodationValidator.normalizeAmenities(update.amenities());
 			ResolvedLocation resolvedLocation = null;
 			if (locationResolver.needsResolution(accommodation, update.address())) {
 				resolvedLocation = preparedLocation != null
