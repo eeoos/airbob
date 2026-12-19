@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.payment.messaging.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.reset;
@@ -74,7 +75,8 @@ import kr.kro.airbob.core.support.messaging.kafka.SanitizingRetryKafkaTemplateFa
 	"spring.jackson.use-jackson2-defaults=true",
 	"payment.operation.kafka.group=payment-operation-execution-group",
 	"payment.operation.kafka.attempts=2",
-	"payment.operation.kafka.backoff-ms=500"
+	"payment.operation.kafka.backoff-ms=500",
+	"messaging.kafka.dlt-incident-retry-interval-ms=200"
 })
 @EmbeddedKafka(partitions = 1, topics = {
 	PaymentOperationKafkaIntegrationTest.OPERATION_TOPIC,
@@ -137,8 +139,8 @@ class PaymentOperationKafkaIntegrationTest {
 	void setUp() {
 		operationRetryConsumer = consumer("payment-operation-retry-assertion");
 		operationDltConsumer = consumer("payment-operation-dlt-assertion");
-		broker.consumeFromAnEmbeddedTopic(operationRetryConsumer, OPERATION_RETRY_TOPIC);
-		broker.consumeFromAnEmbeddedTopic(operationDltConsumer, OPERATION_DLT_TOPIC);
+		broker.consumeFromAnEmbeddedTopic(operationRetryConsumer, true, OPERATION_RETRY_TOPIC);
+		broker.consumeFromAnEmbeddedTopic(operationDltConsumer, true, OPERATION_DLT_TOPIC);
 		reset(executor);
 		reset(dltIncidentService);
 		rootLogger = (Logger)LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
@@ -172,8 +174,9 @@ class PaymentOperationKafkaIntegrationTest {
 			CUSTOM_SENSITIVE_HEADER, RAW_SECRET.getBytes(StandardCharsets.UTF_8));
 		long attackerBackoffTimestamp = System.currentTimeMillis() + ATTACKER_BACKOFF_DELAY_MS;
 		addSpoofedReservedHeaders(poison, attackerBackoffTimestamp);
-		kafkaTemplate.send(poison)
-			.get(10, TimeUnit.SECONDS);
+		long poisonOffset = kafkaTemplate.send(poison)
+			.get(10, TimeUnit.SECONDS)
+			.getRecordMetadata().offset();
 		ProducerRecord<String, String> validFollower = new ProducerRecord<>(
 			OPERATION_TOPIC, 0, RESERVATION_UID.toString(), validMessage);
 		kafkaTemplate.send(validFollower).get(10, TimeUnit.SECONDS);
@@ -211,10 +214,10 @@ class PaymentOperationKafkaIntegrationTest {
 		assertThat(readStringHeader(quarantined, KafkaHeaders.ORIGINAL_TOPIC))
 			.isEqualTo(OPERATION_TOPIC);
 		assertThat(readIntHeader(quarantined, KafkaHeaders.ORIGINAL_PARTITION)).isZero();
-		assertThat(readLongHeader(quarantined, KafkaHeaders.ORIGINAL_OFFSET)).isEqualTo(1L);
+		assertThat(readLongHeader(quarantined, KafkaHeaders.ORIGINAL_OFFSET)).isEqualTo(poisonOffset);
 		then(dltIncidentService).should(timeout(15_000)).record(
 			SANITIZED_POISON,
-			new OperatorAlertSourcePosition(OPERATION_TOPIC, 0, 1L));
+			new OperatorAlertSourcePosition(OPERATION_TOPIC, 0, poisonOffset));
 		then(dltIncidentService).shouldHaveNoMoreInteractions();
 		assertThat(retryRecord.value()).isEqualTo(SANITIZED_POISON);
 		assertThat(retryRecord.key()).isNull();
@@ -285,6 +288,25 @@ class PaymentOperationKafkaIntegrationTest {
 
 		then(executor).should(timeout(15_000).times(2)).execute(OPERATION_UID, DISPATCH_GENERATION);
 		assertThat(capturedLogs()).doesNotContain(RAW_SECRET, RESERVED_HEADER_SECRET);
+	}
+
+	@Test
+	@DisplayName("DLT incident 기록이 한 번 실패하면 같은 DLT 레코드를 다시 처리해 재배차와 알림을 남긴다")
+	void redeliversDltRecordUntilIncidentIsRecorded() throws Exception {
+		String validMessage = productionMessage();
+		willThrow(new IllegalStateException("database unavailable"))
+			.given(executor).execute(OPERATION_UID, DISPATCH_GENERATION);
+		willThrow(new IllegalStateException("operator alert outbox unavailable"))
+			.willDoNothing()
+			.given(dltIncidentService).record(any(), any());
+
+		long failureOffset = kafkaTemplate.send(OPERATION_TOPIC, 0, RESERVATION_UID.toString(), validMessage)
+			.get(10, TimeUnit.SECONDS)
+			.getRecordMetadata().offset();
+
+		then(dltIncidentService).should(timeout(30_000).times(2)).record(
+			validMessage, new OperatorAlertSourcePosition(OPERATION_TOPIC, 0, failureOffset));
+		then(dltIncidentService).shouldHaveNoMoreInteractions();
 	}
 
 	private void assertSmuggledPayloadBecomesPoison(String smuggled) throws Exception {

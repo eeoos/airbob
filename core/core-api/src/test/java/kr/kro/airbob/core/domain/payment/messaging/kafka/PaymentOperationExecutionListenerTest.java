@@ -9,6 +9,7 @@ import static org.mockito.Mockito.inOrder;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.UUID;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -32,6 +33,7 @@ import kr.kro.airbob.core.domain.payment.PaymentOperationExecutionService;
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
+import kr.kro.airbob.core.support.messaging.kafka.DltIncidentAcknowledger;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,6 +42,8 @@ class PaymentOperationExecutionListenerTest {
 
 	private static final UUID OPERATION_UID = UUID.fromString("b7f97942-3e28-4a5f-9cb4-797001b4f5c1");
 	private static final String RAW_SECRET = "poison-provider-secret-7a8e0d";
+	private static final String DLT_TOPIC = PaymentOperationExecutionRequestedV1.TOPIC + ".DLT";
+	private static final Duration DLT_RETRY_INTERVAL = Duration.ofSeconds(30);
 	private static final String MESSAGE = """
 		{
 		  "event_id": "7c245552-9212-4531-ac24-3fe0c64376f3",
@@ -68,7 +72,8 @@ class PaymentOperationExecutionListenerTest {
 		listener = new PaymentOperationExecutionListener(
 			new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults().build()),
 			executor,
-			dltIncidentService);
+			dltIncidentService,
+			new DltIncidentAcknowledger(DLT_RETRY_INTERVAL));
 	}
 
 	@Test
@@ -199,21 +204,22 @@ class PaymentOperationExecutionListenerTest {
 	}
 
 	@Test
-	@DisplayName("공격자가 조작한 original topic은 알림 source에 사용하지 않는다")
-	void rejectsAttackerControlledOriginalTopicAtTheAlertBoundary() {
+	@DisplayName("공격자가 조작한 original topic 대신 DLT 레코드 자신의 좌표를 incident source로 쓴다")
+	void recordsDltCoordinatesWhenOriginalTopicIsForged() {
 		ConsumerRecord<String, String> record = dltRecord(
 			MESSAGE, "EVIL.events", 8, 777L);
 
-		assertThatThrownBy(() -> listener.handleDlt(record, acknowledgment))
-			.isInstanceOf(IllegalArgumentException.class);
+		listener.handleDlt(record, acknowledgment);
 
-		then(dltIncidentService).shouldHaveNoInteractions();
-		then(acknowledgment).shouldHaveNoInteractions();
+		InOrder order = inOrder(dltIncidentService, acknowledgment);
+		then(dltIncidentService).should(order).record(
+			MESSAGE, new OperatorAlertSourcePosition(DLT_TOPIC, 0, 99L));
+		then(acknowledgment).should(order).acknowledge();
 	}
 
 	@Test
-	@DisplayName("DLT incident DB/outbox 실패는 전파하고 ACK하지 않는다")
-	void incidentFailurePropagatesWithoutAck() {
+	@DisplayName("DLT incident DB/outbox 실패는 ACK하지 않고 간격을 두고 같은 레코드를 다시 받는다")
+	void redeliversDltRecordWhenIncidentFails() {
 		ConsumerRecord<String, String> record = dltRecord("not-json", 1, 19L);
 		OperatorAlertSourcePosition source = OperatorAlertSourcePosition.from(
 			PaymentOperationExecutionRequestedV1.DESCRIPTOR,
@@ -223,10 +229,10 @@ class PaymentOperationExecutionListenerTest {
 		willThrow(new IllegalStateException("operator alert outbox unavailable"))
 			.given(dltIncidentService).record("not-json", source);
 
-		assertThatThrownBy(() -> listener.handleDlt(record, acknowledgment))
-			.isInstanceOf(IllegalStateException.class);
+		listener.handleDlt(record, acknowledgment);
 
-		then(acknowledgment).shouldHaveNoInteractions();
+		then(acknowledgment).should().nack(DLT_RETRY_INTERVAL);
+		then(acknowledgment).shouldHaveNoMoreInteractions();
 	}
 
 	@Test
@@ -271,7 +277,7 @@ class PaymentOperationExecutionListenerTest {
 		int partition,
 		long offset) {
 		ConsumerRecord<String, String> record = new ConsumerRecord<>(
-			PaymentOperationExecutionRequestedV1.TOPIC + ".DLT", 0, 99L, null, value);
+			DLT_TOPIC, 0, 99L, null, value);
 		record.headers().add(
 			KafkaHeaders.ORIGINAL_TOPIC,
 			originalTopic.getBytes(StandardCharsets.UTF_8));

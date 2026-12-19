@@ -3,18 +3,24 @@ package kr.kro.airbob.core.domain.operatoralert.infrastructure.slack;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -23,30 +29,83 @@ import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertKind;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertRequestedV1;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSummaryCode;
+import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("Slack operator alert gateway")
 class SlackOperatorAlertGatewayTest {
 
 	private static final String WEBHOOK = "https://hooks.slack.test/services/safe";
-	private static final String SECRET = "provider-payment-key-secret";
 
 	@Test
-	void postsAnAllowlistedBodyOnly() {
+	@DisplayName("출처가 있는 알림은 머리글, 닫힌 값, 식별자, 출처 좌표만 본문 전체로 보낸다")
+	void postsTheWholeAllowlistedBodyWithSource() {
 		RestClient.Builder builder = RestClient.builder();
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 		SlackOperatorAlertGateway gateway = new SlackOperatorAlertGateway(
 			new SlackWebhookClient(builder.build()), enabledProperties());
+		OperatorAlertRequestedV1 alert = event();
 		server.expect(requestTo(WEBHOOK))
+			.andExpect(method(HttpMethod.POST))
 			.andExpect(content().contentType(MediaType.APPLICATION_JSON))
-			.andExpect(content().string(org.hamcrest.Matchers.allOf(
-				org.hamcrest.Matchers.containsString("PAYMENT_OPERATION_QUARANTINED"),
-				org.hamcrest.Matchers.containsString("MESSAGE_PROCESSING_FAILED"),
-				org.hamcrest.Matchers.containsString("PAYMENT_OPERATION.events"),
-				org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(SECRET)))))
+			.andExpect(content().json(slackBody("""
+				[Airbob operator alert]
+				kind=PAYMENT_OPERATION_QUARANTINED
+				summary_code=MESSAGE_PROCESSING_FAILED
+				alert_uid=%s
+				subject_uid=768bb2d9-318c-42eb-a126-f930c2da3c44
+				source_topic=PAYMENT_OPERATION.events
+				source_partition=0
+				source_offset=19""".formatted(alert.alertUid())), JsonCompareMode.STRICT))
 			.andRespond(withSuccess());
 
-		gateway.deliver(event());
+		gateway.deliver(alert);
 		server.verify();
+	}
+
+	@Test
+	@DisplayName("출처가 없는 알림은 출처 줄 없이 본문 전체를 보낸다")
+	void postsTheWholeAllowlistedBodyWithoutSource() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+		SlackOperatorAlertGateway gateway = new SlackOperatorAlertGateway(
+			new SlackWebhookClient(builder.build()), enabledProperties());
+		OperatorAlertRequestedV1 alert = OperatorAlertRequestedV1.create(
+			OperatorAlertKind.PAYMENT_MANUAL_REVIEW,
+			UUID.fromString("768bb2d9-318c-42eb-a126-f930c2da3c44"),
+			OperatorAlertSummaryCode.PROVIDER_RESULT_UNKNOWN,
+			OperatorAlertSourcePosition.none(),
+			UUID.fromString("81b49546-cee2-4995-bf4a-ff2cf154fdcf"));
+		server.expect(requestTo(WEBHOOK))
+			.andExpect(content().json(slackBody("""
+				[Airbob operator alert]
+				kind=PAYMENT_MANUAL_REVIEW
+				summary_code=PROVIDER_RESULT_UNKNOWN
+				alert_uid=%s
+				subject_uid=768bb2d9-318c-42eb-a126-f930c2da3c44""".formatted(alert.alertUid())),
+				JsonCompareMode.STRICT))
+			.andRespond(withSuccess());
+
+		gateway.deliver(alert);
+		server.verify();
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {404, 429})
+	@DisplayName("Slack이 404나 429로 답해도 전달 실패로 보고 Kafka가 재시도하게 한다")
+	void treatsClientErrorsAsDeliveryFailures(int status) {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+		SlackOperatorAlertGateway gateway = new SlackOperatorAlertGateway(
+			new SlackWebhookClient(builder.build()), enabledProperties());
+		server.expect(requestTo(WEBHOOK)).andRespond(withStatus(HttpStatus.valueOf(status)));
+
+		Throwable failure = org.assertj.core.api.Assertions.catchThrowable(
+			() -> gateway.deliver(event()));
+		assertThat(failure)
+			.isInstanceOf(OperatorAlertDeliveryException.class)
+			.hasMessage("Operator alert delivery failed.")
+			.hasNoCause();
+		assertThat(failure.toString()).doesNotContain(WEBHOOK);
 	}
 
 	@Test
@@ -141,6 +200,10 @@ class SlackOperatorAlertGatewayTest {
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
 			new OperatorAlertSourcePosition("PAYMENT_OPERATION.events", 0, 19L),
 			UUID.fromString("81b49546-cee2-4995-bf4a-ff2cf154fdcf"));
+	}
+
+	private String slackBody(String text) {
+		return JsonMapper.builder().build().writeValueAsString(Map.of("text", text));
 	}
 
 	private OperatorAlertSlackProperties enabledProperties() {

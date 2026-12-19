@@ -129,9 +129,60 @@ class KafkaRetryHeadersTest {
 			.add(KafkaHeaders.ORIGINAL_OFFSET, longBytes(19L));
 
 		assertThat(KafkaRetryHeaders.canonicalSourceCoordinates(canonical, PRIMARY_TOPIC))
-			.isEqualTo(new KafkaRetryHeaders.RecordCoordinates(1, 19L));
+			.isEqualTo(new KafkaRetryHeaders.RecordCoordinates(PRIMARY_TOPIC, 1, 19L));
 		assertThat(KafkaRetryHeaders.canonicalSourceCoordinates(foreign, PRIMARY_TOPIC))
-			.isEqualTo(new KafkaRetryHeaders.RecordCoordinates(5, 99L));
+			.isEqualTo(new KafkaRetryHeaders.RecordCoordinates(RETRY_TOPIC, 5, 99L));
+	}
+
+	@Test
+	@DisplayName("원본 파티션이나 오프셋 헤더 하나라도 없거나 음수면 원본과 섞지 않고 받은 레코드의 좌표만 쓴다")
+	void usesReceivedCoordinatesWhenAnyOriginalCoordinateIsMissingOrNegative() {
+		ConsumerRecord<String, String> withoutPartition = new ConsumerRecord<>(
+			RETRY_TOPIC, 5, 99L, "key", "value");
+		withoutPartition.headers()
+			.add(KafkaHeaders.ORIGINAL_TOPIC, PRIMARY_TOPIC.getBytes(StandardCharsets.UTF_8))
+			.add(KafkaHeaders.ORIGINAL_OFFSET, longBytes(19L));
+		ConsumerRecord<String, String> withoutOffset = new ConsumerRecord<>(
+			RETRY_TOPIC, 5, 99L, "key", "value");
+		withoutOffset.headers()
+			.add(KafkaHeaders.ORIGINAL_TOPIC, PRIMARY_TOPIC.getBytes(StandardCharsets.UTF_8))
+			.add(KafkaHeaders.ORIGINAL_PARTITION, intBytes(1));
+		ConsumerRecord<String, String> negativeOffset = new ConsumerRecord<>(
+			RETRY_TOPIC, 5, 99L, "key", "value");
+		negativeOffset.headers()
+			.add(KafkaHeaders.ORIGINAL_TOPIC, PRIMARY_TOPIC.getBytes(StandardCharsets.UTF_8))
+			.add(KafkaHeaders.ORIGINAL_PARTITION, intBytes(1))
+			.add(KafkaHeaders.ORIGINAL_OFFSET, longBytes(-1L));
+		ConsumerRecord<String, String> withoutTopic = new ConsumerRecord<>(
+			RETRY_TOPIC, 5, 99L, "key", "value");
+		withoutTopic.headers()
+			.add(KafkaHeaders.ORIGINAL_PARTITION, intBytes(1))
+			.add(KafkaHeaders.ORIGINAL_OFFSET, longBytes(19L));
+		KafkaRetryHeaders.RecordCoordinates received = new KafkaRetryHeaders.RecordCoordinates(
+			RETRY_TOPIC, 5, 99L);
+
+		assertThat(KafkaRetryHeaders.canonicalSourceCoordinates(withoutPartition, PRIMARY_TOPIC))
+			.isEqualTo(received);
+		assertThat(KafkaRetryHeaders.canonicalSourceCoordinates(withoutOffset, PRIMARY_TOPIC))
+			.isEqualTo(received);
+		assertThat(KafkaRetryHeaders.canonicalSourceCoordinates(negativeOffset, PRIMARY_TOPIC))
+			.isEqualTo(received);
+		assertThat(KafkaRetryHeaders.canonicalSourceCoordinates(withoutTopic, PRIMARY_TOPIC))
+			.isEqualTo(received);
+	}
+
+	@Test
+	@DisplayName("원본 파티션·오프셋 0은 올바른 원본 좌표로 쓴다")
+	void acceptsZeroOriginalCoordinates() {
+		ConsumerRecord<String, String> record = new ConsumerRecord<>(
+			RETRY_TOPIC, 5, 99L, "key", "value");
+		record.headers()
+			.add(KafkaHeaders.ORIGINAL_TOPIC, PRIMARY_TOPIC.getBytes(StandardCharsets.UTF_8))
+			.add(KafkaHeaders.ORIGINAL_PARTITION, intBytes(0))
+			.add(KafkaHeaders.ORIGINAL_OFFSET, longBytes(0L));
+
+		assertThat(KafkaRetryHeaders.canonicalSourceCoordinates(record, PRIMARY_TOPIC))
+			.isEqualTo(new KafkaRetryHeaders.RecordCoordinates(PRIMARY_TOPIC, 0, 0L));
 	}
 
 	private ConsumerRecord<String, String> record(String topic) {

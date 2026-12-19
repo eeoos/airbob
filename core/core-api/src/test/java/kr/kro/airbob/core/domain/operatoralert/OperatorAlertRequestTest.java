@@ -1,9 +1,12 @@
 package kr.kro.airbob.core.domain.operatoralert;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.event.AccommodationDetailCacheInvalidationRequestedV1;
@@ -96,5 +99,36 @@ class OperatorAlertRequestTest {
 		assertThat(requested.sourcePosition()).isEqualTo(OperatorAlertSourcePosition.none());
 		assertThat(nextGeneration.occurrenceUid()).isNotEqualTo(requested.occurrenceUid());
 		assertThat(applied.occurrenceUid()).isNotEqualTo(requested.occurrenceUid());
+	}
+
+	@Test
+	@DisplayName("수동 검토 횟수와 배차 세대는 1부터 받고 0은 거절한다")
+	void acceptsFirstReviewCycleAndGenerationButRejectsZero() {
+		assertThat(OperatorAlertRequest.paymentManualReview(OPERATION_UID, 1).subjectUid())
+			.isEqualTo(OPERATION_UID);
+		assertThat(OperatorAlertRequest.paymentReconciliationRequested(OPERATION_UID, 1).subjectUid())
+			.isEqualTo(OPERATION_UID);
+		assertThatThrownBy(() -> OperatorAlertRequest.paymentManualReview(OPERATION_UID, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> OperatorAlertRequest.paymentReconciliationRequested(OPERATION_UID, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	@DisplayName("수동 해결 조치는 조치마다 다른 요약 코드로 알린다")
+	void usesOwnSummaryCodeForEachManualResolutionAction() {
+		assertThat(List.of(
+			OperatorAlertRequest.paymentReconciliationRequested(OPERATION_UID, 7),
+			OperatorAlertRequest.paymentReconciliationApplied(OPERATION_UID, 7),
+			OperatorAlertRequest.paymentReconciliationDeclined(OPERATION_UID, 7),
+			OperatorAlertRequest.paymentReconciliationReturnedToReview(OPERATION_UID, 7),
+			OperatorAlertRequest.paymentMarkedNotPaid(OPERATION_UID, 7)))
+			.extracting(OperatorAlertRequest::summaryCode)
+			.containsExactly(
+				OperatorAlertSummaryCode.RECONCILIATION_REQUESTED,
+				OperatorAlertSummaryCode.RECONCILIATION_APPLIED,
+				OperatorAlertSummaryCode.RECONCILIATION_DECLINED,
+				OperatorAlertSummaryCode.RECONCILIATION_RETURNED_TO_REVIEW,
+				OperatorAlertSummaryCode.PAYMENT_MARKED_NOT_PAID);
 	}
 }

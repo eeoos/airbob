@@ -8,6 +8,7 @@ import static org.mockito.Mockito.inOrder;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -34,6 +35,7 @@ import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefre
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
+import kr.kro.airbob.core.support.messaging.kafka.DltIncidentAcknowledger;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,6 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
 class AccommodationSearchRefreshListenerTest {
 
 	private static final UUID ACCOMMODATION_UID = UUID.fromString("109cc081-b87d-4502-9a5e-7d7b65993056");
+	private static final String DLT_TOPIC = AccommodationSearchRefreshRequestedV1.TOPIC + ".DLT";
+	private static final Duration DLT_RETRY_INTERVAL = Duration.ofSeconds(30);
 
 	@Mock
 	private AccommodationIndexingService indexingService;
@@ -59,7 +63,7 @@ class AccommodationSearchRefreshListenerTest {
 			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 			.build());
 		listener = new AccommodationSearchRefreshListener(
-			eventCodec, indexingService, alertEnqueueService);
+			eventCodec, indexingService, alertEnqueueService, new DltIncidentAcknowledger(DLT_RETRY_INTERVAL));
 	}
 
 	@Test
@@ -151,21 +155,37 @@ class AccommodationSearchRefreshListenerTest {
 	}
 
 	@Test
-	@DisplayName("공격자가 조작한 original topic은 운영 알림에 포함하지 않는다")
-	void rejectsAttackerControlledOriginalTopicAtTheAlertBoundary() {
+	@DisplayName("공격자가 조작한 original topic 대신 DLT 레코드 자신의 좌표로 알린다")
+	void alertsWithDltCoordinatesWhenOriginalTopicIsForged() {
 		ConsumerRecord<String, String> record = dltRecord(
 			validMessage(), "EVIL.events", 8, 777L);
 
-		assertThatThrownBy(() -> listener.handleDlt(record, acknowledgment))
-			.isInstanceOf(IllegalArgumentException.class);
+		listener.handleDlt(record, acknowledgment);
 
-		then(alertEnqueueService).shouldHaveNoInteractions();
-		then(acknowledgment).shouldHaveNoInteractions();
+		InOrder order = inOrder(alertEnqueueService, acknowledgment);
+		then(alertEnqueueService).should(order).enqueue(OperatorAlertRequest.accommodationIndexQuarantined(
+			ACCOMMODATION_UID,
+			new OperatorAlertSourcePosition(DLT_TOPIC, 0, 99L)));
+		then(acknowledgment).should(order).acknowledge();
 	}
 
 	@Test
-	@DisplayName("durable alert enqueue 실패는 전파하고 DLT를 ACK하지 않는다")
-	void alertEnqueueFailurePropagatesWithoutAck() {
+	@DisplayName("원본 좌표 헤더가 없으면 DLT 레코드 자신의 좌표로 알린다")
+	void alertsWithDltCoordinatesWhenOriginalHeadersAreMissing() {
+		ConsumerRecord<String, String> record = new ConsumerRecord<>(
+			DLT_TOPIC, 2, 5L, null, validMessage());
+
+		listener.handleDlt(record, acknowledgment);
+
+		then(alertEnqueueService).should().enqueue(OperatorAlertRequest.accommodationIndexQuarantined(
+			ACCOMMODATION_UID,
+			new OperatorAlertSourcePosition(DLT_TOPIC, 2, 5L)));
+		then(acknowledgment).should().acknowledge();
+	}
+
+	@Test
+	@DisplayName("알림 저장이 실패하면 DLT를 ACK하지 않고 간격을 두고 같은 레코드를 다시 받는다")
+	void redeliversDltRecordWhenAlertEnqueueFails() {
 		ConsumerRecord<String, String> record = dltRecord(validMessage(), 1, 19L);
 		OperatorAlertRequest request = OperatorAlertRequest.accommodationIndexQuarantined(
 			ACCOMMODATION_UID,
@@ -177,10 +197,10 @@ class AccommodationSearchRefreshListenerTest {
 		willThrow(new IllegalStateException("operator alert outbox unavailable"))
 			.given(alertEnqueueService).enqueue(request);
 
-		assertThatThrownBy(() -> listener.handleDlt(record, acknowledgment))
-			.isInstanceOf(IllegalStateException.class);
+		listener.handleDlt(record, acknowledgment);
 
-		then(acknowledgment).shouldHaveNoInteractions();
+		then(acknowledgment).should().nack(DLT_RETRY_INTERVAL);
+		then(acknowledgment).shouldHaveNoMoreInteractions();
 	}
 
 	@Test
@@ -231,7 +251,7 @@ class AccommodationSearchRefreshListenerTest {
 		int partition,
 		long offset) {
 		ConsumerRecord<String, String> record = new ConsumerRecord<>(
-			AccommodationSearchRefreshRequestedV1.TOPIC + ".DLT", 0, 99L, null, value);
+			DLT_TOPIC, 0, 99L, null, value);
 		record.headers().add(
 			KafkaHeaders.ORIGINAL_TOPIC,
 			originalTopic.getBytes(StandardCharsets.UTF_8));

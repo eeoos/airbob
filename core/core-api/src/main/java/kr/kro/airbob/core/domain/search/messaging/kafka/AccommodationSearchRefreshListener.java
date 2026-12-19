@@ -11,7 +11,6 @@ import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.kafka.retrytopic.DltStrategy;
 import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
-import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +22,7 @@ import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefre
 import kr.kro.airbob.core.support.messaging.event.EventEnvelope;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
+import kr.kro.airbob.core.support.messaging.kafka.DltIncidentAcknowledger;
 import kr.kro.airbob.core.support.messaging.kafka.KafkaRetryHeaders;
 import lombok.RequiredArgsConstructor;
 
@@ -35,6 +35,7 @@ public class AccommodationSearchRefreshListener {
 	private final IntegrationEventCodec eventCodec;
 	private final AccommodationIndexingService indexingService;
 	private final OperatorAlertEnqueueService alertEnqueueService;
+	private final DltIncidentAcknowledger dltIncidentAcknowledger;
 
 	@RetryableTopic(attempts = "${accommodation.indexing.kafka.attempts:4}", backOff = @BackOff(delayString = "${accommodation.indexing.kafka.backoff-ms:30000}"), kafkaTemplate = "accommodationSearchRetryKafkaTemplate", listenerContainerFactory = AccommodationSearchKafkaConsumerConfiguration.CONTAINER_FACTORY, retryTopicSuffix = ".RETRY", dltTopicSuffix = ".DLT", sameIntervalTopicReuseStrategy = SameIntervalTopicReuseStrategy.SINGLE_TOPIC, dltStrategy = DltStrategy.FAIL_ON_ERROR, autoCreateTopics = "false")
 	@KafkaListener(id = LISTENER_ID, topics = AccommodationSearchRefreshRequestedV1.TOPIC, groupId = "${accommodation.indexing.kafka.group:accommodation-indexing-group}", containerFactory = AccommodationSearchKafkaConsumerConfiguration.CONTAINER_FACTORY, autoStartup = "#{@accommodationIndexAliasReadiness.shouldAutoStart()}")
@@ -52,9 +53,10 @@ public class AccommodationSearchRefreshListener {
 	@DltHandler
 	public void handleDlt(ConsumerRecord<String, String> record, Acknowledgment acknowledgment) {
 		UUID accommodationUid = tryReadAccommodationUid(record.value()).orElse(null);
-		alertEnqueueService.enqueue(OperatorAlertRequest.accommodationIndexQuarantined(
-			accommodationUid, sourcePosition(record)));
-		acknowledgment.acknowledge();
+		OperatorAlertRequest alert = OperatorAlertRequest.accommodationIndexQuarantined(
+			accommodationUid, sourcePosition(record));
+		dltIncidentAcknowledger.acknowledgeAfterRecording(
+			record, acknowledgment, () -> alertEnqueueService.enqueue(alert));
 	}
 
 	private Optional<UUID> tryReadAccommodationUid(String message) {
@@ -69,14 +71,11 @@ public class AccommodationSearchRefreshListener {
 	}
 
 	private OperatorAlertSourcePosition sourcePosition(ConsumerRecord<String, String> record) {
-		String trustedTopic = AccommodationSearchRefreshRequestedV1.DESCRIPTOR.destination();
-		String observedOriginalTopic = KafkaRetryHeaders.readStringHeader(
-			record.headers(), KafkaHeaders.ORIGINAL_TOPIC).orElse(null);
 		KafkaRetryHeaders.RecordCoordinates coordinates = KafkaRetryHeaders.canonicalSourceCoordinates(
-			record, trustedTopic);
+			record, AccommodationSearchRefreshRequestedV1.DESCRIPTOR.destination());
 		return OperatorAlertSourcePosition.from(
 			AccommodationSearchRefreshRequestedV1.DESCRIPTOR,
-			observedOriginalTopic,
+			coordinates.topic(),
 			coordinates.partition(),
 			coordinates.offset());
 	}

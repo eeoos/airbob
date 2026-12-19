@@ -11,6 +11,7 @@ import kr.kro.airbob.core.domain.operatoralert.OperatorAlertRequest;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecutionRequestedV1;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
+import kr.kro.airbob.core.support.messaging.event.IntegrationEventDestination;
 import kr.kro.airbob.core.support.messaging.event.InvalidIntegrationEventException;
 import kr.kro.airbob.core.support.messaging.outbox.application.OutboxWriter;
 
@@ -36,10 +37,16 @@ public class PaymentOperationDltIncidentService {
 		this.clock = clock;
 	}
 
+	/**
+	 * 격리된 세대의 재배차와 운영자 알림 저장을 한 트랜잭션으로 처리
+	 * 출처는 결제 작업 토픽의 원본 좌표나, 원본을 알 수 없을 때의 그 DLT 좌표
+	 */
 	@Transactional
 	public void record(String message, OperatorAlertSourcePosition sourcePosition) {
-		if (!PaymentOperationExecutionRequestedV1.TOPIC.equals(sourcePosition.topic())) {
-			throw new IllegalArgumentException("payment DLT source topic must be canonical");
+		String topic = sourcePosition.topic();
+		if (!PaymentOperationExecutionRequestedV1.TOPIC.equals(topic)
+			&& !IntegrationEventDestination.toDltTopic(PaymentOperationExecutionRequestedV1.TOPIC).equals(topic)) {
+			throw new IllegalArgumentException("payment DLT source topic must be the payment topic or its DLT");
 		}
 		Optional<PaymentOperationExecutionRequestedV1> decoded = decode(message);
 		decoded.ifPresent(this::redispatchQueuedGeneration);
