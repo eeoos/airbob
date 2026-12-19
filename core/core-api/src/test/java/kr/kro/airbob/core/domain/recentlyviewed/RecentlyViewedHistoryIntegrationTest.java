@@ -245,6 +245,9 @@ class RecentlyViewedHistoryIntegrationTest {
 		assertThat(redis.opsForZSet().range(OTHER_KEY, 0, -1)).containsExactly(member(31));
 		service.removeRecentlyViewed(32L, 7L);
 		assertThat(redis.hasKey(KEY)).isFalse();
+		// 게시 확인은 기록 두 번뿐, 삭제는 숙소를 읽지 않음
+		then(accommodations).should(times(2)).existsByIdAndStatus(anyLong(), eq(AccommodationStatus.PUBLISHED));
+		then(accommodations).shouldHaveNoMoreInteractions();
 		then(wishlists).shouldHaveNoInteractions();
 	}
 
