@@ -128,7 +128,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("100개에서 이미 있는 숙소를 다시 기록하면 아무 기록도 지우지 않고 그 숙소만 맨 앞으로 옮긴다")
-	void reRecordingAtTheLimitRemovesNothing() {
+	void removesNothingWhenReRecordingAtTheLimit() {
 		givenPublished();
 		seedHundred();
 
@@ -153,7 +153,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("99개에 새 숙소 둘을 동시에 기록하면 둘 다 남고 가장 오래된 기존 기록 하나만 빠진다")
-	void concurrentAddsOfTwoNewAccommodationsAtNinetyNineDropOnlyTheOldest() throws Exception {
+	void dropsOnlyTheOldestOnConcurrentAddsOfTwoNewAccommodationsAtNinetyNine() throws Exception {
 		givenPublished();
 		seedNinetyNineAnHourAgo();
 		redis.expire(KEY, Duration.ofHours(1));
@@ -167,7 +167,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("99개에 같은 새 숙소를 두 번 동시에 기록하면 기존 99개와 그 숙소 하나가 남는다")
-	void concurrentAddsOfTheSameAccommodationAtNinetyNineKeepOneEntry() throws Exception {
+	void keepsOneEntryOnConcurrentAddsOfTheSameAccommodationAtNinetyNine() throws Exception {
 		givenPublished();
 		seedNinetyNineAnHourAgo();
 		redis.expire(KEY, Duration.ofHours(1));
@@ -182,7 +182,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("같은 밀리초 기록은 숙소 ID를 숫자로 비교해 내림차순이고, 저장 값은 19자리 0 채움 숫자다")
-	void sameMillisecondRecordsAreOrderedByNumericIdDescending() {
+	void ordersSameMillisecondRecordsByNumericIdDescending() {
 		givenPublished();
 		clock.set(BASE);
 		for (long id : List.of(9L, 31L, 10L))
@@ -195,7 +195,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("같은 밀리초의 가장 오래된 기록이 여럿이면 한도로 밀려나는 것은 목록 맨 끝 기록이다")
-	void limitDropsTheLastRecordOfTheListWithinTheSameMillisecond() {
+	void dropsTheLastRecordOfTheListWithinTheSameMillisecondAtTheLimit() {
 		givenPublished();
 		clock.set(BASE);
 		service.addRecentlyViewed(9L, 7L);
@@ -211,7 +211,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("같은 숙소의 기록이 늦게 도착해도 저장된 시각보다 이르면 시각을 되돌리지 않는다")
-	void staleRecordArrivingLaterDoesNotMoveTheTimestampBack() {
+	void keepsTheLaterTimestampWhenAStaleRecordArrivesLater() {
 		givenPublished();
 		recordAt(32, BASE.plusSeconds(1));
 		recordAt(31, BASE.plusSeconds(2));
@@ -264,7 +264,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("숨긴(게시 중단) 기록도 100개에 세어 새 기록이 넘치면 숨긴 것을 포함해 가장 오래된 기록 하나만 빠진다")
-	void hiddenHistoryCountsTowardTheLimit() {
+	void countsHiddenHistoryTowardTheLimit() {
 		givenPublished();
 		seedHundred();
 		given(accommodations.findWithAddressAndReviewSummaryByIdInAndStatusNot(anyList(),
@@ -281,7 +281,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("없는 숙소의 기록은 조회할 때 응답에서 빼고 기록에서도 지운다")
-	void readForgetsHistoryOfMissingAccommodation() {
+	void forgetsHistoryOfMissingAccommodationOnRead() {
 		redis.opsForZSet().add(KEY, member(999), 1D);
 		given(
 			accommodations.findWithAddressAndReviewSummaryByIdInAndStatusNot(anyList(),
@@ -297,7 +297,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@Test
 	@DisplayName("조회는 저장된 순서(같은 밀리초는 숫자 ID 내림차순)대로 응답하고 만료를 바꾸지 않는다")
-	void readKeepsStoredOrderAndDoesNotRefreshExpiry() {
+	void keepsStoredOrderOnReadWithoutRefreshingExpiry() {
 		givenPublished();
 		clock.set(BASE);
 		for (long id : List.of(9L, 10L, 31L))
