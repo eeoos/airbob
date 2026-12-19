@@ -198,7 +198,9 @@ main/retry 시도가 소진되면 DLT handler가 한 트랜잭션에서 다음�
    `MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초, poll 대기 시간 단위로 늘어남)가 지난 뒤 같은
    record를 다시 처리한다. 기다리는 동안 결제 DLT listener의 모든 partition이 멈추고, 같은 partition의 뒤
    record는 실패한 record가 기록될 때까지 기다린다. 되풀이는 record가 DLT에 남아 있는 동안(브로커 기본 보관
-   기간 7일)만이다. 자세한 동작은 [운영자 알림 운영](operator-alert-operations.md)의 "원인 사건 DLT의 알림
+   기간 7일)만이다. 보관 기간은 실패가 시작된 때가 아니라 record 시각 기준이라, 오래 멈추면 처리하지 못한
+   record도 지워질 수 있다. 그렇게 지워진 record의 작업은 아래 "stale `QUEUED` 또는 recovery freshness 저하"
+   절차로 확인한다. 자세한 동작은 [운영자 알림 운영](operator-alert-operations.md)의 "원인 사건 DLT의 알림
    저장"에 있다.
 
 stale generation, 이미 진행되거나 종료된 작업, reservation UID 불일치는 재발행하지 않는다.

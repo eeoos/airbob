@@ -74,7 +74,9 @@ ack한다. 검색 색인·상세 캐시는 `OperatorAlertEnqueueService`로 알�
 - 다시 처리할 때 같은 partition의 뒤 레코드는 실패한 레코드가 기록될 때까지 기다린다. 다른 partition의
   레코드는 poll 순서에 따라 먼저 처리될 수 있다.
 - 되풀이는 레코드가 DLT topic에 남아 있는 동안만이다. DLT topic은 `cleanup.policy=delete`이고 보관 기간은
-  브로커 기본값(7일)이라, 그보다 오래 기록이 실패하면 ack하지 않은 레코드도 지워진다.
+  브로커 기본값(7일)이다. Kafka는 ack 여부나 기록이 실패하기 시작한 때가 아니라 레코드 시각을 기준으로
+  segment를 지운다. 그래서 오래 멈추면 실패한 레코드와 그 뒤에서 기다리던 레코드가 처리되기 전에 지워질 수
+  있다.
 - 같은 레코드를 다시 처리해도 알림 행은 하나다(아래 재처리 절의 중복 제거).
 
 알림의 출처 좌표는 DLT 레코드의 원본 topic 헤더가 그 목적지의 topic이고 원본 partition·offset이 모두 있을
@@ -92,7 +94,8 @@ ack한다. 검색 색인·상세 캐시는 `OperatorAlertEnqueueService`로 알�
 5. 결제·검색 색인·상세 캐시 DLT의 consumer lag가 줄지 않고 `DLT incident was not recorded; redelivering`
    경고가 되풀이되면 사건 기록 트랜잭션이 실패하는 중이다. 경고의 `failure` 예외 클래스로 원인을 본다.
    검색 색인·상세 캐시는 알림 저장, 결제는 작업 잠금·재배차·실행 이벤트·알림 저장 중 하나다. 원인을 고치면
-   멈춘 DLT 레코드가 다음 간격에 처리된다.
+   DLT에 남아 있는 레코드가 다음 간격에 처리된다. 멈춘 동안 보관 기간이 지나 지워진 레코드는 다시 처리되지
+   않으므로, 결제는 [결제 작업 런북](payment-operation-runbook.md)의 stale `QUEUED` 절차로 확인한다.
 
 ## 재처리
 
