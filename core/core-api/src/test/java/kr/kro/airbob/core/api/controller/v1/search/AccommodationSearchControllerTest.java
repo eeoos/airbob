@@ -422,6 +422,6 @@ class AccommodationSearchControllerTest extends ControllerDocsTest {
 
 		documentError(mockMvc.perform(get(SEARCH).param("destination", "서울"))
 			.andExpect(header().doesNotExist("Retry-After")), ErrorType.SEARCH_UNAVAILABLE,
-			"검색 엔진 연결·검색 처리 실패. 빈 결과와 구분, Retry-After 헤더 없음");
+			"검색 엔진 연결·검색 처리 실패나 호출 10초 초과. 빈 결과와 구분, Retry-After 헤더 없음");
 	}
 }
