@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.recentlyviewed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,6 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.testcontainers.containers.GenericContainer;
 
@@ -54,6 +56,8 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	private static final String KEY = "recently_viewed_v2:7";
 	private static final String OTHER_KEY = "recently_viewed_v2:8";
+	/** 멤버가 숙소 ID 그대로이던 옛 형식의 키 */
+	private static final String LEGACY_KEY = "recently_viewed:7";
 	private static final long TTL_SECONDS = Duration.ofDays(7).toSeconds();
 	private static final Instant BASE = Instant.parse("2027-01-10T02:00:00.123Z");
 
@@ -82,7 +86,7 @@ class RecentlyViewedHistoryIntegrationTest {
 
 	@BeforeEach
 	void fixture() {
-		redis.delete(List.of(KEY, OTHER_KEY));
+		redis.delete(List.of(KEY, OTHER_KEY, LEGACY_KEY));
 		accommodations = mock(AccommodationRepository.class);
 		wishlists = mock(WishlistReader.class);
 		reader = new RecentlyViewedReader(redis);
@@ -318,6 +322,28 @@ class RecentlyViewedHistoryIntegrationTest {
 		});
 		assertThat(result.totalCount()).isEqualTo(3);
 		assertThat(redis.getExpire(KEY)).isBetween(3595L, 3600L);
+	}
+
+	@Test
+	@DisplayName("멤버 형식이 다른 옛 키가 남아 있어도 기록·조회·삭제는 새 키만 다루고 옛 키의 멤버와 만료를 바꾸지 않는다")
+	void ignoresLegacyKeyWithUnpaddedMembers() {
+		redis.opsForZSet().add(LEGACY_KEY, "31", 1D);
+		redis.expire(LEGACY_KEY, Duration.ofHours(1));
+		givenPublished();
+		given(accommodations.findWithAddressAndReviewSummaryByIdInAndStatusNot(anyList(),
+			eq(AccommodationStatus.DELETED))).willReturn(List.of(card(31L)));
+		given(wishlists.readWishlistedAccommodationIds(eq(7L), anyList())).willReturn(Set.of());
+
+		recordAt(31, BASE);
+		assertThat(service.getRecentlyViewed(7L)).extracting(RecentlyViewedAccommodation::viewedAt)
+			.containsExactly(BASE);
+		service.removeRecentlyViewed(31L, 7L);
+
+		assertThat(redis.hasKey(KEY)).isFalse();
+		assertThat(redis.opsForZSet().rangeWithScores(LEGACY_KEY, 0, -1))
+			.extracting(ZSetOperations.TypedTuple::getValue, ZSetOperations.TypedTuple::getScore)
+			.containsExactly(tuple("31", 1D));
+		assertThat(redis.getExpire(LEGACY_KEY)).isBetween(3595L, 3600L);
 	}
 
 	@Test
