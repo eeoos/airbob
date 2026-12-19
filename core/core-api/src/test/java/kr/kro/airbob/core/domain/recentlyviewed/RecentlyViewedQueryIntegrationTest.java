@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.willAnswer;
 
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
@@ -39,6 +41,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
@@ -51,6 +54,7 @@ import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto.RecentlyViewedAccommodationInfo;
 import kr.kro.airbob.core.api.controller.v1.recentlyviewed.response.RecentlyViewedResponseDto.RecentlyViewedAccommodationInfos;
 import kr.kro.airbob.core.domain.accommodation.AccommodationReader;
+import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.wishlist.WishlistReader;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -94,6 +98,10 @@ class RecentlyViewedQueryIntegrationTest {
 	private RecentlyViewedReader recentlyViewedReader;
 	@MockitoSpyBean
 	private RecentlyViewedWriter recentlyViewedWriter;
+	@MockitoSpyBean
+	private AccommodationReader accommodationReader;
+	@MockitoSpyBean
+	private WishlistReader wishlistReader;
 
 	@BeforeEach
 	void setUp() {
@@ -329,10 +337,12 @@ class RecentlyViewedQueryIntegrationTest {
 
 	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	@DisplayName("목록 조회는 DB 연결을 하나도 쥐지 않은 채 Redis의 기록을 읽고 지운다")
-	void callsRedisWithoutHoldingDatabaseConnection() throws Exception {
+	@DisplayName("목록 조회는 DB 연결을 하나도 쥐지 않은 채 Redis의 기록을 읽고 지우며, 숙소와 찜은 한 읽기 전용 트랜잭션에서 읽는다")
+	void callsRedisWithoutConnectionAndReadsDatabaseInOneReadOnlyTransaction() throws Exception {
 		HikariPoolMXBean pool = dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
 		List<Integer> activeConnectionsDuringRedis = new ArrayList<>();
+		List<Boolean> readOnlyDuringDatabaseReads = new ArrayList<>();
+		List<Object> transactionsDuringDatabaseReads = new ArrayList<>();
 		willAnswer(invocation -> {
 			activeConnectionsDuringRedis.add(pool.getActiveConnections());
 			return invocation.callRealMethod();
@@ -341,14 +351,45 @@ class RecentlyViewedQueryIntegrationTest {
 			activeConnectionsDuringRedis.add(pool.getActiveConnections());
 			return invocation.callRealMethod();
 		}).given(recentlyViewedWriter).removeAll(anyCollection(), eq(MEMBER_ID));
-		addHistory(KEY, 999, "2026-09-06T00:00:00Z");
+		Answer<Object> recordTransaction = invocation -> {
+			readOnlyDuringDatabaseReads.add(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+			// 같은 트랜잭션이면 같은 EntityManager 보관자
+			transactionsDuringDatabaseReads.add(TransactionSynchronizationManager.getResource(entityManagerFactory));
+			return invocation.callRealMethod();
+		};
+		willAnswer(recordTransaction).given(accommodationReader)
+			.readWithAddressAndReviewSummaryByIdInAndStatusNot(anyList(), eq(AccommodationStatus.DELETED));
+		willAnswer(recordTransaction).given(wishlistReader).readWishlistedAccommodationIds(eq(MEMBER_ID), anyList());
 		try {
-			assertEmpty(RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(MEMBER_ID)));
+			insertAccommodation(31, "PUBLISHED", 21L);
+			jdbc.update("""
+				INSERT INTO wishlist (id, name, member_id, status, created_at, updated_at)
+				VALUES (51, '여행', 7, 'ACTIVE', NOW(6), NOW(6))
+				""");
+			jdbc.update("""
+				INSERT INTO wishlist_accommodation (id, wishlist_id, accommodation_id, created_at, updated_at)
+				VALUES (61, 51, 31, NOW(6), NOW(6))
+				""");
+			addHistory(KEY, 31, "2026-09-07T00:00:00Z");
+			addHistory(KEY, 999, "2026-09-06T00:00:00Z");
 
+			var result = RecentlyViewedAccommodationInfos.from(service.getRecentlyViewed(MEMBER_ID));
+
+			assertThat(result.accommodations())
+				.extracting(RecentlyViewedAccommodationInfo::accommodationId,
+					RecentlyViewedAccommodationInfo::isInWishlist)
+				.containsExactly(tuple(31L, true));
 			assertThat(activeConnectionsDuringRedis).containsExactly(0, 0);
-			assertThat(redis.hasKey(KEY)).isFalse();
+			assertThat(readOnlyDuringDatabaseReads).containsExactly(true, true);
+			assertThat(transactionsDuringDatabaseReads).hasSize(2).doesNotContainNull();
+			assertThat(transactionsDuringDatabaseReads.get(1)).isSameAs(transactionsDuringDatabaseReads.get(0));
+			assertThat(redis.opsForZSet().reverseRange(KEY, 0, -1)).containsExactly(member(31));
 		} finally {
-			// 트랜잭션 없이 커밋된 setUp 행을 지워 같은 클래스의 다음 테스트와 충돌 방지
+			// 트랜잭션 없이 커밋된 행을 지워 같은 클래스의 다음 테스트와 충돌 방지
+			jdbc.update("DELETE FROM wishlist_accommodation WHERE id = 61");
+			jdbc.update("DELETE FROM wishlist WHERE id = 51");
+			jdbc.update("DELETE FROM accommodation WHERE id = 31");
+			jdbc.update("DELETE FROM occupancy_policy WHERE id = 31");
 			jdbc.update("DELETE FROM address WHERE id = 21");
 			jdbc.update("DELETE FROM member WHERE id IN (7, 8)");
 		}
