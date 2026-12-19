@@ -1,17 +1,21 @@
 package kr.kro.airbob.core.domain.search;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.GeoLocation;
@@ -35,18 +39,21 @@ import kr.kro.airbob.core.support.error.ErrorType;
 @Component
 public class AccommodationDocumentReader {
 
-	// 풀 대기·연결·응답을 합쳐 10초로 제한한 검색 조회 전용 클라이언트(ElasticsearchConfiguration)
+	// 검색 조회 전용 비동기 클라이언트(ElasticsearchConfiguration)
 	public static final String SEARCH_CLIENT = "accommodationSearchClient";
+	// 웹 서버 한도(60초)보다 짧은 검색 호출 전체 기한
+	// 응답 대기 제한은 바이트가 올 때마다 다시 세어, 응답을 조금씩 보내면 그것만으로는 끝나지 않음
+	private static final Duration SEARCH_DEADLINE = Duration.ofSeconds(10);
 
 	private static final String INDEX = "accommodations";
 	// 색인의 checkInTime 형식(hour_minute_second)
 	private static final DateTimeFormatter CHECK_IN_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
-	private final ElasticsearchClient esClient;
+	private final ElasticsearchAsyncClient esClient;
 
 	public AccommodationDocumentReader(
 		@Qualifier(SEARCH_CLIENT)
-		ElasticsearchClient esClient) {
+		ElasticsearchAsyncClient esClient) {
 		this.esClient = esClient;
 	}
 
@@ -64,18 +71,7 @@ public class AccommodationDocumentReader {
 			.size(AccommodationSearchPage.PAGE_SIZE)
 			.build();
 
-		SearchResponse<AccommodationDocument> res;
-		try {
-			res = esClient.search(searchReq, AccommodationDocument.class);
-		} catch (IOException | ElasticsearchException e) {
-			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
-		} catch (RuntimeException e) {
-			// 연결 풀 대기 초과는 IOException이 아니라 시간 초과를 원인으로 감싼 RuntimeException
-			if (e.getCause() instanceof TimeoutException) {
-				throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
-			}
-			throw e;
-		}
+		SearchResponse<AccommodationDocument> res = await(esClient.search(searchReq, AccommodationDocument.class));
 
 		List<AccommodationDocument> docs = res.hits().hits()
 			.stream()
@@ -85,6 +81,37 @@ public class AccommodationDocumentReader {
 
 		long total = res.hits().total() != null ? res.hits().total().value() : docs.size();
 		return new AccommodationDocumentHits(docs, total);
+	}
+
+	// 기한 안에 끝나지 않으면 요청을 취소해 그 연결도 닫음
+	private static <T> T await(CompletableFuture<T> pending) {
+		try {
+			return pending.get(SEARCH_DEADLINE.toMillis(), TimeUnit.MILLISECONDS);
+		} catch (TimeoutException e) {
+			pending.cancel(true);
+			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
+		} catch (InterruptedException e) {
+			pending.cancel(true);
+			Thread.currentThread().interrupt();
+			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
+		} catch (ExecutionException e) {
+			throw toFailure(e.getCause());
+		}
+	}
+
+	// 검색 엔진 오류·연결 실패·연결 풀 대기 초과(DeadlineTimeoutException)는 SEARCH_UNAVAILABLE, 그 밖의 실패는 그대로
+	private static RuntimeException toFailure(Throwable cause) {
+		if (cause instanceof IOException || cause instanceof ElasticsearchException
+			|| cause instanceof TimeoutException) {
+			return new CoreException(ErrorType.SEARCH_UNAVAILABLE, cause);
+		}
+		if (cause instanceof Error error) {
+			throw error;
+		}
+		if (cause instanceof RuntimeException runtime) {
+			return runtime;
+		}
+		return new IllegalStateException("Unexpected search failure", cause);
 	}
 
 	Query buildQuery(AccommodationSearchCondition condition, StayTimeZones eligibleTimeZones) {

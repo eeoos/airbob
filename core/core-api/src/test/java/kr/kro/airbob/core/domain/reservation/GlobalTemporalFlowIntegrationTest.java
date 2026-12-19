@@ -20,6 +20,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -47,7 +48,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
@@ -143,7 +144,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 
 	@Autowired
 	@Qualifier(AccommodationDocumentReader.SEARCH_CLIENT)
-	private ElasticsearchClient elasticsearchClient;
+	private ElasticsearchAsyncClient elasticsearchClient;
 
 	private MockMvc mvc;
 	private Member host;
@@ -415,7 +416,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			.timedOut(false).shards(shards -> shards.total(1).successful(1).failed(0))
 			.hits(hits -> hits.hits(List.of())));
 		given(elasticsearchClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
-			.willReturn(emptyResponse);
+			.willReturn(CompletableFuture.completedFuture(emptyResponse));
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Temporal");
 		request.setCheckIn(expected.checkIn());

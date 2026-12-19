@@ -4,12 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -19,7 +24,7 @@ import org.apache.hc.core5.util.Timeout;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.transport.rest5_client.low_level.Request;
 import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import kr.kro.airbob.core.domain.reservation.policy.StayTimeZones;
@@ -62,7 +67,7 @@ class ElasticsearchConfigurationTest {
 		InetAddress loopback = InetAddress.getByName("127.0.0.1");
 		ExecutorService searches = Executors.newFixedThreadPool(12);
 		try (ServerSocket silentServer = new ServerSocket(0, 100, loopback);
-			ElasticsearchClient client = searchClient("http://127.0.0.1:" + silentServer.getLocalPort())) {
+			ElasticsearchAsyncClient client = searchClient("http://127.0.0.1:" + silentServer.getLocalPort())) {
 			AccommodationDocumentReader reader = new AccommodationDocumentReader(client);
 			long startedAt = System.nanoTime();
 
@@ -76,7 +81,58 @@ class ElasticsearchConfigurationTest {
 		}
 	}
 
-	private static ElasticsearchClient searchClient(String url) {
+	@Test
+	@org.junit.jupiter.api.Timeout(value = 30, unit = TimeUnit.SECONDS)
+	@DisplayName("검색 엔진이 응답을 조금씩 보내 응답 대기 제한에 걸리지 않아도 호출 10초에 503(SE001)이고 그 요청의 연결을 닫는다")
+	void failsSearchAtTheDeadlineAndClosesTheConnectionWhenTheResponseTrickles() throws Exception {
+		InetAddress loopback = InetAddress.getByName("127.0.0.1");
+		CountDownLatch clientClosed = new CountDownLatch(1);
+		try (ServerSocket tricklingServer = new ServerSocket(0, 1, loopback);
+			ElasticsearchAsyncClient client = searchClient("http://127.0.0.1:" + tricklingServer.getLocalPort())) {
+			Thread.ofVirtual().start(() -> serveTrickling(tricklingServer, clientClosed));
+			AccommodationDocumentReader reader = new AccommodationDocumentReader(client);
+
+			Duration elapsed = failedAfter(reader, System.nanoTime());
+
+			assertThat(elapsed).isBetween(SEARCH_DEADLINE, SEARCH_DEADLINE.plusSeconds(1));
+			assertThat(clientClosed.await(3, TimeUnit.SECONDS)).isTrue();
+		}
+	}
+
+	// 요청을 받으면 응답 머리 뒤 본문을 2초마다 1바이트씩 보내는 서버, 응답 대기 제한(6초)에는 걸리지 않음
+	private static void serveTrickling(ServerSocket server, CountDownLatch clientClosed) {
+		try (Socket socket = server.accept()) {
+			CountDownLatch requestReceived = new CountDownLatch(1);
+			Thread.ofVirtual().start(() -> drainUntilClosed(socket, requestReceived, clientClosed));
+			requestReceived.await();
+			OutputStream out = socket.getOutputStream();
+			out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Elastic-Product: Elasticsearch\r\n"
+				+ "Content-Length: 100\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+			out.flush();
+			for (int second = 0; second < 40 && clientClosed.getCount() > 0; second += 2) {
+				Thread.sleep(2_000);
+				out.write(' ');
+				out.flush();
+			}
+		} catch (IOException | InterruptedException ignored) {
+			// 클라이언트가 연결을 닫으면 쓰기 실패로 끝남
+		}
+	}
+
+	// 클라이언트가 연결을 닫을 때까지 받은 바이트를 버림, 입력 스트림을 닫으면 소켓도 닫혀 닫지 않음
+	private static void drainUntilClosed(Socket socket, CountDownLatch requestReceived, CountDownLatch clientClosed) {
+		try {
+			InputStream in = socket.getInputStream();
+			while (in.read() != -1) {
+				requestReceived.countDown();
+			}
+		} catch (IOException ignored) {
+			// 연결 재설정도 닫힘으로 봄
+		}
+		clientClosed.countDown();
+	}
+
+	private static ElasticsearchAsyncClient searchClient(String url) {
 		return new ElasticsearchConfiguration().accommodationSearchClient(JsonMapper.builder().build(), url, "", "");
 	}
 

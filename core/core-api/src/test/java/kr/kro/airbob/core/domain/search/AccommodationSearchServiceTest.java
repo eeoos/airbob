@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
@@ -14,6 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +28,7 @@ import org.slf4j.LoggerFactory;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.RangeRelation;
@@ -50,7 +50,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 class AccommodationSearchServiceTest {
 
 	@Mock
-	private ElasticsearchClient esClient;
+	private ElasticsearchAsyncClient esClient;
 
 	@Mock
 	private SearchWishlistReader wishlistReader;
@@ -118,8 +118,8 @@ class AccommodationSearchServiceTest {
 	void throwsServiceUnavailableWhenElasticsearchCannotBeReached() throws IOException {
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
-		willThrow(new IOException("connection refused"))
-			.given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(new IOException("connection refused")));
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
@@ -138,7 +138,8 @@ class AccommodationSearchServiceTest {
 		logs.start();
 		readerLogger.addAppender(logs);
 		IOException cause = new IOException("connection refused");
-		willThrow(cause).given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(cause));
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
 
@@ -161,8 +162,8 @@ class AccommodationSearchServiceTest {
 	void throwsServiceUnavailableWhenElasticsearchRejectsSearch() throws IOException {
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
-		willThrow(mock(ElasticsearchException.class))
-			.given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(mock(ElasticsearchException.class)));
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
@@ -174,14 +175,14 @@ class AccommodationSearchServiceTest {
 	}
 
 	@Test
-	@DisplayName("연결 풀을 기다리다 시간이 지나 클라이언트가 시간 초과를 원인으로 실패하면 검색 서비스 장애로 명시한다")
+	@DisplayName("연결 풀을 기다리다 시간이 지나면 검색 서비스 장애로 명시한다")
 	void throwsServiceUnavailableWhenConnectionPoolWaitTimesOut() throws IOException {
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
-		// Rest5Client는 풀 대기 초과(DeadlineTimeoutException)를 이 메시지의 RuntimeException으로 감쌈
-		RuntimeException poolTimeout = new RuntimeException("error while performing request",
-			new TimeoutException("connection pool deadline"));
-		willThrow(poolTimeout).given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		// 비동기 호출은 풀 대기 초과(DeadlineTimeoutException, TimeoutException)를 그대로 실패 원인으로 줌
+		TimeoutException poolTimeout = new TimeoutException("connection pool deadline");
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(poolTimeout));
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()), 0, null))
@@ -191,12 +192,13 @@ class AccommodationSearchServiceTest {
 	}
 
 	@Test
-	@DisplayName("시간 초과가 원인이 아닌 클라이언트 실행 오류는 검색 서비스 장애로 바꾸지 않는다")
+	@DisplayName("검색 엔진·연결·시간 초과가 아닌 클라이언트 실행 오류는 검색 서비스 장애로 바꾸지 않는다")
 	void keepsOtherClientRuntimeFailures() throws IOException {
 		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
 		request.setDestination("Seoul");
 		RuntimeException failure = new IllegalStateException("unexpected");
-		willThrow(failure).given(esClient).search(any(SearchRequest.class), eq(AccommodationDocument.class));
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(failure));
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()), 0, null))
@@ -230,7 +232,7 @@ class AccommodationSearchServiceTest {
 			.relation(TotalHitsRelation.Gte)));
 		given(response.hits()).willReturn(hits);
 		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
-			.willReturn(response);
+			.willReturn(CompletableFuture.completedFuture(response));
 
 		var result = accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),

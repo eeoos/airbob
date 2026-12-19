@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -52,7 +53,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
@@ -106,7 +107,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	private S3Template s3Template;
 	@Autowired
 	@Qualifier(AccommodationDocumentReader.SEARCH_CLIENT)
-	private ElasticsearchClient searchClient;
+	private ElasticsearchAsyncClient searchClient;
 
 	@BeforeEach
 	void setUp() {
@@ -284,7 +285,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	void servesSearchAsAnonymousOnSessionStoreFailure() throws Exception {
 		Cookie session = sessionOf(memberA);
 		given(searchClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
-			.willReturn(searchHitOfAccommodation());
+			.willReturn(CompletableFuture.completedFuture(searchHitOfAccommodation()));
 		MockHttpServletResponse loggedIn = mvc.perform(searchRequest().cookie(session)).andReturn().getResponse();
 		assertThat(mapper.readTree(loggedIn.getContentAsString())
 			.at("/data/stay_search_result_listing/0/is_in_wishlist").asBoolean()).isTrue();

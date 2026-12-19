@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.json.jackson.Jackson3JsonpMapper;
 import co.elastic.clients.transport.ElasticsearchTransport;
@@ -24,7 +25,7 @@ public class ElasticsearchConfiguration {
 	// Rest5Client 기본 풀 대기 30초, HttpClient 4 RestClient 때와 같은 연결 10초·응답 대기 30초
 	static final ClientTimeouts DEFAULT_TIMEOUTS = new ClientTimeouts(Timeout.ofSeconds(30), Timeout.ofSeconds(10),
 		Timeout.ofSeconds(30));
-	// 검색 조회는 풀 대기·연결·응답을 합쳐 10초, 웹 서버 한도(60초)보다 먼저 503/SE001
+	// 검색 조회의 풀 대기·연결·응답 대기, 흔한 장애(무응답·연결 실패)를 호출 기한(AccommodationDocumentReader 10초)보다 먼저 끝냄
 	static final ClientTimeouts SEARCH_TIMEOUTS = new ClientTimeouts(Timeout.ofSeconds(2), Timeout.ofSeconds(2),
 		Timeout.ofSeconds(6));
 
@@ -43,16 +44,17 @@ public class ElasticsearchConfiguration {
 		return new ElasticsearchClient(transport);
 	}
 
-	// 검색 조회 전용, 타입으로 주입받는 곳(색인 저장·별칭 준비·Spring Data)의 후보가 아님
+	// 검색 조회 전용 비동기 클라이언트, 호출 기한이 지나면 진행 중인 요청을 취소하려고 비동기로 둠
+	// 타입으로 주입받는 곳의 후보가 아님
 	@Bean(name = AccommodationDocumentReader.SEARCH_CLIENT, defaultCandidate = false)
-	public ElasticsearchClient accommodationSearchClient(JsonMapper jsonMapper,
+	public ElasticsearchAsyncClient accommodationSearchClient(JsonMapper jsonMapper,
 		@Value("${spring.elasticsearch.uris}")
 		String elasticsearchUrl,
 		@Value("${spring.elasticsearch.username:}")
 		String username,
 		@Value("${spring.elasticsearch.password:}")
 		String password) {
-		return new ElasticsearchClient(new Rest5ClientTransport(
+		return new ElasticsearchAsyncClient(new Rest5ClientTransport(
 			createRestClient(elasticsearchUrl, username, password, SEARCH_TIMEOUTS),
 			new Jackson3JsonpMapper(jsonMapper)));
 	}

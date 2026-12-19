@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.Refresh;
 import co.elastic.clients.elasticsearch.core.BulkRequest;
@@ -48,6 +49,8 @@ class AccommodationSearchContractIntegrationTest {
 
 	private static Rest5ClientTransport transport;
 	private static ElasticsearchClient client;
+	// 검색 조회는 운영처럼 같은 전송 위의 비동기 클라이언트로 읽음
+	private static ElasticsearchAsyncClient searchClient;
 	private SearchWishlistReader wishlists;
 	private AccommodationSearchService service;
 
@@ -58,6 +61,7 @@ class AccommodationSearchContractIntegrationTest {
 			.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 		transport = new Rest5ClientTransport(rest, new Jackson3JsonpMapper(mapper));
 		client = new ElasticsearchClient(transport);
+		searchClient = new ElasticsearchAsyncClient(transport);
 		new ElasticsearchAccommodationIndexAliasBootstrap(client).ensureReady();
 	}
 
@@ -321,7 +325,7 @@ class AccommodationSearchContractIntegrationTest {
 	}
 
 	private AccommodationSearchService serviceAt(String instant) {
-		return new AccommodationSearchService(new AccommodationDocumentReader(client), wishlists,
+		return new AccommodationSearchService(new AccommodationDocumentReader(searchClient), wishlists,
 			new BookingWindowProvider(Clock.fixed(Instant.parse(instant), ZoneOffset.UTC)));
 	}
 
