@@ -1,7 +1,8 @@
 package kr.kro.airbob.core.api.config;
 
 import java.io.IOException;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 
 import org.apache.hc.client5.http.async.AsyncExecCallback;
 import org.apache.hc.client5.http.async.AsyncExecChain;
@@ -22,6 +23,9 @@ import org.apache.hc.core5.util.Timeout;
  */
 final class ExchangeDeadlineInterceptor implements AsyncExecChainHandler {
 
+	// 폐기 예약 전용 데몬 스레드 하나, 공용 풀이 바빠도 기한에 폐기하고 취소한 예약은 큐에서 바로 지움
+	private static final ScheduledThreadPoolExecutor EXPIRIES = expiries();
+
 	private final Timeout deadline;
 
 	ExchangeDeadlineInterceptor(Timeout deadline) {
@@ -31,9 +35,8 @@ final class ExchangeDeadlineInterceptor implements AsyncExecChainHandler {
 	@Override
 	public void execute(HttpRequest request, AsyncEntityProducer entityProducer, AsyncExecChain.Scope scope,
 		AsyncExecChain chain, AsyncExecCallback callback) throws HttpException, IOException {
-		// JDK 공용 지연 실행기로 예약해 따로 관리할 스레드 없음
-		CompletableFuture<Void> expiry = CompletableFuture.runAsync(scope.execRuntime::discardEndpoint,
-			CompletableFuture.delayedExecutor(deadline.getDuration(), deadline.getTimeUnit()));
+		ScheduledFuture<?> expiry = EXPIRIES.schedule(scope.execRuntime::discardEndpoint, deadline.getDuration(),
+			deadline.getTimeUnit());
 		try {
 			chain.proceed(request, entityProducer, scope, new AsyncExecCallback() {
 
@@ -64,5 +67,12 @@ final class ExchangeDeadlineInterceptor implements AsyncExecChainHandler {
 			expiry.cancel(false);
 			throw e;
 		}
+	}
+
+	private static ScheduledThreadPoolExecutor expiries() {
+		ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1,
+			Thread.ofPlatform().name("elasticsearch-exchange-deadline").daemon().factory());
+		executor.setRemoveOnCancelPolicy(true);
+		return executor;
 	}
 }

@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -117,6 +118,54 @@ class ElasticsearchConfigurationTest {
 				// 앞선 정상 검색이 있으면 그 연결을 재사용한 요청
 				assertThat(outcome.trickledSocket()).as(outcome.trickleCase().toString()).isEqualTo(1);
 			});
+		}
+	}
+
+	@Test
+	@org.junit.jupiter.api.Timeout(value = 30, unit = TimeUnit.SECONDS)
+	@DisplayName("검색 엔진이 Retry-After와 함께 503으로 답하면 HTTP 클라이언트가 다시 보내지 않고 바로 503(SE001)이다")
+	void failsSearchWithoutRetryingWhenTheEngineIsUnavailable() throws Exception {
+		AtomicInteger requests = new AtomicInteger();
+		try (ServerSocket server = new ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"));
+			ElasticsearchAsyncClient client = searchClient("http://127.0.0.1:" + server.getLocalPort())) {
+			Thread.ofVirtual().start(() -> serveUnavailable(server, requests));
+			AccommodationDocumentReader reader = new AccommodationDocumentReader(client);
+
+			Duration elapsed = failedAfter(reader, System.nanoTime());
+
+			assertThat(elapsed).isLessThan(Duration.ofSeconds(1));
+			// 재시도는 Retry-After(1초) 뒤에 옴
+			await().during(Duration.ofMillis(1_500)).atMost(Duration.ofSeconds(3)).until(() -> requests.get() == 1);
+		}
+	}
+
+	// 요청마다 Retry-After 1초를 붙인 503 오류 응답으로 답함
+	private static void serveUnavailable(ServerSocket server, AtomicInteger requests) {
+		byte[] body = "{\"error\":{\"type\":\"unavailable\",\"reason\":\"synthetic\"},\"status\":503}"
+			.getBytes(StandardCharsets.UTF_8);
+		try {
+			while (true) {
+				Socket socket = server.accept();
+				Thread.ofVirtual().start(() -> {
+					try (socket) {
+						InputStream in = socket.getInputStream();
+						OutputStream out = socket.getOutputStream();
+						while (true) {
+							readRequest(in);
+							requests.incrementAndGet();
+							out.write(("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\n"
+								+ "Content-Type: application/json\r\nX-Elastic-Product: Elasticsearch\r\n"
+								+ "Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+							out.write(body);
+							out.flush();
+						}
+					} catch (IOException closed) {
+						// 클라이언트가 연결을 닫으면 끝남
+					}
+				});
+			}
+		} catch (IOException serverClosed) {
+			// 시험이 서버 소켓을 닫으면 끝남
 		}
 	}
 

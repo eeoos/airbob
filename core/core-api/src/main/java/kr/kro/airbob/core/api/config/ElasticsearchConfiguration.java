@@ -72,7 +72,9 @@ public class ElasticsearchConfiguration {
 		return Rest5Client.builder(URI.create(url))
 			.setHttpClientConfigCallback(httpClientBuilder -> {
 				httpClientBuilder.setDefaultCredentialsProvider(credentialsProvider);
+				// 기한을 넘긴 자동 재시도(429·503)가 다른 교환이 반환한 연결을 빌려 버리지 않게 재시도 없음
 				timeouts.exchange().ifPresent(exchange -> httpClientBuilder
+					.disableAutomaticRetries()
 					.addExecInterceptorFirst("exchange-deadline", new ExchangeDeadlineInterceptor(exchange)));
 			})
 			.setConnectionConfigCallback(connectionConfig -> connectionConfig
@@ -84,7 +86,7 @@ public class ElasticsearchConfiguration {
 			.build();
 	}
 
-	/** 연결 풀 대기, 연결, 응답 대기 타임아웃과 교환 전체 기한(없으면 제한 없음) */
+	/** 연결 풀 대기, 연결, 응답 대기 타임아웃과 교환 전체 기한(없으면 제한 없음, 있으면 자동 재시도 없음) */
 	record ClientTimeouts(
 		Timeout connectionRequest,
 		Timeout connect,
