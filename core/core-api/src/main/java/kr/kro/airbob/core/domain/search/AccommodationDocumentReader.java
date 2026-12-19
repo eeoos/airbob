@@ -71,7 +71,10 @@ public class AccommodationDocumentReader {
 			.size(AccommodationSearchPage.PAGE_SIZE)
 			.build();
 
-		SearchResponse<AccommodationDocument> res = await(esClient.search(searchReq, AccommodationDocument.class));
+		// 요청 시작(새 연결의 DNS 조회 등, 호출 스레드에서 실행)도 기한에 넣음
+		long deadline = System.nanoTime() + SEARCH_DEADLINE.toNanos();
+		SearchResponse<AccommodationDocument> res = await(esClient.search(searchReq, AccommodationDocument.class),
+			deadline);
 
 		List<AccommodationDocument> docs = res.hits().hits()
 			.stream()
@@ -84,9 +87,10 @@ public class AccommodationDocumentReader {
 	}
 
 	// 기한 안에 끝나지 않으면 요청을 취소해 그 연결도 닫음
-	private static <T> T await(CompletableFuture<T> pending) {
+	// 요청 시작이 기한을 넘겨 돌아오면 끝나지 않은 요청은 바로 취소
+	private static <T> T await(CompletableFuture<T> pending, long deadline) {
 		try {
-			return pending.get(SEARCH_DEADLINE.toMillis(), TimeUnit.MILLISECONDS);
+			return pending.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
 		} catch (TimeoutException e) {
 			pending.cancel(true);
 			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);

@@ -9,6 +9,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -203,6 +204,30 @@ class AccommodationSearchServiceTest {
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()), 0, null))
 			.isSameAs(failure);
+	}
+
+	@Test
+	@DisplayName("검색 요청을 시작하는 데 걸린 시간도 10초 기한에 넣는다")
+	void countsTheTimeToStartTheSearchWithinTheDeadline() {
+		// 새 연결의 DNS 조회처럼 요청 시작이 호출 스레드에서 2초 걸림
+		CompletableFuture<SearchResponse<AccommodationDocument>> pending = new CompletableFuture<>();
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class))).willAnswer(invocation -> {
+			Thread.sleep(2_000);
+			return pending;
+		});
+		long startedAt = System.nanoTime();
+
+		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(seoulSearch(), 0, null))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
+		assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(11));
+		assertThat(pending).isCancelled();
+	}
+
+	private static AccommodationSearchCondition seoulSearch() {
+		AccommodationSearchRequestDto.Condition request = new AccommodationSearchRequestDto.Condition();
+		request.setDestination("Seoul");
+		return request.toCondition(new AccommodationSearchRequestDto.MapBounds());
 	}
 
 	@Test
