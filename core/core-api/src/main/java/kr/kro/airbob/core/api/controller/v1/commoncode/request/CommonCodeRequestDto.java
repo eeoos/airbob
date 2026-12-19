@@ -19,12 +19,6 @@ public class CommonCodeRequestDto {
 		@Size(max = 255) String description,
 		Integer sortOrder,
 		Boolean isActive) {
-		public Create {
-			if (code != null) {
-				code = code.strip();
-			}
-		}
-
 		public NewCommonCode toNewCommonCode() {
 			return new NewCommonCode(code, name, description, sortOrder, isActive);
 		}

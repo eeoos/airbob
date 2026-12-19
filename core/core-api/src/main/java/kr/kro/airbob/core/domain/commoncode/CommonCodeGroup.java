@@ -37,9 +37,12 @@ public class CommonCodeGroup extends BaseEntity {
 	@Column(name = "is_active", nullable = false)
 	private boolean active;
 
-	/** 그룹 코드는 앞뒤 공백을 지우고 JVM Locale과 무관하게 ASCII 대문자로 저장·조회한다. */
+	/**
+	 * 저장·조회할 그룹 코드, JVM Locale과 무관한 Locale.ROOT 대문자
+	 * 앞뒤 공백은 지우지 않음(입력 검증이 거절하고 경로 값은 없는 그룹)
+	 */
 	public static String normalizeGroupCode(String groupCode) {
-		return groupCode.trim().toUpperCase(Locale.ROOT);
+		return groupCode.toUpperCase(Locale.ROOT);
 	}
 
 	public void updateDisplay(String groupName, String description, Boolean active) {

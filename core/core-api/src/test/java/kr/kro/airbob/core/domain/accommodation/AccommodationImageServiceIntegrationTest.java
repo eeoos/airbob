@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -165,6 +167,21 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 
 			assertThat(searchEvents(id)).isZero();
 			assertThat(cacheEvents(id)).isOne();
+		}
+
+		@Test
+		@DisplayName("원래 이름이 같은 두 파일을 차례로 올리면 서로 다른 저장 키로 남고 앞 파일은 덮어쓰거나 지우지 않는다")
+		void keepsBothFilesWithTheSameOriginalName() {
+			long id = accommodation("DRAFT");
+
+			StoredImage first = service.uploadImages(id, List.of(image("room.png")), host).getFirst();
+			StoredImage second = service.uploadImages(id, List.of(image("room.png")), host).getFirst();
+
+			assertThat(second.imageUrl()).isNotEqualTo(first.imageUrl());
+			String firstKey = first.imageUrl().substring(CLOUDFRONT.length());
+			then(storage).should(times(1)).upload(eq(firstKey), any(), any(), anyLong());
+			then(storage).should(never()).delete(firstKey);
+			assertStorageMatchesLinks(id, 2);
 		}
 
 		@Test
@@ -454,6 +471,20 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 
 			assertThat(transactionActive).containsExactly(false);
 			assertThat(imageIds(id)).containsExactly(images.getFirst());
+		}
+
+		@Test
+		@DisplayName("숙소를 지워도(논리 삭제) 이미지 행과 파일은 그대로 남는다")
+		void keepsImagesOfDeletedAccommodation() {
+			long id = accommodation("PUBLISHED");
+			List<Long> images = existingImages(id, 2);
+
+			commandService.deleteAccommodation(id, host);
+
+			assertThat(status(id)).isEqualTo("DELETED");
+			assertThat(imageIds(id)).isEqualTo(images);
+			assertStorageMatchesLinks(id, 2);
+			then(storage).should(never()).delete(any());
 		}
 
 		@Test

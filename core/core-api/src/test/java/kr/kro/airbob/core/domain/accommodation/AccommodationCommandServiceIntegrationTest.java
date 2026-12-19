@@ -67,6 +67,11 @@ import kr.kro.airbob.core.domain.accommodation.location.GeocodingGateway;
 import kr.kro.airbob.core.domain.accommodation.location.TimeZoneResolver;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationInventorySeeder;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupPatch;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeGroups;
+import kr.kro.airbob.core.domain.commoncode.CommonCodePatch;
+import kr.kro.airbob.core.domain.commoncode.NewCommonCode;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -104,6 +109,8 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 	PlatformTransactionManager transactionManager;
 	@Autowired
 	JdbcTemplate jdbc;
+	@Autowired
+	CommonCodeAdminService commonCodeAdminService;
 	@MockitoBean
 	Clock clock;
 	@MockitoBean
@@ -269,6 +276,132 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 			update(id, amenities(new NewAmenity("wifi", 1)));
 
 			assertThat(amenities(id)).containsExactly(Map.entry("WIFI", 1));
+		}
+
+		@Test
+		@DisplayName("좌표를 찾는 사이 보낸 편의시설 코드가 비활성화되면 숙소 행을 잠근 뒤 다시 검사해 400(A007)이고 숙소는 그대로다")
+		void rechecksAmenityCodesAfterLockingTheRow() {
+			long id = accommodation("DRAFT");
+			insertAmenity(id, "WIFI", 1);
+			commonCodeAdminService.create(CommonCodeGroups.AMENITY_TYPE,
+				new NewCommonCode("RECHECK_SAUNA", "사우나", null, 0, true));
+			deactivateWhileGeocoding(CommonCodeGroups.AMENITY_TYPE, "RECHECK_SAUNA");
+
+			assertRejected(() -> update(id, new AccommodationUpdate(patch().build(),
+				new NewAddress("10001", "US", null, "New York", null, "5th Ave", null),
+				List.of(new NewAmenity("WIFI", 1), new NewAmenity("RECHECK_SAUNA", 1)), null)),
+				ErrorType.ACCOMMODATION_INVALID_AMENITY, "amenity_infos[1].name");
+
+			assertDeactivatedWhileGeocoding(CommonCodeGroups.AMENITY_TYPE, "RECHECK_SAUNA");
+			assertThat(amenities(id)).containsExactly(Map.entry("WIFI", 1));
+			assertThat(street(id)).isEqualTo("양화로");
+		}
+
+		@Test
+		@DisplayName("좌표를 찾는 사이 보낸 유형 코드가 비활성화되면 숙소 행을 잠근 뒤 다시 검사해 400(A004)이고 숙소는 그대로다")
+		void rechecksTypeCodeAfterLockingTheRow() {
+			long id = accommodation("DRAFT");
+			commonCodeAdminService.create(CommonCodeGroups.ACCOMMODATION_TYPE,
+				new NewCommonCode("RECHECK_TYPE", "재검사 유형", null, 0, true));
+			deactivateWhileGeocoding(CommonCodeGroups.ACCOMMODATION_TYPE, "RECHECK_TYPE");
+
+			assertRejected(() -> update(id, new AccommodationUpdate(patch().type("recheck_type").build(),
+				new NewAddress("10001", "US", null, "New York", null, "5th Ave", null), null, null)),
+				ErrorType.ACCOMMODATION_INVALID_TYPE);
+
+			assertDeactivatedWhileGeocoding(CommonCodeGroups.ACCOMMODATION_TYPE, "RECHECK_TYPE");
+			assertThat(jdbc.queryForObject("SELECT type FROM accommodation WHERE id = ?", String.class, id))
+				.isEqualTo("HOUSE");
+			assertThat(street(id)).isEqualTo("양화로");
+		}
+
+		@Test
+		@DisplayName("잠그기 전 다른 요청이 주소를 바꿔 잠근 뒤 좌표를 다시 찾는 사이 편의시설 코드가 비활성화되면 그 뒤 재검사가 400(A007)이고 숙소는 그대로다")
+		void rechecksAmenityCodesAfterResolvingUnderLock() {
+			long id = accommodation("PUBLISHED");
+			commonCodeAdminService.create(CommonCodeGroups.AMENITY_TYPE,
+				new NewCommonCode("RELOCK_SAUNA", "잠금 안 사우나", null, 0, true));
+			NewAddress newYork = new NewAddress("10001", "US", null, "New York", null, "5th Ave", null);
+			AtomicBoolean interleaved = new AtomicBoolean();
+			willAnswer(invocation -> {
+				if (interleaved.compareAndSet(false, true)) {
+					given(geocoding.getCoordinates(anyString())).willReturn(NEW_YORK_POINT);
+					CompletableFuture.runAsync(() -> update(id, address(newYork))).get(20, TimeUnit.SECONDS);
+					deactivateWhileGeocoding(CommonCodeGroups.AMENITY_TYPE, "RELOCK_SAUNA");
+				}
+				return invocation.callRealMethod();
+			}).given(AopTestUtils.<AccommodationReader>getTargetObject(accommodationReader))
+				.readOwnedForUpdate(any(), any());
+
+			assertRejected(() -> update(id, new AccommodationUpdate(patch().build(), SEOUL_ADDRESS,
+				List.of(new NewAmenity("RELOCK_SAUNA", 1)), null)),
+				ErrorType.ACCOMMODATION_INVALID_AMENITY, "amenity_infos[0].name");
+
+			then(geocoding).should(times(2)).getCoordinates(anyString());
+			assertThat(jdbc.queryForObject("SELECT is_active FROM common_code WHERE group_code = ? AND code = ?",
+				Boolean.class, CommonCodeGroups.AMENITY_TYPE, "RELOCK_SAUNA")).isFalse();
+			assertThat(amenities(id)).doesNotContainKey("RELOCK_SAUNA");
+			assertThat(street(id)).isEqualTo("5th Ave");
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"CODE", "GROUP"})
+		@DisplayName("재검사가 그룹·코드 행을 공유 잠금으로 읽어 저장과 겹친 관리자의 코드·그룹 비활성화는 숙소 커밋을 기다리고, 숙소에는 비활성화 전에 확인한 코드가 남는다")
+		void deactivationWaitsForTheSaveThatCheckedTheCode(String target) throws Exception {
+			long id = accommodation("PUBLISHED");
+			String code = "SHARED_" + target;
+			commonCodeAdminService.create(CommonCodeGroups.AMENITY_TYPE,
+				new NewCommonCode(code, "공유 잠금 편의시설", null, 0, true));
+			Runnable deactivate = target.equals("GROUP")
+				? () -> commonCodeAdminService.updateGroup(CommonCodeGroups.AMENITY_TYPE,
+					new CommonCodeGroupPatch(null, null, false))
+				: () -> commonCodeAdminService.update(CommonCodeGroups.AMENITY_TYPE, code,
+					new CommonCodePatch(null, null, null, false));
+			AtomicReference<CompletableFuture<Void>> deactivation = new AtomicReference<>();
+			willAnswer(invocation -> {
+				deactivation.set(CompletableFuture.runAsync(deactivate));
+				await().atMost(Duration.ofSeconds(10)).until(SharedContainers::hasLockWaits);
+				assertThat(deactivation.get()).isNotDone();
+				return invocation.callRealMethod();
+			}).given(
+				AopTestUtils.<AccommodationDetailCacheInvalidationPublisher>getTargetObject(cacheInvalidationPublisher))
+				.publish(any(), any());
+
+			try {
+				update(id, amenities(new NewAmenity(code, 2)));
+				deactivation.get().get(20, TimeUnit.SECONDS);
+
+				assertThat(amenities(id)).containsExactly(Map.entry(code, 2));
+				assertThat(target.equals("GROUP")
+					? jdbc.queryForObject("SELECT is_active FROM common_code_group WHERE group_code = ?",
+						Boolean.class, CommonCodeGroups.AMENITY_TYPE)
+					: jdbc.queryForObject("SELECT is_active FROM common_code WHERE group_code = ? AND code = ?",
+						Boolean.class, CommonCodeGroups.AMENITY_TYPE, code))
+					.isFalse();
+			} finally {
+				// 같은 클래스의 뒤 테스트가 쓰는 편의시설 그룹을 다시 활성화
+				commonCodeAdminService.updateGroup(CommonCodeGroups.AMENITY_TYPE,
+					new CommonCodeGroupPatch(null, null, true));
+			}
+		}
+
+		/**
+		 * 좌표 조회 중 다른 관리자가 코드를 비활성화해 커밋
+		 * 잠금 안 좌표 조회에서도 숙소 트랜잭션과 따로 커밋되도록 다른 스레드에서 실행
+		 */
+		private void deactivateWhileGeocoding(String groupCode, String code) {
+			given(geocoding.getCoordinates(anyString())).willAnswer(invocation -> {
+				CompletableFuture.runAsync(() -> commonCodeAdminService.update(groupCode, code,
+					new CommonCodePatch(null, null, null, false))).get(20, TimeUnit.SECONDS);
+				return NEW_YORK_POINT;
+			});
+		}
+
+		/** 잠금 밖 첫 검사는 통과하고 좌표 조회 중 비활성화가 실제로 커밋됐음을 단언 */
+		private void assertDeactivatedWhileGeocoding(String groupCode, String code) {
+			then(geocoding).should().getCoordinates(anyString());
+			assertThat(jdbc.queryForObject("SELECT is_active FROM common_code WHERE group_code = ? AND code = ?",
+				Boolean.class, groupCode, code)).isFalse();
 		}
 
 		@Test

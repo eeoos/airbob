@@ -14,6 +14,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionOperations;
+
+import com.github.benmanes.caffeine.cache.Ticker;
 
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
@@ -32,9 +35,10 @@ class CommonCodeAdminServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		adminService = new CommonCodeAdminService(
-			new CommonCodeReader(groupRepository, commonCodeRepository),
-			new CommonCodeWriter(groupRepository, commonCodeRepository));
+		CommonCodeCache cache = CommonCodeCache.of(groupRepository, commonCodeRepository,
+			TransactionOperations.withoutTransaction(), Ticker.systemTicker());
+		adminService = new CommonCodeAdminService(new CommonCodeReader(groupRepository, commonCodeRepository, cache),
+			new CommonCodeWriter(groupRepository, commonCodeRepository), cache);
 	}
 
 	@Test
@@ -101,7 +105,8 @@ class CommonCodeAdminServiceTest {
 				.sortOrder(1)
 				.active(true)
 				.build();
-			given(commonCodeRepository.findById(new CommonCodeId("AMENITY_TYPE", "WIFI")))
+			given(groupRepository.existsById("AMENITY_TYPE")).willReturn(true);
+			given(commonCodeRepository.findByIdForUpdate("AMENITY_TYPE", "WIFI"))
 				.willReturn(Optional.of(commonCode));
 
 			CommonCodeDetail detail = adminService.update(

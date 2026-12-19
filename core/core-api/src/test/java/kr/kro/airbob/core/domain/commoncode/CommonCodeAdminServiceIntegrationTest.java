@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.commoncode;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -18,17 +19,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import jakarta.persistence.EntityManager;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.SharedContainers;
 
 /**
- * 공통 코드 관리 서비스 통합 테스트.
- * 관리자 쓰기는 DB에 즉시 반영하고, 이미 적재된 조회 캐시는 즉시 무효화하지 않는지 검증한다.
+ * 공통 코드 관리 서비스 통합 테스트
+ * 관리자 쓰기의 DB 반영과 커밋 뒤 같은 서버 공개 조회 캐시 비우기 확인
  */
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
@@ -46,48 +52,70 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 	private CommonCodeGroupRepository groupRepository;
 	@Autowired
 	private CommonCodeRepository commonCodeRepository;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+	@Autowired
+	private EntityManager entityManager;
 
 	@Test
-	@DisplayName("새 코드를 생성해도 이미 적재된 조회 캐시는 즉시 무효화되지 않는다")
-	void createDoesNotInvalidateCachedSnapshot() {
-		// 캐시 워밍업(생성 전 상태 적재)
+	@DisplayName("새 코드를 만들면 커밋 뒤 같은 서버의 그 그룹 캐시를 비워 공개 목록과 숙소 검증에 바로 보인다")
+	void createEvictsCachedGroupAfterCommit() {
+		// 생성 전 상태를 캐시에 적재
 		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, "SAUNA")).isFalse();
 
 		adminService.create(CommonCodeGroups.AMENITY_TYPE,
 			new NewCommonCode("SAUNA", "사우나", null, 99, true));
 
-		assertThat(adminService.getAll(CommonCodeGroups.AMENITY_TYPE))
+		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, "SAUNA")).isTrue();
+		assertThat(commonCodeService.getCodes(CommonCodeGroups.AMENITY_TYPE))
 			.anyMatch(code -> code.code().equals("SAUNA") && code.name().equals("사우나"));
-		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, "SAUNA")).isFalse();
-		assertThat(commonCodeReader.readLabel(CommonCodeGroups.AMENITY_TYPE, "SAUNA")).isEqualTo("SAUNA");
 	}
 
 	@Test
-	@DisplayName("라벨을 수정해도 이미 적재된 조회 캐시는 즉시 무효화되지 않는다")
-	void updateLabelDoesNotInvalidateCachedSnapshot() {
-		assertThat(commonCodeReader.readLabel(CommonCodeGroups.ACCOMMODATION_TYPE, "HOTEL_ROOM"))
-			.isEqualTo("호텔 객실");
+	@DisplayName("이름을 고치면 커밋 뒤 같은 서버의 공개 목록에 새 이름이 바로 보인다")
+	void updateEvictsCachedGroupAfterCommit() {
+		assertThat(commonCodeService.getCodes(CommonCodeGroups.ACCOMMODATION_TYPE))
+			.anyMatch(code -> code.code().equals("HOTEL_ROOM") && code.name().equals("호텔 객실"));
 
 		adminService.update(CommonCodeGroups.ACCOMMODATION_TYPE, "HOTEL_ROOM",
 			new CommonCodePatch("호텔룸", null, null, null));
 
-		assertThat(adminService.getAll(CommonCodeGroups.ACCOMMODATION_TYPE))
+		assertThat(commonCodeService.getCodes(CommonCodeGroups.ACCOMMODATION_TYPE))
 			.anyMatch(code -> code.code().equals("HOTEL_ROOM") && code.name().equals("호텔룸"));
-		assertThat(commonCodeReader.readLabel(CommonCodeGroups.ACCOMMODATION_TYPE, "HOTEL_ROOM"))
-			.isEqualTo("호텔 객실");
 	}
 
 	@Test
-	@DisplayName("코드를 비활성화해도 이미 적재된 조회 캐시는 즉시 무효화되지 않는다")
-	void deactivateDoesNotInvalidateCachedSnapshot() {
+	@DisplayName("코드 하나를 비활성화하면 커밋 직후 같은 서버의 공개 목록과 숙소 검증에서 그 코드만 빠지고, 다시 활성화하면 돌아온다")
+	void deactivationHidesOnlyThatCodeRightAfterCommit() {
 		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.ACCOMMODATION_TYPE, "CASTLE")).isTrue();
+		List<String> before = codes(CommonCodeGroups.ACCOMMODATION_TYPE);
 
 		adminService.update(CommonCodeGroups.ACCOMMODATION_TYPE, "CASTLE",
 			new CommonCodePatch(null, null, null, false));
 
-		assertThat(adminService.getAll(CommonCodeGroups.ACCOMMODATION_TYPE))
-			.anyMatch(code -> code.code().equals("CASTLE") && !code.active());
-		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.ACCOMMODATION_TYPE, "CASTLE")).isTrue();
+		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.ACCOMMODATION_TYPE, "CASTLE")).isFalse();
+		assertThat(codes(CommonCodeGroups.ACCOMMODATION_TYPE))
+			.isEqualTo(before.stream().filter(code -> !code.equals("CASTLE")).toList());
+
+		adminService.update(CommonCodeGroups.ACCOMMODATION_TYPE, "CASTLE",
+			new CommonCodePatch(null, null, null, true));
+
+		assertThat(codes(CommonCodeGroups.ACCOMMODATION_TYPE)).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("캐시 적재는 부른 트랜잭션과 따로 커밋된 값을 읽고, 관리자 변경의 커밋 전에 다시 적재한 옛 값도 커밋 뒤 비운다")
+	void loadsCommittedValuesAndEvictsAfterCommit() {
+		adminService.createGroup(new NewCommonCodeGroup("DOC_COMMIT_GROUP", "커밋 그룹", null, true));
+		adminService.create("DOC_COMMIT_GROUP", new NewCommonCode("WIFI", "와이파이", null, 0, true));
+
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			adminService.update("DOC_COMMIT_GROUP", "WIFI", new CommonCodePatch(null, null, null, false));
+			// 아직 커밋하지 않은 비활성화는 보이지 않음
+			assertThat(commonCodeReader.isValidCode("DOC_COMMIT_GROUP", "WIFI")).isTrue();
+		});
+
+		assertThat(commonCodeReader.isValidCode("DOC_COMMIT_GROUP", "WIFI")).isFalse();
 	}
 
 	@Test
@@ -119,26 +147,29 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("그룹 목록은 비활성을 포함해 그룹 코드 순으로 반환한다")
+	@DisplayName("그룹 목록은 비활성을 포함해 그룹 코드의 글자 코드 순(밑줄은 영문자 뒤)으로 반환한다")
 	void listGroupsInCodeOrder() {
 		adminService.createGroup(new NewCommonCodeGroup(
 			"ZZ_LIST_GROUP", "목록 그룹", null, false));
+		adminService.createGroup(new NewCommonCodeGroup("A_LIST_GROUP", "밑줄 목록 그룹", null, true));
+		adminService.createGroup(new NewCommonCodeGroup("AB_LIST_GROUP", "영문 목록 그룹", null, true));
 
 		List<CommonCodeGroupDetail> groups = adminService.getGroups();
 
 		assertThat(groups)
 			.extracting(CommonCodeGroupDetail::groupCode)
 			.isSorted()
-			.contains("AMENITY_TYPE", "ACCOMMODATION_TYPE", "ZZ_LIST_GROUP");
+			.contains("AMENITY_TYPE", "ACCOMMODATION_TYPE", "ZZ_LIST_GROUP")
+			.containsSubsequence("AB_LIST_GROUP", "A_LIST_GROUP");
 		assertThat(groups)
 			.anyMatch(group -> group.groupCode().equals("ZZ_LIST_GROUP") && !group.active());
 	}
 
 	@Test
-	@DisplayName("그룹 생성은 코드를 정규화하고 활성 기본값을 적용한다")
+	@DisplayName("그룹 생성은 코드를 대문자로 바꾸고 활성 기본값을 적용한다")
 	void createGroup() {
 		CommonCodeGroupDetail created = adminService.createGroup(
-			new NewCommonCodeGroup(" payment_method ", "결제 수단", null, null));
+			new NewCommonCodeGroup("payment_method", "결제 수단", null, null));
 
 		assertThat(created.groupCode()).isEqualTo("PAYMENT_METHOD");
 		assertThat(created.groupName()).isEqualTo("결제 수단");
@@ -250,6 +281,43 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
+	@DisplayName("경로의 그룹·코드 값은 앞뒤 공백을 지우지 않아 공백이 붙은 값은 없는 그룹·코드로 404이고 아무것도 바뀌지 않는다")
+	void treatsPathValueWithSurroundingSpacesAsMissing() {
+		assertThatThrownBy(() -> adminService.updateGroup(
+			" AMENITY_TYPE ", new CommonCodeGroupPatch("바뀐 이름", null, null)))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
+		assertThatThrownBy(() -> adminService.update(
+			CommonCodeGroups.AMENITY_TYPE, " WIFI ", new CommonCodePatch("바뀐 이름", null, null, null)))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_NOT_FOUND));
+
+		assertThat(groupRepository.findById(CommonCodeGroups.AMENITY_TYPE).orElseThrow().getGroupName())
+			.isEqualTo("편의시설");
+		assertThat(commonCodeRepository.findById(new CommonCodeId(CommonCodeGroups.AMENITY_TYPE, "WIFI"))
+			.orElseThrow().getName()).isEqualTo("무선 인터넷");
+	}
+
+	@Test
+	@DisplayName("악센트·전각처럼 대문자로 바꿔도 글자가 다른 그룹·코드 값은 없는 그룹·코드로 404다")
+	void distinguishesAccentAndWidthVariants() {
+		assertThatThrownBy(() -> commonCodeService.getCodes("ÀMENITY_TYPE"))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
+		assertThatThrownBy(() -> adminService.getAll("ＡMENITY_TYPE"))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
+		assertThatThrownBy(
+			() -> adminService.create("ÀMENITY_TYPE", new NewCommonCode("SAUNA_X", "사우나", null, 0, true)))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
+		assertThatThrownBy(() -> adminService.update(
+			CommonCodeGroups.AMENITY_TYPE, "WÌFI", new CommonCodePatch("바뀐 이름", null, null, null)))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_NOT_FOUND));
+	}
+
+	@Test
 	@DisplayName("새 활성 그룹에 등록한 코드는 공개 조회에서 사용할 수 있다")
 	void useNewGroupFromPublicCache() {
 		adminService.createGroup(new NewCommonCodeGroup(
@@ -263,14 +331,21 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("비활성 그룹에 등록한 코드는 공개 조회에서 사용하지 않는다")
-	void hideCodesOfInactiveGroup() {
+	@DisplayName("비활성 그룹의 공개 조회는 없는 그룹과 같은 404(CC001)이고, 관리자 조회에는 그대로 보인다")
+	void hidesInactiveGroupFromPublicQuery() {
 		adminService.createGroup(new NewCommonCodeGroup(
 			"INACTIVE_DYNAMIC_GROUP", "비활성 동적 그룹", null, false));
 		adminService.create("INACTIVE_DYNAMIC_GROUP",
 			new NewCommonCode("HIDDEN", "숨김 코드", null, 1, true));
 
-		assertThat(commonCodeService.getCodes("INACTIVE_DYNAMIC_GROUP")).isEmpty();
+		assertThatThrownBy(() -> commonCodeService.getCodes("INACTIVE_DYNAMIC_GROUP"))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
+		assertThat(commonCodeReader.isValidCode("INACTIVE_DYNAMIC_GROUP", "HIDDEN")).isFalse();
+		assertThat(adminService.getGroups())
+			.anyMatch(group -> group.groupCode().equals("INACTIVE_DYNAMIC_GROUP") && !group.active());
+		assertThat(adminService.getAll("INACTIVE_DYNAMIC_GROUP")).extracting(CommonCodeDetail::code)
+			.containsExactly("HIDDEN");
 	}
 
 	@Test
@@ -289,30 +364,34 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	void cacheRetainsMissingAndInactiveSnapshotsUntilOneMinuteThenReloadsMysql() {
+	@DisplayName("다른 서버의 캐시는 없는 그룹을 담지 않아 생성이 바로 보이고, 있는 그룹은 적재 뒤 1분 동안 옛 결과다")
+	void otherServerCacheKeepsExistingGroupsForOneMinute() {
 		AtomicLong nanos = new AtomicLong();
-		var cached = CommonCodeReader.withTicker(groupRepository, commonCodeRepository, nanos::get);
-		assertThatThrownBy(() -> cached.readActiveCodes("DOC_CACHE_GROUP"))
+		// 관리자 변경이 비우지 않는 다른 서버의 캐시
+		var otherServer = new CommonCodeReader(groupRepository, commonCodeRepository, CommonCodeCache.of(
+			groupRepository, commonCodeRepository, TransactionOperations.withoutTransaction(), nanos::get));
+		assertThatThrownBy(() -> otherServer.readActiveCodes("DOC_CACHE_GROUP"))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
-		adminService.createGroup(new NewCommonCodeGroup("DOC_CACHE_GROUP", "캐시 그룹", null, false));
+		adminService.createGroup(new NewCommonCodeGroup("DOC_CACHE_GROUP", "캐시 그룹", null, true));
 		adminService.create("DOC_CACHE_GROUP", new NewCommonCode("WIFI", "와이파이", null, 0, true));
-		assertThat(adminService.getAll("DOC_CACHE_GROUP")).hasSize(1);
+
+		assertThat(otherServer.readActiveCodes("DOC_CACHE_GROUP")).extracting(CommonCodeDetail::code)
+			.containsExactly("WIFI");
+
+		adminService.update("DOC_CACHE_GROUP", "WIFI", new CommonCodePatch(null, null, null, false));
 		nanos.addAndGet(Duration.ofSeconds(59).toNanos());
-		assertThatThrownBy(() -> cached.readActiveCodes("DOC_CACHE_GROUP"))
+		assertThat(otherServer.readActiveCodes("DOC_CACHE_GROUP")).extracting(CommonCodeDetail::code)
+			.containsExactly("WIFI");
+		nanos.addAndGet(Duration.ofSeconds(2).toNanos());
+		assertThat(otherServer.readActiveCodes("DOC_CACHE_GROUP")).isEmpty();
+
+		adminService.updateGroup("DOC_CACHE_GROUP", new CommonCodeGroupPatch(null, null, false));
+		assertThat(otherServer.readActiveCodes("DOC_CACHE_GROUP")).isEmpty();
+		nanos.addAndGet(Duration.ofSeconds(61).toNanos());
+		assertThatThrownBy(() -> otherServer.readActiveCodes("DOC_CACHE_GROUP"))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
-		nanos.addAndGet(Duration.ofSeconds(2).toNanos());
-		assertThat(cached.readActiveCodes("DOC_CACHE_GROUP")).isEmpty();
-		adminService.updateGroup("DOC_CACHE_GROUP", new CommonCodeGroupPatch(null, null, true));
-		assertThat(cached.readActiveCodes("DOC_CACHE_GROUP")).isEmpty();
-		nanos.addAndGet(Duration.ofSeconds(61).toNanos());
-		assertThat(cached.readActiveCodes("DOC_CACHE_GROUP")).extracting(CommonCodeDetail::code)
-			.containsExactly("WIFI");
-		adminService.update("DOC_CACHE_GROUP", "WIFI", new CommonCodePatch(null, null, null, false));
-		assertThat(cached.readActiveCodes("DOC_CACHE_GROUP")).hasSize(1);
-		nanos.addAndGet(Duration.ofSeconds(61).toNanos());
-		assertThat(cached.readActiveCodes("DOC_CACHE_GROUP")).isEmpty();
 	}
 
 	@Test
@@ -336,11 +415,37 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 		assertThatThrownBy(
 			() -> adminService.update("DOC_MISSING_GROUP", "WIFI", new CommonCodePatch(null, null, null, null)))
 			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
+		assertThatThrownBy(
+			() -> adminService.update("DOC_PATCH_GROUP", "MISSING", new CommonCodePatch(null, null, null, null)))
+			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COMMON_CODE_NOT_FOUND));
 	}
 
 	@Test
-	@DisplayName("공개·관리자 코드 조회는 정렬 순서가 같으면 코드 오름차순으로 반환한다")
+	@DisplayName("같은 코드·그룹의 다른 필드를 동시에 고치면 뒤 요청이 앞 요청의 커밋을 기다려 두 변경이 모두 남는다")
+	void concurrentPatchesKeepBothChanges() throws Exception {
+		adminService.createGroup(new NewCommonCodeGroup("DOC_LOCK_GROUP", "잠금 그룹", "a", true));
+		adminService.create("DOC_LOCK_GROUP", new NewCommonCode("WIFI", "와이파이", null, 1, true));
+
+		overlap(() -> adminService.update("DOC_LOCK_GROUP", "WIFI", new CommonCodePatch(null, null, 3, null)),
+			() -> adminService.update("DOC_LOCK_GROUP", "WIFI", new CommonCodePatch(null, null, null, false)));
+		overlap(() -> adminService.updateGroup("DOC_LOCK_GROUP", new CommonCodeGroupPatch(null, "b", null)),
+			() -> adminService.updateGroup("DOC_LOCK_GROUP", new CommonCodeGroupPatch(null, null, false)));
+
+		assertThat(adminService.getAll("DOC_LOCK_GROUP")).singleElement().satisfies(code -> {
+			assertThat(code.sortOrder()).isEqualTo(3);
+			assertThat(code.active()).isFalse();
+		});
+		assertThat(adminService.getGroups()).filteredOn(group -> group.groupCode().equals("DOC_LOCK_GROUP"))
+			.singleElement().satisfies(group -> {
+				assertThat(group.description()).isEqualTo("b");
+				assertThat(group.active()).isFalse();
+			});
+	}
+
+	@Test
+	@DisplayName("공개·관리자 코드 조회는 정렬 순서가 같으면 코드의 글자 코드 순(밑줄은 영문자 뒤)으로 반환한다")
 	void publicAndAdminListsOrderBySortOrderThenCode() {
 		String groupCode = "CODE_ORDER_GROUP";
 		adminService.createGroup(new NewCommonCodeGroup(groupCode, "정렬 검증 그룹", null, true));
@@ -349,13 +454,14 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 		adminService.create(groupCode, new NewCommonCode("BRAVO", "나 표시명", null, 0, false));
 		adminService.create(groupCode, new NewCommonCode("ALPHA", "다 표시명", null, null, true));
 		adminService.create(groupCode, new NewCommonCode("Z_FIRST", "첫 코드", null, -1, true));
+		adminService.create(groupCode, new NewCommonCode("A_ZULU", "라 표시명", null, 0, true));
 
 		assertThat(adminService.getAll(groupCode))
 			.extracting(CommonCodeDetail::code)
-			.containsExactly("Z_FIRST", "ALPHA", "BRAVO", "CHARLIE", "A_LAST");
+			.containsExactly("Z_FIRST", "ALPHA", "A_ZULU", "BRAVO", "CHARLIE", "A_LAST");
 		assertThat(commonCodeService.getCodes(groupCode))
 			.extracting(CommonCodeDetail::code)
-			.containsExactly("Z_FIRST", "ALPHA", "CHARLIE", "A_LAST");
+			.containsExactly("Z_FIRST", "ALPHA", "A_ZULU", "CHARLIE", "A_LAST");
 	}
 
 	@Test
@@ -370,6 +476,44 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 			"A".repeat(50));
 		assertThat(commonCodeService.getCodes(groupCode)).extracting(CommonCodeDetail::sortOrder)
 			.containsExactly(Integer.MIN_VALUE, Integer.MAX_VALUE);
+	}
+
+	private List<String> codes(String groupCode) {
+		return commonCodeService.getCodes(groupCode).stream().map(CommonCodeDetail::code).toList();
+	}
+
+	/**
+	 * 앞 변경을 반영(flush)한 채 커밋하지 않고, 뒤 변경이 행 잠금을 기다리는 것을 확인한 뒤 앞 변경을 커밋
+	 * 잠그지 않고 읽으면 뒤 변경은 앞 커밋 전의 값을 읽은 채 기다리다 그 값으로 덮어씀
+	 */
+	private void overlap(Runnable first, Runnable second) throws Exception {
+		CountDownLatch firstApplied = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager)
+				.executeWithoutResult(status -> {
+					first.run();
+					entityManager.flush();
+					firstApplied.countDown();
+					try {
+						if (!release.await(20, TimeUnit.SECONDS)) {
+							throw new IllegalStateException("release timeout");
+						}
+					} catch (InterruptedException exception) {
+						Thread.currentThread().interrupt();
+						throw new IllegalStateException(exception);
+					}
+				}));
+			assertThat(firstApplied.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<?> waiter = executor.submit(second);
+			try {
+				await().atMost(Duration.ofSeconds(10)).until(SharedContainers::hasLockWaits);
+			} finally {
+				release.countDown();
+			}
+			holder.get(20, TimeUnit.SECONDS);
+			waiter.get(20, TimeUnit.SECONDS);
+		}
 	}
 
 	private List<Object> race(Supplier<?> action) throws Exception {

@@ -84,8 +84,14 @@ class ReviewUploadHttpTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("10MiB를 넘는 파일은 서블릿 한도에서 413과 다른 오류와 같은 형식의 본문(I009)으로 거절한다")
 	void fileOverTenMiBIsRejectedByServletMultipartLimit() throws Exception {
-		assertError(upload(10 * MIB + 1), 413, "I009");
+		HttpResponse<String> response = upload(10 * MIB + 1);
+
+		assertError(response, 413, "I009");
+		assertThat(mapper.readTree(response.body())).isEqualTo(mapper.readTree(
+			"""
+				{"result":"ERROR","data":null,"error":{"code":"I009","message":"파일 또는 요청 전체의 업로드 허용 크기를 초과했습니다.","data":null}}"""));
 	}
 
 	@Test

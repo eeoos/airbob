@@ -69,7 +69,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			fieldWithPath("group_code").description("그룹 코드. 공통 코드 조회·생성·관리 경로의 그룹 식별자"),
 			fieldWithPath("group_name").description("그룹 표시명"),
 			fieldWithPath("description").optional().type(JsonFieldType.STRING).description("그룹 설명. 없으면 null 또는 빈 문자열"),
-			fieldWithPath("active").description("그룹 활성 여부. false이면 공개 코드 목록이 비어 있음. 입력 이름은 is_active")};
+			fieldWithPath("active").description("그룹 활성 여부. false이면 공개 조회가 없는 그룹과 같은 404(CC001). 입력 이름은 is_active")};
 	}
 
 	private static FieldDescriptor[] codeFields() {
@@ -77,7 +77,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 			fieldWithPath("code").description("그룹 내 고유 코드. 수정 경로의 code에 사용"),
 			fieldWithPath("name").description("코드 표시명"),
 			fieldWithPath("description").optional().type(JsonFieldType.STRING).description("코드 설명. 없으면 null 또는 빈 문자열"),
-			fieldWithPath("sort_order").description("정렬 값. 오름차순, 같으면 code 오름차순, 음수 가능"),
+			fieldWithPath("sort_order").description("정렬 값. 오름차순, 같으면 code의 글자 코드 순서(숫자 → 대문자 → 밑줄), 음수 가능"),
 			fieldWithPath("active").description("코드 자체의 활성 여부. 그룹의 활성 여부와 별개. 입력 이름은 is_active")};
 	}
 
@@ -160,7 +160,7 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.andDo(documentHandler(sessionCookie(),
 					requestFields(
 						fieldWithPath("group_code").description(
-							"그룹 코드. 앞뒤 공백을 지운 뒤 영문자로 시작하는 영문·숫자·밑줄 1~50자, 대문자로 저장, 생성 후 변경 불가, 동시 요청에도 중복 불가"),
+							"그룹 코드. 영문자로 시작하는 영문·숫자·밑줄 1~50자(앞뒤 공백 불가), 대문자로 저장, 생성 후 변경 불가, 동시 요청에도 중복 불가"),
 						fieldWithPath("group_name").description("그룹 표시명. 최대 100자, 빈 값·공백만은 불가(유니코드 공백 포함)"),
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
 							.description("그룹 설명. 최대 255자, 생략·null이면 설명 없음, 빈 문자열 허용"),
@@ -170,10 +170,10 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\"}",
-			"{\"group_code\":\" example_group \",\"group_name\":\"예시 그룹\",\"is_active\":null}"})
-		@DisplayName("그룹 코드의 앞뒤 공백을 지우고 생략·null인 선택 값은 null로 넘기며 응답은 정규화한 코드와 활성 상태다")
-		void trimsGroupCodeAndPassesOmittedValuesAsNull(String body) throws Exception {
+		@ValueSource(strings = {"{\"group_code\":\"example_group\",\"group_name\":\"예시 그룹\"}",
+			"{\"group_code\":\"example_group\",\"group_name\":\"예시 그룹\",\"is_active\":null}"})
+		@DisplayName("소문자 그룹 코드를 받은 그대로 넘기고 생략·null인 선택 값은 null로 넘기며 응답은 대문자로 저장한 코드와 활성 상태다")
+		void passesGroupCodeAndOmittedValuesAsNull(String body) throws Exception {
 			given(commonCodeAdminService.createGroup(any()))
 				.willReturn(new CommonCodeGroupDetail("EXAMPLE_GROUP", "예시 그룹", null, true));
 
@@ -184,6 +184,19 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 
 			then(commonCodeAdminService).should()
 				.createGroup(new NewCommonCodeGroup("example_group", "예시 그룹", null, null));
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {" EXAMPLE_GROUP", "EXAMPLE_GROUP ", IDEOGRAPHIC_SPACE + "EXAMPLE_GROUP"})
+		@DisplayName("그룹 코드의 앞뒤 공백(유니코드 공백 포함)은 지우지 않고 400(C001)과 group_code 항목으로 거절한다")
+		void rejectsGroupCodeWithSurroundingSpaces(String groupCode) throws Exception {
+			mockMvc.perform(post(GROUPS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"group_code\":\"" + groupCode + "\",\"group_name\":\"예시 그룹\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value(is("C001")))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("group_code")));
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
 		}
 
 		@Test
@@ -258,14 +271,15 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.active").value(is(false)))
 				.andDo(documentHandler(sessionCookie(),
-					pathParameters(parameterWithName("groupCode").description("수정할 그룹 코드. 대문자로 바꿔 찾음")),
+					pathParameters(parameterWithName("groupCode")
+						.description("수정할 그룹 코드. 대문자로 바꾼 뒤 글자가 정확히 같은 것만 찾음(앞뒤 공백·악센트·전각이 다르면 없는 값)")),
 					requestFields(
 						fieldWithPath("group_name").optional().type(JsonFieldType.STRING)
 							.description("바꿀 그룹 표시명. 생략·null이면 유지, 최대 100자, 빈 값·공백만은 불가"),
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
 							.description("바꿀 설명. 생략·null이면 유지, 빈 문자열이면 비움, 최대 255자"),
 						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
-							.description("바꿀 활성 여부. 생략·null이면 유지. false이면 공개 목록에서 그룹 전체를 숨기고 하위 코드의 active는 그대로")),
+							.description("바꿀 활성 여부. 생략·null이면 유지. false이면 공개 조회가 404(CC001)이고 하위 코드의 active는 그대로")),
 					successResponse(groupFields())));
 
 			then(commonCodeAdminService).should()
@@ -356,7 +370,8 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data[1].active").value(is(false)))
 				.andExpect(jsonPath("$.data[1].is_active").doesNotExist())
 				.andDo(documentHandler(sessionCookie(),
-					pathParameters(parameterWithName("group").description("조회할 그룹 코드. 대문자로 바꿔 찾음, 비활성 그룹도 가능")),
+					pathParameters(parameterWithName("group")
+						.description("조회할 그룹 코드. 대문자로 바꾼 뒤 글자가 정확히 같은 것만 찾음(앞뒤 공백·악센트·전각이 다르면 없는 값), 비활성 그룹도 가능")),
 					successListResponse(codeFields())));
 		}
 
@@ -418,10 +433,11 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.code").value(is("WIFI")))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
-					pathParameters(parameterWithName("group").description("코드를 만들 기존 그룹 코드. 대문자로 바꿔 찾음, 비활성 그룹도 가능")),
+					pathParameters(parameterWithName("group").description(
+						"코드를 만들 기존 그룹 코드. 대문자로 바꾼 뒤 글자가 정확히 같은 것만 찾음(앞뒤 공백·악센트·전각이 다르면 없는 값), 비활성 그룹도 가능")),
 					requestFields(
 						fieldWithPath("code").description(
-							"그룹 내 고유 코드. 앞뒤 공백을 지운 뒤 영문자로 시작하는 영문·숫자·밑줄 1~50자, 대문자로 저장, 생성 후 변경 불가, 동시 요청에도 중복 불가"),
+							"그룹 내 고유 코드. 영문자로 시작하는 영문·숫자·밑줄 1~50자(앞뒤 공백 불가), 대문자로 저장, 생성 후 변경 불가, 동시 요청에도 중복 불가"),
 						fieldWithPath("name").description("코드 표시명. 최대 100자, 빈 값·공백만은 불가(유니코드 공백 포함)"),
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
 							.description("설명. 최대 255자, 생략·null이면 설명 없음, 빈 문자열 허용"),
@@ -432,15 +448,27 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 					successResponse(codeFields())));
 		}
 
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {" wifi", "wifi ", IDEOGRAPHIC_SPACE + "wifi" + IDEOGRAPHIC_SPACE})
+		@DisplayName("코드의 앞뒤 공백(유니코드 공백 포함)은 지우지 않고 400(C001)과 code 항목으로 거절한다")
+		void rejectsCodeWithSurroundingSpaces(String code) throws Exception {
+			mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"code\":\"" + code + "\",\"name\":\"무선 인터넷\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value(is("C001")))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("code")));
+
+			then(commonCodeAdminService).shouldHaveNoInteractions();
+		}
+
 		@Test
-		@DisplayName("코드의 앞뒤 공백(유니코드 공백 포함)을 지워 넘기고 응답은 정규화한 코드다")
-		void stripsCode() throws Exception {
+		@DisplayName("소문자 코드와 음수 정렬 값·비활성을 받은 그대로 넘기고 응답은 대문자로 저장한 코드다")
+		void passesLowercaseCode() throws Exception {
 			given(commonCodeAdminService.create(eq("AMENITY_TYPE"), any()))
 				.willReturn(new CommonCodeDetail("WIFI", "무선 인터넷", null, -1, false));
 
 			mockMvc.perform(post(CODES, "amenity_type").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"code\":\"" + IDEOGRAPHIC_SPACE + "wifi" + IDEOGRAPHIC_SPACE
-					+ "\",\"name\":\"무선 인터넷\",\"sort_order\":-1,\"is_active\":false}"))
+				.content("{\"code\":\"wifi\",\"name\":\"무선 인터넷\",\"sort_order\":-1,\"is_active\":false}"))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.data.code").value(is("WIFI")));
 
@@ -532,8 +560,10 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.active").value(is(false)))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(
-						parameterWithName("group").description("코드가 속한 그룹 코드. 대문자로 바꿔 찾음, 비활성 그룹도 가능"),
-						parameterWithName("code").description("수정할 코드. 대소문자 구분 없이 찾음")),
+						parameterWithName("group").description(
+							"코드가 속한 그룹 코드. 대문자로 바꾼 뒤 글자가 정확히 같은 것만 찾음(앞뒤 공백·악센트·전각이 다르면 없는 값), 비활성 그룹도 가능"),
+						parameterWithName("code")
+							.description("수정할 코드. 대문자로 바꾼 뒤 글자가 정확히 같은 것만 찾음(앞뒤 공백·악센트·전각이 다르면 없는 값)")),
 					requestFields(
 						fieldWithPath("name").optional().type(JsonFieldType.STRING)
 							.description("바꿀 표시명. 생략·null이면 유지, 최대 100자, 빈 값·공백만은 불가"),
@@ -587,14 +617,19 @@ class CommonCodeAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("그룹과 코드 조합이 없으면 404(CC002)로 응답한다")
-		void rejectsMissingCode() throws Exception {
-			willThrow(new CoreException(ErrorType.COMMON_CODE_NOT_FOUND)).given(commonCodeAdminService)
+		@DisplayName("그룹이 없으면 404(CC001), 그룹은 있는데 코드가 없으면 404(CC002)로 응답한다")
+		void rejectsMissingGroupOrCode() throws Exception {
+			willThrow(new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND)).given(commonCodeAdminService)
 				.update(eq("MISSING_GROUP"), eq("wifi"), any());
+			willThrow(new CoreException(ErrorType.COMMON_CODE_NOT_FOUND)).given(commonCodeAdminService)
+				.update(eq("AMENITY_TYPE"), eq("missing"), any());
 
 			documentError(mockMvc.perform(patch(CODE, "missing_group", "wifi").cookie(SESSION)
+				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorType.COMMON_CODE_GROUP_NOT_FOUND,
+				"그룹이 없음");
+			documentError(mockMvc.perform(patch(CODE, "amenity_type", "missing").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{}")), ErrorType.COMMON_CODE_NOT_FOUND,
-				"그룹이나 코드가 없어 조합을 찾지 못함");
+				"그룹은 있는데 코드가 없음");
 		}
 	}
 }

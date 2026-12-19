@@ -14,9 +14,9 @@ import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
 /**
- * 순수 공통 코드 테이블 동작 검증.
- * V6 시드 → Flyway 적재 → 캐시 로딩 → 조회/검증이 정상 동작하는지 확인한다.
- * (enum 제거 후, 정합성의 단일 소스는 DB 시드이며 검증은 CommonCodeReader 캐시가 담당)
+ * 공통 코드 테이블 동작 확인
+ * V6 시드의 Flyway 적재, 캐시 적재, 조회·검증
+ * enum 제거 뒤 정합성의 단일 소스는 DB, 검증은 CommonCodeReader가 CommonCodeCache로 담당
  */
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
@@ -57,14 +57,5 @@ class CommonCodeReaderIntegrationTest extends ContainerContextTest {
 		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, "UNKNOWN")).isFalse();
 		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, "NOT_EXIST")).isFalse();
 		assertThat(commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, null)).isFalse();
-	}
-
-	@Test
-	@DisplayName("readLabel: 코드의 표시명을 반환하고, 없으면 코드 원본을 폴백한다")
-	void readLabel() {
-		assertThat(commonCodeReader.readLabel(CommonCodeGroups.ACCOMMODATION_TYPE, "HOTEL_ROOM"))
-			.isEqualTo("호텔 객실");
-		assertThat(commonCodeReader.readLabel(CommonCodeGroups.ACCOMMODATION_TYPE, "NOT_EXIST"))
-			.isEqualTo("NOT_EXIST"); // 폴백
 	}
 }

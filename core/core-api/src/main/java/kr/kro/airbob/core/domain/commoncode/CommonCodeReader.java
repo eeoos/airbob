@@ -1,127 +1,83 @@
 package kr.kro.airbob.core.domain.commoncode;
 
-import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-
-import com.github.benmanes.caffeine.cache.CacheLoader;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
-import com.github.benmanes.caffeine.cache.Ticker;
 
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository;
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
+import lombok.RequiredArgsConstructor;
 
 /**
- * 공통 코드 조회 구현 컴포넌트. 다른 도메인도 코드 검증·표시명에 이 Reader를 쓴다.
- *
- * 활성 코드 목록은 로컬 캐시 + TTL(1분): group_code 단위로 Caffeine에 적재한다.
- * DB에서 라벨/정렬/활성여부를 바꾸면 인스턴스마다 최대 1분 안에 반영된다. 관리자 조회는 캐시를 쓰지 않는다.
+ * 공통 코드 조회 구현 컴포넌트
+ * 다른 도메인도 코드 검증에 이 Reader를 사용
+ * 공개 조회와 트랜잭션 밖 코드 검증은 그룹 캐시(CommonCodeCache)
+ * 저장 직전 재검사, 관리자 조회와 수정 대상 조회는 DB
  */
 @Component
+@RequiredArgsConstructor
 public class CommonCodeReader {
-
-	private static final Duration CACHE_TTL = Duration.ofMinutes(1);
 
 	private final CommonCodeGroupRepository groupRepository;
 	private final CommonCodeRepository commonCodeRepository;
-	private final LoadingCache<String, CachedGroupCodes> cache;
-
-	@Autowired
-	public CommonCodeReader(
-		CommonCodeGroupRepository groupRepository,
-		CommonCodeRepository commonCodeRepository) {
-		this(groupRepository, commonCodeRepository, Ticker.systemTicker());
-	}
-
-	static CommonCodeReader withTicker(
-		CommonCodeGroupRepository groupRepository,
-		CommonCodeRepository commonCodeRepository,
-		Ticker ticker) {
-		return new CommonCodeReader(groupRepository, commonCodeRepository, ticker);
-	}
-
-	private CommonCodeReader(
-		CommonCodeGroupRepository groupRepository,
-		CommonCodeRepository commonCodeRepository,
-		Ticker ticker) {
-		this.groupRepository = groupRepository;
-		this.commonCodeRepository = commonCodeRepository;
-
-		CacheLoader<String, CachedGroupCodes> loader = groupCode -> {
-			Optional<CommonCodeGroup> group = groupRepository.findById(groupCode);
-			if (group.isEmpty()) {
-				return CachedGroupCodes.notFound();
-			}
-			if (!group.get().isActive()) {
-				return CachedGroupCodes.found(List.of());
-			}
-			List<CommonCodeDetail> codes = commonCodeRepository
-				.findByGroupCodeAndActiveTrueOrderBySortOrderAscCodeAsc(groupCode)
-				.stream()
-				.map(CommonCodeDetail::from)
-				.toList();
-			return CachedGroupCodes.found(codes);
-		};
-
-		this.cache = Caffeine.newBuilder()
-			.maximumSize(100)
-			.expireAfterWrite(CACHE_TTL)
-			.ticker(ticker)
-			.build(loader);
-	}
+	private final CommonCodeCache commonCodeCache;
 
 	/**
-	 * 그룹의 활성 코드 목록(셀렉트 박스용). 비활성 그룹은 빈 목록이다.
-	 * 캐시 미스 시 DB 로더가 적재하며, 없는 그룹도 TTL 동안 캐시한다.
+	 * 활성 그룹의 활성 코드 목록(셀렉트 박스용)
+	 * 없거나 비활성인 그룹은 CC001
 	 */
 	public List<CommonCodeDetail> readActiveCodes(String groupCode) {
-		if (groupCode == null) {
-			throw new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND);
-		}
-		CachedGroupCodes cached = cache.get(groupCode);
-		if (!cached.exists()) {
-			throw new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND);
-		}
-		return cached.codes();
+		return commonCodeCache.find(groupCode)
+			.filter(CommonCodeCache.GroupCodes::active)
+			.map(CommonCodeCache.GroupCodes::codes)
+			.orElseThrow(() -> new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 	}
 
 	/**
-	 * 단건 표시명 조회
-	 * 코드가 없거나 비활성이면 코드 원본을 폴백으로 반환
-	 */
-	public String readLabel(String groupCode, String code) {
-		return readActiveCodes(groupCode).stream()
-			.filter(c -> c.code().equals(code))
-			.map(CommonCodeDetail::name)
-			.findFirst()
-			.orElse(code);
-	}
-
-	/**
-	 * 원본 테이블 저장 전 정합성 검증용
-	 * FK 대신 애플리케이션 레벨에서 유효 코드만 통과시킴
+	 * 원본 테이블 저장 전 정합성 검증용, 트랜잭션 밖의 빠른 첫 검사
+	 * 코드를 참조하는 테이블은 외래 키 없이 이 검증과 저장 직전 재검사(readActiveCodesForShare)로 활성 그룹의 활성 코드만 통과
+	 * 그룹이 없거나 비활성이어도 예외 없이 false
+	 * 캐시 적재가 새 커넥션을 쓰므로 트랜잭션 안에서는 부르지 않음
 	 */
 	public boolean isValidCode(String groupCode, String code) {
-		if (code == null) {
-			return false;
-		}
-		return readActiveCodes(groupCode).stream()
-			.anyMatch(c -> c.code().equals(code));
+		return code != null && commonCodeCache.find(groupCode)
+			.filter(CommonCodeCache.GroupCodes::active)
+			.map(group -> group.codes().stream().anyMatch(commonCode -> commonCode.code().equals(code)))
+			.orElse(false);
 	}
 
-	/** 관리자용: 전체 그룹을 그룹 코드 오름차순으로 조회 */
+	/**
+	 * 저장 직전 재검사용, 캐시 없이 그룹과 코드 행을 공유 잠금으로 읽은 활성 코드
+	 * codes 가운데 활성 그룹의 활성 코드만, 그룹이 없거나 비활성이면 빈 집합
+	 * 관리자 수정(쓰기 잠금)과 겹치면 먼저 잠근 쪽이 끝날 때까지 다른 쪽이 기다림
+	 * 이 조회가 먼저면 부른 트랜잭션이 끝날 때까지 그 그룹·코드의 비활성화가 기다림
+	 * 잠금 순서는 그룹 행 다음 코드 행
+	 */
+	public Set<String> readActiveCodesForShare(String groupCode, Collection<String> codes) {
+		if (codes.isEmpty() || !groupRepository.findByIdForShare(groupCode)
+			.map(CommonCodeGroup::isActive)
+			.orElse(false)) {
+			return Set.of();
+		}
+		return commonCodeRepository.findAllByIdForShare(groupCode, codes).stream()
+			.filter(CommonCode::isActive)
+			.map(CommonCode::getCode)
+			.collect(Collectors.toUnmodifiableSet());
+	}
+
+	/** 관리자용 전체 그룹, 그룹 코드의 글자 코드 순서 */
 	public List<CommonCodeGroup> readGroups() {
 		return groupRepository.findAllByOrderByGroupCodeAsc();
 	}
 
-	public CommonCodeGroup readGroup(String groupCode) {
-		return groupRepository.findById(CommonCodeGroup.normalizeGroupCode(groupCode))
+	/** 관리자 수정 대상 그룹, 행을 잠가 겹친 수정이 앞 커밋을 기다림 */
+	public CommonCodeGroup readGroupForUpdate(String groupCode) {
+		return groupRepository.findByIdForUpdate(CommonCodeGroup.normalizeGroupCode(groupCode))
 			.orElseThrow(() -> new CoreException(ErrorType.COMMON_CODE_GROUP_NOT_FOUND));
 	}
 
@@ -129,24 +85,14 @@ public class CommonCodeReader {
 		return groupRepository.existsById(groupCode);
 	}
 
-	/** 관리자용: 비활성 포함 전체 코드를 sortOrder, code 오름차순으로 조회 */
+	/** 관리자용 비활성 포함 전체 코드, sortOrder 오름차순·같으면 code의 글자 코드 순서 */
 	public List<CommonCode> readAllCodes(String groupCode) {
 		return commonCodeRepository.findByGroupCodeOrderBySortOrderAscCodeAsc(groupCode);
 	}
 
-	public CommonCode readCode(String groupCode, String code) {
-		return commonCodeRepository.findById(new CommonCodeId(groupCode, CommonCode.normalizeCode(code)))
+	/** 관리자 수정 대상 코드, 행을 잠가 겹친 수정이 앞 커밋을 기다림 */
+	public CommonCode readCodeForUpdate(String groupCode, String code) {
+		return commonCodeRepository.findByIdForUpdate(groupCode, CommonCode.normalizeCode(code))
 			.orElseThrow(() -> new CoreException(ErrorType.COMMON_CODE_NOT_FOUND));
-	}
-
-	private record CachedGroupCodes(boolean exists, List<CommonCodeDetail> codes) {
-
-		private static CachedGroupCodes notFound() {
-			return new CachedGroupCodes(false, List.of());
-		}
-
-		private static CachedGroupCodes found(List<CommonCodeDetail> codes) {
-			return new CachedGroupCodes(true, List.copyOf(codes));
-		}
 	}
 }
