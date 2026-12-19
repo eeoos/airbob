@@ -352,15 +352,18 @@ class RecentlyViewedHistoryIntegrationTest {
 		LongStream.rangeClosed(1, 99).forEach(id -> recordAt(id, anHourAgo.plusSeconds(id)));
 	}
 
-	/** 같은 순간에 출발시킨 기록 요청들, 시각은 지금 시계 값 */
+	/** 모든 요청이 준비된 뒤 같은 순간에 출발시킨 기록 요청들, 시각은 지금 시계 값 */
 	private void recordConcurrently(List<Long> ids) throws Exception {
+		var ready = new CountDownLatch(ids.size());
 		var start = new CountDownLatch(1);
 		try (var executor = Executors.newFixedThreadPool(ids.size())) {
 			var futures = ids.stream().map(id -> executor.submit(() -> {
-				start.await(10, TimeUnit.SECONDS);
+				ready.countDown();
+				assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
 				service.addRecentlyViewed(id, 7L);
 				return null;
 			})).toList();
+			assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
 			start.countDown();
 			for (var future : futures)
 				future.get(20, TimeUnit.SECONDS);
