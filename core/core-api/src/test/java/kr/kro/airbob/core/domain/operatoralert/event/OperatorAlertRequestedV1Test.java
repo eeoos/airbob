@@ -140,6 +140,16 @@ class OperatorAlertRequestedV1Test {
 	}
 
 	@Test
+	@DisplayName("partition과 offset은 0부터 출처로 받는다")
+	void acceptsZeroPartitionAndOffset() {
+		OperatorAlertSourcePosition source = new OperatorAlertSourcePosition(
+			PaymentOperationExecutionRequestedV1.TOPIC, 0, 0L);
+
+		assertThat(source.partition()).isZero();
+		assertThat(source.offset()).isZero();
+	}
+
+	@Test
 	void rejectsPartialCoordinatesUnknownTopicsInvalidShapesAndNegativeCoordinates() {
 		assertThatThrownBy(() -> new OperatorAlertSourcePosition(
 			PaymentOperationExecutionRequestedV1.TOPIC, null, 1L))
