@@ -147,17 +147,20 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("그룹 목록은 비활성을 포함해 그룹 코드 순으로 반환한다")
+	@DisplayName("그룹 목록은 비활성을 포함해 그룹 코드의 글자 코드 순(밑줄은 영문자 뒤)으로 반환한다")
 	void listGroupsInCodeOrder() {
 		adminService.createGroup(new NewCommonCodeGroup(
 			"ZZ_LIST_GROUP", "목록 그룹", null, false));
+		adminService.createGroup(new NewCommonCodeGroup("A_LIST_GROUP", "밑줄 목록 그룹", null, true));
+		adminService.createGroup(new NewCommonCodeGroup("AB_LIST_GROUP", "영문 목록 그룹", null, true));
 
 		List<CommonCodeGroupDetail> groups = adminService.getGroups();
 
 		assertThat(groups)
 			.extracting(CommonCodeGroupDetail::groupCode)
 			.isSorted()
-			.contains("AMENITY_TYPE", "ACCOMMODATION_TYPE", "ZZ_LIST_GROUP");
+			.contains("AMENITY_TYPE", "ACCOMMODATION_TYPE", "ZZ_LIST_GROUP")
+			.containsSubsequence("AB_LIST_GROUP", "A_LIST_GROUP");
 		assertThat(groups)
 			.anyMatch(group -> group.groupCode().equals("ZZ_LIST_GROUP") && !group.active());
 	}
@@ -442,7 +445,7 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("공개·관리자 코드 조회는 정렬 순서가 같으면 코드 오름차순으로 반환한다")
+	@DisplayName("공개·관리자 코드 조회는 정렬 순서가 같으면 코드의 글자 코드 순(밑줄은 영문자 뒤)으로 반환한다")
 	void publicAndAdminListsOrderBySortOrderThenCode() {
 		String groupCode = "CODE_ORDER_GROUP";
 		adminService.createGroup(new NewCommonCodeGroup(groupCode, "정렬 검증 그룹", null, true));
@@ -451,13 +454,14 @@ class CommonCodeAdminServiceIntegrationTest extends ContainerContextTest {
 		adminService.create(groupCode, new NewCommonCode("BRAVO", "나 표시명", null, 0, false));
 		adminService.create(groupCode, new NewCommonCode("ALPHA", "다 표시명", null, null, true));
 		adminService.create(groupCode, new NewCommonCode("Z_FIRST", "첫 코드", null, -1, true));
+		adminService.create(groupCode, new NewCommonCode("A_ZULU", "라 표시명", null, 0, true));
 
 		assertThat(adminService.getAll(groupCode))
 			.extracting(CommonCodeDetail::code)
-			.containsExactly("Z_FIRST", "ALPHA", "BRAVO", "CHARLIE", "A_LAST");
+			.containsExactly("Z_FIRST", "ALPHA", "A_ZULU", "BRAVO", "CHARLIE", "A_LAST");
 		assertThat(commonCodeService.getCodes(groupCode))
 			.extracting(CommonCodeDetail::code)
-			.containsExactly("Z_FIRST", "ALPHA", "CHARLIE", "A_LAST");
+			.containsExactly("Z_FIRST", "ALPHA", "A_ZULU", "CHARLIE", "A_LAST");
 	}
 
 	@Test
