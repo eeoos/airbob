@@ -62,7 +62,7 @@ class ElasticsearchConfigurationTest {
 	@Test
 	@org.junit.jupiter.api.Timeout(value = 30, unit = TimeUnit.SECONDS)
 	@DisplayName("검색 엔진이 응답하지 않으면 연결 풀이 찬 뒤의 검색까지 모두 10초 안에 503(SE001)이 된다")
-	void searchFailsAsUnavailableWithinTenSecondsEvenWhenThePoolIsFull() throws Exception {
+	void failsSearchAsUnavailableWithinTenSecondsEvenWhenThePoolIsFull() throws Exception {
 		// 경로당 연결 10개가 응답을 기다리는 동안 11·12번째 검색은 풀을 기다림
 		InetAddress loopback = InetAddress.getByName("127.0.0.1");
 		ExecutorService searches = Executors.newFixedThreadPool(12);

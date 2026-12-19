@@ -106,7 +106,7 @@ class RequestConstraintReasonTest {
 	 */
 	@Test
 	@DisplayName("요청 DTO의 클래스 단위 제약은 위반마다 쿼리 이름으로 보고하는 검색 조건·지도 좌표 제약뿐이다")
-	void requestTypesHaveOnlyQueryNamingClassLevelConstraints() {
+	void allowsOnlyQueryNamingClassLevelConstraintsOnRequestTypes() {
 		Map<Class<?>, Class<?>> allowed = Map.of(
 			AccommodationSearchRequestDto.Condition.class, AccommodationSearchRequestDto.ValidStayAndPriceRanges.class,
 			AccommodationSearchRequestDto.MapBounds.class, AccommodationSearchRequestDto.ValidMapBounds.class);

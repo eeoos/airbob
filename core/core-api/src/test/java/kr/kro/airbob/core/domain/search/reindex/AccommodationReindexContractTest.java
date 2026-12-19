@@ -80,7 +80,7 @@ class AccommodationReindexContractTest {
 
 	@Test
 	@DisplayName("Logstash는 체크인 시각을 색인 형식(HH:mm:ss)으로 읽어 checkInTime에 담는다")
-	void logstashWritesCheckInTimeInTheIndexFormat() throws Exception {
+	void writesCheckInTimeFromLogstashInTheIndexFormat() throws Exception {
 		String pipeline = Files.readString(LOGSTASH_PIPELINE);
 
 		assertThat(pipeline).contains("TIME_FORMAT(a.check_in_time, '%H:%i:%s') AS check_in_time")

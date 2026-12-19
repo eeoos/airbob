@@ -100,7 +100,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("체크인이 숙소 현지 오늘이면 현지 시각이 체크인 시각과 같거나 지난 숙소를 빼고, 현지 내일인 시간대는 시각과 관계없이 남긴다")
-	void todayCheckInExcludesAccommodationsWhoseCheckInTimeHasPassed() throws Exception {
+	void excludesTodayCheckInAccommodationsWhoseCheckInTimeHasPassed() throws Exception {
 		// 서울 현지 2027-01-10 12:00:00, 뉴욕 현지 2027-01-09 22:00
 		index(List.of(checkIn(71, "Asia/Seoul", "11:59:59"), checkIn(72, "Asia/Seoul", "12:00:00"),
 			checkIn(73, "Asia/Seoul", "12:00:01"), checkIn(74, "Asia/Seoul", "15:00:00"),
@@ -112,7 +112,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("오늘 체크인 시각이 시간대 전환으로 없는 현지 시각이면 예약 달력처럼 마감으로 본다")
-	void todayCheckInTimeInDaylightSavingGapIsClosed() throws Exception {
+	void closesTodayCheckInTimeInDaylightSavingGap() throws Exception {
 		// 뉴욕 2027-03-14 02:00 → 03:00 전환, 지금은 현지 00:30
 		index(List.of(checkIn(81, "America/New_York", "00:30:00"), checkIn(82, "America/New_York", "01:59:59"),
 			checkIn(83, "America/New_York", "02:00:00"), checkIn(84, "America/New_York", "02:59:59"),
@@ -123,7 +123,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("두 번 있는 현지 시각의 두 번째에 검색하면 앞선 오프셋으로 읽는 겹친 체크인 시각은 모두 지난 것으로 본다")
-	void todayCheckInTimeInRepeatedHourUsesTheEarlierOffset() throws Exception {
+	void usesTheEarlierOffsetForTodayCheckInTimeInRepeatedHour() throws Exception {
 		// 런던 2027-10-31 02:00 BST → 01:00 GMT 전환, 지금은 두 번째 현지 01:30(GMT)
 		index(List.of(checkIn(91, "Europe/London", "00:30:00"), checkIn(92, "Europe/London", "01:00:00"),
 			checkIn(93, "Europe/London", "01:45:00"), checkIn(94, "Europe/London", "02:00:00"),
@@ -134,7 +134,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("체크아웃 끝 경계는 예약 달력과 같아 3개월 뒤 같은 날이 없으면 그 달 말일까지 받는다")
-	void checkOutBoundaryIsTheMonthEndWhenTheSameDayDoesNotExist() {
+	void endsBookingWindowAtTheMonthEndWhenTheSameDayDoesNotExist() {
 		// 서울 현지 오늘 2026-11-30, 3개월 뒤 2월 30일이 없어 끝 경계는 2027-02-28
 		AccommodationSearchService monthEnd = serviceAt("2026-11-30T03:00:00Z");
 
@@ -144,7 +144,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("가격 조건은 통화와 관계없이 숙소 통화의 숫자로 비교한다")
-	void priceIsComparedAsTheNumberInTheAccommodationCurrency() throws Exception {
+	void comparesPriceAsTheNumberInTheAccommodationCurrency() throws Exception {
 		index(List.of(
 			AccommodationDocument.builder().id("search-test-usd").accommodationId(61L).name("마산 숙소").city("마산")
 				.basePrice(150L).currency("USD").status("PUBLISHED").timeZoneId("Asia/Seoul").maxGuests(2).build(),
@@ -160,7 +160,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("가격 조건은 양 끝값을 포함하고, 최소나 최대 한쪽만 보내도 그쪽으로만 거른다")
-	void priceBoundsAreInclusiveAndEachSideFiltersAlone() throws Exception {
+	void filtersByInclusivePriceBoundsIndependently() throws Exception {
 		index(List.of(price(63L, 90_000L), price(64L, 100_000L), price(65L, 200_000L), price(66L, 210_000L)));
 		var minOnly = request("창원");
 		minOnly.setMinPrice(100_000);
@@ -177,7 +177,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("검색 엔진 질의 문법 글자가 든 목적지도 문법으로 읽지 않고 낱말로 검색한다")
-	void destinationWithQueryGrammarCharactersIsSearchedAsText() {
+	void searchesDestinationWithQueryGrammarCharactersAsText() {
 		assertIds(search(request("서울*\\"), new MapBounds(), 0, null), 1L, 2L);
 		assertIds(search(request("\"서울"), new MapBounds(), 0, null), 1L, 2L);
 		assertIds(search(request("(서울 OR 부산)"), new MapBounds(), 0, null), 1L, 2L, 3L);
@@ -185,7 +185,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("유니코드 공백만인 목적지는 생략과 같아 지도 좌표만으로 검색한다")
-	void unicodeBlankDestinationIsTheSameAsNoDestination() {
+	void treatsUnicodeBlankDestinationAsNoDestination() {
 		for (String blank : List.of("\u3000", "\u00A0", "\u2003\u0085")) {
 			assertIds(search(request(blank), bounds(38, 126, 37, 128), 0, null), 1L, 2L);
 			assertThat(search(request(blank), new MapBounds(), 0, null).pageInfo().totalElements()).isZero();
@@ -194,7 +194,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("목적지는 상세 주소를 검색하지 않고 도시·구/군·도로·국가·이름·설명만 검색한다")
-	void destinationDoesNotSearchAddressDetail() throws Exception {
+	void excludesAddressDetailFromDestinationSearch() throws Exception {
 		index(List.of(AccommodationDocument.builder().id("search-test-detail").accommodationId(50L)
 			.name("숙소").city("제주").street("연동로").addressDetail("한라빌딩 302호").country("대한민국")
 			.basePrice(100_000L).currency("KRW").status("PUBLISHED").timeZoneId("Asia/Seoul").maxGuests(2)
@@ -206,7 +206,7 @@ class AccommodationSearchContractIntegrationTest {
 
 	@Test
 	@DisplayName("점수가 같으면 숙소 ID 오름차순이라 쪽을 넘겨도 같은 숙소가 겹치거나 빠지지 않는다")
-	void sameScoreResultsAreOrderedByAccommodationIdAcrossPages() throws Exception {
+	void ordersSameScoreResultsByAccommodationIdAcrossPages() throws Exception {
 		// 색인 순서(ID 내림차순)가 같은 점수의 순서가 되지 않는지 보려고 거꾸로 색인
 		index(java.util.stream.LongStream.rangeClosed(2001, 2040).map(id -> 4041 - id).mapToObj(id -> card(id,
 			"제주", 100_000, 2, 0, 0, 33.5, 126.5, "PUBLISHED", "APT", List.of(), List.of())).toList());
