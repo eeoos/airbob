@@ -27,7 +27,7 @@ class AccommodationSearchRequestDtoValidationTest {
 
 	@ParameterizedTest
 	@MethodSource("invalidMapBounds")
-	@DisplayName("지도 좌표는 빠졌거나 범위 밖·유한하지 않은 좌표마다, 위쪽 위도가 아래쪽보다 낮으면 두 위도에 같은 사유로 위반을 담는다")
+	@DisplayName("지도 좌표는 빠졌거나 범위 밖·유한하지 않은 좌표마다, 두 위도가 유효하고 위쪽이 아래쪽보다 낮으면 경도 오류와 함께여도 두 위도에 같은 사유로 위반을 담는다")
 	void rejectsPartialOutOfRangeNonFiniteAndInvertedMapBounds(Double top, Double left, Double bottom, Double right,
 		List<String> fields) {
 		assertThat(validator.validate(bounds(top, left, bottom, right)))
@@ -50,7 +50,9 @@ class AccommodationSearchRequestDtoValidationTest {
 			Arguments.of(38.0, 126.0, Double.NEGATIVE_INFINITY, 128.0, List.of("bottomRightLat")),
 			Arguments.of(38.0, 126.0, 37.0, Double.NaN, List.of("bottomRightLng")),
 			Arguments.of(91.0, null, 37.0, 181.0, List.of("topLeftLat", "topLeftLng", "bottomRightLng")),
-			Arguments.of(36.0, 126.0, 37.0, 128.0, List.of("topLeftLat", "bottomRightLat")));
+			Arguments.of(36.0, 126.0, 37.0, 128.0, List.of("topLeftLat", "bottomRightLat")),
+			Arguments.of(36.0, 126.0, 38.0, 190.0, List.of("topLeftLat", "bottomRightLat", "bottomRightLng")),
+			Arguments.of(36.0, null, 38.0, 128.0, List.of("topLeftLat", "topLeftLng", "bottomRightLat")));
 	}
 
 	@Test

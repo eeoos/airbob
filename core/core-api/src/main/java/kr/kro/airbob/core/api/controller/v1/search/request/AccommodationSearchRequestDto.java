@@ -148,7 +148,7 @@ public class AccommodationSearchRequestDto {
 	/**
 	 * 지도 좌표 4개의 검사
 	 * 모두 생략하면 통과, 하나라도 있으면 4개 모두 위도 -90~90·경도 -180~180의 유한한 숫자
-	 * 빠졌거나 범위 밖·유한하지 않은 좌표마다, 그런 좌표가 없고 위쪽 위도가 아래쪽보다 낮으면 두 위도를 쿼리 이름으로 보고
+	 * 빠졌거나 범위 밖·유한하지 않은 좌표마다, 두 위도가 유효하고 위쪽 위도가 아래쪽보다 낮으면 두 위도를 쿼리 이름으로 보고
 	 */
 	@Documented
 	@Constraint(validatedBy = ValidMapBounds.Validator.class)
@@ -175,7 +175,9 @@ public class AccommodationSearchRequestDto {
 				rejectInvalid(rejected, "topLeftLng", bounds.getTopLeftLng(), 180);
 				rejectInvalid(rejected, "bottomRightLat", bounds.getBottomRightLat(), 90);
 				rejectInvalid(rejected, "bottomRightLng", bounds.getBottomRightLng(), 180);
-				if (rejected.isEmpty() && bounds.getTopLeftLat() < bounds.getBottomRightLat()) {
+				// 경도 오류와 상관없이 두 위도가 유효하면 순서도 검사
+				if (!rejected.contains("topLeftLat") && !rejected.contains("bottomRightLat")
+					&& bounds.getTopLeftLat() < bounds.getBottomRightLat()) {
 					rejected.addAll(List.of("topLeftLat", "bottomRightLat"));
 				}
 				if (rejected.isEmpty()) {
