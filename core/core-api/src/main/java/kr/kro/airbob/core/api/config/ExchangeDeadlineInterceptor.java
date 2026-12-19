@@ -24,7 +24,7 @@ import org.apache.hc.core5.util.Timeout;
 final class ExchangeDeadlineInterceptor implements AsyncExecChainHandler {
 
 	// 폐기 예약 전용 데몬 스레드 하나, 공용 풀이 바빠도 기한에 폐기하고 취소한 예약은 큐에서 바로 지움
-	private static final ScheduledThreadPoolExecutor EXPIRIES = expiries();
+	private static final ScheduledThreadPoolExecutor EXPIRIES = createExpiryScheduler();
 
 	private final Timeout deadline;
 
@@ -69,7 +69,7 @@ final class ExchangeDeadlineInterceptor implements AsyncExecChainHandler {
 		}
 	}
 
-	private static ScheduledThreadPoolExecutor expiries() {
+	private static ScheduledThreadPoolExecutor createExpiryScheduler() {
 		ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1,
 			Thread.ofPlatform().name("elasticsearch-exchange-deadline").daemon().factory());
 		executor.setRemoveOnCancelPolicy(true);
