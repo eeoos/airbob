@@ -68,6 +68,7 @@ import kr.kro.airbob.core.domain.accommodation.location.TimeZoneResolver;
 import kr.kro.airbob.core.domain.accommodation.port.AccommodationInventorySeeder;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
+import kr.kro.airbob.core.domain.commoncode.CommonCodeGroupPatch;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeGroups;
 import kr.kro.airbob.core.domain.commoncode.CommonCodePatch;
 import kr.kro.airbob.core.domain.commoncode.NewCommonCode;
@@ -343,16 +344,22 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 			assertThat(street(id)).isEqualTo("5th Ave");
 		}
 
-		@Test
-		@DisplayName("재검사가 코드 행을 공유 잠금으로 읽어 저장과 겹친 관리자 비활성화는 숙소 커밋을 기다리고, 숙소에는 비활성화 전에 확인한 코드가 남는다")
-		void deactivationWaitsForTheSaveThatCheckedTheCode() throws Exception {
+		@ParameterizedTest
+		@ValueSource(strings = {"CODE", "GROUP"})
+		@DisplayName("재검사가 그룹·코드 행을 공유 잠금으로 읽어 저장과 겹친 관리자의 코드·그룹 비활성화는 숙소 커밋을 기다리고, 숙소에는 비활성화 전에 확인한 코드가 남는다")
+		void deactivationWaitsForTheSaveThatCheckedTheCode(String target) throws Exception {
 			long id = accommodation("PUBLISHED");
+			String code = "SHARED_" + target;
 			commonCodeAdminService.create(CommonCodeGroups.AMENITY_TYPE,
-				new NewCommonCode("SHARED_SAUNA", "공유 잠금 사우나", null, 0, true));
+				new NewCommonCode(code, "공유 잠금 편의시설", null, 0, true));
+			Runnable deactivate = target.equals("GROUP")
+				? () -> commonCodeAdminService.updateGroup(CommonCodeGroups.AMENITY_TYPE,
+					new CommonCodeGroupPatch(null, null, false))
+				: () -> commonCodeAdminService.update(CommonCodeGroups.AMENITY_TYPE, code,
+					new CommonCodePatch(null, null, null, false));
 			AtomicReference<CompletableFuture<Void>> deactivation = new AtomicReference<>();
 			willAnswer(invocation -> {
-				deactivation.set(CompletableFuture.runAsync(() -> commonCodeAdminService.update(
-					CommonCodeGroups.AMENITY_TYPE, "SHARED_SAUNA", new CommonCodePatch(null, null, null, false))));
+				deactivation.set(CompletableFuture.runAsync(deactivate));
 				await().atMost(Duration.ofSeconds(10)).until(SharedContainers::hasLockWaits);
 				assertThat(deactivation.get()).isNotDone();
 				return invocation.callRealMethod();
@@ -360,12 +367,22 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 				AopTestUtils.<AccommodationDetailCacheInvalidationPublisher>getTargetObject(cacheInvalidationPublisher))
 				.publish(any(), any());
 
-			update(id, amenities(new NewAmenity("SHARED_SAUNA", 2)));
-			deactivation.get().get(20, TimeUnit.SECONDS);
+			try {
+				update(id, amenities(new NewAmenity(code, 2)));
+				deactivation.get().get(20, TimeUnit.SECONDS);
 
-			assertThat(amenities(id)).containsExactly(Map.entry("SHARED_SAUNA", 2));
-			assertThat(jdbc.queryForObject("SELECT is_active FROM common_code WHERE group_code = ? AND code = ?",
-				Boolean.class, CommonCodeGroups.AMENITY_TYPE, "SHARED_SAUNA")).isFalse();
+				assertThat(amenities(id)).containsExactly(Map.entry(code, 2));
+				assertThat(target.equals("GROUP")
+					? jdbc.queryForObject("SELECT is_active FROM common_code_group WHERE group_code = ?",
+						Boolean.class, CommonCodeGroups.AMENITY_TYPE)
+					: jdbc.queryForObject("SELECT is_active FROM common_code WHERE group_code = ? AND code = ?",
+						Boolean.class, CommonCodeGroups.AMENITY_TYPE, code))
+					.isFalse();
+			} finally {
+				// 같은 클래스의 뒤 테스트가 쓰는 편의시설 그룹을 다시 활성화
+				commonCodeAdminService.updateGroup(CommonCodeGroups.AMENITY_TYPE,
+					new CommonCodeGroupPatch(null, null, true));
+			}
 		}
 
 		/**
