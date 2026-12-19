@@ -37,7 +37,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -419,7 +418,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 		request.setCheckIn(expected.checkIn());
 		request.setCheckOut(expected.checkOut());
 		searchService.getSearchResults(request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18), null);
+			0, null);
 		ArgumentCaptor<SearchRequest> captured = ArgumentCaptor.forClass(SearchRequest.class);
 		then(elasticsearchClient).should().search(captured.capture(), eq(AccommodationDocument.class));
 		Query query = captured.getValue().query();

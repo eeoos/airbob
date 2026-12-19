@@ -1,11 +1,12 @@
 package kr.kro.airbob.core.domain.search;
 
 import java.time.LocalDate;
-import java.util.List;
+
+import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 
 /**
- * 숙소 검색 조건. 값은 요청 그대로이고 비어 있으면 null이다.
- * amenityTypes·accommodationTypes는 받기만 하고 아직 검색에 반영하지 않는다.
+ * 숙소 검색 조건
+ * 값은 요청 그대로, 비어 있으면 null
  */
 public record AccommodationSearchCondition(
 	String destination,
@@ -17,11 +18,9 @@ public record AccommodationSearchCondition(
 	Integer childOccupancy,
 	Integer infantOccupancy,
 	Integer petOccupancy,
-	List<String> amenityTypes,
-	List<String> accommodationTypes,
 	MapArea mapArea) {
 
-	/** 지도 영역. 네 좌표가 모두 있을 때만 만든다. */
+	/** 네 좌표가 모두 있을 때만 만드는 지도 영역 */
 	public record MapArea(
 		double topLeftLat,
 		double topLeftLng,
@@ -29,22 +28,23 @@ public record AccommodationSearchCondition(
 		double bottomRightLng) {
 	}
 
-	/** 성인이 1명 미만이면 성인 1명으로 보고, 비어 있는 다른 인원은 0으로 채운다. */
+	/**
+	 * 생략한 성인 수를 1명으로 채운 조건
+	 * 다른 인원은 생략하면 0명으로 보고 그대로 둠
+	 */
 	public AccommodationSearchCondition withDefaultOccupancy() {
-		int adults = adultOccupancy != null ? adultOccupancy : 0;
-		if (adults >= 1) {
+		if (adultOccupancy != null) {
 			return this;
 		}
 		return new AccommodationSearchCondition(
 			destination, minPrice, maxPrice, checkIn, checkOut,
-			1,
-			childOccupancy != null ? childOccupancy : 0,
-			infantOccupancy != null ? infantOccupancy : 0,
-			petOccupancy != null ? petOccupancy : 0,
-			amenityTypes, accommodationTypes, mapArea);
+			1, childOccupancy, infantOccupancy, petOccupancy, mapArea);
 	}
 
-	/** 성인과 아동 합계. 32비트 정수를 넘을 수 있어 double로 계산한다. */
+	/**
+	 * 성인과 아동 합계
+	 * 32비트 정수를 넘을 수 있어 double로 계산
+	 */
 	public double totalGuests() {
 		return (adultOccupancy != null ? adultOccupancy.longValue() : 0L)
 			+ (childOccupancy != null ? childOccupancy : 0);
@@ -58,7 +58,8 @@ public record AccommodationSearchCondition(
 		return checkIn != null && checkOut != null;
 	}
 
+	// 유니코드 공백만인 목적지도 생략과 같음(요청 검증의 공백 판정과 같음)
 	public boolean hasDestination() {
-		return destination != null && !destination.trim().isEmpty();
+		return destination != null && !NotBlankWhenPresent.Validator.isBlank(destination);
 	}
 }

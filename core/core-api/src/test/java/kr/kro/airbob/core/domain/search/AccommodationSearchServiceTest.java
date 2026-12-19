@@ -22,7 +22,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.PageRequest;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -75,7 +74,7 @@ class AccommodationSearchServiceTest {
 
 		var result = accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18),
+			0,
 			null);
 
 		assertThat(result.items()).isEmpty();
@@ -121,7 +120,7 @@ class AccommodationSearchServiceTest {
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18),
+			0,
 			null))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
@@ -143,7 +142,7 @@ class AccommodationSearchServiceTest {
 		try {
 			assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 				request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-				PageRequest.of(0, 18),
+				0,
 				null))
 				.isInstanceOfSatisfying(CoreException.class,
 					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE))
@@ -164,7 +163,7 @@ class AccommodationSearchServiceTest {
 
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18),
+			0,
 			null))
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
@@ -202,14 +201,14 @@ class AccommodationSearchServiceTest {
 
 		var result = accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			PageRequest.of(0, 18),
+			0,
 			null);
 
 		ArgumentCaptor<SearchRequest> requestCaptor = ArgumentCaptor.forClass(SearchRequest.class);
 		then(esClient).should().search(requestCaptor.capture(), eq(AccommodationDocument.class));
 		assertThat(requestCaptor.getValue().trackTotalHits()).isNull();
 		assertThat(result.totalElements()).isEqualTo(10_000L);
-		assertThat(result.totalPages()).isEqualTo(556);
+		assertThat(result.totalPages()).isEqualTo(15);
 	}
 
 	private AccommodationSearchRequestDto.Condition dateRequest(

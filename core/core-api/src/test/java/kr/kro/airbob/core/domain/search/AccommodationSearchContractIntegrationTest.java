@@ -22,7 +22,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.data.domain.PageRequest;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.Refresh;
@@ -96,19 +95,53 @@ class AccommodationSearchContractIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("유니코드 공백만인 목적지는 생략과 같아 지도 좌표만으로 검색한다")
+	void unicodeBlankDestinationIsTheSameAsNoDestination() {
+		for (String blank : List.of("\u3000", "\u00A0", "\u2003\u0085")) {
+			assertIds(search(request(blank), bounds(38, 126, 37, 128), 0, null), 1L, 2L);
+			assertThat(search(request(blank), new MapBounds(), 0, null).pageInfo().totalElements()).isZero();
+		}
+	}
+
+	@Test
+	@DisplayName("목적지는 상세 주소를 검색하지 않고 도시·구/군·도로·국가·이름·설명만 검색한다")
+	void destinationDoesNotSearchAddressDetail() throws Exception {
+		index(List.of(AccommodationDocument.builder().id("search-test-detail").accommodationId(50L)
+			.name("숙소").city("제주").street("연동로").addressDetail("한라빌딩 302호").country("대한민국")
+			.basePrice(100_000L).currency("KRW").status("PUBLISHED").timeZoneId("Asia/Seoul").maxGuests(2)
+			.location(AccommodationDocument.Location.builder().lat(33.5).lon(126.5).build()).build()));
+
+		assertIds(search(request("한라빌딩"), new MapBounds(), 0, null));
+		assertIds(search(request("연동로"), new MapBounds(), 0, null), 50L);
+	}
+
+	@Test
+	@DisplayName("점수가 같으면 숙소 ID 오름차순이라 쪽을 넘겨도 같은 숙소가 겹치거나 빠지지 않는다")
+	void sameScoreResultsAreOrderedByAccommodationIdAcrossPages() throws Exception {
+		// 색인 순서(ID 내림차순)가 같은 점수의 순서가 되지 않는지 보려고 거꾸로 색인
+		index(java.util.stream.LongStream.rangeClosed(2001, 2040).map(id -> 4041 - id).mapToObj(id -> card(id,
+			"제주", 100_000, 2, 0, 0, 33.5, 126.5, "PUBLISHED", "APT", List.of(), List.of())).toList());
+
+		List<Long> ids = new java.util.ArrayList<>();
+		for (int page = 0; page <= 2; page++) {
+			search(request("제주"), new MapBounds(), page, null).staySearchResultListing()
+				.forEach(card -> ids.add(card.id()));
+		}
+
+		assertThat(ids).containsExactlyElementsOf(java.util.stream.LongStream.rangeClosed(2001, 2040).boxed().toList());
+	}
+
+	@Test
 	@DisplayName("최대 길이(100자)의 목적지는 글자마다 낱말이 갈라져도 Elasticsearch 절 한도를 넘지 않아 이름에 1이 든 숙소를 찾는다")
 	void searchesDestinationOfMaximumLength() {
 		assertIds(search(request("a1".repeat(50)), new MapBounds(), 0, null), 1L);
 	}
 
 	@Test
-	void combinesDestinationAndMapWhileLeavingUnsupportedFiltersIgnored() {
+	void combinesDestinationAndMap() {
 		var request = request("서울");
 		assertIds(search(request, bounds(38, 126, 37, 128), 0, null), 1L, 2L);
 		assertIds(search(request, bounds(36, 128, 34, 130), 0, null));
-		request.setAmenityTypes(List.of("NOT_SUPPORTED"));
-		request.setAccommodationTypes(List.of("NOT_SUPPORTED"));
-		assertIds(search(request, bounds(38, 126, 37, 128), 0, null), 1L, 2L);
 	}
 
 	@Test
@@ -161,7 +194,7 @@ class AccommodationSearchContractIntegrationTest {
 		assertIds(search(request, new MapBounds(), 0, null));
 		request.setChildOccupancy(Integer.MAX_VALUE);
 		assertIds(search(request, new MapBounds(), 0, null));
-		request.setAdultOccupancy(0);
+		request.setAdultOccupancy(null);
 		assertIds(search(request, new MapBounds(), 0, null));
 	}
 
@@ -182,7 +215,7 @@ class AccommodationSearchContractIntegrationTest {
 			37.5, 127.0, "PUBLISHED", "APT", List.of(), List.of())).toList());
 		var first = search(request("서울"), new MapBounds(), 0, null);
 		assertThat(first.pageInfo().totalElements()).isEqualTo(302);
-		assertThat(first.pageInfo().totalPages()).isEqualTo(17);
+		assertThat(first.pageInfo().totalPages()).isEqualTo(15);
 		assertThat(first.pageInfo().hasNext()).isTrue();
 		var last = search(request("서울"), new MapBounds(), 14, null);
 		assertThat(last.staySearchResultListing()).hasSize(18);
@@ -205,7 +238,7 @@ class AccommodationSearchContractIntegrationTest {
 	private AccommodationSearchInfos search(Condition request, MapBounds bounds, int page,
 		Long memberId) {
 		return AccommodationSearchInfos
-			.from(service.getSearchResults(request.toCondition(bounds), PageRequest.of(page, 18), memberId));
+			.from(service.getSearchResults(request.toCondition(bounds), page, memberId));
 	}
 
 	private void assertIds(AccommodationSearchInfos response, Long... ids) {

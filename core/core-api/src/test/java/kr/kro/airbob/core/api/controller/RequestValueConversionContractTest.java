@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller;
 
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
@@ -23,7 +24,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -131,8 +131,8 @@ class RequestValueConversionContractTest extends ControllerDocsTest {
 		signInAsAdmin();
 		willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND)).given(wishlistService)
 			.getMembership(MEMBER_ID, 1L, null);
-		given(accommodationSearchService.getSearchResults(any(), any(), any()))
-			.willReturn(AccommodationSearchPage.empty(PageRequest.of(0, 18)));
+		given(accommodationSearchService.getSearchResults(any(), anyInt(), any()))
+			.willReturn(AccommodationSearchPage.empty(0));
 		given(manualReviewQueryService.getManualReviewQueue(10))
 			.willReturn(new PaymentOperationManualReviewQueue(List.of(), false));
 
@@ -145,7 +145,7 @@ class RequestValueConversionContractTest extends ControllerDocsTest {
 
 		then(wishlistService).should().getMembership(MEMBER_ID, 1L, null);
 		then(accommodationSearchService).should()
-			.getSearchResults(argThat(condition -> condition.minPrice() == 1), any(), isNull());
+			.getSearchResults(argThat(condition -> condition.minPrice() == 1), anyInt(), isNull());
 		then(manualReviewQueryService).should().getManualReviewQueue(10);
 	}
 

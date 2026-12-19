@@ -5,13 +5,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.GeoLocation;
+import co.elastic.clients.elasticsearch._types.SortOrder;
 import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.RangeRelation;
@@ -38,12 +38,15 @@ public class AccommodationDocumentReader {
 	public AccommodationDocumentHits search(
 		AccommodationSearchCondition condition,
 		Set<String> eligibleTimeZones,
-		Pageable pageable) {
+		int page) {
+		// 같은 점수는 숙소 ID 순이라 쪽을 넘겨도 순서가 바뀌지 않음
 		SearchRequest searchReq = new SearchRequest.Builder()
 			.index(INDEX)
 			.query(buildQuery(condition, eligibleTimeZones))
-			.from((int)pageable.getOffset())
-			.size(pageable.getPageSize())
+			.sort(sort -> sort.score(score -> score.order(SortOrder.Desc)))
+			.sort(sort -> sort.field(field -> field.field("accommodationId").order(SortOrder.Asc)))
+			.from(page * AccommodationSearchPage.PAGE_SIZE)
+			.size(AccommodationSearchPage.PAGE_SIZE)
 			.build();
 
 		SearchResponse<AccommodationDocument> res;
@@ -90,7 +93,6 @@ public class AccommodationDocumentReader {
 					"city^4",
 					"district^3",
 					"street^2",
-					"addressDetail^1.5",
 					"country",
 					"name^2",
 					"description")));
