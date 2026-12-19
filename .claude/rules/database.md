@@ -141,6 +141,12 @@ paths:
   upper-case value; a path value with an accent, a full-width letter, or a trailing space no longer finds a row (404).
   The comparison is stricter than `utf8mb4_0900_ai_ci`, so existing keys cannot newly collide. MySQL cannot change the collation of a column in a foreign
   key (ERROR 3780), so V51 drops `fk_common_code_group` first and re-adds it under the same name in its last ALTER; the
-  last two ALTERs copy their tables. After a failure between the first and the last ALTER the foreign key is missing
-  and a rerun fails at the first statement, so run the rest by hand or re-add the key first. It deletes and fills
-  nothing, so a legacy row whose `created_at` is NULL fails the ALTER. Older binaries keep running after it.
+  last two ALTERs copy their tables. Each statement commits on its own, so after a failure return to the state before
+  V51, then run `flyway repair` and the migration again: if the second ALTER (the group table) failed, only the foreign
+  key is missing, so re-add it under the same name; if the last ALTER (the code table) failed, the two columns' collations
+  differ and the key cannot be added, so first change `common_code_group.group_code` back to `utf8mb4_0900_ai_ci`
+  (`created_at` can stay NOT NULL; the rerun sets it again). It deletes and fills nothing, so a legacy row whose
+  `created_at` is NULL, or a code whose group differs from its group row under the new comparison (an accented or
+  full-width group the old comparison matched), fails an ALTER. The local copy of production data (2 groups, 46 codes,
+  checked 2026-12-19 at V38) had no NULL `created_at` and every identifier matched `^[A-Z][A-Z0-9_]*$`. Older binaries
+  keep running after it.
