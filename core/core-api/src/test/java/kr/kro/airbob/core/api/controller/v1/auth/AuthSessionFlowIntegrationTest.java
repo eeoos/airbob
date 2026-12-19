@@ -384,7 +384,6 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 		}
 	}
 
-	// 1바이트 PNG 파트 하나를 담은 숙소 이미지 업로드
 	/** 정상 세션이면 저장되는 PNG 서명 파일 하나의 숙소 이미지 업로드 */
 	private HttpResponse<String> uploadImageOverHttp(Cookie cookie) throws Exception {
 		String boundary = "session-flow-boundary";
