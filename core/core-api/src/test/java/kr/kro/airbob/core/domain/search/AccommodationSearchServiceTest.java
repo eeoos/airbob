@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -16,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -204,6 +207,42 @@ class AccommodationSearchServiceTest {
 		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()), 0, null))
 			.isSameAs(failure);
+	}
+
+	@Test
+	@DisplayName("검색 클라이언트가 Error로 실패하면 같은 Error를 그대로 던진다")
+	void rethrowsTheSameErrorFromTheSearchClient() {
+		AssertionError error = new AssertionError("broken");
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class)))
+			.willReturn(CompletableFuture.failedFuture(error));
+
+		assertThatThrownBy(() -> accommodationSearchService.getSearchResults(seoulSearch(), 0, null)).isSameAs(error);
+	}
+
+	@Test
+	@DisplayName("검색을 기다리다 인터럽트되면 검색을 취소하고 인터럽트 상태를 남긴 채 검색 서비스 장애로 명시한다")
+	void cancelsSearchAndKeepsInterruptStatusWhenInterrupted() throws Exception {
+		CompletableFuture<SearchResponse<AccommodationDocument>> pending = new CompletableFuture<>();
+		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class))).willReturn(pending);
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		AtomicBoolean interrupted = new AtomicBoolean();
+		Thread searching = Thread.ofPlatform().start(() -> {
+			try {
+				accommodationSearchService.getSearchResults(seoulSearch(), 0, null);
+			} catch (Throwable thrown) {
+				failure.set(thrown);
+				interrupted.set(Thread.currentThread().isInterrupted());
+			}
+		});
+		await().atMost(Duration.ofSeconds(5)).until(() -> searching.getState() == Thread.State.TIMED_WAITING);
+
+		searching.interrupt();
+		searching.join(Duration.ofSeconds(5));
+
+		assertThat(failure.get()).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.SEARCH_UNAVAILABLE));
+		assertThat(interrupted).isTrue();
+		assertThat(pending).isCancelled();
 	}
 
 	@Test
