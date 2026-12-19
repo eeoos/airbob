@@ -39,6 +39,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -220,14 +221,21 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃과 숙소 주인의 PNG 업로드는 500(C003)이고 파일을 올리지 않으며, 쿠키 없는 조회는 401(M004)이다")
+	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃·최근 본 숙소 기록·조회·삭제와 숙소 주인의 PNG 업로드는 500(C003)이고 기록과 파일을 바꾸지 않으며, 쿠키 없는 조회는 401(M004)이다")
 	void failsProtectedPathsOnSessionStoreFailure() throws Exception {
 		Cookie session = sessionOf(memberA);
 		Cookie hostSession = sessionOf(HOST);
+		String recentlyViewedKey = "recently_viewed:" + memberA;
+		redis.opsForZSet().add(recentlyViewedKey, "%019d".formatted(ACCOMMODATION), 1D);
 		willThrow(new RedisConnectionFailureException("session store down")).given(sessions).touch(anyString());
 
 		assertRejected(overHttp("GET", "/api/v1/auth/me", session), 500, "C003");
 		assertRejected(overHttp("POST", "/api/v1/auth/logout", session), 500, "C003");
+		assertRejected(overHttp("POST", recentlyViewedPath(), session), 500, "C003");
+		assertRejected(overHttp("GET", "/api/v1/members/recently-viewed", session), 500, "C003");
+		assertRejected(overHttp("DELETE", recentlyViewedPath(), session), 500, "C003");
+		assertThat(redis.opsForZSet().rangeWithScores(recentlyViewedKey, 0, -1))
+			.extracting(ZSetOperations.TypedTuple::getScore).containsExactly(1D);
 		assertRejected(uploadImageOverHttp(hostSession), 500, "C003");
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accommodation_image WHERE accommodation_id = ?",
 			Long.class, ACCOMMODATION)).isZero();
@@ -439,6 +447,10 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 
 	private static String detailPath() {
 		return "/api/v1/accommodations/" + ACCOMMODATION;
+	}
+
+	private static String recentlyViewedPath() {
+		return "/api/v1/members/recently-viewed/" + ACCOMMODATION;
 	}
 
 	private static String reviewsPath() {
