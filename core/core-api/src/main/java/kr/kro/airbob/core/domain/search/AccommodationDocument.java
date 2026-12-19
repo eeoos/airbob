@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.search;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import org.springframework.data.annotation.Id;
@@ -13,6 +14,8 @@ import org.springframework.data.elasticsearch.annotations.GeoPointField;
 import org.springframework.data.elasticsearch.annotations.InnerField;
 import org.springframework.data.elasticsearch.annotations.MultiField;
 import org.springframework.data.elasticsearch.annotations.WriteTypeHint;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
 
 import lombok.Builder;
 import tools.jackson.databind.PropertyNamingStrategies;
@@ -45,6 +48,9 @@ public record AccommodationDocument(
 	@Field(type = FieldType.Keyword) String status,
 
 	@Field(type = FieldType.Keyword) String timeZoneId,
+
+	// 숙소 현지 체크인 시각, 체크인 날짜가 현지 오늘인 검색에서 지난 시각의 숙소를 뺄 때 씀
+	@Field(type = FieldType.Date, format = DateFormat.hour_minute_second) @JsonFormat(pattern = "HH:mm:ss") LocalTime checkInTime,
 
 	@Field(type = FieldType.Date, format = {DateFormat.date_time}) Instant createdAt,
 

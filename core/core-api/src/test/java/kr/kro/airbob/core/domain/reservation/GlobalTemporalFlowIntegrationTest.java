@@ -293,7 +293,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType())
 					.isEqualTo(ErrorType.RESERVATION_OUTSIDE_BOOKING_WINDOW));
-		assertThat(bookingWindowProvider.eligibleTimeZonesForStay(checkIn, checkOut))
+		assertThat(bookingWindowProvider.eligibleTimeZonesForStay(checkIn, checkOut).timeZoneIds())
 			.contains("Asia/Seoul").doesNotContain("America/New_York");
 	}
 

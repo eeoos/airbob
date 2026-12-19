@@ -1,6 +1,8 @@
 package kr.kro.airbob.core.domain.search;
 
 import java.io.IOException;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -19,6 +21,8 @@ import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
+import kr.kro.airbob.core.domain.reservation.policy.CheckInCutoff;
+import kr.kro.airbob.core.domain.reservation.policy.StayTimeZones;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
@@ -32,12 +36,14 @@ import lombok.RequiredArgsConstructor;
 public class AccommodationDocumentReader {
 
 	private static final String INDEX = "accommodations";
+	// 색인의 checkInTime 형식(hour_minute_second)
+	private static final DateTimeFormatter CHECK_IN_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
 	private final ElasticsearchClient esClient;
 
 	public AccommodationDocumentHits search(
 		AccommodationSearchCondition condition,
-		Set<String> eligibleTimeZones,
+		StayTimeZones eligibleTimeZones,
 		int page) {
 		// 같은 점수는 숙소 ID 순이라 쪽을 넘겨도 순서가 바뀌지 않음
 		SearchRequest searchReq = new SearchRequest.Builder()
@@ -66,7 +72,7 @@ public class AccommodationDocumentReader {
 		return new AccommodationDocumentHits(docs, total);
 	}
 
-	Query buildQuery(AccommodationSearchCondition condition, Set<String> eligibleTimeZones) {
+	Query buildQuery(AccommodationSearchCondition condition, StayTimeZones eligibleTimeZones) {
 
 		BoolQuery.Builder b = new BoolQuery.Builder();
 
@@ -132,13 +138,11 @@ public class AccommodationDocumentReader {
 		}
 
 		if (condition.hasDateRange()) {
-			List<FieldValue> timeZoneValues = eligibleTimeZones.stream()
-				.sorted()
-				.map(FieldValue::of)
-				.toList();
 			b.filter(f -> f.terms(t -> t
 				.field("timeZoneId")
-				.terms(values -> values.value(timeZoneValues))));
+				.terms(values -> values.value(timeZoneValues(eligibleTimeZones.timeZoneIds())))));
+			eligibleTimeZones.checkInTodayByCutoff().forEach((cutoff, timeZoneIds) -> b.mustNot(mn -> mn
+				.bool(closed -> closedCheckIn(closed, cutoff, timeZoneIds))));
 			b.mustNot(mn -> mn.range(r -> r
 				.date(d -> d
 					.field("reservationRanges")
@@ -150,5 +154,32 @@ public class AccommodationDocumentReader {
 		return new Query.Builder()
 			.bool(b.build())
 			.build();
+	}
+
+	// 체크인 날짜가 현지 오늘인 시간대 중 체크인 시각이 마감 기준에 걸리는 숙소
+	private static BoolQuery.Builder closedCheckIn(BoolQuery.Builder closed, CheckInCutoff cutoff,
+		Set<String> timeZoneIds) {
+		closed.filter(f -> f.terms(t -> t
+			.field("timeZoneId")
+			.terms(values -> values.value(timeZoneValues(timeZoneIds)))));
+		closed.should(s -> s.range(r -> r.date(d -> d
+			.field("checkInTime")
+			.lte(format(cutoff.closedThrough())))));
+		cutoff.closedRanges().forEach(range -> closed.should(s -> s.range(r -> r.date(d -> d
+			.field("checkInTime")
+			.gte(format(range.from()))
+			.lte(format(range.through()))))));
+		return closed.minimumShouldMatch("1");
+	}
+
+	private static List<FieldValue> timeZoneValues(Set<String> timeZoneIds) {
+		return timeZoneIds.stream()
+			.sorted()
+			.map(FieldValue::of)
+			.toList();
+	}
+
+	private static String format(LocalTime time) {
+		return time.format(CHECK_IN_TIME);
 	}
 }

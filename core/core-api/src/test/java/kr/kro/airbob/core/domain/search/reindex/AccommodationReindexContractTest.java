@@ -74,6 +74,17 @@ class AccommodationReindexContractTest {
 			.isEqualTo("date_range");
 		assertThat(properties.path("thumbnailUrl").path("type").asString()).isEqualTo("keyword");
 		assertThat(properties.path("averageRating").path("type").asString()).isEqualTo("double");
+		assertThat(properties.path("checkInTime").path("type").asString()).isEqualTo("date");
+		assertThat(properties.path("checkInTime").path("format").asString()).isEqualTo("hour_minute_second");
+	}
+
+	@Test
+	@DisplayName("Logstash는 체크인 시각을 색인 형식(HH:mm:ss)으로 읽어 checkInTime에 담는다")
+	void logstashWritesCheckInTimeInTheIndexFormat() throws Exception {
+		String pipeline = Files.readString(LOGSTASH_PIPELINE);
+
+		assertThat(pipeline).contains("TIME_FORMAT(a.check_in_time, '%H:%i:%s') AS check_in_time")
+			.contains("\"check_in_time\" => \"checkInTime\"");
 	}
 
 	@Test

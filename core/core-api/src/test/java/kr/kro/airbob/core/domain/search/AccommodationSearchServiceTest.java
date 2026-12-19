@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ import co.elastic.clients.elasticsearch.core.search.TotalHits;
 import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto;
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
+import kr.kro.airbob.core.domain.reservation.policy.StayTimeZones;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -70,7 +72,7 @@ class AccommodationSearchServiceTest {
 			LocalDate.of(2026, 11, 12), LocalDate.of(2026, 11, 13));
 		request.setDestination("Seoul");
 		given(bookingWindowProvider.eligibleTimeZonesForStay(
-			request.getCheckIn(), request.getCheckOut())).willReturn(Set.of());
+			request.getCheckIn(), request.getCheckOut())).willReturn(StayTimeZones.NONE);
 
 		var result = accommodationSearchService.getSearchResults(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
@@ -90,7 +92,7 @@ class AccommodationSearchServiceTest {
 
 		Query query = new AccommodationDocumentReader(esClient).buildQuery(
 			request.toCondition(new AccommodationSearchRequestDto.MapBounds()),
-			Set.of("Asia/Seoul", "Pacific/Auckland"));
+			new StayTimeZones(Set.of("Asia/Seoul", "Pacific/Auckland"), Map.of()));
 
 		assertThat(query.bool().filter())
 			.anySatisfy(filter -> {

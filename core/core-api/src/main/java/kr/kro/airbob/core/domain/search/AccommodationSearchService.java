@@ -6,6 +6,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 
 import kr.kro.airbob.core.domain.reservation.policy.BookingWindowProvider;
+import kr.kro.airbob.core.domain.reservation.policy.StayTimeZones;
 import kr.kro.airbob.core.domain.search.port.SearchWishlistReader;
 import lombok.RequiredArgsConstructor;
 
@@ -32,8 +33,8 @@ public class AccommodationSearchService {
 			return AccommodationSearchPage.empty(page);
 		}
 
-		Set<String> eligibleTimeZones = eligibleTimeZones(search);
-		if (search.hasDateRange() && eligibleTimeZones.isEmpty()) {
+		StayTimeZones eligibleTimeZones = eligibleTimeZones(search);
+		if (search.hasDateRange() && eligibleTimeZones.timeZoneIds().isEmpty()) {
 			return AccommodationSearchPage.empty(page);
 		}
 
@@ -52,9 +53,9 @@ public class AccommodationSearchService {
 		return AccommodationSearchPage.of(items, page, hits.total());
 	}
 
-	private Set<String> eligibleTimeZones(AccommodationSearchCondition condition) {
+	private StayTimeZones eligibleTimeZones(AccommodationSearchCondition condition) {
 		if (!condition.hasDateRange()) {
-			return Set.of();
+			return StayTimeZones.NONE;
 		}
 		return bookingWindowProvider.eligibleTimeZonesForStay(condition.checkIn(), condition.checkOut());
 	}

@@ -5,9 +5,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.TreeSet;
 
 import org.springframework.stereotype.Component;
 
@@ -36,12 +39,25 @@ public class BookingWindowProvider {
 		return BookingWindow.startingOn(localToday);
 	}
 
-	public Set<String> eligibleTimeZonesForStay(LocalDate checkInDate, LocalDate checkOutDate) {
+	/**
+	 * 숙박이 현지 예약 기간 안인 시간대
+	 * 그중 체크인 날짜가 현지 오늘인 시간대는 같은 시점으로 계산한 체크인 마감 기준별로 묶음
+	 */
+	public StayTimeZones eligibleTimeZonesForStay(LocalDate checkInDate, LocalDate checkOutDate) {
 		Instant now = clock.instant();
-		return AVAILABLE_TIME_ZONES.stream()
-			.filter(timeZone -> currentFor(timeZone, now).containsStay(checkInDate, checkOutDate))
-			.map(ZoneId::getId)
-			.collect(Collectors.toUnmodifiableSet());
+		Set<String> timeZoneIds = new HashSet<>();
+		Map<CheckInCutoff, Set<String>> checkInTodayByCutoff = new HashMap<>();
+		for (ZoneId timeZone : AVAILABLE_TIME_ZONES) {
+			if (!currentFor(timeZone, now).containsStay(checkInDate, checkOutDate)) {
+				continue;
+			}
+			timeZoneIds.add(timeZone.getId());
+			if (now.atZone(timeZone).toLocalDate().equals(checkInDate)) {
+				checkInTodayByCutoff.computeIfAbsent(CheckInCutoff.at(now, timeZone), cutoff -> new TreeSet<>())
+					.add(timeZone.getId());
+			}
+		}
+		return new StayTimeZones(timeZoneIds, checkInTodayByCutoff);
 	}
 
 	public ReservationIndexingWindow currentIndexingWindow() {
