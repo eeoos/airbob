@@ -155,6 +155,23 @@ class AccommodationSearchContractIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("가격 조건은 양 끝값을 포함하고, 최소나 최대 한쪽만 보내도 그쪽으로만 거른다")
+	void priceBoundsAreInclusiveAndEachSideFiltersAlone() throws Exception {
+		index(List.of(price(63L, 90_000L), price(64L, 100_000L), price(65L, 200_000L), price(66L, 210_000L)));
+		var minOnly = request("창원");
+		minOnly.setMinPrice(100_000);
+		var maxOnly = request("창원");
+		maxOnly.setMaxPrice(200_000);
+		var exact = request("창원");
+		exact.setMinPrice(100_000);
+		exact.setMaxPrice(100_000);
+
+		assertIds(search(minOnly, new MapBounds(), 0, null), 64L, 65L, 66L);
+		assertIds(search(maxOnly, new MapBounds(), 0, null), 63L, 64L, 65L);
+		assertIds(search(exact, new MapBounds(), 0, null), 64L);
+	}
+
+	@Test
 	@DisplayName("검색 엔진 질의 문법 글자가 든 목적지도 문법으로 읽지 않고 낱말로 검색한다")
 	void destinationWithQueryGrammarCharactersIsSearchedAsText() {
 		assertIds(search(request("서울*\\"), new MapBounds(), 0, null), 1L, 2L);
@@ -315,6 +332,12 @@ class AccommodationSearchContractIntegrationTest {
 		request.setCheckOut(LocalDate.parse(checkOut));
 		return AccommodationSearchInfos.from(searchService.getSearchResults(request.toCondition(new MapBounds()), 0,
 			null));
+	}
+
+	private AccommodationDocument price(long id, long basePrice) {
+		return AccommodationDocument.builder().id("search-test-" + id).accommodationId(id).name("가격 숙소 " + id)
+			.city("창원").basePrice(basePrice).currency("KRW").status("PUBLISHED").timeZoneId("Asia/Seoul")
+			.maxGuests(2).build();
 	}
 
 	private AccommodationDocument checkIn(long id, String timeZoneId, String checkInTime) {
