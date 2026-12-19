@@ -87,6 +87,13 @@ class ElasticsearchConfigurationTest {
 	}
 
 	@Test
+	@DisplayName("색인·별칭·Spring Data가 쓰는 기본 클라이언트는 풀 대기 30초, 연결 10초, 응답 대기 30초를 쓴다")
+	void usesTheHttpClient4DeadlinesForTheDefaultClient() {
+		assertThat(ElasticsearchConfiguration.DEFAULT_TIMEOUTS).isEqualTo(new ElasticsearchConfiguration.ClientTimeouts(
+			Timeout.ofSeconds(30), Timeout.ofSeconds(10), Timeout.ofSeconds(30)));
+	}
+
+	@Test
 	@org.junit.jupiter.api.Timeout(value = 30, unit = TimeUnit.SECONDS)
 	@DisplayName("검색 엔진이 응답을 조금씩 보내 응답 대기 제한에 걸리지 않아도 호출 10초에 503(SE001)이고, 응답 상태(200·500)와 연결 재사용에 관계없이 그 연결을 닫는다")
 	void failsSearchAtTheDeadlineAndClosesTheConnectionWhenTheResponseTrickles() throws Exception {
