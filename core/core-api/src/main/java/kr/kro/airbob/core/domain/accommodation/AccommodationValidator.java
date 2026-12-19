@@ -11,6 +11,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 
 import org.springframework.stereotype.Component;
 
@@ -41,15 +43,24 @@ public class AccommodationValidator {
 	private final Clock clock;
 
 	/**
-	 * 숙소 유형이 활성 ACCOMMODATION_TYPE 코드인지 검사
+	 * 숙소 유형이 활성 ACCOMMODATION_TYPE 코드인지 캐시로 검사(트랜잭션 밖의 첫 검사)
 	 * null이면 검사하지 않음(유지)
 	 */
 	public void validateType(String type) {
-		if (type == null) {
-			return;
-		}
-		if (!commonCodeReader.isValidCode(
-			CommonCodeGroups.ACCOMMODATION_TYPE, type.toUpperCase(Locale.ROOT))) {
+		validateType(type, code -> commonCodeReader.isValidCode(CommonCodeGroups.ACCOMMODATION_TYPE, code));
+	}
+
+	/**
+	 * 숙소 행을 잠근 뒤 저장 직전의 유형 재검사
+	 * DB의 그룹·코드 행을 공유 잠금으로 읽어 이 트랜잭션이 끝날 때까지 비활성화를 막음
+	 */
+	public void validateTypeBeforeSave(String type) {
+		validateType(type, code -> commonCodeReader.readActiveCodesForShare(
+			CommonCodeGroups.ACCOMMODATION_TYPE, List.of(code)).contains(code));
+	}
+
+	private void validateType(String type, Predicate<String> isActive) {
+		if (type != null && !isActive.test(type.toUpperCase(Locale.ROOT))) {
 			throw new CoreException(ErrorType.ACCOMMODATION_INVALID_TYPE);
 		}
 	}
@@ -76,12 +87,30 @@ public class AccommodationValidator {
 	}
 
 	/**
-	 * 편의시설 코드(대문자로 맞춤)별 개수, 보낸 순서 유지
+	 * 편의시설 코드(대문자로 맞춤)별 개수, 보낸 순서 유지, 코드는 캐시로 검사(트랜잭션 밖의 첫 검사)
 	 * 목록이 null이면 null(유지)
 	 * 활성 AMENITY_TYPE 코드가 아닌 항목이 있으면 ACCOMMODATION_INVALID_AMENITY와 그 항목 모두의 amenity_infos[i].name(field 오름차순)
 	 * 같은 코드의 중복과 0개는 요청 검증이 먼저 거절
 	 */
 	public Map<String, Integer> normalizeAmenities(List<NewAmenity> amenities) {
+		return normalizeAmenities(amenities,
+			code -> commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, code));
+	}
+
+	/**
+	 * 숙소 행을 잠근 뒤 저장 직전의 편의시설 재검사, 결과와 거절은 normalizeAmenities와 같음
+	 * 보낸 코드의 DB 행을 한 번에 공유 잠금으로 읽어 이 트랜잭션이 끝날 때까지 비활성화를 막음
+	 */
+	public Map<String, Integer> normalizeAmenitiesBeforeSave(List<NewAmenity> amenities) {
+		if (amenities == null) {
+			return null;
+		}
+		Set<String> activeCodes = commonCodeReader.readActiveCodesForShare(CommonCodeGroups.AMENITY_TYPE,
+			amenities.stream().map(amenity -> amenity.name().toUpperCase(Locale.ROOT)).toList());
+		return normalizeAmenities(amenities, activeCodes::contains);
+	}
+
+	private Map<String, Integer> normalizeAmenities(List<NewAmenity> amenities, Predicate<String> isActive) {
 		if (amenities == null) {
 			return null;
 		}
@@ -91,7 +120,7 @@ public class AccommodationValidator {
 		for (int index = 0; index < amenities.size(); index++) {
 			NewAmenity amenity = amenities.get(index);
 			String code = amenity.name().toUpperCase(Locale.ROOT);
-			if (!commonCodeReader.isValidCode(CommonCodeGroups.AMENITY_TYPE, code)) {
+			if (!isActive.test(code)) {
 				invalidAmenities.add(new ErrorField("amenity_infos[" + index + "].name", INVALID_AMENITY_REASON));
 			} else if (amenityCountMap.putIfAbsent(code, amenity.count()) != null) {
 				throw new IllegalStateException("Duplicate amenity codes must be rejected by request validation.");

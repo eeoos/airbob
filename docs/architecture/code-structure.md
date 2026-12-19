@@ -143,7 +143,7 @@ payment(결제할 예약의 잠금과 상태 전이), search(검색 문서의 �
 | Data Access | `core.domain.wishlist.repository`(Spring Data, `querydsl`, `projection`) |
 
 commoncode도 같은 배치다. 공개 조회 `CommonCodeService`와 관리 `CommonCodeAdminService`가 `CommonCodeReader`·`CommonCodeWriter`와 공개 조회 캐시 `CommonCodeCache`(그룹별 1분, 관리자 변경이 커밋되면 그 서버의 그룹을 비움)를 쓴다.
-accommodation은 숙소 유형·편의시설 코드 검증에 `CommonCodeReader.isValidCode`를 쓴다.
+accommodation은 숙소 유형·편의시설 코드 검증에 `CommonCodeReader.isValidCode`(트랜잭션 밖 캐시 검사)와 `readActiveCodesForShare`(숙소 행을 잠근 뒤 저장 직전에 그룹·코드 행을 공유 잠금으로 읽는 재검사)를 쓴다. 잠금 순서는 숙소 행 → 공통 코드 그룹 행 → 코드 행이다.
 member는 `MemberService`(가입·프로필·관리자 확인)와 `MemberAdminService`(역할 변경)가 `MemberReader`와 `MemberWriter`(변경과 이력 SCD2 기록)를 쓴다.
 auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`(필터의 세션 확인)가 `SessionReader`(세션의 회원 확인과 유휴 수명 연장)와
 `SessionWriter`(세션 생성·삭제)를 쓴다.

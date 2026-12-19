@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.commoncode.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,4 +32,12 @@ public interface CommonCodeRepository
 		String groupCode,
 		@Param("code")
 		String code);
+
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("SELECT c FROM CommonCode c WHERE c.groupCode = :groupCode AND c.code IN :codes")
+	List<CommonCode> findAllByIdForShare(
+		@Param("groupCode")
+		String groupCode,
+		@Param("codes")
+		Collection<String> codes);
 }

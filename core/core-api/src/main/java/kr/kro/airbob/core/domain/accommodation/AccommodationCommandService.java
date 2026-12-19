@@ -51,7 +51,8 @@ public class AccommodationCommandService {
 	 * 좌표를 찾는 외부 호출이 숙소 행을 잡고 있지 않아 그동안의 체크아웃(FOR SHARE NOWAIT)을 막지 않음
 	 * 잠그기 전 확인 때는 좌표가 필요 없었는데 그사이 다른 요청이 주소를 바꿔 필요해지면 잠근 채로 찾음
 	 * 잠금 밖 조회의 실패도 잠근 뒤 소유와 좌표 필요 여부를 다시 확인하고 여전히 필요할 때만 응답
-	 * 유형·편의시설 코드는 잠금 밖에서 한 번, 잠근 뒤 저장 직전에 같은 캐시로 다시 검사
+	 * 유형·편의시설 코드는 잠금 밖에서 캐시로 한 번, 잠근 뒤 좌표를 찾은 다음 저장 직전에 DB 행을 공유 잠금으로 읽어 다시 검사
+	 * 재검사가 코드 행을 잠가 숙소 저장과 겹친 관리자 비활성화는 숙소 커밋을 기다림
 	 */
 	public void updateAccommodation(Long accommodationId, AccommodationUpdate update, Long memberId) {
 		boolean locationExpected = readOnly(() -> locationResolver.needsResolution(
@@ -63,14 +64,15 @@ public class AccommodationCommandService {
 
 		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 			Accommodation accommodation = accommodationReader.readOwnedForUpdate(accommodationId, memberId);
-			// 첫 검사와 행 잠금 사이(좌표 조회 중)에 관리자가 비활성화한 코드를 저장 직전에 다시 거절
-			accommodationValidator.validateType(update.patch().type());
-			Map<String, Integer> amenityCountMap = accommodationValidator.normalizeAmenities(update.amenities());
 			ResolvedLocation resolvedLocation = null;
 			if (locationResolver.needsResolution(accommodation, update.address())) {
 				resolvedLocation = preparedLocation != null
 					? preparedLocation.get() : locationResolver.resolve(update.address());
 			}
+			// 첫 검사 뒤 좌표 조회(잠금 안 재조회 포함) 중에 비활성화된 코드를 저장 직전에 다시 거절
+			accommodationValidator.validateTypeBeforeSave(update.patch().type());
+			Map<String, Integer> amenityCountMap = accommodationValidator.normalizeAmenitiesBeforeSave(
+				update.amenities());
 			update(accommodation, update, amenityCountMap, resolvedLocation);
 		});
 	}

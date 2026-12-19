@@ -583,7 +583,7 @@ Table common_code {
     (group_code, code) [pk]
   }
 
-  Note: '그룹별 공통 코드. 복합 PK는 (group_code, code). 코드를 참조하는 accommodation.type·accommodation_amenity.amenity_code는 복합 PK라 참조 테이블마다 고정 그룹 열이 필요하고 쓰기마다 참조 검증 비용이 들어 의도적으로 외래키 없이 애플리케이션(CommonCodeReader.isValidCode)이 쓰기 전에 검증(활성 그룹의 활성 코드만 새로 저장).'
+  Note: '그룹별 공통 코드. 복합 PK는 (group_code, code). 코드를 참조하는 accommodation.type·accommodation_amenity.amenity_code는 복합 PK라 참조 테이블마다 고정 그룹 열이 필요하고 쓰기마다 참조 검증 비용이 들어 의도적으로 외래키 없이 애플리케이션(CommonCodeReader의 캐시 검사와 숙소 행을 잠근 뒤 저장 직전의 공유 잠금 재검사)이 쓰기 전에 검증(활성 그룹의 활성 코드만 새로 저장).'
 }
 
 // 메시징·운영

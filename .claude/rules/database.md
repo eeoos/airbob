@@ -16,8 +16,10 @@ paths:
   the earlier ones (V17, V19, V20, V23–V26) are reviewed with the reservation and payment code.
 - Common-code references (`accommodation.type`, `accommodation_amenity.amenity_code`) have no foreign key by design
   (user decision): `common_code`'s key is `(group_code, code)`, so a foreign key would add a fixed group column to every
-  referencing table and a reference check to every write. `CommonCodeReader.isValidCode` checks the code before the
-  write instead (active code of an active group); keep it that way and do not add those foreign keys.
+  referencing table and a reference check to every write. `CommonCodeReader` checks the code before the write instead
+  (active code of an active group): `isValidCode` through the cache outside the transaction, then
+  `readActiveCodesForShare`, a shared-lock read of the group and code rows after the accommodation row lock; keep it
+  that way and do not add those foreign keys.
 - Earlier cutovers required stopping older readers/writers and passing guards before specific
   versions (V25, V28, V29, V30, V31, V32). Their procedures live in
   `docs/operations/reservation-inventory-cutover.md`, `docs/operations/coupon-issuance-operations.md`,

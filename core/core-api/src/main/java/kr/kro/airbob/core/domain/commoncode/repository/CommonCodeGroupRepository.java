@@ -21,4 +21,10 @@ public interface CommonCodeGroupRepository
 	Optional<CommonCodeGroup> findByIdForUpdate(
 		@Param("groupCode")
 		String groupCode);
+
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("SELECT g FROM CommonCodeGroup g WHERE g.groupCode = :groupCode")
+	Optional<CommonCodeGroup> findByIdForShare(
+		@Param("groupCode")
+		String groupCode);
 }

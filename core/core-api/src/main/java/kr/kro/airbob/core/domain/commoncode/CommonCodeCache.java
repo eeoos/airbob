@@ -21,9 +21,10 @@ import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeGroupRepository
 import kr.kro.airbob.core.domain.commoncode.repository.CommonCodeRepository;
 
 /**
- * 공개 조회와 코드 검증용 그룹 단위 로컬 캐시(Caffeine)
+ * 공개 조회와 트랜잭션 밖 코드 검증용 그룹 단위 로컬 캐시(Caffeine)
  * 적재 뒤 1분 만료, 조회로 늘어나지 않음
- * 적재는 부른 쪽 트랜잭션과 따로 읽기 전용 새 트랜잭션에서 커밋된 값만 읽음
+ * 적재는 읽기 전용 새 트랜잭션(새 커넥션)에서 커밋된 값만 읽음
+ * 트랜잭션 안에서 부르면 커넥션 두 개를 쥐어 풀이 고갈될 수 있어 트랜잭션 안 검사는 DB 공유 잠금 조회 사용
  * 없는 그룹은 캐시하지 않아 생성이 바로 보임
  * 관리자 변경은 커밋 뒤 이 서버의 그 그룹을 비움, 다른 서버는 적재 뒤 최대 1분 동안 옛 결과
  */

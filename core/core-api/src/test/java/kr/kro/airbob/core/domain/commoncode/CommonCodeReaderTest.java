@@ -145,6 +145,37 @@ class CommonCodeReaderTest {
 			.containsExactly("NEW_CODE");
 	}
 
+	@Test
+	@DisplayName("저장 직전 재검사는 캐시 없이 DB를 읽어 활성 그룹의 활성 코드만 돌려준다")
+	void readsOnlyActiveCodesOfActiveGroupForShare() {
+		given(groupRepository.findByIdForShare("SHARE_GROUP")).willReturn(Optional.of(group("SHARE_GROUP", true)));
+		CommonCode inactive = CommonCode.builder()
+			.groupCode("SHARE_GROUP")
+			.code("INACTIVE_CODE")
+			.name("코드")
+			.sortOrder(1)
+			.active(false)
+			.build();
+		given(
+			commonCodeRepository.findAllByIdForShare("SHARE_GROUP", List.of("ACTIVE_CODE", "INACTIVE_CODE", "NO_CODE")))
+			.willReturn(List.of(code("SHARE_GROUP", "ACTIVE_CODE"), inactive));
+
+		assertThat(commonCodeReader.readActiveCodesForShare("SHARE_GROUP",
+			List.of("ACTIVE_CODE", "INACTIVE_CODE", "NO_CODE"))).containsExactly("ACTIVE_CODE");
+		then(groupRepository).should(never()).findById(any());
+	}
+
+	@Test
+	@DisplayName("저장 직전 재검사는 그룹이 없거나 비활성이면 코드를 읽지 않고 빈 집합이다")
+	void readsNoCodesForShareWhenGroupIsMissingOrInactive() {
+		given(groupRepository.findByIdForShare("INACTIVE_GROUP"))
+			.willReturn(Optional.of(group("INACTIVE_GROUP", false)));
+
+		assertThat(commonCodeReader.readActiveCodesForShare("INACTIVE_GROUP", List.of("CODE"))).isEmpty();
+		assertThat(commonCodeReader.readActiveCodesForShare("MISSING_GROUP", List.of("CODE"))).isEmpty();
+		then(commonCodeRepository).shouldHaveNoInteractions();
+	}
+
 	private void givenGroup(String groupCode, boolean active) {
 		given(groupRepository.findById(groupCode)).willReturn(Optional.of(group(groupCode, active)));
 	}
