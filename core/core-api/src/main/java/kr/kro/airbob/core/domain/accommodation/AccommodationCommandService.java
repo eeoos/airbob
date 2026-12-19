@@ -52,7 +52,7 @@ public class AccommodationCommandService {
 	 * 잠그기 전 확인 때는 좌표가 필요 없었는데 그사이 다른 요청이 주소를 바꿔 필요해지면 잠근 채로 찾음
 	 * 잠금 밖 조회의 실패도 잠근 뒤 소유와 좌표 필요 여부를 다시 확인하고 여전히 필요할 때만 응답
 	 * 유형·편의시설 코드는 잠금 밖에서 캐시로 한 번, 잠근 뒤 좌표를 찾은 다음 저장 직전에 DB 행을 공유 잠금으로 읽어 다시 검사
-	 * 재검사가 코드 행을 잠가 숙소 저장과 겹친 관리자 비활성화는 숙소 커밋을 기다림
+	 * 재검사와 관리자 비활성화가 겹치면 먼저 행을 잠근 쪽이 끝날 때까지 다른 쪽이 기다림(숙소가 먼저면 확인한 코드로 저장, 관리자가 먼저면 거절)
 	 */
 	public void updateAccommodation(Long accommodationId, AccommodationUpdate update, Long memberId) {
 		boolean locationExpected = readOnly(() -> locationResolver.needsResolution(

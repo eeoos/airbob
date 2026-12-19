@@ -54,7 +54,8 @@ public class CommonCodeReader {
 	/**
 	 * 저장 직전 재검사용, 캐시 없이 그룹과 코드 행을 공유 잠금으로 읽은 활성 코드
 	 * codes 가운데 활성 그룹의 활성 코드만, 그룹이 없거나 비활성이면 빈 집합
-	 * 부른 트랜잭션이 끝날 때까지 그 그룹·코드의 관리자 수정(쓰기 잠금)이 기다림
+	 * 관리자 수정(쓰기 잠금)과 겹치면 먼저 잠근 쪽이 끝날 때까지 다른 쪽이 기다림
+	 * 이 조회가 먼저면 부른 트랜잭션이 끝날 때까지 그 그룹·코드의 비활성화가 기다림
 	 * 잠금 순서는 그룹 행 다음 코드 행
 	 */
 	public Set<String> readActiveCodesForShare(String groupCode, Collection<String> codes) {
