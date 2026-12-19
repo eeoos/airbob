@@ -30,7 +30,8 @@ Kafka topic 자동 생성은 끈 채로 둔다. listener를 켜기 전에 main·
 - 알림 하나는 처음 시도를 포함해 기본 4번(`OPERATOR_ALERT_KAFKA_ATTEMPTS`), 30초 간격
   (`OPERATOR_ALERT_KAFKA_BACKOFF_MS`)으로 보낸다. Slack이 2xx로 답해야 전달이다. `429`, `5xx`,
   `429`가 아닌 `4xx`(잘못된 webhook의 `404` 등), 리다이렉트, 연결·읽기 시간 초과, 꺼진 설정은 모두 전송
-  실패라 재시도를 거쳐 약 90초 뒤 DLT에 남는다.
+  실패라 재시도를 거쳐 DLT에 남는다. 기본 설정에서 재시도 대기의 합이 90초이고, 실제로는 여기에 전송
+  시간(읽기 시간 초과면 시도마다 최대 10초)과 consumer 지연이 더해진다.
 - 전달은 적어도 한 번이다. Slack 전송 뒤 ack가 커밋되기 전에 consumer가 재시작하면 같은 알림이 다시
   간다. 같은 알림인지는 `alert_uid`로 안다.
 - 계약에 맞지 않는 값(해석할 수 없는 값, 허용 목록 밖의 종류·topic 등)은 다시 시도해도 결과가 같으므로
@@ -54,17 +55,27 @@ Kafka topic 자동 생성은 끈 채로 둔다. listener를 켜기 전에 main·
 자신의 좌표다. 지표에는 값이 바뀌거나 민감한 태그가 없다.
 
 - `airbob.operator.alert.delivered`: 전달에 성공한 처리마다 1
-- `airbob.operator.alert.failure`: 실패한 Slack 전송 시도마다 1(알림 하나에 최대 4). 계약에 맞지 않는
-  값은 세지 않는다
+- `airbob.operator.alert.failure`: 실패한 Slack 전송 시도마다 1. 기본 설정에서 전달 흐름 하나에 최대 4이고,
+  같은 알림을 다시 받으면 그만큼 더 센다. 계약에 맞지 않는 값은 세지 않는다
 - `airbob.operator.alert.dlt`: 알림 DLT 레코드마다 1
 
 ## 원인 사건 DLT의 알림 저장
 
-결제 작업·검색 색인·상세 캐시 DLT handler는 자기 트랜잭션에서 알림을 outbox에 저장하고(결제는 격리된
-세대의 재배차도 같은 트랜잭션), 커밋된 뒤에만 DLT 레코드를 ack한다. 저장이 실패하면 ack하지 않고
-`MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초) 뒤 같은 레코드를 다시 처리하며, 저장될 때까지
-되풀이한다. 그동안 그 DLT listener는 멈추므로 뒤 DLT 레코드는 기다린다. 같은 레코드를 다시 처리해도 알림
-행은 하나다(아래 재처리 절의 중복 제거).
+결제 작업·검색 색인·상세 캐시 DLT handler는 자기 트랜잭션에서 사건을 기록하고, 커밋된 뒤에만 DLT 레코드를
+ack한다. 검색 색인·상세 캐시는 `OperatorAlertEnqueueService`로 알림만 저장하고, 결제는
+`PaymentOperationDltIncidentService`가 작업 잠금, 격리된 세대의 재배차, 실행 이벤트 저장, 알림 저장을 한
+트랜잭션에서 한다.
+
+기록이 실패하면 ack하지 않고 `MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초)가 지난 뒤 같은
+레코드를 다시 처리하며, 기록될 때까지 되풀이한다.
+
+- 실제 대기는 적어도 이 간격이고, listener의 poll 대기 시간(기본 5초) 단위로 늘어난다.
+- 기다리는 동안 그 DLT listener에 할당된 모든 partition이 멈춘다. main·retry listener는 따로 돌아 멈추지 않는다.
+- 다시 처리할 때 같은 partition의 뒤 레코드는 실패한 레코드가 기록될 때까지 기다린다. 다른 partition의
+  레코드는 poll 순서에 따라 먼저 처리될 수 있다.
+- 되풀이는 레코드가 DLT topic에 남아 있는 동안만이다. DLT topic은 `cleanup.policy=delete`이고 보관 기간은
+  브로커 기본값(7일)이라, 그보다 오래 기록이 실패하면 ack하지 않은 레코드도 지워진다.
+- 같은 레코드를 다시 처리해도 알림 행은 하나다(아래 재처리 절의 중복 제거).
 
 알림의 출처 좌표는 DLT 레코드의 원본 topic 헤더가 그 목적지의 topic이고 원본 partition·offset이 모두 있을
 때만 원본 좌표다. 하나라도 없거나 다르면 원본과 섞지 않고 DLT 레코드 자신의 좌표(`<topic>.DLT`)를 쓴다.
@@ -79,8 +90,9 @@ Kafka topic 자동 생성은 끈 채로 둔다. listener를 켜기 전에 main·
    webhook 설정을 고친 뒤 재처리한다.
 4. 보관된 레코드는 알림 UUID와 Kafka 좌표로만 찾는다. 레코드 본문이나 헤더를 티켓·채팅에 붙이지 않는다.
 5. 결제·검색 색인·상세 캐시 DLT의 consumer lag가 줄지 않고 `DLT incident was not recorded; redelivering`
-   경고가 되풀이되면 알림 저장(MySQL outbox)이 실패하는 중이다. MySQL을 고치면 멈춘 DLT 레코드가 다음
-   간격에 처리된다.
+   경고가 되풀이되면 사건 기록 트랜잭션이 실패하는 중이다. 경고의 `failure` 예외 클래스로 원인을 본다.
+   검색 색인·상세 캐시는 알림 저장, 결제는 작업 잠금·재배차·실행 이벤트·알림 저장 중 하나다. 원인을 고치면
+   멈춘 DLT 레코드가 다음 간격에 처리된다.
 
 ## 재처리
 
@@ -94,6 +106,6 @@ Kafka topic 자동 생성은 끈 채로 둔다. listener를 켜기 전에 main·
 같은 종류·대상·발생의 알림을 여러 번 넣어도 안전하다. 알림 전용 MySQL adapter는
 `INSERT ... AS incoming ON DUPLICATE KEY UPDATE` 문장 하나를 쓰고, 중복이면 바뀌는 칸이 없어 행을 고치지
 않으며 binlog에도 행 변경이 남지 않는다(outbox는 insert만 받는다는 Debezium 계약). 그래서 동시 재시도도
-outbox 행 하나로 모인다. 무관한 이벤트 ID 충돌은 중복으로 보지 않고 오류로 낸다. 업무 전이 안의 저장은 그
-트랜잭션에 참여해 함께 롤백되고, Kafka DLT 호출자는 필요한 트랜잭션을 여는 `OperatorAlertEnqueueService`를
-쓴다.
+outbox 행 하나로 모인다. 무관한 이벤트 ID 충돌은 중복으로 보지 않고 오류로 낸다. 업무 전이 안의 저장과 결제
+DLT의 사건 기록은 그 트랜잭션에 참여해 함께 롤백되고, 검색 색인·상세 캐시 DLT handler는 필요한 트랜잭션을
+여는 `OperatorAlertEnqueueService`를 쓴다.

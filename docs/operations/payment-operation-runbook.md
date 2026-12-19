@@ -195,8 +195,11 @@ main/retry 시도가 소진되면 DLT handler가 한 트랜잭션에서 다음�
    원본 좌표 헤더 셋 중 하나라도 없거나 원본 topic이 결제 작업 topic이 아니면 DLT record 자신의
    좌표(`PAYMENT_OPERATION.events.DLT`)를 쓴다.
 4. 위 트랜잭션이 커밋된 뒤에만 DLT record를 ACK한다. 트랜잭션이 실패하면 ACK하지 않고
-   `MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초) 뒤 같은 record를 다시 처리하며, 그동안
-   결제 DLT의 뒤 record는 기다린다.
+   `MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초, poll 대기 시간 단위로 늘어남)가 지난 뒤 같은
+   record를 다시 처리한다. 기다리는 동안 결제 DLT listener의 모든 partition이 멈추고, 같은 partition의 뒤
+   record는 실패한 record가 기록될 때까지 기다린다. 되풀이는 record가 DLT에 남아 있는 동안(브로커 기본 보관
+   기간 7일)만이다. 자세한 동작은 [운영자 알림 운영](operator-alert-operations.md)의 "원인 사건 DLT의 알림
+   저장"에 있다.
 
 stale generation, 이미 진행되거나 종료된 작업, reservation UID 불일치는 재발행하지 않는다.
 poison payload는 operation을 재발행하지 않고 좌표 기반 alert만 남긴다. 동일 DLT record를

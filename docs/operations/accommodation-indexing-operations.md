@@ -86,8 +86,11 @@ alias 전환 뒤 listener를 재개하고 `ACCOMMODATION_INDEX.events` consumer 
 
 DLT handler는 원인 사건과 별도의 새 트랜잭션에서 durable operator alert를 outbox에
 저장하고, 그 commit이 성공한 뒤 DLT record를 ACK한다. 저장이 실패하면 ACK하지 않고
-`MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초) 뒤 같은 record를 다시 처리하며, 그동안
-색인 DLT의 뒤 record는 기다린다. 알림에는 가능한 경우 숙소 UID와 원본 topic/partition/offset만
+`MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초, poll 대기 시간 단위로 늘어남)가 지난 뒤 같은
+record를 다시 처리한다. 기다리는 동안 색인 DLT listener의 모든 partition이 멈추고, 같은 partition의 뒤
+record는 실패한 record가 저장될 때까지 기다린다. 되풀이는 record가 DLT에 남아 있는 동안(브로커 기본 보관
+기간 7일)만이다. 자세한 동작은 [운영자 알림 운영](operator-alert-operations.md)의 "원인 사건 DLT의 알림
+저장"에 있다. 알림에는 가능한 경우 숙소 UID와 원본 topic/partition/offset만
 포함한다. 원본 좌표 헤더 셋 중 하나라도 없거나 원본 topic이 색인 topic이 아니면 DLT record 자신의
 좌표를 쓴다. payload, exception message, retry header는 알림에 복사하지 않는다.
 
