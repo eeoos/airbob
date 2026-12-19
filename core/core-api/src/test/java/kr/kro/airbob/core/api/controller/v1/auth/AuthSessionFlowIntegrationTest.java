@@ -214,13 +214,16 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃은 500(C003), 쿠키 없는 조회는 401(M004)이다")
+	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃·숙소 이미지 업로드는 500(C003), 쿠키 없는 조회는 401(M004)이다")
 	void failsProtectedPathsOnSessionStoreFailure() throws Exception {
 		Cookie session = sessionOf(memberA);
 		willThrow(new RedisConnectionFailureException("session store down")).given(sessions).touch(anyString());
 
 		assertRejected(overHttp("GET", "/api/v1/auth/me", session), 500, "C003");
 		assertRejected(overHttp("POST", "/api/v1/auth/logout", session), 500, "C003");
+		assertRejected(uploadImageOverHttp(session), 500, "C003");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accommodation_image WHERE accommodation_id = ?",
+			Long.class, ACCOMMODATION)).isZero();
 		assertRejected(mvc.perform(get("/api/v1/auth/me")).andReturn().getResponse(), 401, "M004");
 	}
 
@@ -370,6 +373,21 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 			return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
 				.header(HttpHeaders.COOKIE, "SESSION_ID=" + cookie.getValue())
 				.method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+		}
+	}
+
+	// 1바이트 PNG 파트 하나를 담은 숙소 이미지 업로드
+	private HttpResponse<String> uploadImageOverHttp(Cookie cookie) throws Exception {
+		String boundary = "session-flow-boundary";
+		String body = "--" + boundary + "\r\n"
+			+ "Content-Disposition: form-data; name=\"images\"; filename=\"room.png\"\r\n"
+			+ "Content-Type: image/png\r\n\r\nx\r\n--" + boundary + "--\r\n";
+		try (HttpClient client = HttpClient.newHttpClient()) {
+			return client.send(HttpRequest.newBuilder(
+				URI.create("http://localhost:" + port + "/api/v1/accommodations/" + ACCOMMODATION + "/images"))
+				.header(HttpHeaders.COOKIE, "SESSION_ID=" + cookie.getValue())
+				.header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
+				.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
 		}
 	}
 
