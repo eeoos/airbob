@@ -49,7 +49,6 @@ import tools.jackson.databind.json.JsonMapper;
 @DisplayName("숙소 재색인 파이프라인(Logstash·MySQL·Elasticsearch)")
 class AccommodationReindexPipelineTest {
 
-	private static final String LOGSTASH_IMAGE = "logstash:9.5.7";
 	private static final String TARGET_INDEX = "accommodations-v20261220000000";
 	private static final String CONTAINER_HOST = "host.testcontainers.internal";
 	private static final long HOST = 990_001L;
@@ -111,12 +110,16 @@ class AccommodationReindexPipelineTest {
 		assertThat(hidden.get("_source")).isEqualTo(JSON.valueToTree(Map.of("id", uid.toString(), "status", status)));
 	}
 
-	/** 저장소의 파이프라인·설정·JDBC 드라이버로 Logstash를 한 번 돌려 끝날 때까지 기다림, 0이 아닌 종료는 실패 */
-	private void runLogstash() {
+	/**
+	 * 로컬 배포 구성의 Logstash 이미지와 저장소의 파이프라인·설정·JDBC 드라이버로 Logstash를 한 번 실행
+	 * 끝날 때까지 기다림, 0이 아닌 종료는 실패
+	 */
+	private void runLogstash() throws IOException {
 		int mysqlPort = SharedContainers.MYSQL.getMappedPort(3306);
 		int elasticsearchPort = URI.create(SharedElasticsearch.uri()).getPort();
 		Testcontainers.exposeHostPorts(mysqlPort, elasticsearchPort);
-		try (GenericContainer<?> logstash = new GenericContainer<>(LOGSTASH_IMAGE)
+		try (GenericContainer<?> logstash = new GenericContainer<>(
+			AccommodationReindexContractTest.logstashImage("docker-compose.yml"))
 			.withCopyFileToContainer(repositoryFile("docker/logstash/pipeline/airbob.conf"),
 				"/usr/share/logstash/pipeline/airbob.conf")
 			.withCopyFileToContainer(repositoryFile("docker/logstash/config/logstash.yml"),

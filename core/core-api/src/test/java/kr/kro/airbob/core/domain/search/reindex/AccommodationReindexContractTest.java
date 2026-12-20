@@ -2,11 +2,14 @@ package kr.kro.airbob.core.domain.search.reindex;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
@@ -110,5 +113,22 @@ class AccommodationReindexContractTest {
 			.doesNotContain("WHERE a.status = 'PUBLISHED'")
 			.contains("if [status] != \"PUBLISHED\"")
 			.contains("event.remove(key) unless [\"id\", \"status\"].include?(key)");
+	}
+
+	@Test
+	@DisplayName("로컬과 OCI 배포 구성은 같은 Logstash 이미지로 재색인한다")
+	void composeFilesUseTheSameLogstashImage() throws Exception {
+		assertThat(logstashImage("docker-compose.oci.yml")).isEqualTo(logstashImage("docker-compose.yml"));
+	}
+
+	/**
+	 * 배포 구성 파일의 logstash 서비스 이미지
+	 * 파이프라인 테스트도 이 값으로 Logstash를 실행
+	 */
+	static String logstashImage(String composeFile) throws IOException {
+		Matcher image = Pattern.compile("(?m)^  logstash:\\n    image: (\\S+)$")
+			.matcher(Files.readString(Path.of(composeFile)));
+		assertThat(image.find()).as("logstash image in %s", composeFile).isTrue();
+		return image.group(1);
 	}
 }

@@ -21,7 +21,6 @@ class AccommodationReindexScriptTest {
 	private static final String TARGET_INDEX = "accommodations-v20260816010101";
 	private static final String LOGSTASH_CONTAINER_ID = "0123456789abcdef0123456789abcdef";
 	private static final Path SCRIPT = Path.of("scripts/reindex-accommodations.sh").toAbsolutePath();
-	private static final String FIRST_UID = "00000000-0000-4000-8000-000000000001";
 	private static final String SECOND_UID = "00000000-0000-4000-8000-000000000002";
 
 	@TempDir
