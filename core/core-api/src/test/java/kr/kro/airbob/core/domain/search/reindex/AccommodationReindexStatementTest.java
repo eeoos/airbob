@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Logstash 재색인 문장(docker/logstash/pipeline/airbob.conf)을 테스트 MySQL에서 그대로 실행
- * Logstash 필터와 출력은 실행하지 않음(운영 문서의 재색인 검증으로 확인)
+ * Logstash 필터와 출력은 AccommodationReindexPipelineTest에서 실제 Logstash로 확인
  */
 @ContainerDataJpaTest
 @ActiveProfiles("test")
