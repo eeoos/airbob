@@ -221,10 +221,13 @@ LIMIT 5;
 curl 'http://localhost:9200/accommodations/_doc/<uid>?pretty'
 ```
 
-consumer를 재개하기 전이거나 lag가 0이면 `_version`이 `search_version`과 같다. 공개 숙소의 `_source`는
-전체 필드이고, 게시하지 않은 숙소의 `_source`는 `id`와 `status`뿐이다. 공개 숙소의 `amenityTypes`는 배열인지만
-보지 말고 MySQL의 편의시설 코드와 같은지(순서 무관) 대조한다. 필터가 값을 읽지 못하면 빈 배열이 되어도
-색인은 성공한다.
+consumer를 재개해 lag가 0이 되면 `_version`이 `search_version`과 같다. 재개하기 전에는 Logstash가 읽은 뒤
+바뀐 숙소의 `_version`이 더 작을 수 있다(consumer를 멈춘 동안에도 변경은 검색 번호를 올린다). 그런 숙소는
+재개해 lag가 0이 된 뒤 다시 대조한다.
+
+공개 숙소의 `_source`는 전체 필드이고, 게시하지 않은 숙소의 `_source`는 `id`와 `status`뿐이다. 공개 숙소의
+`amenityTypes`는 배열인지만 보지 말고 MySQL의 편의시설 코드와 같은지(순서 무관) 대조한다. 필터가 값을 읽지
+못하면 빈 배열이 되어도 색인은 성공한다.
 
 ```sql
 SELECT aa.amenity_code
