@@ -221,26 +221,51 @@ read_current_index() {
 	printf '%s' "$indices"
 }
 
-mysql_published_count() {
-	local count
+# 숙소 UID 전체를 정렬해 파일에 씀
+mysql_accommodation_uids() {
+	local output_file="$1"
+	local query="SELECT BIN_TO_UUID(accommodation_uid) FROM accommodation WHERE accommodation_uid IS NOT NULL;"
 	if [[ "$MYSQL_SOURCE_MODE" == external ]]; then
-		count="$(
-			"$MYSQL_BIN" --defaults-extra-file="$MYSQL_CLIENT_CONFIG" \
-				--protocol=TCP --host="$MYSQL_HOST" --port="$MYSQL_PORT" \
-				--batch --skip-column-names "$MYSQL_DATABASE" \
-				--execute="SELECT COUNT(*) FROM accommodation WHERE status = 'PUBLISHED' AND accommodation_uid IS NOT NULL;"
-		)"
+		"$MYSQL_BIN" --defaults-extra-file="$MYSQL_CLIENT_CONFIG" \
+			--protocol=TCP --host="$MYSQL_HOST" --port="$MYSQL_PORT" \
+			--batch --skip-column-names "$MYSQL_DATABASE" \
+			--execute="$query" > "$output_file.raw" ||
+			fail "could not read accommodation UIDs from MySQL"
 	else
-		count="$(
-			"$DOCKER_BIN" compose -f "$COMPOSE_FILE" exec -T "$MYSQL_SERVICE" \
-				mysql --defaults-extra-file=/dev/stdin --batch --skip-column-names "$MYSQL_DATABASE" \
-				-e "SELECT COUNT(*) FROM accommodation WHERE status = 'PUBLISHED' AND accommodation_uid IS NOT NULL;" \
-				< "$MYSQL_CLIENT_CONFIG"
-		)"
+		"$DOCKER_BIN" compose -f "$COMPOSE_FILE" exec -T "$MYSQL_SERVICE" \
+			mysql --defaults-extra-file=/dev/stdin --batch --skip-column-names "$MYSQL_DATABASE" \
+			-e "$query" < "$MYSQL_CLIENT_CONFIG" > "$output_file.raw" ||
+			fail "could not read accommodation UIDs from MySQL"
 	fi
-	count="$(printf '%s' "$count" | tr -d '[:space:]')"
-	[[ "$count" =~ ^[0-9]+$ ]] || fail "could not read published accommodation count from MySQL"
-	printf '%s' "$count"
+	if grep -Evq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' "$output_file.raw"; then
+		fail "MySQL returned an invalid accommodation UID"
+	fi
+	LC_ALL=C sort "$output_file.raw" > "$output_file"
+}
+
+# 대상 인덱스의 문서 ID 전체를 id 순 search_after로 읽어 정렬해 파일에 씀
+target_document_ids() {
+	local output_file="$1"
+	local search_after=
+	local page_ids
+	: > "$output_file.raw"
+	while true; do
+		api_request POST "/$ES_TARGET_INDEX/_search" \
+			"{\"size\":10000,\"_source\":false,\"track_total_hits\":false,\"sort\":[{\"id\":\"asc\"}]${search_after:+,\"search_after\":$search_after}}"
+		expect_success "list target index documents"
+		page_ids="$(printf '%s' "$HTTP_BODY" | "$JQ_BIN" -r '.hits.hits[]._id')" ||
+			fail "target index returned an invalid search response"
+		[[ -n "$page_ids" ]] || break
+		printf '%s\n' "$page_ids" >> "$output_file.raw"
+		search_after="$(printf '%s' "$HTTP_BODY" | "$JQ_BIN" -c '.hits.hits[-1].sort')" ||
+			fail "target index returned an invalid search response"
+	done
+	LC_ALL=C sort "$output_file.raw" > "$output_file"
+}
+
+# 줄 목록의 줄 수와 첫 줄
+describe_ids() {
+	printf '%s (first: %s)' "$(printf '%s\n' "$1" | wc -l | tr -d ' ')" "$(printf '%s\n' "$1" | head -n 1)"
 }
 
 remove_logstash_container() {
@@ -314,7 +339,7 @@ fi
 [[ "$HTTP_STATUS" == "404" ]] ||
 	fail "could not inspect target index $ES_TARGET_INDEX (HTTP $HTTP_STATUS)"
 
-published_before="$(mysql_published_count)"
+mysql_accommodation_uids "$WORK_DIR/uids-before"
 info "Creating version index $ES_TARGET_INDEX"
 api_request PUT "/$ES_TARGET_INDEX" "@$INDEX_DEFINITION"
 expect_success "create target index"
@@ -325,16 +350,22 @@ run_logstash_with_watchdog
 
 api_request POST "/$ES_TARGET_INDEX/_refresh"
 expect_success "refresh target index"
-published_after="$(mysql_published_count)"
-[[ "$published_before" == "$published_after" ]] ||
-	fail "published accommodation count changed while reindexing ($published_before -> $published_after); inspect and rerun"
+target_document_ids "$WORK_DIR/indexed-ids"
+mysql_accommodation_uids "$WORK_DIR/uids-after"
+
+# 시작 전에 있던 숙소는 모두 색인돼야 하고, 색인한 문서는 모두 끝난 뒤의 숙소여야 함
+# 도중에 생긴 숙소는 멈춰 둔 consumer가 재개 뒤 색인
+missing_ids="$(LC_ALL=C comm -23 "$WORK_DIR/uids-before" "$WORK_DIR/indexed-ids")"
+[[ -z "$missing_ids" ]] ||
+	fail "accommodations missing from $ES_TARGET_INDEX: $(describe_ids "$missing_ids")"
+unknown_ids="$(LC_ALL=C comm -13 "$WORK_DIR/uids-after" "$WORK_DIR/indexed-ids")"
+[[ -z "$unknown_ids" ]] ||
+	fail "documents without an accommodation in MySQL: $(describe_ids "$unknown_ids")"
 
 api_request GET "/$ES_TARGET_INDEX/_count"
 expect_success "count target index"
 target_count="$(printf '%s' "$HTTP_BODY" | "$JQ_BIN" -r '.count')"
 [[ "$target_count" =~ ^[0-9]+$ ]] || fail "target index returned an invalid document count"
-[[ "$target_count" == "$published_after" ]] ||
-	fail "document count mismatch: MySQL=$published_after Elasticsearch=$target_count"
 
 observed_index="$(read_current_index)"
 [[ "$observed_index" == "$current_index" ]] ||

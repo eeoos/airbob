@@ -88,11 +88,27 @@ class AccommodationReindexContractTest {
 	}
 
 	@Test
-	@DisplayName("Logstash는 live alias가 아니라 명시적인 버전 인덱스만 받는다")
+	@DisplayName("Logstash는 live alias가 아니라 명시적인 버전 인덱스에, 앱의 이벤트 색인과 같은 검색 번호(external_gte)로 쓴다")
 	void logstashRequiresVersionIndexTarget() throws Exception {
 		String pipeline = Files.readString(LOGSTASH_PIPELINE);
 
 		assertThat(pipeline).contains("index => \"${LOGSTASH_TARGET_INDEX}\"");
 		assertThat(pipeline).doesNotContain("index => \"accommodations\"");
+		assertThat(pipeline)
+			.contains("COALESCE(sv.version, 0) AS search_version")
+			.contains("\"search_version\" => \"[@metadata][search_version]\"")
+			.contains("version => \"%{[@metadata][search_version]}\"")
+			.contains("version_type => \"external_gte\"");
+	}
+
+	@Test
+	@DisplayName("Logstash는 게시 중단·삭제 숙소를 앱의 숨김 문서처럼 id·status만 남겨 쓴다")
+	void writesHiddenDocumentsLikeTheApplication() throws Exception {
+		String pipeline = Files.readString(LOGSTASH_PIPELINE);
+
+		assertThat(pipeline)
+			.doesNotContain("WHERE a.status = 'PUBLISHED'")
+			.contains("if [status] != \"PUBLISHED\"")
+			.contains("event.remove(key) unless [\"id\", \"status\"].include?(key)");
 	}
 }
