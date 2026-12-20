@@ -203,7 +203,8 @@ curl -X POST 'http://localhost:9200/_aliases' \
 ```
 
 consumer를 재개하고 Kafka lag와 검색 오류율을 확인한다. 이전 인덱스는 롤백 관찰 기간이
-끝날 때까지 보존한다.
+끝날 때까지 보존한다. 문서 필드를 더한 배포(아래 `checkInTime` 등)를 되돌릴 때는 이전 인덱스에 그 필드가 없어
+새 바이너리의 색인이 거절되므로, 바이너리도 이전 버전으로 되돌린 뒤에 consumer를 재개한다.
 
 alias 전환 요청이 승인된 뒤 검증 호출만 실패했다면 자동 롤백하지 않는다. 먼저
 `GET /_alias/accommodations`로 실제 대상을 확인한 뒤 위 절차를 적용한다.
@@ -231,3 +232,8 @@ curl -X DELETE 'http://localhost:9200/accommodations-vYYYYMMDDhhmmss'
 버전 인덱스의 설정과
 엄격한 mapping을 정의한다. 문서 필드를 바꿀 때 `AccommodationDocument`, Logstash SQL과
 이 파일을 같은 변경에서 갱신해야 한다.
+
+mapping이 `dynamic: strict`라 필드를 더한 바이너리는 기존 index에 문서를 쓰지 못한다(이벤트 색인이 실패한다).
+그런 변경은 배포할 때 consumer를 멈추고 위 절차로 새 version index를 만들어 alias를 바꾼 뒤 consumer를
+재개한다. 당일 체크인 마감에 쓰는 `checkInTime`(2026-12)이 그런 변경이고, OCI에서는 V43과 함께 운영 데이터
+재적재 때 배포한다([검색 번호](accommodation-indexing-operations.md#검색-번호)).

@@ -1,11 +1,5 @@
 package kr.kro.airbob.core.api.controller.v1.search;
 
-import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto.DEFAULT_PAGE_SIZE;
-import static kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto.MAX_PAGE_NUMBER;
-
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -28,15 +22,14 @@ public class AccommodationSearchController {
 
 	// 검색 조건 DTO(Condition·MapBounds)가 받는 쿼리 이름
 	private static final String[] QUERY_FIELDS = {"destination", "minPrice", "maxPrice", "checkIn", "checkOut",
-		"adultOccupancy", "childOccupancy", "infantOccupancy", "petOccupancy", "amenityTypes", "accommodationTypes",
-		"topLeftLat", "topLeftLng", "bottomRightLat", "bottomRightLng"};
+		"adultOccupancy", "childOccupancy", "infantOccupancy", "petOccupancy", "page", "topLeftLat", "topLeftLng",
+		"bottomRightLat", "bottomRightLng"};
 
 	private final AccommodationSearchService accommodationSearchService;
 
-	// 검색 조건 바인딩을 선언한 필드로 제한
-	// 인덱스 표기(amenityTypes[300])는 바인더가 목록을 자동으로 늘리다 한도(256)를 넘어 500을 내서 차단
+	// 검색 조건 바인딩을 선언한 쿼리 이름으로 제한, 등록되지 않은 쿼리 이름(size·sort 포함)은 무시
 	// @ModelAttribute가 함께 읽는 같은 이름의 HTTP 헤더도 차단
-	// 같은 필드의 변형 표기(!destination, destination[])는 Spring 바인딩 규칙대로 그 필드에 바인딩, 등록되지 않은 쿼리 이름은 무시
+	// 같은 필드의 변형 표기(!destination, destination[])는 Spring 바인딩 규칙대로 그 필드에 바인딩
 	@InitBinder
 	void bindQueryFieldsOnly(ExtendedServletRequestDataBinder binder) {
 		binder.setAllowedFields(QUERY_FIELDS);
@@ -51,23 +44,13 @@ public class AccommodationSearchController {
 		@Valid
 		@ModelAttribute
 		AccommodationSearchRequestDto.Condition searchRequest,
-		@PageableDefault(size = DEFAULT_PAGE_SIZE, page = 0)
-		Pageable pageable,
 		@CurrentMemberId(required = false)
 		Long memberId) {
 
-		if (pageable.getPageNumber() > MAX_PAGE_NUMBER) {
-			pageable = PageRequest.of(MAX_PAGE_NUMBER, DEFAULT_PAGE_SIZE);
-		}
-
-		if (pageable.getPageSize() != DEFAULT_PAGE_SIZE) {
-			pageable = PageRequest.of(pageable.getPageNumber(), DEFAULT_PAGE_SIZE);
-		}
-
 		AccommodationSearchResponseDto.AccommodationSearchInfos infos = AccommodationSearchResponseDto.AccommodationSearchInfos
 			.from(
-				accommodationSearchService.getSearchResults(searchRequest.toCondition(mapBounds), pageable,
-					memberId));
+				accommodationSearchService.getSearchResults(searchRequest.toCondition(mapBounds),
+					searchRequest.toPageNumber(), memberId));
 
 		return ApiResponse.success(infos);
 	}

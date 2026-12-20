@@ -12,6 +12,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
@@ -50,8 +54,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import jakarta.validation.Constraint;
+import jakarta.validation.ConstraintValidator;
+import jakarta.validation.ConstraintValidatorContext;
+import jakarta.validation.Payload;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -302,14 +309,14 @@ class ApiControllerAdviceMvcTest {
 	}
 
 	@Test
-	@DisplayName("쿼리 바인딩의 검증 위반은 400(C001)과 쿼리 이름 그대로의 필드 목록으로 응답한다")
+	@DisplayName("쿼리 바인딩의 검증 위반은 400(C001)과 쿼리 이름 그대로의 필드 목록으로, 클래스 단위 제약이 쿼리 이름으로 보고한 위반도 그 사유로 응답한다")
 	void answersQueryValidationFailuresWithParameterNames() throws Exception {
 		mockMvc.perform(get("/test/errors/query").param("minPrice", "5").param("maxPrice", "-1"))
 			.andExpect(status().isBadRequest())
 			.andExpect(content().json("""
 				{"result":"ERROR","data":null,"error":{"code":"C001","message":"%s","data":[
 				{"field":"maxPrice","reason":"0 이상이어야 합니다."},
-				{"field":"validPriceRange","reason":"최대 가격은 최소 가격 이상이어야 합니다."}]}}
+				{"field":"minPrice","reason":"최대 가격은 최소 가격 이상이어야 합니다."}]}}
 				""".formatted(ErrorType.INVALID_INPUT_VALUE.getMessage()), true));
 	}
 
@@ -638,6 +645,7 @@ class ApiControllerAdviceMvcTest {
 		RATING_DESC
 	}
 
+	@PriceOrder
 	static class QueryForm {
 		@Min(0)
 		private Integer minPrice;
@@ -651,10 +659,34 @@ class ApiControllerAdviceMvcTest {
 		public void setMaxPrice(Integer maxPrice) {
 			this.maxPrice = maxPrice;
 		}
+	}
 
-		@AssertTrue(message = "최대 가격은 최소 가격 이상이어야 합니다.")
-		public boolean isValidPriceRange() {
-			return minPrice == null || maxPrice == null || minPrice <= maxPrice;
+	// 검색 조건 DTO처럼 위반마다 쿼리 이름을 속성으로 보고하는 클래스 단위 제약
+	@Constraint(validatedBy = PriceOrder.Validator.class)
+	@Target(ElementType.TYPE)
+	@Retention(RetentionPolicy.RUNTIME)
+	public @interface PriceOrder{
+
+		String message() default "최대 가격은 최소 가격 이상이어야 합니다.";
+
+		Class<?>[] groups() default {};
+
+		Class<? extends Payload>[] payload() default {};
+
+		class Validator implements ConstraintValidator<PriceOrder, QueryForm> {
+
+			@Override
+			public boolean isValid(QueryForm form, ConstraintValidatorContext context) {
+				if (form.minPrice == null || form.maxPrice == null || form.minPrice <= form.maxPrice) {
+					return true;
+				}
+				context.disableDefaultConstraintViolation();
+				List.of("minPrice", "maxPrice").forEach(name -> context
+					.buildConstraintViolationWithTemplate(context.getDefaultConstraintMessageTemplate())
+					.addPropertyNode(name)
+					.addConstraintViolation());
+				return false;
+			}
 		}
 	}
 }

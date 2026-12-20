@@ -31,6 +31,7 @@ import jakarta.validation.metadata.BeanDescriptor;
 import jakarta.validation.metadata.ConstraintDescriptor;
 import jakarta.validation.metadata.ContainerElementTypeDescriptor;
 import jakarta.validation.metadata.PropertyDescriptor;
+import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.PropertyNamingStrategy;
 import tools.jackson.databind.introspect.BeanPropertyDefinition;
@@ -98,16 +99,26 @@ class RequestConstraintReasonTest {
 		});
 	}
 
+	/**
+	 * 클래스 단위 위반은 그대로면 필드 오류가 아니라 error.data에 담기지 않음
+	 * 검색 조건·지도 좌표 제약만 위반마다 쿼리 이름을 속성으로 보고해 필드 오류가 되므로 허용
+	 * 보고하는 쿼리 이름과 사유는 AccommodationSearchRequestDtoValidationTest가 확인
+	 */
 	@Test
-	@DisplayName("요청 DTO에는 클래스 단위 제약이 없다(클래스 단위 위반은 필드 오류가 아니라 error.data에 담기지 않음)")
-	void requestTypesHaveNoClassLevelConstraints() {
+	@DisplayName("요청 DTO의 클래스 단위 제약은 위반마다 쿼리 이름으로 보고하는 검색 조건·지도 좌표 제약뿐이다")
+	void allowsOnlyQueryNamingClassLevelConstraintsOnRequestTypes() {
+		Map<Class<?>, Class<?>> allowed = Map.of(
+			AccommodationSearchRequestDto.Condition.class, AccommodationSearchRequestDto.ValidStayAndPriceRanges.class,
+			AccommodationSearchRequestDto.MapBounds.class, AccommodationSearchRequestDto.ValidMapBounds.class);
 		Set<Class<?>> types = new LinkedHashSet<>(requestTypes());
 		types.addAll(bodyTypes());
 
-		assertThat(types).as("요청 DTO를 찾지 못하면 검사가 빈 채로 통과").hasSizeGreaterThan(30);
+		assertThat(types).as("요청 DTO를 찾지 못하면 검사가 빈 채로 통과").hasSizeGreaterThan(30).containsAll(allowed.keySet());
 		assertThat(types).allSatisfy(type -> assertThat(
 			VALIDATOR_FACTORY.getValidator().getConstraintsForClass(type).getConstraintDescriptors())
-			.as(type.getName()).isEmpty());
+			.extracting(descriptor -> descriptor.getAnnotation().annotationType().getName())
+			.as(type.getName())
+			.containsExactlyElementsOf(Stream.ofNullable(allowed.get(type)).map(Class::getName).toList()));
 	}
 
 	private static List<Constraint> requestConstraints() {

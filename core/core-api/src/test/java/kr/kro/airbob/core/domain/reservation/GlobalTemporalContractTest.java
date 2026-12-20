@@ -40,7 +40,7 @@ class GlobalTemporalContractTest {
 			new BookingWindow(expected.localToday(), expected.bookingEnd()));
 		assertThat(seedPolicy.currentRange(expected.zone(), expected.decisionAt())).isEqualTo(
 			new AccommodationInventorySeedPolicy.SeedRange(expected.localToday(), expected.seedEnd()));
-		assertThat(provider.eligibleTimeZonesForStay(expected.checkIn(), expected.checkOut()))
+		assertThat(provider.eligibleTimeZonesForStay(expected.checkIn(), expected.checkOut()).timeZoneIds())
 			.contains(expected.zone());
 		var price = ReservationStayPricePolicy.calculate(120_000, expected.checkIn(), expected.checkOut());
 		assertThat(price.nights()).isEqualTo(expected.nights());
@@ -68,7 +68,8 @@ class GlobalTemporalContractTest {
 		BookingWindowProvider provider = new BookingWindowProvider(
 			Clock.fixed(Instant.parse("2026-08-12T01:00:00Z"), ZoneOffset.UTC));
 
-		assertThat(provider.eligibleTimeZonesForStay(LocalDate.of(2026, 11, 11), LocalDate.of(2026, 11, 12)))
+		assertThat(
+			provider.eligibleTimeZonesForStay(LocalDate.of(2026, 11, 11), LocalDate.of(2026, 11, 12)).timeZoneIds())
 			.contains("Asia/Seoul").doesNotContain("America/New_York");
 	}
 
@@ -77,7 +78,8 @@ class GlobalTemporalContractTest {
 		BookingWindowProvider provider = new BookingWindowProvider(
 			Clock.fixed(Instant.parse("2026-11-15T07:30:00Z"), ZoneOffset.UTC));
 
-		assertThat(provider.eligibleTimeZonesForStay(LocalDate.of(2027, 2, 14), LocalDate.of(2027, 2, 15)))
+		assertThat(
+			provider.eligibleTimeZonesForStay(LocalDate.of(2027, 2, 14), LocalDate.of(2027, 2, 15)).timeZoneIds())
 			.contains("America/Vancouver").doesNotContain("America/Los_Angeles");
 	}
 

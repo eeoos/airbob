@@ -493,18 +493,19 @@ class AccommodationCommandServiceIntegrationTest extends ContainerContextTest {
 				Arguments.of("주소", address(new NewAddress("04001", "대한민국", "서울특별시", "서울", null, "새 길 1", null))),
 				Arguments.of("인원 정책",
 					new AccommodationUpdate(patch().build(), null, null, new NewOccupancyPolicy(6, 0, 0))),
-				Arguments.of("편의시설 코드", amenities(new NewAmenity("KITCHEN", 1))));
+				Arguments.of("편의시설 코드", amenities(new NewAmenity("KITCHEN", 1))),
+				Arguments.of("체크인 시간", new AccommodationUpdate(patch().checkIn(16, 0).build(), null, null, null)));
 		}
 
 		@Test
-		@DisplayName("게시 숙소의 체크인·체크아웃 시간만 바꾸면 이력과 상세 캐시 비우기만 남기고 검색 갱신은 남기지 않는다")
-		void skipsSearchRefreshForTimeOnlyChange() {
+		@DisplayName("게시 숙소의 체크아웃 시간만 바꾸면 이력과 상세 캐시 비우기만 남기고 검색 갱신은 남기지 않는다")
+		void skipsSearchRefreshForCheckOutTimeOnlyChange() {
 			long id = accommodation("PUBLISHED");
 			int histories = histories(id);
 
-			update(id, patch().checkIn(16, 0).checkOut(10, 0));
+			update(id, patch().checkOut(10, 0));
 
-			assertThat(turnoverTimes(id)).containsExactly(LocalTime.of(16, 0), LocalTime.of(10, 0));
+			assertThat(turnoverTimes(id)).containsExactly(LocalTime.of(15, 0), LocalTime.of(10, 0));
 			assertThat(histories(id)).isEqualTo(histories + 1);
 			assertThat(searchEvents(id)).isZero();
 			assertThat(cacheEvents(id)).isOne();
