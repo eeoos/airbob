@@ -1,7 +1,6 @@
 package kr.kro.airbob.core.api.config;
 
 import java.net.URI;
-import java.util.Optional;
 
 import org.apache.hc.client5.http.auth.AuthScope;
 import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
@@ -23,13 +22,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration
 public class ElasticsearchConfiguration {
 
-	// Rest5Client 기본 풀 대기 30초, HttpClient 4 RestClient 때와 같은 연결 10초·응답 대기 30초, 교환 기한 없음
+	// Rest5Client 기본 풀 대기 30초, HttpClient 4 RestClient 때와 같은 연결 10초·응답 대기 30초
 	static final ClientTimeouts DEFAULT_TIMEOUTS = new ClientTimeouts(Timeout.ofSeconds(30), Timeout.ofSeconds(10),
-		Timeout.ofSeconds(30), Optional.empty());
+		Timeout.ofSeconds(30));
 	// 검색 조회의 풀 대기·연결·응답 대기, 흔한 장애(무응답·연결 실패)를 호출 기한(AccommodationDocumentReader 10초)보다 먼저 끝냄
-	// 교환 기한은 호출 기한과 같아, 호출자가 503으로 답한 교환의 연결을 버림
 	static final ClientTimeouts SEARCH_TIMEOUTS = new ClientTimeouts(Timeout.ofSeconds(2), Timeout.ofSeconds(2),
-		Timeout.ofSeconds(6), Optional.of(Timeout.of(AccommodationDocumentReader.SEARCH_DEADLINE)));
+		Timeout.ofSeconds(6));
 
 	@Bean
 	public ElasticsearchClient elasticsearchClient(JsonMapper jsonMapper,
@@ -47,7 +45,8 @@ public class ElasticsearchConfiguration {
 	}
 
 	// 검색 조회 전용 비동기 클라이언트, 호출 기한이 지나면 호출자가 기다림을 끝내고 요청을 취소하려고 비동기로 둠
-	// 취소는 요청에 전달되지 않을 때가 있어 기한이 지난 교환의 연결은 교환 기한(ExchangeDeadlineInterceptor)이 버림
+	// 취소가 요청에 전달되지 않으면(재사용한 연결 등) 그 연결은 응답이 끝나거나 응답 대기 제한에 걸릴 때까지 풀 슬롯 차지
+	// 그동안 풀이 차면 다음 검색은 풀 대기 제한 뒤 503
 	// 타입으로 주입받는 곳의 후보가 아님
 	@Bean(name = AccommodationDocumentReader.SEARCH_CLIENT, defaultCandidate = false)
 	public ElasticsearchAsyncClient accommodationSearchClient(JsonMapper jsonMapper,
@@ -70,13 +69,8 @@ public class ElasticsearchConfiguration {
 			new UsernamePasswordCredentials(username, password.toCharArray()));
 
 		return Rest5Client.builder(URI.create(url))
-			.setHttpClientConfigCallback(httpClientBuilder -> {
-				httpClientBuilder.setDefaultCredentialsProvider(credentialsProvider);
-				// 기한을 넘긴 자동 재시도(429·503)가 다른 교환이 반환한 연결을 빌려 버리지 않게 재시도 없음
-				timeouts.exchange().ifPresent(exchange -> httpClientBuilder
-					.disableAutomaticRetries()
-					.addExecInterceptorFirst("exchange-deadline", new ExchangeDeadlineInterceptor(exchange)));
-			})
+			.setHttpClientConfigCallback(httpClientBuilder -> httpClientBuilder
+				.setDefaultCredentialsProvider(credentialsProvider))
 			.setConnectionConfigCallback(connectionConfig -> connectionConfig
 				.setConnectTimeout(timeouts.connect())
 				.setSocketTimeout(timeouts.response()))
@@ -86,11 +80,10 @@ public class ElasticsearchConfiguration {
 			.build();
 	}
 
-	/** 연결 풀 대기, 연결, 응답 대기 타임아웃과 교환 전체 기한(없으면 제한 없음, 있으면 자동 재시도 없음) */
+	/** 연결 풀 대기, 연결, 응답 대기 타임아웃 */
 	record ClientTimeouts(
 		Timeout connectionRequest,
 		Timeout connect,
-		Timeout response,
-		Optional<Timeout> exchange) {
+		Timeout response) {
 	}
 }
