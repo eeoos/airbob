@@ -227,7 +227,7 @@ class AccommodationReindexScriptTest {
 	}
 
 	@Test
-	@DisplayName("재색인 중 새로 생긴 숙소는 새 인덱스에 없어도 alias를 전환한다(재개한 consumer가 색인)")
+	@DisplayName("재색인 중 새로 생긴 숙소는 새 인덱스에 없어도 alias를 전환한다")
 	void switchesAliasWhenAnAccommodationIsCreatedWhileReindexing() throws Exception {
 		Execution execution = execute("accommodation-created", true);
 

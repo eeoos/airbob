@@ -354,7 +354,7 @@ target_document_ids "$WORK_DIR/indexed-ids"
 mysql_accommodation_uids "$WORK_DIR/uids-after"
 
 # 시작 전에 있던 숙소는 모두 색인돼야 하고, 색인한 문서는 모두 끝난 뒤의 숙소여야 함
-# 도중에 생긴 숙소는 멈춰 둔 consumer가 재개 뒤 색인
+# 도중에 생긴 숙소는 초안이라 문서가 없어도 되고, 게시하면 그 이벤트가 색인
 missing_ids="$(LC_ALL=C comm -23 "$WORK_DIR/uids-before" "$WORK_DIR/indexed-ids")"
 [[ -z "$missing_ids" ]] ||
 	fail "accommodations missing from $ES_TARGET_INDEX: $(describe_ids "$missing_ids")"

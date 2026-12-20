@@ -14,8 +14,8 @@
   `status`만 담은 숨김 문서로 쓴다. 숙소 행은 지워지지 않으므로 페이지를 나눠 읽는 사이 기존 숙소를
   건너뛰지 않는다.
 - 시작 전 MySQL의 숙소 UID가 하나라도 새 인덱스에 없거나, 새 인덱스에 끝난 뒤 MySQL에 없는 UID가 있으면
-  alias를 변경하지 않는다. 재색인 도중 새로 생긴 숙소는 새 인덱스에 없어도 되고, consumer를 재개하면 쌓인
-  이벤트가 색인한다.
+  alias를 변경하지 않는다. 재색인 도중 새로 생긴 숙소는 새 인덱스에 없어도 된다. 새 숙소는 초안이라 평소에도
+  검색 문서가 없고(생성은 검색 갱신 이벤트를 남기지 않음), 게시하면 그 이벤트가 색인한다.
 - 재색인 도중 다른 작업이 alias를 바꾸면 현재 작업은 alias를 변경하지 않는다.
 - Logstash는 분리 실행한 단일 컨테이너 ID로만 추적한다. 제한 시간을 넘기면 그 컨테이너만
   중지·제거하고 alias를 변경하지 않는다.
@@ -75,15 +75,39 @@ docker compose up -d mysql elasticsearch
 ACCOMMODATION_INDEXING_AUTO_STARTUP=false
 ```
 
-3. 되돌릴 때를 위해 색인 consumer 그룹(본 topic과 재시도 topic)의 지금 offset을 파일로 남긴다.
+3. 되돌릴 때를 위해 색인 consumer 그룹(본 topic과 재시도 topic)이 재개하면 읽기 시작할 offset을 모든
+   파티션에 대해 파일로 남긴다. consumer는 레코드를 처리할 때만 커밋하므로 처리한 이벤트가 없는 파티션에는
+   커밋이 없고, 그런 파티션은 재개 때 가장 앞 offset부터 읽는다(`auto-offset-reset: earliest`). 커밋한
+   offset만 남기면 그 파티션은 되돌릴 때 빠진다.
 
 ```bash
-for group in accommodation-indexing-group accommodation-indexing-group.RETRY; do
+# 배포에서 ACCOMMODATION_INDEXING_GROUP을 바꿨으면 그 이름
+INDEXING_GROUP=accommodation-indexing-group
+
+consumer_groups() {
   docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
-    --bootstrap-server localhost:9092 --group "$group" --reset-offsets --all-topics \
-    --to-current --dry-run --export > "reindex-offsets-$group.csv"
-done
+    --bootstrap-server localhost:9092 "$@"
+}
+
+# 커밋한 파티션은 커밋 offset, 커밋이 없는 파티션은 가장 앞 offset
+save_offsets() {
+  local group="$1" topic="$2"
+  consumer_groups --group "$group" --reset-offsets --all-topics \
+    --to-current --dry-run --export > "committed-$group.csv"
+  consumer_groups --group "$group" --reset-offsets --topic "$topic" \
+    --to-earliest --dry-run --export > "earliest-$group.csv"
+  awk -F, 'NF != 3 { next }
+    FILENAME == ARGV[1] { committed[$1 FS $2] = $3; next }
+    { key = $1 FS $2; print key FS ((key in committed) ? committed[key] : $3) }' \
+    "committed-$group.csv" "earliest-$group.csv" > "reindex-offsets-$group.csv"
+}
+
+save_offsets "$INDEXING_GROUP" ACCOMMODATION_INDEX.events
+save_offsets "$INDEXING_GROUP.RETRY" ACCOMMODATION_INDEX.events.RETRY
 ```
+
+   두 파일에 topic의 모든 파티션이 한 줄씩 있는지 확인한다. consumer가 아직 돌고 있으면 명령이 그룹이 비활성이
+   아니라며 실패한다.
 
 4. 중지 상태를 확인한 운영자가 안전 확인 변수를 지정해 재색인한다.
 
@@ -93,7 +117,7 @@ CONFIRM_INDEXING_CONSUMER_PAUSED=true \
 ```
 
 5. 출력된 alias와 문서 수를 확인한 뒤 `ACCOMMODATION_INDEXING_AUTO_STARTUP=true`로
-   모든 인스턴스의 consumer를 재개한다. `accommodation-indexing-group` lag가 0으로
+   모든 인스턴스의 consumer를 재개한다. 색인 consumer 그룹(`INDEXING_GROUP`) lag가 0으로
    돌아오는지 확인한다.
 
 ## OCI Reindex
@@ -102,7 +126,8 @@ CONFIRM_INDEXING_CONSUMER_PAUSED=true \
 않아, 아래 명령은 그대로 실행되지 않는다. 이 경로는 운영 데이터 재적재 작업에서 마련한다
 ([검색 번호](accommodation-indexing-operations.md#검색-번호)).
 
-동일한 순서로 consumer를 중지한 후 OCI Compose 파일을 지정한다.
+동일한 순서로 consumer를 중지하고 offset을 남긴 후 OCI Compose 파일을 지정한다. offset 기록은
+`COMPOSE_FILE=docker-compose.oci.yml`을 export한 셸에서 실행한다(`docker compose`가 이 변수를 읽는다).
 
 ```bash
 COMPOSE_FILE=docker-compose.oci.yml \
@@ -180,11 +205,31 @@ curl 'http://localhost:9200/accommodations/_search?size=1&pretty'
 alias는 정확히 하나의 `accommodations-v...` 인덱스를 가리키며 해당 인덱스의
 `is_write_index`가 `true`여야 한다.
 
+문서 내용과 버전은 공개 숙소와 게시하지 않은 숙소를 하나씩 골라 MySQL과 대조한다. 검색 번호가 0인 숙소와
+양수인 숙소가 섞이게 고른다.
+
+```sql
+SELECT BIN_TO_UUID(a.accommodation_uid) AS uid, a.status, COALESCE(sv.version, 0) AS search_version
+FROM accommodation a
+LEFT JOIN accommodation_search_version sv ON sv.accommodation_uid = a.accommodation_uid
+WHERE a.status = 'PUBLISHED'   -- 게시하지 않은 숙소는 a.status <> 'PUBLISHED'
+ORDER BY a.id
+LIMIT 5;
+```
+
+```bash
+curl 'http://localhost:9200/accommodations/_doc/<uid>?pretty'
+```
+
+consumer를 재개하기 전이거나 lag가 0이면 `_version`이 `search_version`과 같다. 공개 숙소의 `_source`는
+전체 필드(`amenityTypes`는 배열)이고, 게시하지 않은 숙소의 `_source`는 `id`와 `status`뿐이다.
+
 ## Post-Deploy Monitoring & Validation
 
 consumer를 재개한 운영자가 최소 30분 동안 다음 항목을 확인한다.
 
-- `accommodation-indexing-group` lag가 0으로 수렴하고 다시 증가하지 않는다.
+- 색인 consumer 그룹(`INDEXING_GROUP`, 기본 `accommodation-indexing-group`) lag가 0으로 수렴하고
+  다시 증가하지 않는다.
 - `ACCOMMODATION_INDEX.events.DLT` 유입과 `accommodation-indexing-quarantined` 알림이 없다.
 - 검색 API의 `SE001`/HTTP 503 비율이 배포 전 기준보다 증가하지 않는다.
 - `GET /_alias/accommodations` 결과가 정확히 하나의 버전 인덱스와
@@ -220,15 +265,21 @@ curl -X POST 'http://localhost:9200/_aliases' \
 이전 인덱스에는 consumer를 멈춘 뒤의 변경이 없다. consumer가 멈춘 상태에서 Local Reindex 3단계에 남긴
 offset으로 두 그룹을 되돌리면, 그 뒤의 이벤트를 다시 처리해 그사이 바뀐 숙소를 이전 인덱스에 다시 색인한다.
 이벤트는 UID만 담고 처리할 때 MySQL의 지금 상태와 번호로 문서를 만들므로 다시 처리해도 최신 상태가 남는다.
-Kafka 보관 기간(브로커 기본 7일)이 지난 offset은 되돌릴 수 없으므로, 그보다 오래됐으면 원인을 고친 뒤 새 버전
-이름으로 다시 재색인한다.
+Kafka 보관 기간(업무 topic은 시간 기준만 있고 브로커 기본 7일)이 지난 offset은 되돌릴 수 없으므로, 재색인
+뒤 그보다 오래됐으면 원인을 고친 뒤 새 버전 이름으로 다시 재색인한다. 이 도구는 보관 기간으로 지워진
+offset을 오류 없이 남은 범위로 맞추므로 명령의 성공으로 판단하지 않는다.
 
 ```bash
-for group in accommodation-indexing-group accommodation-indexing-group.RETRY; do
-  # 남긴 offset이 없는 그룹(그때까지 처리한 이벤트가 없음)은 건너뜀
-  grep -q , "reindex-offsets-$group.csv" || continue
+# Local Reindex 3단계와 같은 그룹 이름과 함수
+INDEXING_GROUP=accommodation-indexing-group
+
+consumer_groups() {
   docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
-    --bootstrap-server localhost:9092 --group "$group" --reset-offsets \
+    --bootstrap-server localhost:9092 "$@"
+}
+
+for group in "$INDEXING_GROUP" "$INDEXING_GROUP.RETRY"; do
+  consumer_groups --group "$group" --reset-offsets \
     --from-file /dev/stdin --execute < "reindex-offsets-$group.csv"
 done
 ```
