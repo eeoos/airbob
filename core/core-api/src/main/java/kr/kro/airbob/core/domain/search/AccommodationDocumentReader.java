@@ -31,11 +31,13 @@ import kr.kro.airbob.core.domain.reservation.policy.CheckInCutoff;
 import kr.kro.airbob.core.domain.reservation.policy.StayTimeZones;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 숙소 색인 검색 구현 컴포넌트
  * 검색 엔진 장애는 빈 결과가 아니라 SEARCH_UNAVAILABLE(503)로 알림
  */
+@Slf4j
 @Component
 public class AccommodationDocumentReader {
 
@@ -92,14 +94,24 @@ public class AccommodationDocumentReader {
 		try {
 			return pending.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
 		} catch (TimeoutException e) {
-			pending.cancel(true);
+			cancel(pending);
 			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
 		} catch (InterruptedException e) {
-			pending.cancel(true);
+			cancel(pending);
 			Thread.currentThread().interrupt();
 			throw new CoreException(ErrorType.SEARCH_UNAVAILABLE, e);
 		} catch (ExecutionException e) {
 			throw toFailure(e.getCause());
+		}
+	}
+
+	// 취소는 호출 스레드에서 요청 자원을 해제하므로 I/O 스레드의 해제와 겹치면 클라이언트가 예외를 던짐(MultiBufferEntity)
+	// 그 예외로 SEARCH_UNAVAILABLE을 바꾸지 않고 로그만 남김
+	private static void cancel(CompletableFuture<?> pending) {
+		try {
+			pending.cancel(true);
+		} catch (RuntimeException e) {
+			log.warn("[ES-SEARCH] Failed to cancel a search request", e);
 		}
 	}
 

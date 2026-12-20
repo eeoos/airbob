@@ -25,7 +25,7 @@ import kr.kro.airbob.core.domain.search.infrastructure.elasticsearch.Elasticsear
 import kr.kro.airbob.testsupport.SharedElasticsearch;
 
 /**
- * 공유 ES(배포와 같은 Dockerfile 이미지)에 앱의 ES 연결 설정으로 문서를 쓰고 지우는 경로 확인
+ * 공유 ES(배포와 같은 Dockerfile 이미지)에 앱의 ES 연결 설정으로 문서를 쓰는 경로 확인
  * 계약 테스트(AccommodationSearchContractIntegrationTest)는 ES Java 클라이언트로 직접 색인해 이 경로를 거치지 않음
  */
 @Tag("context")
@@ -78,40 +78,24 @@ class AccommodationDocumentWriterIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("검색 번호로 지운 문서는 사라지고, 그보다 작은 번호의 저장은 false로 건너뛰어 되살아나지 않는다")
-	void deletesAtSearchVersionAndRefusesOlderSave() {
+	@DisplayName("검색 번호로 덮어쓴 숨김 문서(id·status만)를 strict 매핑이 받고, 그보다 작은 번호의 저장은 false로 건너뛰어 숨김 문서가 남는다")
+	void hidesAtSearchVersionAndRefusesOlderSave() {
 		contextRunner.run(context -> {
 			var client = context.getBean(ElasticsearchClient.class);
 			new ElasticsearchAccommodationIndexAliasBootstrap(client).ensureReady();
 			var accommodationUid = UUID.randomUUID();
 			var writer = context.getBean(AccommodationDocumentWriter.class);
+			var hidden = AccommodationDocument.builder().id(accommodationUid.toString()).status("UNPUBLISHED").build();
 			writer.save(document(accommodationUid, 100_000L), 1);
 
-			boolean deleted = writer.delete(accommodationUid, 2);
+			boolean hiddenSaved = writer.save(hidden, 2);
 			boolean resurrected = writer.save(document(accommodationUid, 100_000L), 1);
 
-			assertThat(deleted).isTrue();
+			assertThat(hiddenSaved).isTrue();
 			assertThat(resurrected).isFalse();
-			assertThat(stored(client, accommodationUid.toString()).found()).isFalse();
-		});
-	}
-
-	@Test
-	@DisplayName("더 작은 번호의 삭제는 false로 건너뛰어 문서가 남고, 없는 문서의 삭제는 true다")
-	void skipsOlderDeletionAndAcceptsMissingDocument() {
-		contextRunner.run(context -> {
-			var client = context.getBean(ElasticsearchClient.class);
-			new ElasticsearchAccommodationIndexAliasBootstrap(client).ensureReady();
-			var accommodationUid = UUID.randomUUID();
-			var writer = context.getBean(AccommodationDocumentWriter.class);
-			writer.save(document(accommodationUid, 100_000L), 2);
-
-			boolean olderDeletion = writer.delete(accommodationUid, 1);
-			boolean missingDeletion = writer.delete(UUID.randomUUID(), 0);
-
-			assertThat(olderDeletion).isFalse();
-			assertThat(missingDeletion).isTrue();
-			assertThat(stored(client, accommodationUid.toString()).found()).isTrue();
+			var stored = stored(client, accommodationUid.toString());
+			assertThat(stored.source()).isEqualTo(hidden);
+			assertThat(stored.version()).isEqualTo(2);
 		});
 	}
 

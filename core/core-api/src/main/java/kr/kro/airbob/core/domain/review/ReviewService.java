@@ -71,6 +71,7 @@ public class ReviewService {
 	/**
 	 * 본문과 평점 중 보낸 값만 바꾸고 리뷰 ID 반환
 	 * null이면 지금 값 유지, 평점이 지금과 같으면 집계와 이벤트도 그대로
+	 * 평점이 바뀌어도 평균(소수 둘째 자리)이 그대로면 검색 문서와 상세가 같아 이벤트 없음
 	 */
 	@Transactional
 	public Long updateReview(Long reviewId, String content, Integer rating, Long memberId) {
@@ -80,15 +81,18 @@ public class ReviewService {
 			review.updateContent(content);
 		}
 
-		// 평점 수정 시 요약(rating_sum/average) 원자적 반영 + 색인 갱신 이벤트
+		// 평점 수정 시 요약(rating_sum/average) 원자적 반영, 평균이 바뀌면 색인 갱신·상세 캐시 무효화 이벤트
 		if (rating != null && !rating.equals(review.getRating())) {
 			int oldRating = review.getRating();
 			review.updateRating(rating);
-			summaryWriter.applyRatingChange(review.getAccommodation().getId(), oldRating, rating);
-			searchRefreshPublisher.requestRefresh(
-				review.getAccommodation().getAccommodationUid());
-			cacheInvalidationPublisher.publish(
-				review.getAccommodation().getId(), AccommodationDetailCacheInvalidationReason.REVIEW);
+			boolean averageChanged = summaryWriter.applyRatingChange(review.getAccommodation().getId(), oldRating,
+				rating);
+			if (averageChanged) {
+				searchRefreshPublisher.requestRefresh(
+					review.getAccommodation().getAccommodationUid());
+				cacheInvalidationPublisher.publish(
+					review.getAccommodation().getId(), AccommodationDetailCacheInvalidationReason.REVIEW);
+			}
 		}
 
 		return review.getId();

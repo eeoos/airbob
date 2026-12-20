@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.accommodation.repository;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,11 +15,12 @@ public interface AccommodationReviewSummaryRepository extends JpaRepository<Acco
 
 	Optional<AccommodationReviewSummary> findByAccommodationAccommodationUid(UUID accommodationUid);
 
-	// ===== 원자적 집계 갱신 (낙관적 락 대체) =====
-	// MySQL ON DUPLICATE KEY UPDATE / UPDATE 는 SET 절을 좌→우로 평가하므로,
-	// average_rating 을 먼저 둬서 증감 이전(옛) rating_sum/total_review_count 로 계산
+	// 원자적 집계 갱신(낙관적 락 대체)
+	// MySQL ON DUPLICATE KEY UPDATE와 UPDATE는 SET 절을 왼쪽부터 평가하므로
+	// average_rating을 먼저 둬 증감 전 rating_sum·total_review_count로 계산
 
-	// 리뷰 생성: 행이 없으면 INSERT, 있으면 원자적 증가. 첫 리뷰 동시 작성의 PK 중복을 upsert로 병합.
+	// 리뷰 생성: 행이 없으면 INSERT, 있으면 원자적 증가
+	// 첫 리뷰 동시 작성의 PK 중복을 upsert로 병합
 	@Modifying
 	@Query(value = """
 		INSERT INTO accommodation_review_summary
@@ -36,7 +38,8 @@ public interface AccommodationReviewSummaryRepository extends JpaRepository<Acco
 		@Param("rating")
 		int rating);
 
-	// 리뷰 삭제: 원자적 감소(0이 되면 average 0). 행 제거는 deleteIfEmpty 로.
+	// 리뷰 삭제: 원자적 감소(0이 되면 average 0)
+	// 행 제거는 deleteIfEmpty
 	@Modifying
 	@Query(value = """
 		UPDATE accommodation_review_summary
@@ -61,7 +64,21 @@ public interface AccommodationReviewSummaryRepository extends JpaRepository<Acco
 		@Param("accommodationId")
 		Long accommodationId);
 
-	// 평점 수정: 개수 불변, rating_sum/average_rating 만 원자적 조정
+	// 평점 수정 전후 평균 비교용
+	// 수정 전 읽기는 행을 잠가, 읽은 값과 수정 사이에 다른 변경이 끼지 않음
+	@Query(value = "SELECT average_rating FROM accommodation_review_summary "
+		+ "WHERE accommodation_id = :accommodationId FOR UPDATE", nativeQuery = true)
+	Optional<BigDecimal> findAverageRatingForUpdate(
+		@Param("accommodationId")
+		Long accommodationId);
+
+	@Query(value = "SELECT average_rating FROM accommodation_review_summary "
+		+ "WHERE accommodation_id = :accommodationId", nativeQuery = true)
+	Optional<BigDecimal> findAverageRating(
+		@Param("accommodationId")
+		Long accommodationId);
+
+	// 평점 수정: 개수 불변, rating_sum·average_rating만 원자적 조정
 	@Modifying
 	@Query(value = """
 		UPDATE accommodation_review_summary

@@ -769,6 +769,25 @@ class ReviewServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
+		@DisplayName("평균(소수 둘째 자리)이 그대로인 평점 변경은 집계만 바꾸고 검색 갱신·상세 캐시 무효화 이벤트를 남기지 않으며, 평균이 바뀌면 남긴다")
+		void recordsEventsOnlyWhenTheAverageChanges() {
+			for (long id = 1001; id <= 1300; id++) {
+				insertReview(id, STAY, 4, "PUBLISHED", NOW);
+			}
+			recalculateSummary(STAY);
+
+			// 1,201 / 300 = 4.0033이라 평균 4.00 그대로
+			service.updateReview(1001L, null, 5, 2001L);
+			assertThat(events()).isEmpty();
+			fixture.assertSummaryMatchesPublishedReviews(STAY);
+
+			// 1,198 / 300 = 3.9933이라 평균 3.99
+			service.updateReview(1002L, null, 1, 2002L);
+			assertSummaryEventsRecorded();
+			fixture.assertSummaryMatchesPublishedReviews(STAY);
+		}
+
+		@Test
 		@DisplayName("이벤트를 남기지 못하면 작성·평점 변경·삭제와 집계도 함께 취소한다")
 		void rollsBackWithFailedEvent() {
 			failEventPublication();

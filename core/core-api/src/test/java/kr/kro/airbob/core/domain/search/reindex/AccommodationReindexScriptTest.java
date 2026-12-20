@@ -21,6 +21,7 @@ class AccommodationReindexScriptTest {
 	private static final String TARGET_INDEX = "accommodations-v20260816010101";
 	private static final String LOGSTASH_CONTAINER_ID = "0123456789abcdef0123456789abcdef";
 	private static final Path SCRIPT = Path.of("scripts/reindex-accommodations.sh").toAbsolutePath();
+	private static final String SECOND_UID = "00000000-0000-4000-8000-000000000002";
 
 	@TempDir
 	Path tempDir;
@@ -49,10 +50,13 @@ class AccommodationReindexScriptTest {
 		assertThat(execution.exitCode()).withFailMessage(execution.output()).isZero();
 		String requests = Files.readString(tempDir.resolve("requests.log"));
 		String docker = Files.readString(tempDir.resolve("docker.log"));
-		assertThat(requests.indexOf("PUT /" + TARGET_INDEX))
-			.isLessThan(requests.indexOf("POST /" + TARGET_INDEX + "/_refresh"));
-		assertThat(requests.indexOf("GET /" + TARGET_INDEX + "/_count"))
-			.isLessThan(requests.indexOf("POST /_aliases"));
+		assertInOrder(requests,
+			"PUT /" + TARGET_INDEX,
+			"POST /" + TARGET_INDEX + "/_refresh",
+			"POST /" + TARGET_INDEX + "/_search",
+			"\"search_after\":[\"" + SECOND_UID + "\"]",
+			"GET /" + TARGET_INDEX + "/_count",
+			"POST /_aliases");
 		assertThat(requests)
 			.contains(
 				"\"remove\":{\"index\":\"accommodations-v20260815010101\",\"alias\":\"accommodations\",\"must_exist\":true}")
@@ -60,6 +64,7 @@ class AccommodationReindexScriptTest {
 				+ "\",\"alias\":\"accommodations\",\"is_write_index\":true}");
 		assertThat(docker)
 			.contains("exec -T mysql mysql --defaults-extra-file=/dev/stdin")
+			.contains("SELECT BIN_TO_UUID(accommodation_uid) FROM accommodation")
 			.contains("run --no-deps -d -e LOGSTASH_TARGET_INDEX=" + TARGET_INDEX + " logstash")
 			.contains("logs " + LOGSTASH_CONTAINER_ID)
 			.contains("rm -f " + LOGSTASH_CONTAINER_ID)
@@ -72,7 +77,7 @@ class AccommodationReindexScriptTest {
 	}
 
 	@Test
-	@DisplayName("외부 검증 MySQL을 명시하면 Compose MySQL 대신 같은 호스트와 포트로 건수와 색인 입력을 고정한다")
+	@DisplayName("외부 검증 MySQL을 명시하면 Compose MySQL 대신 같은 호스트와 포트로 숙소 UID와 색인 입력을 고정한다")
 	void reindexesFromExplicitExternalMysqlSource() throws Exception {
 		Execution execution = execute(
 			"existing",
@@ -140,12 +145,24 @@ class AccommodationReindexScriptTest {
 	}
 
 	@Test
-	@DisplayName("MySQL과 새 인덱스 건수가 다르면 기존 alias를 유지한다")
-	void keepsAliasWhenDocumentCountDoesNotMatch() throws Exception {
-		Execution execution = execute("count-mismatch", true);
+	@DisplayName("시작 전에 있던 숙소가 새 인덱스에 없으면 그 UID를 알리고 기존 alias를 유지한다")
+	void keepsAliasWhenAnAccommodationIsMissingFromTheIndex() throws Exception {
+		Execution execution = execute("uid-missing", true);
 
 		assertThat(execution.exitCode()).isNotZero();
-		assertThat(execution.output()).contains("document count mismatch");
+		assertThat(execution.output())
+			.contains("accommodations missing from " + TARGET_INDEX + ": 1 (first: " + SECOND_UID + ")");
+		assertThat(Files.readString(tempDir.resolve("requests.log")))
+			.doesNotContain("POST /_aliases");
+	}
+
+	@Test
+	@DisplayName("새 인덱스에 끝난 뒤의 MySQL에 없는 숙소 문서가 있으면 기존 alias를 유지한다")
+	void keepsAliasWhenTheIndexHasAnUnknownDocument() throws Exception {
+		Execution execution = execute("unknown-document", true);
+
+		assertThat(execution.exitCode()).isNotZero();
+		assertThat(execution.output()).contains("documents without an accommodation in MySQL: 1");
 		assertThat(Files.readString(tempDir.resolve("requests.log")))
 			.doesNotContain("POST /_aliases");
 	}
@@ -209,14 +226,12 @@ class AccommodationReindexScriptTest {
 	}
 
 	@Test
-	@DisplayName("재색인 중 공개 숙소 수가 바뀌면 기존 alias를 유지한다")
-	void keepsAliasWhenPublishedCountChanges() throws Exception {
-		Execution execution = execute("published-count-changed", true);
+	@DisplayName("재색인 중 새로 생긴 숙소는 새 인덱스에 없어도 alias를 전환한다")
+	void switchesAliasWhenAnAccommodationIsCreatedWhileReindexing() throws Exception {
+		Execution execution = execute("accommodation-created", true);
 
-		assertThat(execution.exitCode()).isNotZero();
-		assertThat(execution.output()).contains("published accommodation count changed");
-		assertThat(Files.readString(tempDir.resolve("requests.log")))
-			.doesNotContain("POST /_aliases");
+		assertThat(execution.exitCode()).withFailMessage(execution.output()).isZero();
+		assertThat(Files.readString(tempDir.resolve("requests.log"))).contains("POST /_aliases");
 	}
 
 	@Test
@@ -323,6 +338,8 @@ class AccommodationReindexScriptTest {
 		boolean confirmPaused,
 		Map<String, String> environmentOverrides) throws Exception {
 		Map<String, String> environment = new HashMap<>();
+		environment.put("PATH", "/usr/bin:/bin");
+		environment.put("TMPDIR", tempDir.toString());
 		environment.put("FAKE_STATE_DIR", tempDir.toString());
 		environment.put("FAKE_SCENARIO", scenario);
 		environment.put("FAKE_ES_URL", "http://elasticsearch:9200");
@@ -346,12 +363,25 @@ class AccommodationReindexScriptTest {
 
 		ProcessBuilder builder = new ProcessBuilder("/bin/bash", SCRIPT.toString())
 			.redirectErrorStream(true);
+		// 실행하는 셸의 변수(예: CONFIRM_INDEXING_CONSUMER_PAUSED)가 사례를 바꾸지 않게 비우고 시작
+		builder.environment().clear();
 		builder.environment().putAll(environment);
 		Process process = builder.start();
 		boolean completed = process.waitFor(10, TimeUnit.SECONDS);
 		assertThat(completed).isTrue();
 		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 		return new Execution(process.exitValue(), output);
+	}
+
+	/** 각 요청이 앞 요청 뒤에 있는지 확인(없는 요청은 실패) */
+	private static void assertInOrder(String log, String... requests) {
+		int previous = -1;
+		for (String request : requests) {
+			int index = log.indexOf(request, previous + 1);
+			assertThat(index).withFailMessage("%s not found after position %d in%n%s", request, previous, log)
+				.isNotNegative();
+			previous = index;
+		}
 	}
 
 	private Path executable(String name, String contents) throws IOException {
@@ -419,9 +449,17 @@ class AccommodationReindexScriptTest {
 		    if [[ "$FAKE_SCENARIO" == target-inspection-error ]]; then status=500; else status=404; fi
 		    response=''
 		    ;;
-		  "GET /${ES_TARGET_INDEX}/_count")
-		    if [[ "$FAKE_SCENARIO" == count-mismatch ]]; then response='{"count":1}'; else response='{"count":2}'; fi
+		  "POST /${ES_TARGET_INDEX}/_search")
+		    ids='00000000-0000-4000-8000-000000000001 00000000-0000-4000-8000-000000000002'
+		    [[ "$FAKE_SCENARIO" == uid-missing ]] && ids='00000000-0000-4000-8000-000000000001'
+		    [[ "$FAKE_SCENARIO" == unknown-document ]] && ids="$ids 00000000-0000-4000-8000-000000000009"
+		    hits=
+		    if [[ "$request_data" != *search_after* ]]; then
+		      for id in $ids; do hits="${hits:+$hits,}"'{"_id":"'"$id"'","sort":["'"$id"'"]}'; done
+		    fi
+		    response='{"hits":{"hits":['"$hits"']}}'
 		    ;;
+		  "GET /${ES_TARGET_INDEX}/_count") response='{"count":2}' ;;
 		  "POST /_aliases")
 		    if [[ "$FAKE_SCENARIO" == alias-action-error ]]; then
 		      response='{"acknowledged":true,"errors":true}'
@@ -441,15 +479,14 @@ class AccommodationReindexScriptTest {
 		printf '%s\n' "$*" >> "$FAKE_STATE_DIR/docker.log"
 		[[ -z "${LOGSTASH_JDBC_URL:-}" ]] || printf 'jdbc=%s\n' "$LOGSTASH_JDBC_URL" >> "$FAKE_STATE_DIR/docker.log"
 		if [[ " $* " == *" exec "* ]]; then
-		  count_calls_file="$FAKE_STATE_DIR/count-calls"
-		  count_calls=0
-		  [[ -f "$count_calls_file" ]] && count_calls="$(cat "$count_calls_file")"
-		  count_calls=$((count_calls + 1))
-		  printf '%s' "$count_calls" > "$count_calls_file"
-		  if [[ "$FAKE_SCENARIO" == published-count-changed && "$count_calls" -gt 1 ]]; then
-		    printf '3\n'
-		  else
-		    printf '2\n'
+		  uid_calls_file="$FAKE_STATE_DIR/uid-calls"
+		  uid_calls=0
+		  [[ -f "$uid_calls_file" ]] && uid_calls="$(cat "$uid_calls_file")"
+		  uid_calls=$((uid_calls + 1))
+		  printf '%s' "$uid_calls" > "$uid_calls_file"
+		  printf '00000000-0000-4000-8000-000000000002\n00000000-0000-4000-8000-000000000001\n'
+		  if [[ "$FAKE_SCENARIO" == accommodation-created && "$uid_calls" -gt 1 ]]; then
+		    printf '00000000-0000-4000-8000-000000000003\n'
 		  fi
 		elif [[ " $* " == *" compose "* && " $* " == *" run "* ]]; then
 		  printf '0123456789abcdef0123456789abcdef\n'
@@ -474,16 +511,7 @@ class AccommodationReindexScriptTest {
 		#!/bin/bash
 		set -euo pipefail
 		printf '%s\n' "$*" >> "$FAKE_STATE_DIR/mysql.log"
-		count_calls_file="$FAKE_STATE_DIR/count-calls"
-		count_calls=0
-		[[ -f "$count_calls_file" ]] && count_calls="$(cat "$count_calls_file")"
-		count_calls=$((count_calls + 1))
-		printf '%s' "$count_calls" > "$count_calls_file"
-		if [[ "$FAKE_SCENARIO" == published-count-changed && "$count_calls" -gt 1 ]]; then
-		  printf '3\n'
-		else
-		  printf '2\n'
-		fi
+		printf '00000000-0000-4000-8000-000000000001\n00000000-0000-4000-8000-000000000002\n'
 		""";
 
 	private static final String FAKE_GIT = """
@@ -528,6 +556,8 @@ class AccommodationReindexScriptTest {
 		case "$expression" in
 		  "keys[]") printf '%s' "$input" | cut -d '"' -f 2 ;;
 		  ".count") printf '%s' "$input" | tr -cd '0-9' ;;
+		  ".hits.hits[]._id") { printf '%s' "$input" | grep -o '"_id":"[^"]*"' || true; } | cut -d '"' -f 4 ;;
+		  ".hits.hits[-1].sort") printf '%s' "$input" | grep -o '"sort":[[][^]]*[]]' | tail -n 1 | cut -d ':' -f 2- ;;
 		  *"acknowledged"*)
 		    [[ "$input" == *'"acknowledged":true'* && "$input" != *'"errors":true'* ]]
 		    ;;

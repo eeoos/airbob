@@ -17,6 +17,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -107,19 +109,27 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 	@DisplayName("겹친 색인")
 	class OverlappingIndexingTest {
 
-		@Test
-		@DisplayName("게시 상태를 읽고 멈춘 색인이 게시 중단 반영 뒤에 끝나도 지운 문서를 되살리지 않는다")
-		void staleSnapshotDoesNotResurrectUnpublishedDocument() throws Exception {
+		@ParameterizedTest
+		@ValueSource(strings = {"UNPUBLISHED", "DELETED"})
+		@DisplayName("게시 상태를 읽고 멈춘 색인이 게시 중단·삭제 반영 뒤에 끝나면, 삭제 기록 보존 시간(index.gc_deletes)이 지났어도 숨김 문서가 남는다")
+		void staleSnapshotDoesNotResurrectHiddenDocument(String status) throws Exception {
 			long id = accommodation("PUBLISHED");
 			UUID uid = uid(id);
 			indexingService.refreshAccommodationIndex(uid);
+			// 늦은 저장이 보존 시간 뒤에 끝나는 경우를 바로 재현
+			esClient.indices().putSettings(settings -> settings.index(INDEX)
+				.settings(index -> index.gcDeletes(time -> time.time("0s"))));
 
 			indexAfter(uid, () -> {
-				commandService.unpublishAccommodation(id, host);
+				if (status.equals("UNPUBLISHED")) {
+					commandService.unpublishAccommodation(id, host);
+				} else {
+					commandService.deleteAccommodation(id, host);
+				}
 				indexingService.refreshAccommodationIndex(uid);
 			});
 
-			assertThat(document(uid)).isEmpty();
+			assertHidden(uid, status);
 		}
 
 		@Test
@@ -138,8 +148,8 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("게시 중단을 읽고 멈춘 색인이 다시 게시 반영 뒤에 끝나도 문서를 지우지 않는다")
-		void staleDeletionDoesNotRemoveRepublishedDocument() throws Exception {
+		@DisplayName("게시 중단을 읽고 멈춘 색인이 다시 게시 반영 뒤에 끝나도 문서를 숨기지 않는다")
+		void staleHidingDoesNotHideRepublishedDocument() throws Exception {
 			long id = accommodation("UNPUBLISHED");
 			UUID uid = uid(id);
 
@@ -157,7 +167,7 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 	class RepeatedIndexingTest {
 
 		@Test
-		@DisplayName("같은 갱신을 두 번 처리해도 게시 숙소는 문서 하나, 게시 중단 숙소는 문서 없이 오류가 없다")
+		@DisplayName("같은 갱신을 두 번 처리해도 게시 숙소는 문서 하나, 게시 중단 숙소는 숨김 문서 하나이고 오류가 없다")
 		void processingTheSameRefreshTwiceIsIdempotent() throws Exception {
 			long published = accommodation("PUBLISHED");
 			long unpublished = accommodation("UNPUBLISHED");
@@ -169,7 +179,17 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 
 			assertThat(document(uid(published))).get().extracting(AccommodationDocument::basePrice)
 				.isEqualTo(100_000L);
-			assertThat(document(uid(unpublished))).isEmpty();
+			assertHidden(uid(unpublished), "UNPUBLISHED");
+		}
+
+		@Test
+		@DisplayName("숙소 행이 없는 UID의 갱신은 문서를 쓰지 않고 오류도 없다")
+		void writesNothingForMissingAccommodation() throws Exception {
+			UUID missing = UUID.randomUUID();
+
+			indexingService.refreshAccommodationIndex(missing);
+
+			assertThat(document(missing)).isEmpty();
 		}
 
 		@Test
@@ -191,7 +211,7 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 	class SearchVersionTest {
 
 		@Test
-		@DisplayName("검색 갱신을 요청한 트랜잭션이 커밋되면 몇 번을 요청했든 그 숙소의 번호가 하나 오르고, 되돌려지면 그대로다")
+		@DisplayName("검색 갱신을 요청한 트랜잭션이 커밋되면 몇 번을 요청했든 그 숙소의 이벤트 한 건과 번호 하나가 늘고, 되돌려지면 그대로다")
 		void increasesOncePerCommittedTransaction() {
 			UUID uid = UUID.randomUUID();
 			TransactionTemplate transaction = new TransactionTemplate(transactionManager);
@@ -211,10 +231,11 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 			assertThat(afterFirst).isEqualTo(1);
 			assertThat(afterSecond).isEqualTo(2);
 			assertThat(version(uid)).isEqualTo(2);
+			assertThat(events(uid)).isEqualTo(2);
 		}
 
 		@Test
-		@DisplayName("검색 갱신을 요청한 트랜잭션 안에 새 트랜잭션이 끼어들어도, 새 트랜잭션의 요청은 그 커밋 때, 바깥 요청은 바깥 커밋 때 한 번 오른다")
+		@DisplayName("검색 갱신을 요청한 트랜잭션 안에 새 트랜잭션이 끼어들어도, 새 트랜잭션의 요청은 그 커밋 때, 바깥 요청은 바깥 커밋 때 이벤트 한 건과 번호 하나가 는다")
 		void keepsPendingRequestsAcrossSuspendedTransaction() {
 			UUID outer = UUID.randomUUID();
 			UUID inner = UUID.randomUUID();
@@ -238,6 +259,8 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 			assertThat(version(outer)).isEqualTo(1);
 			assertThat(version(inner)).isEqualTo(1);
 			assertThat(version(innerOfRolledBack)).isEqualTo(1);
+			assertThat(events(outer)).isEqualTo(1);
+			assertThat(events(inner)).isEqualTo(1);
 		}
 
 		@Test
@@ -332,6 +355,17 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 		return jdbc.queryForObject(
 			"SELECT version FROM accommodation_search_version WHERE accommodation_uid = UUID_TO_BIN(?)", Long.class,
 			uid.toString());
+	}
+
+	/** 이 숙소 UID로 남은 검색 갱신 이벤트 수(검색 이벤트의 키는 숙소 UID) */
+	private long events(UUID uid) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", Long.class,
+			uid.toString());
+	}
+
+	/** id·status만 담긴 숨김 문서이고 검색 질의의 게시 상태 필터에 걸림 */
+	private void assertHidden(UUID uid, String status) throws IOException {
+		assertThat(document(uid)).contains(AccommodationDocument.builder().id(uid.toString()).status(status).build());
 	}
 
 	private Optional<AccommodationDocument> document(UUID uid) throws IOException {
