@@ -8,9 +8,11 @@
 [`AccommodationSearchRefreshListener`](../../core/core-api/src/main/java/kr/kro/airbob/core/domain/search/messaging/kafka/AccommodationSearchRefreshListener.java)가
 이벤트를 받은 뒤
 [`AccommodationSearchSnapshotReader`](../../core/core-api/src/main/java/kr/kro/airbob/core/domain/search/AccommodationSearchSnapshotReader.java)로
-현재 MySQL snapshot을 읽는다. 현재 `PUBLISHED`면 전체 문서를 저장하고, 누락·미게시·삭제
-상태면 Elasticsearch 문서를 제거한다. 이벤트 생성 당시의 숙소 필드를 payload로
-전달하지 않으므로 늦게 도착한 이벤트가 최신 문서를 과거 상태로 되돌리지 않는다.
+현재 MySQL snapshot을 읽는다. 현재 `PUBLISHED`면 전체 문서를 저장하고, 게시 중단·삭제·초안이면
+`id`와 `status`만 담은 숨김 문서로 덮어쓴다. 검색 질의는 `status = PUBLISHED`만 고르므로 숨김 문서는
+결과와 전체 건수에 나오지 않는다. 숙소 행이 없는 UID는 아무것도 쓰지 않는다(`[ES-INDEX] Skipped indexing
+of missing accommodation` 경고). 이벤트 생성 당시의 숙소 필드를 payload로 전달하지 않으므로 늦게 도착한
+이벤트가 최신 문서를 과거 상태로 되돌리지 않는다.
 
 ## 검색 번호
 
@@ -19,18 +21,17 @@ snapshot을 읽은 색인 처리가 쓰기 전에 멈춘 사이 다른 처리가
 MySQL `accommodation_search_version`(V43)에 둔다.
 
 - 검색 갱신을 요청한 트랜잭션이 커밋 직전에 그 숙소의 번호를 하나 올린다. 한 트랜잭션에서 여러
-  번 요청해도 한 번이고, 되돌려진 트랜잭션은 올리지 않는다. 번호 행은 트랜잭션의 마지막 잠금이라
-  숙소 행 잠금과 교착하지 않는다.
-- snapshot은 번호와 문서를 한 읽기 전용 트랜잭션에서 읽고, 저장과 삭제 모두 그 번호를
-  Elasticsearch 외부 버전(`external_gte`)으로 쓴다. 더 큰 번호의 문서나 삭제 기록이 있으면
-  쓰지 않고 건너뛴다(`[ES-INDEX] Skipped stale ...` 로그). 같은 번호는 다시 쓴다.
-- 삭제 기록은 `index.gc_deletes`(기본 60초) 동안만 남는다. snapshot을 읽고 60초보다 늦게 끝난
-  옛 저장은 지운 문서를 되살릴 수 있다. 게시 중단한 숙소는 다시 게시할 때 바로잡히지만, 삭제한
-  숙소는 이후 검색 갱신이 보장되지 않아(남은 리뷰의 수정·삭제 때만 옴) 전체 재색인 전까지 문서가
-  남을 수 있다.
-- V43 이전 바이너리가 쓴 문서는 Elasticsearch 내부 버전을 갖고 있어 새 번호(1부터)보다 클 수
+  번 요청해도 번호와 이벤트는 하나씩이고, 되돌려진 트랜잭션은 올리지 않는다. 번호 행은 트랜잭션의
+  마지막 잠금이라 숙소 행 잠금과 교착하지 않는다.
+- snapshot은 번호와 문서를 한 읽기 전용 트랜잭션에서 읽고, 전체 문서와 숨김 문서 모두 그 번호를
+  Elasticsearch 외부 버전(`external_gte`)으로 쓴다. 번호 행이 없는 숙소는 0이다. 더 큰 번호의 문서가
+  있으면 쓰지 않고 건너뛴다(`[ES-INDEX] Skipped stale ...` 로그). 같은 번호는 다시 쓴다.
+- 게시 중단·삭제도 문서를 지우지 않고 숨김 문서로 덮어쓴다. 지우면 삭제 기록이 `index.gc_deletes`(기본
+  60초) 동안만 남아, snapshot을 읽고 60초보다 늦게 끝난 옛 저장이 지운 문서를 되살릴 수 있기 때문이다.
+  숨김 문서는 번호를 계속 들고 있어 늦은 옛 저장을 시간과 관계없이 막는다.
+- V43 이전 바이너리가 쓴 문서는 Elasticsearch 내부 버전을 갖고 있어 새 번호(0부터)보다 클 수
   있다. V43을 배포한 뒤에는 아래 전체 재색인으로 새 version index를 만들어야 이벤트 색인이
-  다시 반영된다. Logstash가 쓴 문서는 버전 1이고 이벤트 색인의 번호는 1 이상이다.
+  다시 반영된다. Logstash도 이벤트 색인과 같은 번호로 쓴다.
 - V43 뒤 이전 바이너리가 돌면, 그 바이너리는 Elasticsearch 내부 버전으로 써서 쓸 때마다 문서 버전을
   하나씩 올리므로 문서 버전이 번호보다 높아질 수 있다. 그러면 새 바이너리로 돌아온 뒤 그 숙소의
   이벤트 색인이 건너뛰어질 수 있으므로 전체 재색인을 다시 한다.

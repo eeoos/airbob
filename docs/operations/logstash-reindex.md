@@ -7,15 +7,22 @@
 ## Safety Contract
 
 - 모든 애플리케이션 인스턴스에서 숙소 색인 consumer를 먼저 중지한다.
-- consumer offset은 유지하며 `ACCOMMODATION_INDEX.events`의 refresh 이벤트를 Kafka에 쌓아 둔다.
+- consumer offset은 유지하며 `ACCOMMODATION_INDEX.events`의 refresh 이벤트를 Kafka에 쌓아 둔다. 중지한
+  시점의 offset을 기록해 두면 되돌릴 때 그 뒤 변경을 다시 반영할 수 있다(아래 Rollback).
 - Logstash는 `LOGSTASH_TARGET_INDEX`가 없으면 시작되지 않으며 live alias에 직접 쓰지 않는다.
-- MySQL의 공개 숙소 건수와 새 인덱스 문서 건수가 다르면 alias를 변경하지 않는다.
+- Logstash는 게시 상태와 관계없이 모든 숙소를 ID 순으로 읽는다. 게시 숙소는 전체 문서, 나머지는 `id`와
+  `status`만 담은 숨김 문서로 쓴다. 숙소 행은 지워지지 않으므로 페이지를 나눠 읽는 사이 기존 숙소를
+  건너뛰지 않는다.
+- 시작 전 MySQL의 숙소 UID가 하나라도 새 인덱스에 없거나, 새 인덱스에 끝난 뒤 MySQL에 없는 UID가 있으면
+  alias를 변경하지 않는다. 재색인 도중 새로 생긴 숙소는 새 인덱스에 없어도 되고, consumer를 재개하면 쌓인
+  이벤트가 색인한다.
 - 재색인 도중 다른 작업이 alias를 바꾸면 현재 작업은 alias를 변경하지 않는다.
 - Logstash는 분리 실행한 단일 컨테이너 ID로만 추적한다. 제한 시간을 넘기면 그 컨테이너만
   중지·제거하고 alias를 변경하지 않는다.
 - alias 전환 요청 전까지 실패하면 기존 alias와 인덱스를 유지한다. 실패한 새 인덱스도 조사 전에는 삭제하지 않는다.
-- 전환 후 consumer를 재개하면 쌓인 이벤트가 MySQL 최신 상태로 새 인덱스를 보정한다. Logstash가 쓴
-  문서는 버전 1이고, consumer는 숙소의 검색 번호(1 이상)를 외부 버전으로 쓰므로 덮어쓸 수 있다
+- 전환 후 consumer를 재개하면 쌓인 이벤트가 MySQL 최신 상태로 새 인덱스를 보정한다. Logstash는 각 숙소를
+  같은 문장에서 읽은 검색 번호(번호 행이 없으면 0)를 외부 버전(`external_gte`)으로 쓴다. 읽은 뒤 바뀐 숙소는
+  이벤트의 번호가 더 커서 덮어쓰고, 숨김 문서의 번호도 그대로 이어진다
   ([`accommodation-indexing-operations.md`](accommodation-indexing-operations.md)의 검색 번호).
 
 검색은 중단되지 않지만 consumer를 멈춘 동안에는 기존 검색 결과가 일시적으로 오래될 수 있다.
@@ -68,14 +75,24 @@ docker compose up -d mysql elasticsearch
 ACCOMMODATION_INDEXING_AUTO_STARTUP=false
 ```
 
-3. 중지 상태를 확인한 운영자가 안전 확인 변수를 지정해 재색인한다.
+3. 되돌릴 때를 위해 색인 consumer 그룹(본 topic과 재시도 topic)의 지금 offset을 파일로 남긴다.
+
+```bash
+for group in accommodation-indexing-group accommodation-indexing-group.RETRY; do
+  docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+    --bootstrap-server localhost:9092 --group "$group" --reset-offsets --all-topics \
+    --to-current --dry-run --export > "reindex-offsets-$group.csv"
+done
+```
+
+4. 중지 상태를 확인한 운영자가 안전 확인 변수를 지정해 재색인한다.
 
 ```bash
 CONFIRM_INDEXING_CONSUMER_PAUSED=true \
 ./scripts/reindex-accommodations.sh
 ```
 
-4. 출력된 alias와 문서 수를 확인한 뒤 `ACCOMMODATION_INDEXING_AUTO_STARTUP=true`로
+5. 출력된 alias와 문서 수를 확인한 뒤 `ACCOMMODATION_INDEXING_AUTO_STARTUP=true`로
    모든 인스턴스의 consumer를 재개한다. `accommodation-indexing-group` lag가 0으로
    돌아오는지 확인한다.
 
@@ -105,16 +122,14 @@ ELASTICSEARCH_PASSWORD=...
 
 ## Attested External MySQL Reindex
 
-Dataset snapshot production must index the same writer-free MySQL server that produced the
-schema-4 attestation. `MYSQL_SOURCE_MODE=external` makes the host-side count checks use that exact
-host and port and makes the one-shot Logstash container use an explicit container-reachable JDBC
-URL. It never starts or queries the Compose `mysql` service. The mode also requires the reviewed
-Airbob commit and refuses modified reindex, pipeline, JDBC driver, Logstash, Compose, or mapping
-inputs.
+데이터셋 스냅샷을 만들 때는 schema-4 증명을 만든 쓰기 없는 MySQL 서버를 그대로 색인해야 한다.
+`MYSQL_SOURCE_MODE=external`이면 호스트에서 읽는 숙소 UID 목록이 그 호스트와 포트를 쓰고, 일회용 Logstash
+컨테이너는 컨테이너에서 닿는 JDBC URL을 명시해 쓴다. Compose의 `mysql` 서비스는 시작하거나 조회하지 않는다.
+이 방식은 검토한 Airbob 커밋도 요구하며, 재색인 스크립트·파이프라인·JDBC 드라이버·Logstash·Compose·매핑
+입력이 그 커밋과 다르면 거절한다.
 
-On Docker Desktop, a host-published MySQL port is reachable from the container as
-`host.docker.internal`. Keep every MySQL writer stopped and use the same read-only account as the
-attestation:
+Docker Desktop에서는 호스트에 공개한 MySQL 포트에 컨테이너가 `host.docker.internal`로 닿는다. MySQL에
+쓰는 모든 것을 멈춘 채 증명과 같은 읽기 전용 계정을 쓴다.
 
 ```bash
 export MYSQL_SOURCE_MODE=external
@@ -133,10 +148,9 @@ CONFIRM_MYSQL_SOURCE_QUIESCED=true \
 unset LOGSTASH_JDBC_PASSWORD
 ```
 
-`REINDEX_SOURCE_COMMIT` should be the `gitCommit` in the selected immutable infrastructure image
-release. The script verifies that commit is `HEAD` and that every content-producing reindex input
-still matches it. A Linux Docker engine must also make its host-published MySQL port reachable at
-the configured JDBC hostname; the Compose service supplies the standard `host-gateway` mapping.
+`REINDEX_SOURCE_COMMIT`는 고른 불변 인프라 이미지 릴리스의 `gitCommit`이다. 스크립트는 그 커밋이 `HEAD`인지,
+내용을 만드는 재색인 입력이 모두 그 커밋과 같은지 확인한다. Linux Docker 엔진도 호스트에 공개한 MySQL 포트에
+설정한 JDBC 호스트 이름으로 닿아야 하며, Compose 서비스가 표준 `host-gateway` 매핑을 준다.
 
 Elasticsearch API의 기본 연결 제한은 5초, 요청 전체 제한은 30초다.
 `ELASTICSEARCH_CONNECT_TIMEOUT_SECONDS`와 `ELASTICSEARCH_MAX_TIME_SECONDS`로 조정할 수 있다.
@@ -175,9 +189,10 @@ consumer를 재개한 운영자가 최소 30분 동안 다음 항목을 확인�
 - 검색 API의 `SE001`/HTTP 503 비율이 배포 전 기준보다 증가하지 않는다.
 - `GET /_alias/accommodations` 결과가 정확히 하나의 버전 인덱스와
   `is_write_index: true`를 유지한다.
-- MySQL 공개 숙소 수와 `GET /accommodations/_count` 결과가 일치한다.
+- lag가 0일 때 MySQL 공개 숙소 수와 공개 문서 수(`GET /accommodations/_count?q=status:PUBLISHED`)가
+  일치한다. 숨김 문서가 있어 전체 `_count`는 공개 숙소 수보다 크다.
 
-DLT 유입, 지속적인 lag, 검색 오류율 증가, alias 또는 문서 수 불일치가 발견되면
+DLT 유입, 지속적인 lag, 검색 오류율 증가, alias 또는 공개 문서 수 불일치가 발견되면
 consumer를 중지하고 아래 rollback 절차를 적용한다.
 
 재색인 출력에 `Logstash exceeded maximum runtime` 또는 `Logstash exited with code`가
@@ -202,6 +217,22 @@ curl -X POST 'http://localhost:9200/_aliases' \
   }'
 ```
 
+이전 인덱스에는 consumer를 멈춘 뒤의 변경이 없다. consumer가 멈춘 상태에서 Local Reindex 3단계에 남긴
+offset으로 두 그룹을 되돌리면, 그 뒤의 이벤트를 다시 처리해 그사이 바뀐 숙소를 이전 인덱스에 다시 색인한다.
+이벤트는 UID만 담고 처리할 때 MySQL의 지금 상태와 번호로 문서를 만들므로 다시 처리해도 최신 상태가 남는다.
+Kafka 보관 기간(브로커 기본 7일)이 지난 offset은 되돌릴 수 없으므로, 그보다 오래됐으면 원인을 고친 뒤 새 버전
+이름으로 다시 재색인한다.
+
+```bash
+for group in accommodation-indexing-group accommodation-indexing-group.RETRY; do
+  # 남긴 offset이 없는 그룹(그때까지 처리한 이벤트가 없음)은 건너뜀
+  grep -q , "reindex-offsets-$group.csv" || continue
+  docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+    --bootstrap-server localhost:9092 --group "$group" --reset-offsets \
+    --from-file /dev/stdin --execute < "reindex-offsets-$group.csv"
+done
+```
+
 consumer를 재개하고 Kafka lag와 검색 오류율을 확인한다. 이전 인덱스는 롤백 관찰 기간이
 끝날 때까지 보존한다. 문서 필드를 더한 배포(아래 `checkInTime` 등)를 되돌릴 때는 이전 인덱스에 그 필드가 없어
 새 바이너리의 색인이 거절되므로, 바이너리도 이전 버전으로 되돌린 뒤에 consumer를 재개한다.
@@ -224,6 +255,7 @@ curl -X DELETE 'http://localhost:9200/accommodations-vYYYYMMDDhhmmss'
 파이프라인은 다음 MySQL 데이터를 읽는다.
 
 - `accommodation`, `address`, `occupancy_policy`
+- `accommodation_search_version`(문서 버전)
 - `accommodation_review_summary`
 - `accommodation_amenity.amenity_code`
 - 검색 가용 기간과 겹치는 확정·취소 처리 중 예약
