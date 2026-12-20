@@ -6,7 +6,6 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.domain.accommodation.AccommodationStatus;
 import kr.kro.airbob.core.domain.search.repository.AccommodationSearchVersionRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -28,16 +27,12 @@ public class AccommodationSearchSnapshotReader {
 		long version = versionRepository.findById(accommodationUid)
 			.map(AccommodationSearchVersion::getVersion)
 			.orElse(0L);
-		return new AccommodationSearchSnapshot(version, findPublished(accommodationUid));
+		return new AccommodationSearchSnapshot(version, findDocument(accommodationUid));
 	}
 
-	private Optional<AccommodationDocument> findPublished(UUID accommodationUid) {
+	private Optional<AccommodationDocument> findDocument(UUID accommodationUid) {
 		try {
-			AccommodationDocument document = documentBuilder.buildAccommodationDocument(accommodationUid);
-			if (!AccommodationStatus.PUBLISHED.name().equals(document.status())) {
-				return Optional.empty();
-			}
-			return Optional.of(document);
+			return Optional.of(documentBuilder.buildAccommodationDocument(accommodationUid));
 		} catch (CoreException exception) {
 			if (exception.getErrorType() != ErrorType.ACCOMMODATION_NOT_FOUND) {
 				throw exception;

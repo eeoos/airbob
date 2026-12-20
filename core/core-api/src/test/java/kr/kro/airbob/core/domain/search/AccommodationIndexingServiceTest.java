@@ -1,11 +1,8 @@
 package kr.kro.airbob.core.domain.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.never;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -46,20 +43,33 @@ class AccommodationIndexingServiceTest {
 		service.refreshAccommodationIndex(ACCOMMODATION_UID);
 
 		then(documentWriter).should().save(DOCUMENT, 7);
-		then(documentWriter).should(never()).delete(any(), anyLong());
 	}
 
 	@Test
-	@DisplayName("게시 중단과 삭제/누락은 모두 스냅샷의 검색 번호로 UID 문서 삭제로 수렴한다")
-	void deletesAtItsVersionWhenCurrentSnapshotIsNotSearchable() {
+	@DisplayName("게시 중단·삭제 숙소는 숨김 문서를 스냅샷의 검색 번호로 덮어쓴다")
+	void overwritesWithHiddenDocumentAtItsVersion() {
+		AccommodationDocument hidden = AccommodationDocument.builder()
+			.id(ACCOMMODATION_UID.toString())
+			.status("DELETED")
+			.build();
 		given(snapshotReader.read(ACCOMMODATION_UID))
-			.willReturn(new AccommodationSearchSnapshot(3, Optional.empty()));
-		given(documentWriter.delete(ACCOMMODATION_UID, 3)).willReturn(true);
+			.willReturn(new AccommodationSearchSnapshot(3, Optional.of(hidden)));
+		given(documentWriter.save(hidden, 3)).willReturn(true);
 
 		service.refreshAccommodationIndex(ACCOMMODATION_UID);
 
-		then(documentWriter).should().delete(ACCOMMODATION_UID, 3);
-		then(documentWriter).should(never()).save(any(), anyLong());
+		then(documentWriter).should().save(hidden, 3);
+	}
+
+	@Test
+	@DisplayName("숙소 행이 없는 UID는 아무 문서도 쓰지 않는다")
+	void writesNothingForMissingAccommodation() {
+		given(snapshotReader.read(ACCOMMODATION_UID))
+			.willReturn(new AccommodationSearchSnapshot(0, Optional.empty()));
+
+		service.refreshAccommodationIndex(ACCOMMODATION_UID);
+
+		then(documentWriter).shouldHaveNoInteractions();
 	}
 
 	@Test

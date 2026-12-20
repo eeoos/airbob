@@ -33,16 +33,21 @@ class AccommodationSearchSnapshotReaderTest {
 	private AccommodationSearchSnapshotReader reader;
 
 	@Test
-	@DisplayName("현재 DB 상태가 공개일 때만 전체 문서를 반환한다")
-	void returnsOnlyPublishedProjection() {
+	@DisplayName("게시 상태와 관계없이 지금 상태로 만든 문서를 반환한다(게시 중단·삭제면 숨김 문서)")
+	void returnsTheCurrentDocumentWhateverItsStatus() {
 		AccommodationDocument published = AccommodationDocument.builder()
 			.id(ACCOMMODATION_UID.toString())
 			.status("PUBLISHED")
 			.build();
+		AccommodationDocument hidden = AccommodationDocument.builder()
+			.id(ACCOMMODATION_UID.toString())
+			.status("UNPUBLISHED")
+			.build();
 		given(documentBuilder.buildAccommodationDocument(ACCOMMODATION_UID))
-			.willReturn(published);
+			.willReturn(published, hidden);
 
 		assertThat(reader.read(ACCOMMODATION_UID).document()).contains(published);
+		assertThat(reader.read(ACCOMMODATION_UID).document()).contains(hidden);
 	}
 
 	@Test
@@ -59,22 +64,16 @@ class AccommodationSearchSnapshotReaderTest {
 	}
 
 	@Test
-	@DisplayName("게시 중단과 삭제/누락은 동일하게 빈 스냅샷으로 수렴한다")
-	void convergesUnpublishedAndMissingToEmptySnapshot() {
-		AccommodationDocument unpublished = AccommodationDocument.builder()
-			.id(ACCOMMODATION_UID.toString())
-			.status("UNPUBLISHED")
-			.build();
+	@DisplayName("숙소 행이 없는 UID만 문서 없는 스냅샷이다")
+	void returnsNoDocumentOnlyForMissingAccommodation() {
 		given(documentBuilder.buildAccommodationDocument(ACCOMMODATION_UID))
-			.willReturn(unpublished)
 			.willThrow(new CoreException(ErrorType.ACCOMMODATION_NOT_FOUND));
 
-		assertThat(reader.read(ACCOMMODATION_UID).document()).isEmpty();
 		assertThat(reader.read(ACCOMMODATION_UID).document()).isEmpty();
 	}
 
 	@Test
-	@DisplayName("숙소 없음이 아닌 오류는 빈 스냅샷으로 바꾸지 않고 그대로 던진다(ES 문서를 지우지 않음)")
+	@DisplayName("숙소 없음이 아닌 오류는 문서 없는 스냅샷으로 바꾸지 않고 그대로 던진다")
 	void rethrowsOtherFailuresInsteadOfAnEmptySnapshot() {
 		CoreException failure = new CoreException(ErrorType.INTERNAL_SERVER_ERROR);
 		given(documentBuilder.buildAccommodationDocument(ACCOMMODATION_UID)).willThrow(failure);
