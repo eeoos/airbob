@@ -1,8 +1,11 @@
 package kr.kro.airbob.core.domain.search.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.times;
 
 import java.util.UUID;
 
@@ -33,6 +36,7 @@ class AccommodationSearchRefreshPublisherTest {
 	void appendsOneVersionedRefreshEvent() {
 		AccommodationSearchRefreshPublisher publisher = new OutboxAccommodationSearchRefreshPublisher(outboxWriter,
 			versionWriter);
+		given(versionWriter.increaseBeforeCommit(ACCOMMODATION_UID)).willReturn(true);
 
 		publisher.requestRefresh(ACCOMMODATION_UID);
 
@@ -49,5 +53,19 @@ class AccommodationSearchRefreshPublisherTest {
 			return true;
 		}));
 		then(versionWriter).should().increaseBeforeCommit(ACCOMMODATION_UID);
+	}
+
+	@Test
+	@DisplayName("한 트랜잭션에서 같은 숙소를 다시 요청하면 번호 예약만 하고 이벤트는 더 남기지 않는다")
+	void appendsOnlyTheFirstRequestOfTheTransaction() {
+		AccommodationSearchRefreshPublisher publisher = new OutboxAccommodationSearchRefreshPublisher(outboxWriter,
+			versionWriter);
+		given(versionWriter.increaseBeforeCommit(ACCOMMODATION_UID)).willReturn(true, false);
+
+		publisher.requestRefresh(ACCOMMODATION_UID);
+		publisher.requestRefresh(ACCOMMODATION_UID);
+
+		then(outboxWriter).should(times(1)).append(any());
+		then(versionWriter).should(times(2)).increaseBeforeCommit(ACCOMMODATION_UID);
 	}
 }

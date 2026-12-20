@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 숙소 검색 갱신 요청을 지금 트랜잭션의 outbox에 넣고, 커밋 직전에 그 숙소의 검색 번호를 올림
+ * 한 트랜잭션에서 같은 숙소를 여러 번 요청해도 이벤트와 번호는 하나
  */
 @Component
 @RequiredArgsConstructor
@@ -23,7 +24,8 @@ public class OutboxAccommodationSearchRefreshPublisher
 
 	@Override
 	public void requestRefresh(UUID accommodationUid) {
-		outboxWriter.append(new AccommodationSearchRefreshRequestedV1(accommodationUid));
-		versionWriter.increaseBeforeCommit(accommodationUid);
+		if (versionWriter.increaseBeforeCommit(accommodationUid)) {
+			outboxWriter.append(new AccommodationSearchRefreshRequestedV1(accommodationUid));
+		}
 	}
 }
