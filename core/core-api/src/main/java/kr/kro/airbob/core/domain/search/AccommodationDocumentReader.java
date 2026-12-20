@@ -111,7 +111,7 @@ public class AccommodationDocumentReader {
 		try {
 			pending.cancel(true);
 		} catch (RuntimeException e) {
-			log.warn("[ES-SEARCH] Failed to cancel a search request past its deadline", e);
+			log.warn("[ES-SEARCH] Failed to cancel a search request", e);
 		}
 	}
 

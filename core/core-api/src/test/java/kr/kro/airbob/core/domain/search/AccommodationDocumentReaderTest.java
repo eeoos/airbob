@@ -8,7 +8,9 @@ import static org.mockito.BDDMockito.given;
 
 import java.util.NoSuchElementException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,10 +37,10 @@ class AccommodationDocumentReaderTest {
 	private ElasticsearchAsyncClient esClient;
 
 	@Test
-	@Timeout(value = 15, unit = TimeUnit.SECONDS)
+	@Timeout(value = 5, unit = TimeUnit.SECONDS)
 	@DisplayName("기한이 지나 요청을 취소할 때 클라이언트가 예외를 던져도 503(SE001)이다")
 	void failsWithSearchUnavailableWhenCancellingAfterTheDeadlineThrows() {
-		CancelFailingFuture pending = new CancelFailingFuture();
+		CancelFailingFuture pending = new CancelFailingFuture(true);
 		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class))).willReturn(pending);
 
 		assertSearchUnavailable();
@@ -48,7 +50,7 @@ class AccommodationDocumentReaderTest {
 	@Test
 	@DisplayName("기다리는 중 인터럽트되어 요청을 취소할 때 클라이언트가 예외를 던져도 503(SE001)이고 인터럽트 표시를 남긴다")
 	void failsWithSearchUnavailableWhenCancellingAfterInterruptThrows() {
-		CancelFailingFuture pending = new CancelFailingFuture();
+		CancelFailingFuture pending = new CancelFailingFuture(false);
 		given(esClient.search(any(SearchRequest.class), eq(AccommodationDocument.class))).willReturn(pending);
 
 		Thread.currentThread().interrupt();
@@ -69,9 +71,24 @@ class AccommodationDocumentReaderTest {
 	}
 
 	// 끝나지 않는 요청, 취소하면 클라이언트 경합처럼 예외를 던짐(MultiBufferEntity.releaseResources)
+	// pastDeadline이면 기한까지 기다리지 않고 바로 기한 초과
 	private static class CancelFailingFuture extends CompletableFuture<SearchResponse<AccommodationDocument>> {
 
+		private final boolean pastDeadline;
 		private volatile boolean cancelled;
+
+		CancelFailingFuture(boolean pastDeadline) {
+			this.pastDeadline = pastDeadline;
+		}
+
+		@Override
+		public SearchResponse<AccommodationDocument> get(long timeout, TimeUnit unit)
+			throws InterruptedException, ExecutionException, TimeoutException {
+			if (pastDeadline) {
+				throw new TimeoutException();
+			}
+			return super.get(timeout, unit);
+		}
 
 		@Override
 		public boolean cancel(boolean mayInterruptIfRunning) {
