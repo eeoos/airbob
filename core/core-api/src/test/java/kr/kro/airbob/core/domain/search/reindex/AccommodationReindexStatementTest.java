@@ -49,10 +49,10 @@ class AccommodationReindexStatementTest {
 	@Test
 	@DisplayName("게시 상태와 관계없이 모든 숙소를 검색 번호와 함께 읽고, 번호 행이 없는 숙소의 번호는 0이다")
 	void readsEveryAccommodationWithItsSearchVersion() throws Exception {
-		accommodation(990_101, "PUBLISHED");
-		accommodation(990_102, "UNPUBLISHED");
-		accommodation(990_103, "DELETED");
-		accommodation(990_104, "DRAFT");
+		insertAccommodation(990_101, "PUBLISHED");
+		insertAccommodation(990_102, "UNPUBLISHED");
+		insertAccommodation(990_103, "DELETED");
+		insertAccommodation(990_104, "DRAFT");
 		jdbc.update("INSERT INTO accommodation_search_version (accommodation_uid, version) "
 			+ "SELECT accommodation_uid, 5 FROM accommodation WHERE id = 990102");
 
@@ -70,7 +70,7 @@ class AccommodationReindexStatementTest {
 	@DisplayName("페이지를 이어 읽으면 모든 숙소가 ID 순으로 한 번씩 나온다")
 	void pagesEveryAccommodationOnceInIdOrder() throws Exception {
 		for (long id = 990_105; id >= 990_101; id--) {
-			accommodation(id, id % 2 == 0 ? "PUBLISHED" : "UNPUBLISHED");
+			insertAccommodation(id, id % 2 == 0 ? "PUBLISHED" : "UNPUBLISHED");
 		}
 
 		List<Long> paged = readAll(2).stream()
@@ -83,7 +83,7 @@ class AccommodationReindexStatementTest {
 	@Test
 	@DisplayName("편의시설 코드 100개(코드마다 50자)를 기본 길이 한도(1,024바이트)인 연결에서도 잘림 없이 읽는다")
 	void readsEveryAmenityCodeWithoutTruncation() throws Exception {
-		accommodation(990_201, "PUBLISHED");
+		insertAccommodation(990_201, "PUBLISHED");
 		List<String> codes = IntStream.range(0, 100).mapToObj(index -> "%050d".formatted(index)).toList();
 		codes.forEach(code -> jdbc.update("INSERT INTO accommodation_amenity (accommodation_id, amenity_code, count, "
 			+ "updated_at) VALUES (990201, ?, 1, NOW(6))", code));
@@ -113,8 +113,8 @@ class AccommodationReindexStatementTest {
 		}
 	}
 
-	/** 주소·인원 정책을 갖춘 숙소 */
-	private void accommodation(long id, String status) {
+	/** 주소·인원 정책을 갖춘 숙소 행 삽입 */
+	private void insertAccommodation(long id, String status) {
 		jdbc.update("INSERT INTO address (id, country, city, latitude, longitude, updated_at, street, postal_code) "
 			+ "VALUES (?, '대한민국', '서울', 37.5, 127.0, NOW(6), '양화로', '04000')", id);
 		jdbc.update("INSERT INTO occupancy_policy (id, max_occupancy, infant_occupancy, pet_occupancy, updated_at) "
