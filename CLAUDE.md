@@ -2,7 +2,7 @@
 
 Airbob is an accommodation booking platform. MySQL is authoritative for reservation inventory,
 payment-operation state, and search projection input. Kafka records are wake-up signals, not domain
-state. Write the README, `docs/`, and `scripts/README.md` in Korean.
+state. Write the README, `docs/`, `scripts/README.md`, and `openspec/` in Korean.
 
 ## Commands
 
