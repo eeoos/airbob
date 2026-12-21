@@ -15,6 +15,13 @@ class ScopeTests(unittest.TestCase):
             'CLAUDE.md', 'AGENTS.md', '.claude/rules/reservation.md', '.editorconfig', '.git-blame-ignore-revs']),
             dict(app=False, infrastructure=False, oci=False))
 
+    def test_openspec_artifacts_and_configuration_run_no_checks(self):
+        # 명세·변경 산출물과 에이전트 설정이라 앱 빌드와 인프라에 영향 없음
+        for path in ('openspec/config.yaml', 'openspec/specs/coupon-issuance/spec.md',
+                     'openspec/changes/example/.openspec.yaml'):
+            with self.subTest(path=path):
+                self.assertEqual(scope.classify([path]), dict(app=False, infrastructure=False, oci=False))
+
     def test_formatter_configuration_runs_the_java_build_without_deploying(self):
         self.assertEqual(scope.classify(['config/formatter/naver-eclipse-formatter.xml']),
             dict(app=True, infrastructure=False, oci=False))

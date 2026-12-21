@@ -41,7 +41,7 @@ def classify(paths):
         oci = (path in OCI_FILES or (is_build_file(path) and not path.startswith(TEST_MODULES))
                or path.startswith(OCI_PREFIXES) or bool(SHIPPED_MAIN.match(path)) or path.startswith(SHIPPED_DOCS))
         selected['oci'] |= oci
-        if path.startswith(('docs/', '.claude/rules/', *FROZEN_INFRA)) or path in {
+        if path.startswith(('docs/', 'openspec/', '.claude/rules/', *FROZEN_INFRA)) or path in {
             'README.md', 'AGENTS.md', 'CLAUDE.md', 'scripts/README.md', '.gitattributes', '.gitignore', 'LICENSE',
             '.editorconfig', '.git-blame-ignore-revs',
         }:

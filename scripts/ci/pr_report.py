@@ -184,10 +184,10 @@ def area_of(path):
         return 'deploy'
     if path.startswith('infra/'):
         return 'infra'
-    if path.startswith('docs/') or path.endswith('.md') and not path.startswith('.claude/') and path not in ('CLAUDE.md', 'AGENTS.md'):
-        return 'docs'
-    if path.startswith('.claude/') or path in ('CLAUDE.md', 'AGENTS.md'):
+    if path.startswith('.claude/') or path in ('CLAUDE.md', 'AGENTS.md', 'openspec/config.yaml'):
         return 'agent-policy'
+    if path.startswith(('docs/', 'openspec/')) or path.endswith('.md'):
+        return 'docs'
     return 'other'
 
 
