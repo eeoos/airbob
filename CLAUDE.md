@@ -2,7 +2,7 @@
 
 Airbob is an accommodation booking platform. MySQL is authoritative for reservation inventory,
 payment-operation state, and search projection input. Kafka records are wake-up signals, not domain
-state. Write the README, `docs/`, `scripts/README.md`, and `openspec/` in Korean.
+state. Write the README, `GLOSSARY.md`, `docs/`, `scripts/README.md`, and `openspec/` in Korean.
 
 ## Commands
 
@@ -89,6 +89,16 @@ Before pushing a branch whose PR changes code (not only `docs/` or `*.md`; agent
 follow the `pr-ai-review` skill: a Codex review of the branch diff, then verify each finding, show the
 verdicts to the user and wait for their confirmation before fixing, then fix and record. After the PR's
 Claude review comment arrives, follow part B of the same skill.
+
+## Agent skills
+
+Specs and tasks live in OpenSpec (`openspec/`); there is no issue tracker or triage labels.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the repo root and `docs/adr/`. `/grill-with-docs` creates them when the
+first term or decision is settled. If they exist, read them before exploring or writing an OpenSpec change,
+use the glossary's terms, and point out any conflict with an ADR instead of silently overriding it.
 
 ## Behavioral guidelines
 
