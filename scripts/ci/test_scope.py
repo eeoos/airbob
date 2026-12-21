@@ -12,7 +12,8 @@ class ScopeTests(unittest.TestCase):
         # 운영 DNS Terraform은 동결해 검사 없음(2026-12-09 보관 도구 은퇴 결정)
         self.assertEqual(scope.classify(['docs/performance/cache.md', 'README.md',
             'infra/aws/foundation/dns.tf', 'infra/aws/dns/records.tf',
-            'CLAUDE.md', 'AGENTS.md', '.claude/rules/reservation.md', '.editorconfig', '.git-blame-ignore-revs']),
+            'CLAUDE.md', 'AGENTS.md', 'GLOSSARY.md', '.claude/rules/reservation.md',
+            '.editorconfig', '.git-blame-ignore-revs']),
             dict(app=False, infrastructure=False, oci=False))
 
     def test_openspec_artifacts_and_configuration_run_no_checks(self):
