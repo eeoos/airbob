@@ -93,6 +93,8 @@ class AreaTests(unittest.TestCase):
             'infra/aws/dns/records.tf': 'infra',
             'docs/architecture/code-structure.md': 'docs',
             '.claude/rules/payment.md': 'agent-policy', 'CLAUDE.md': 'agent-policy',
+            'openspec/config.yaml': 'agent-policy', 'openspec/specs/coupon-issuance/spec.md': 'docs',
+            'openspec/changes/example/.openspec.yaml': 'docs',
             'README.md': 'docs', 'scripts/README.md': 'docs',
             'Makefile': 'other',
         }
