@@ -29,10 +29,10 @@ class CouponTest {
 		assertThat(coupon.getUsableUntil().toInstant(ZoneOffset.UTC)).isEqualTo(until);
 		var unchanged = new CouponPatch(null, null, null, null, null, null,
 			start, end, null, null, null, null);
-		assertThat(coupon.changesPreparedIssuanceConfiguration(unchanged)).isFalse();
+		assertThat(coupon.canUpdateAfterIssuanceStart(unchanged)).isTrue();
 		var changed = new CouponPatch(null, null, null, null, null, null,
 			start.plusSeconds(60), null, null, until.plusSeconds(60), null, null);
-		assertThat(coupon.changesPreparedIssuanceConfiguration(changed)).isTrue();
+		assertThat(coupon.canUpdateAfterIssuanceStart(changed)).isFalse();
 		coupon.update(changed);
 		assertThat(coupon.getIssueStartAt().toInstant(ZoneOffset.UTC)).isEqualTo(start.plusSeconds(60));
 		assertThat(coupon.getIssueEndAt().toInstant(ZoneOffset.UTC)).isEqualTo(end);

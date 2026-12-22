@@ -14,7 +14,7 @@ public record MemberCouponPage(
 
 		public static Item of(MemberCouponProjection coupon, LocalDateTime now) {
 			return new Item(coupon, MemberCouponStatus.resolve(
-				coupon.used(), coupon.active(), coupon.usableFrom(), coupon.usableUntil(), now));
+				coupon.used(), coupon.usableFrom(), coupon.usableUntil(), now));
 		}
 	}
 }

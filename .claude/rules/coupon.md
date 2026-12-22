@@ -15,6 +15,7 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
   quantity remains readable.
 - Coupon business timestamps are stored/compared as UTC. API dates are `Instant` values with `Z`;
   the frontend formats them in `Asia/Seoul`.
+- A sent `max_discount_amount` is at least 1 for either discount type; 0 is `C001`.
 - Issuance reads "now" from the database (`select utc_timestamp(6)`), not from the application clock.
 
 ## Issuance
@@ -35,6 +36,15 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
   `CP012`.
 - `UNIQUE(member_id, coupon_id)` and whole-transaction rollback prevent duplicates.
 
+## Changes after start
+
+- "Started" means `issue_start_at` has been reached or an issued coupon exists. After that
+  `Coupon.canUpdateAfterIssuanceStart` accepts only name and description, discount and usable-period
+  changes in the member's favor, and an earlier `issue_end_at` (the way to stop a campaign). Any other
+  change in the request rejects all of it with `CP014`.
+- A value equal to the stored one is not a change, also for a past `issue_start_at` and for the quantity
+  endpoint, which returns 200 before checking the start.
+
 ## Stock preparation
 
 - Before `issue_start_at` only, preparation, quantity changes, and discard lock the coupon first.
@@ -49,5 +59,7 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - Campaign availability uses a correlated QueryDSL `EXISTS` on remaining `coupon_issue_unit` rows,
   without counting issued member coupons or locking stock. The issuance transaction revalidates
   availability.
+- Owned coupon status comes only from use and the usable period (`USED`, `EXPIRED`, `UPCOMING`,
+  `AVAILABLE`), not from the campaign's `is_active`.
 - Issuance status keeps `UPCOMING` precedence, then `SOLD_OUT` only when `totalQuantity != null` and
   no stock remains, otherwise `OPEN`. Historical nullable quantity is a read compatibility rule.

@@ -176,7 +176,7 @@ class CouponAdministrationIntegrationTest {
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CP014"));
 		}
 		mvc.perform(patch("/api/v1/admin/coupons/{id}/quantity", id).contentType(MediaType.APPLICATION_JSON)
-			.content("{\"total_quantity\":2}"))
+			.content("{\"total_quantity\":3}"))
 			.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CP014"));
 		assertThat(units.count(id)).isEqualTo(2);
 	}

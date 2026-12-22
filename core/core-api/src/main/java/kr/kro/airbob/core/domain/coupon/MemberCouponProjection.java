@@ -16,8 +16,7 @@ public record MemberCouponProjection(
 	Integer maxDiscountAmount,
 	LocalDateTime usableFrom,
 	LocalDateTime usableUntil,
-	boolean used,
-	Boolean active) {
+	boolean used) {
 	@QueryProjection
 	public MemberCouponProjection {
 	}

@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 @DisplayName("쿠폰 캠페인·보유 쿠폰 프론트 공유 JSON 계약")
 class CouponResponseDtoJsonTest {
 
-	private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 8, 3, 0); // UTC = Seoul 12:00
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 8, 3, 0); // 한국 시간 12시
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -54,8 +54,7 @@ class CouponResponseDtoJsonTest {
 			owned(coupon(13, "사용 예정 쿠폰").usableFrom(NOW.plusHours(1)).build(), false),
 			owned(coupon(14, "사용 완료 쿠폰").build(), true),
 			owned(coupon(15, "만료 쿠폰").usableUntil(NOW).build(), false),
-			owned(coupon(16, "비활성 쿠폰").isActive(false).build(), false),
-			owned(coupon(17, "발급 종료 보유 쿠폰").issueEndAt(NOW).build(), false));
+			owned(coupon(16, "발급 종료 보유 쿠폰").issueEndAt(NOW).build(), false));
 
 		assertContract("member-coupons.json", new CouponResponseDto.MemberCouponInfos(owned.stream()
 			.map(memberCoupon -> CouponResponseDto.MemberCouponInfo.from(MemberCouponPage.Item.of(memberCoupon, NOW)))
@@ -82,7 +81,7 @@ class CouponResponseDtoJsonTest {
 		return new MemberCouponProjection(coupon.getId() + 100, NOW,
 			coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
-			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), used, coupon.getIsActive());
+			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), used);
 	}
 
 	private CouponCampaignProjection campaign(Coupon coupon, boolean hasRemainingStock) {

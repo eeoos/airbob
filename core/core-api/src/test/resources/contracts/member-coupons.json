@@ -50,18 +50,6 @@
     },
     {
       "coupon_id": 16,
-      "name": "비활성 쿠폰",
-      "description": null,
-      "discount_type": "FIXED_AMOUNT",
-      "discount_value": 10000,
-      "min_payment_price": 50000,
-      "max_discount_amount": null,
-      "usable_from": "2026-09-07T03:00:00Z",
-      "usable_until": "2026-10-08T03:00:00Z",
-      "status": "UNAVAILABLE"
-    },
-    {
-      "coupon_id": 17,
       "name": "발급 종료 보유 쿠폰",
       "description": null,
       "discount_type": "FIXED_AMOUNT",
@@ -76,6 +64,6 @@
   "page_info": {
     "has_next": false,
     "next_cursor": null,
-    "current_size": 6
+    "current_size": 5
   }
 }

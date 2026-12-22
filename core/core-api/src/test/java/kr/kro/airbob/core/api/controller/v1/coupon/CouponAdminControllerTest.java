@@ -93,7 +93,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 	private static String fieldErrorSituation() {
 		return "필수 9개(이름·할인 종류·할인 값·시각 4개·활성 여부·전체 수량) 누락·null, 이름 공백만·255자 초과, 설명 255자 초과, "
-			+ "할인 값·전체 수량이 1 미만, 최소 결제 금액·최대 할인액 음수, error.data에 그 필드(길이는 UTF-16 코드 단위)";
+			+ "할인 값·전체 수량·최대 할인액이 1 미만, 최소 결제 금액 음수, error.data에 그 필드(길이는 UTF-16 코드 단위)";
 	}
 
 	private static String unreadableSituation() {
@@ -113,6 +113,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> invalidFields() {
 			return Stream.of(
+				Arguments.of("빈 이름", VALID_CREATE.replace("겨울 여행 할인", ""), "name"),
 				Arguments.of("공백만 있는 이름", VALID_CREATE.replace("겨울 여행 할인", "   "), "name"),
 				Arguments.of("UTF-16 256자 이름", VALID_CREATE.replace("겨울 여행 할인", "😀".repeat(128)), "name"),
 				Arguments.of("256자 설명", VALID_CREATE.replace("{", "{\"description\":\"" + "설".repeat(256) + "\","),
@@ -126,6 +127,12 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of("음수 최소 결제 금액", VALID_CREATE.replace("{", "{\"min_payment_price\":-1,"),
 					"min_payment_price"),
 				Arguments.of("음수 최대 할인액", VALID_CREATE.replace("{", "{\"max_discount_amount\":-1,"),
+					"max_discount_amount"),
+				Arguments.of("0인 정액 쿠폰 최대 할인액", VALID_CREATE.replace("{", "{\"max_discount_amount\":0,"),
+					"max_discount_amount"),
+				Arguments.of("0인 정률 쿠폰 최대 할인액",
+					VALID_CREATE.replace("\"FIXED_AMOUNT\",\"discount_value\":1000",
+						"\"PERCENTAGE\",\"discount_value\":10,\"max_discount_amount\":0"),
 					"max_discount_amount"),
 				Arguments.of("null 활성 여부", VALID_CREATE.replace("\"is_active\":true", "\"is_active\":null"),
 					"is_active"),
@@ -159,7 +166,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
 							.description("할인 전 숙박 금액의 하한. 지정하면 0 이상, 생략·null·0이면 하한 없음"),
 						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
-							.description("정률 할인액 상한. 지정하면 0 이상(정액 쿠폰도), 생략·null이면 상한 없음, 0이면 할인액도 0, 정액에는 적용하지 않음"),
+							.description("정률 할인액 상한. 지정하면 1 이상(정액 쿠폰도), 생략·null이면 상한 없음, 정액에는 적용하지 않음"),
 						fieldWithPath("issue_start_at").description("발급 시작(포함). 현재보다 미래, 발급 종료보다 이전. " + TIME),
 						fieldWithPath("issue_end_at").description("발급 종료(제외). " + TIME),
 						fieldWithPath("usable_from").description("사용 시작(포함). 사용 종료보다 이전. " + TIME),
@@ -272,10 +279,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 					ErrorType.COUPON_INVALID_CONFIGURATION,
-					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 보낸 issue_start_at이 현재 이후가 아님(보내지 않으면 확인하지 않음), 시각이 UTC 1000~9999년 밖"),
+					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 기존과 다른 issue_start_at이 현재 이후가 아님(보내지 않거나 기존과 같으면 확인하지 않음), 시각이 UTC 1000~9999년 밖"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"발급 시작 뒤나 발급 내역이 있는데 발급 시작·종료, 활성 여부, 전체 수량을 다른 값으로 바꿈"));
+					"발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"));
 		}
 
 		@Test
@@ -292,21 +299,22 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
 							.description("쿠폰 안내. 최대 255자(UTF-16 코드 단위), 빈 문자열이면 안내를 비움. " + UNCHANGED),
 						fieldWithPath("discount_type").optional().type(JsonFieldType.STRING)
-							.description("할인 종류. 발급 시작 뒤에도 바꿀 수 있음. " + UNCHANGED),
+							.description("할인 종류. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
 						fieldWithPath("discount_value").optional().type(JsonFieldType.NUMBER)
-							.description("할인 값. 병합한 할인 종류 기준으로 정액은 양수, 정률은 1~100. " + UNCHANGED),
+							.description("할인 값. 병합한 할인 종류 기준으로 정액은 양수, 정률은 1~100. 발급 시작 뒤에는 올리기만. " + UNCHANGED),
 						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
-							.description("할인 전 숙박 금액의 하한. 지정하면 0 이상, 0이면 하한 없음. " + UNCHANGED),
+							.description("할인 전 숙박 금액의 하한. 지정하면 0 이상, 0이면 하한 없음. 발급 시작 뒤에는 내리기만. " + UNCHANGED),
 						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
-							.description("정률 할인액 상한. 지정하면 0 이상, 0이면 할인액도 0, null로 상한을 없앨 수 없음. " + UNCHANGED),
+							.description("정률 할인액 상한. 지정하면 1 이상, null로 상한을 없앨 수 없음. 발급 시작 뒤에는 올리기만, 없던 상한은 둘 수 없음. "
+								+ UNCHANGED),
 						fieldWithPath("issue_start_at").optional().type(JsonFieldType.STRING)
-							.description("발급 시작. 보내면 같은 값이어도 현재보다 미래여야 하므로 발급 시작 뒤에는 생략. " + TIME),
+							.description("발급 시작. 기존과 다른 값은 현재보다 미래여야 하고, 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + TIME),
 						fieldWithPath("issue_end_at").optional().type(JsonFieldType.STRING)
-							.description("발급 종료. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + TIME),
+							.description("발급 종료. 발급 시작 뒤에는 앞당기기만, 이미 지난 시각도 발급 시작보다 뒤이면 받음. " + TIME),
 						fieldWithPath("usable_from").optional().type(JsonFieldType.STRING)
-							.description("사용 시작. 발급 시작 뒤에도 바꿀 수 있음. " + TIME),
+							.description("사용 시작. 발급 시작 뒤에는 앞당기기만. " + TIME),
 						fieldWithPath("usable_until").optional().type(JsonFieldType.STRING)
-							.description("사용 종료. 발급 종료와 같거나 이후. " + TIME),
+							.description("사용 종료. 발급 종료와 같거나 이후. 발급 시작 뒤에는 늦추기만. " + TIME),
 						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
 							.description("활성 여부. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
 						fieldWithPath("total_quantity").optional().type(JsonFieldType.NUMBER)
@@ -327,7 +335,8 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of("{\"discount_value\":0}", "discount_value"),
 				Arguments.of("{\"total_quantity\":0}", "total_quantity"),
 				Arguments.of("{\"min_payment_price\":-1}", "min_payment_price"),
-				Arguments.of("{\"max_discount_amount\":-1}", "max_discount_amount"));
+				Arguments.of("{\"max_discount_amount\":-1}", "max_discount_amount"),
+				Arguments.of("{\"max_discount_amount\":0}", "max_discount_amount"));
 		}
 
 		@ParameterizedTest(name = "{0}")
@@ -339,7 +348,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
 				.andExpect(jsonPath("$.error.data[0].field").value(is(field))),
 				ErrorType.INVALID_INPUT_VALUE,
-				"보낸 이름이 비었거나 공백만이거나 255자 초과, 설명 255자 초과, 할인 값·전체 수량이 1 미만, 최소 결제 금액·최대 할인액이 음수, 본문 null");
+				"보낸 이름이 비었거나 공백만이거나 255자 초과, 설명 255자 초과, 할인 값·전체 수량·최대 할인액이 1 미만, 최소 결제 금액이 음수, 본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -373,7 +382,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		void rejectsNullBody() throws Exception {
 			documentError(mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
 				.content("null")), ErrorType.INVALID_INPUT_VALUE,
-				"보낸 이름이 비었거나 공백만이거나 255자 초과, 설명 255자 초과, 할인 값·전체 수량이 1 미만, 최소 결제 금액·최대 할인액이 음수, 본문 null");
+				"보낸 이름이 비었거나 공백만이거나 255자 초과, 설명 255자 초과, 할인 값·전체 수량·최대 할인액이 1 미만, 최소 결제 금액이 음수, 본문 null");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -419,7 +428,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					"준비된 캠페인의 기존 전체 수량이 없거나 1 미만이라 재고를 조정할 수 없음(과거 데이터)"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"발급 시작 뒤이거나 발급 내역이 있음(같은 수량을 보내도 확인)"));
+					"발급 시작 뒤이거나 발급 내역이 있는데 다른 수량으로 바꿈"));
 		}
 
 		@Test
@@ -516,8 +525,9 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(delete(COUPON, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
-				"경로의 캠페인 ID가 숫자가 아님");
+			documentError(mockMvc.perform(delete(COUPON, "abc").cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("couponId"))),
+				ErrorType.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
 
 			then(couponService).shouldHaveNoInteractions();
 		}

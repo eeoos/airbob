@@ -140,7 +140,7 @@ public enum ErrorType {
 	COUPON_ISSUE_CONTENDED(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.CP012, "발급 요청이 몰리고 있습니다. 잠시 후 다시 시도해 주세요.",
 		LogLevel.WARN),
 	COUPON_INVALID_CONFIGURATION(HttpStatus.BAD_REQUEST, ErrorCode.CP013, "쿠폰 수량이나 설정이 올바르지 않습니다.", LogLevel.INFO),
-	COUPON_CONFIGURATION_LOCKED(HttpStatus.CONFLICT, ErrorCode.CP014, "발급 시작 후에는 쿠폰 수량과 발급 설정을 변경할 수 없습니다.",
+	COUPON_CONFIGURATION_LOCKED(HttpStatus.CONFLICT, ErrorCode.CP014, "발급이 시작된 쿠폰에는 할 수 없는 변경입니다.",
 		LogLevel.INFO),
 
 	// 이미지

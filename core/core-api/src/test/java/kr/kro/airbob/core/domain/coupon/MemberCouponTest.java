@@ -41,10 +41,10 @@ class MemberCouponTest {
 	}
 
 	@Test
-	@DisplayName("비활성화된 미사용 쿠폰은 사용 기간이어도 UNAVAILABLE 상태다")
-	void inactiveCouponIsUnavailable() {
+	@DisplayName("캠페인이 비활성이어도 사용 기간 안의 미사용 쿠폰은 AVAILABLE 상태다")
+	void availableEvenWhenCampaignIsInactive() {
 		assertThat(memberCoupon(false, false).status(USABLE_FROM))
-			.isEqualTo(MemberCouponStatus.UNAVAILABLE);
+			.isEqualTo(MemberCouponStatus.AVAILABLE);
 	}
 
 	private MemberCoupon memberCoupon(boolean used) {

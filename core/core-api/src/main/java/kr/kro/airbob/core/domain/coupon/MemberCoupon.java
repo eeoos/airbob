@@ -61,7 +61,6 @@ public class MemberCoupon extends BaseEntity {
 		if (used) {
 			return MemberCouponStatus.USED;
 		}
-		return MemberCouponStatus.resolve(false, coupon.getIsActive(), coupon.getUsableFrom(),
-			coupon.getUsableUntil(), now);
+		return MemberCouponStatus.resolve(false, coupon.getUsableFrom(), coupon.getUsableUntil(), now);
 	}
 }

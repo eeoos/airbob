@@ -33,12 +33,13 @@ public class CouponService {
 	public void updateCoupon(CouponPatch dto, Long couponId) {
 		var coupon = couponReader.readForUpdate(couponId);
 		var now = couponReader.readDatabaseNow();
-		if (coupon.changesPreparedIssuanceConfiguration(dto))
+		if (!coupon.canUpdateAfterIssuanceStart(dto))
 			requireBeforeStart(coupon, now);
+		boolean issueStartChanged = coupon.changesIssueStart(dto);
 		Integer previous = coupon.getTotalQuantity();
 		coupon.update(dto);
 		coupon.validateConfiguration();
-		if (dto.issueStartAt() != null && !now.isBefore(coupon.getIssueStartAt())) {
+		if (issueStartChanged && !now.isBefore(coupon.getIssueStartAt())) {
 			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
 		if (!Objects.equals(previous, coupon.getTotalQuantity()))
@@ -49,11 +50,13 @@ public class CouponService {
 	public void changeQuantity(Long couponId, Integer quantity) {
 		Coupon.validateQuantity(quantity);
 		var coupon = couponReader.readForUpdate(couponId);
-		requireBeforeStart(coupon, couponReader.readDatabaseNow());
 		Integer previous = coupon.getTotalQuantity();
+		// 같은 수량은 변경이 아니므로 발급이 시작됐어도 성공
+		if (quantity.equals(previous))
+			return;
+		requireBeforeStart(coupon, couponReader.readDatabaseNow());
 		coupon.changeTotalQuantity(quantity);
-		if (!Objects.equals(previous, quantity))
-			adjustPreparedUnits(coupon, previous);
+		adjustPreparedUnits(coupon, previous);
 	}
 
 	@Transactional

@@ -33,7 +33,7 @@ public class MemberCouponRepositoryImpl implements MemberCouponRepositoryCustom 
 				memberCoupon.id, memberCoupon.createdAt,
 				coupon.id, coupon.name, coupon.description, coupon.discountType, coupon.discountValue,
 				coupon.minPaymentPrice, coupon.maxDiscountAmount, coupon.usableFrom, coupon.usableUntil,
-				memberCoupon.used, coupon.isActive))
+				memberCoupon.used))
 			.from(memberCoupon)
 			.join(memberCoupon.coupon, coupon)
 			.where(memberCoupon.member.id.eq(memberId), cursorCondition(lastId, lastCreatedAt))
