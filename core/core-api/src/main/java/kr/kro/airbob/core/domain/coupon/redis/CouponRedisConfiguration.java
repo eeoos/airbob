@@ -30,8 +30,6 @@ public class CouponRedisConfiguration {
 			.socketOptions(SocketOptions.builder().connectTimeout(properties.connectTimeout()).build())
 			// 끊긴 동안의 명령은 쌓지 않고 거절, 답을 못 받은 명령도 끊기는 순간 실패로 끝내 재전송하지 않음
 			.disconnectedBehavior(DisconnectedBehavior.REJECT_COMMANDS)
-			// 소켓에 쓰지 못한 명령도 다시 쓰지 않음(true는 다시 쓰기에서 제외)
-			.replayFilter(command -> true)
 			.build();
 		return LettuceClientConfiguration.builder()
 			.clientOptions(clientOptions)
