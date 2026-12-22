@@ -38,6 +38,10 @@ class CouponCampaignManagementApiIntegrationTest extends CouponApiScenarioSuppor
 		assertThat(rejectedUpdate.errorFields()).containsExactly("max_discount_amount");
 		assertThat(listed(couponId).get("max_discount_amount").asInt()).isEqualTo(1);
 		assertThat(listed(couponId).get("name").asString()).isEqualTo("겨울 여행 할인");
+
+		assertThat(update(couponId, "{\"max_discount_amount\":2}").outcome()).isEqualTo("200/");
+		assertThat(update(couponId, "{\"max_discount_amount\":1}").outcome()).isEqualTo("200/");
+		assertThat(listed(couponId).get("max_discount_amount").asInt()).isEqualTo(1);
 	}
 
 	@ParameterizedTest
@@ -156,6 +160,38 @@ class CouponCampaignManagementApiIntegrationTest extends CouponApiScenarioSuppor
 		assertThat(issue(OTHER, couponId).outcome()).isEqualTo("404/CP001");
 		assertThat(listed(couponId).isMissingNode()).isTrue();
 		assertThat(owned(MEMBER, couponId).get("status").asString()).isEqualTo("AVAILABLE");
+	}
+
+	@Test
+	@DisplayName("발급 종료를 아직 오지 않은 시각으로 앞당기면 그 1마이크로초 전까지 발급하고, 정각부터 404(CP001)이며 목록에서 빠진다")
+	void issuesUntilEarlierIssueEnd() {
+		long couponId = createOpen(campaign());
+		Instant earlierEnd = DURING_ISSUE.plus(1, ChronoUnit.DAYS);
+
+		assertThat(update(couponId, "{\"issue_end_at\":\"" + earlierEnd + "\"}").outcome()).isEqualTo("200/");
+
+		moveTo(earlierEnd.minusNanos(1000));
+		assertThat(listed(couponId).get("issue_end_at").asString()).isEqualTo(earlierEnd.toString());
+		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+		moveTo(earlierEnd);
+		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(issue(OTHER, couponId).outcome()).isEqualTo("404/CP001");
+	}
+
+	@Test
+	@DisplayName("발급 내역이 있으면 시각이 발급 시작 전이어도 불리한 수정·수량 변경·삭제는 409(CP014)이고, 같은 수량은 200이다")
+	void locksCampaignWithIssuedCouponBeforeStart() {
+		long couponId = createOpen(campaign());
+		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+		moveTo(BEFORE_START);
+		Map<String, Object> before = row(couponId);
+
+		assertThat(List.of(update(couponId, "{\"discount_value\":999}"),
+			changeQuantity(couponId, "{\"total_quantity\":20}"), delete(couponId)))
+			.extracting(Response::outcome).containsOnly("409/CP014");
+		assertThat(changeQuantity(couponId, "{\"total_quantity\":10}").outcome()).isEqualTo("200/");
+
+		assertThat(row(couponId)).isEqualTo(before);
 	}
 
 	@Test
@@ -448,17 +484,17 @@ class CouponCampaignManagementApiIntegrationTest extends CouponApiScenarioSuppor
 	}
 
 	@Test
-	@DisplayName("합치면 조건을 어기는 두 수정을 겹쳐 보내면 하나만 200이고 다른 하나는 400(CP013)이며, 최종 설정은 정률 50이거나 정액 5000이다")
+	@DisplayName("합치면 조건을 어기는 두 수정을 겹쳐 보내면 하나만 200이고 다른 하나는 400(CP013)이며, 200을 받은 변경만 남는다")
 	void rejectsOneOfConflictingConcurrentUpdates() {
 		long couponId = createPrepared(campaign().put("discount_value", 50));
 
-		assertThat(callTogether(() -> update(couponId, "{\"discount_type\":\"PERCENTAGE\"}"),
-			() -> update(couponId, "{\"discount_value\":5000}")))
-			.extracting(Response::outcome).containsExactlyInAnyOrder("200/", "400/CP013");
+		List<Response> responses = callTogether(() -> update(couponId, "{\"discount_type\":\"PERCENTAGE\"}"),
+			() -> update(couponId, "{\"discount_value\":5000}"));
 
+		assertThat(responses).extracting(Response::outcome).containsExactlyInAnyOrder("200/", "400/CP013");
 		var campaign = listed(couponId);
 		assertThat(campaign.get("discount_type").asString() + " " + campaign.get("discount_value").asInt())
-			.isIn("PERCENTAGE 50", "FIXED_AMOUNT 5000");
+			.isEqualTo(responses.get(0).status() == 200 ? "PERCENTAGE 50" : "FIXED_AMOUNT 5000");
 	}
 
 	@Test

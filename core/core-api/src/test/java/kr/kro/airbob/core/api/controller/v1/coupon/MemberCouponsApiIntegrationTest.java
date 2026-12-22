@@ -64,6 +64,21 @@ class MemberCouponsApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
+	@DisplayName("예약에 쓴 쿠폰이 사용 기간이 끝난 뒤 복원되면 USED에서 EXPIRED로 바뀌어 한 장 나온다")
+	void showsExpiredWhenRestoredAfterUsablePeriod() {
+		long couponId = createOpen(campaign());
+		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+		usage.use(MEMBER, couponId, RESERVATION_ID, ORIGINAL_AMOUNT);
+		moveTo(USABLE_UNTIL);
+		assertThat(owned(MEMBER, couponId).get("status").asString()).isEqualTo("USED");
+
+		usage.restore(RESERVATION_ID);
+
+		assertThat(ids(getMyCoupons(MEMBER, ""), "coupon_id")).containsExactly(couponId);
+		assertThat(owned(MEMBER, couponId).get("status").asString()).isEqualTo("EXPIRED");
+	}
+
+	@Test
 	@DisplayName("로그인한 뒤 휴면으로 바뀐 회원도 남은 세션으로 보유 쿠폰을 이전과 같은 상태로 본다")
 	void keepsCouponsOfDormantMember() {
 		long used = createPrepared(campaign());

@@ -1,16 +1,18 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
+import static org.awaitility.Awaitility.await;
 import static org.mockito.BDDMockito.willAnswer;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.LongStream;
 import java.util.stream.StreamSupport;
@@ -34,6 +36,7 @@ import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -80,7 +83,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	private SessionRedisRepository sessionRedisRepository;
 	private final Set<Long> signedIn = ConcurrentHashMap.newKeySet();
 	private volatile Instant now;
-	private volatile CountDownLatch overlap;
+	private volatile AtomicInteger overlap;
 
 	@BeforeEach
 	void setUpScenario() {
@@ -200,11 +203,12 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	/**
 	 * 두 관리 요청을 겹쳐 보내고 보낸 순서대로 응답을 반환
-	 * 관리 API가 쿠폰 행을 잠근 뒤 읽는 DB 시각에서 먼저 온 요청을 나중 요청이 올 때까지 최대 0.5초 붙잡음
-	 * 행 잠금이 지켜지면 나중 요청은 먼저 온 요청이 끝나야 그 자리에 오고, 잠금이 없으면 둘 다 옛 값을 읽은 채 만남
+	 * 먼저 온 요청을 쿠폰 행을 잠근 뒤 DB 시각을 읽는 자리에서, 나중 요청이 그 잠금을 기다리는 것이 보일 때까지 붙잡음
+	 * 행 잠금이 없으면 나중 요청도 그 자리에 와서 둘 다 옛 값을 읽은 채 진행
+	 * 10초 안에 겹치지 않으면 먼저 온 요청이 500으로 끝나 테스트 실패
 	 */
 	List<Response> callTogether(Supplier<Response> first, Supplier<Response> second) {
-		overlap = new CountDownLatch(2);
+		overlap = new AtomicInteger();
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			var firstResponse = executor.submit(first::get);
 			var secondResponse = executor.submit(second::get);
@@ -216,11 +220,11 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		}
 	}
 
-	private void awaitOverlap() throws InterruptedException {
-		CountDownLatch waiting = overlap;
-		if (waiting != null) {
-			waiting.countDown();
-			waiting.await(500, TimeUnit.MILLISECONDS);
+	private void awaitOverlap() {
+		AtomicInteger arrivals = overlap;
+		if (arrivals != null && arrivals.incrementAndGet() == 1) {
+			await().atMost(Duration.ofSeconds(10))
+				.until(() -> arrivals.get() > 1 || SharedContainers.hasLockWaits());
 		}
 	}
 
