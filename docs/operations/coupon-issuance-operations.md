@@ -25,6 +25,36 @@
   발급 건수를 집계하거나 재고 존재 여부를 API 필드로 노출하지 않는다. 일반 조회로 상태만 표시하며,
   실제 발급 가능 여부는 발급 트랜잭션에서 다시 확인한다. 캠페인·보유 쿠폰 목록은 아래 커서 계약을 사용한다.
 
+## 쿠폰 전용 Redis
+
+발급 판정을 Redis로 옮기는 변경(`openspec/changes/coupon-redis-kafka-issuance`)을 위해 띄워 둔 Redis다.
+**발급 API는 아직 이 Redis를 쓰지 않는다.** 위의 MySQL 재고 방식이 그대로 동작하며, 이 Redis가 없거나
+멈춰도 앱 시작과 발급에는 영향이 없다. 다만 배포 스크립트는 다른 인프라와 함께 이 Redis의 health를 기다린다.
+
+저장되기 전의 발급 기록이 이 Redis에만 있는 순간이 생기므로, 지워져도 다시 만들 수 있는 일반 Redis나
+상세 캐시 Redis와 섞지 않는다. 주소가 없을 때 다른 Redis로 대신하지도 않는다.
+
+| 설정 | 값 | 이유 |
+| --- | --- | --- |
+| `appendonly`, `appendfsync` | `yes`, `always` | 디스크에 쓴 뒤 답한다. 발급됐다고 답한 기록이 Redis 강제 종료로 사라지지 않는다 |
+| `maxmemory-policy` | `noeviction` | 메모리가 차면 기록을 버리는 대신 새 발급을 거절한다 |
+| `maxmemory` | `256mb` | 컨테이너 한도는 512MB다. AOF를 다시 쓰는 동안 더 쓰는 메모리를 남긴다 |
+| `save` | 끔 | AOF로 복구하므로 RDB 스냅샷은 두지 않는다 |
+| 볼륨 | `redis-coupon-data` | 컨테이너를 다시 만들어도 기록이 남는다. 이 볼륨을 지우면 저장되기 전의 발급을 잃는다 |
+
+컨테이너는 `redis-coupon`이고 로컬 포트는 6381이다. 앱은 `COUPON_REDIS_HOST`, `COUPON_REDIS_PORT`로 주소를
+받는다. 연결은 1초, 명령은 2초까지 기다린다. 메트릭은 `redis-exporter-coupon`이 모으고 Grafana Redis
+대시보드에서 `redis-coupon`으로 고른다. 설정은 다음으로 확인한다.
+
+```bash
+docker exec redis-coupon redis-cli CONFIG GET appendfsync        # always
+docker exec redis-coupon redis-cli CONFIG GET maxmemory-policy   # noeviction
+```
+
+앱은 이 Redis의 실패를 둘로 나눈다. 보내기 전에 끊겨 있었거나 Redis가 오류로 답하면 실행되지 않은 것이
+분명하다. 보낸 뒤 끊기거나 2초를 넘기면 실행됐는지 모르는 것으로 본다. 답을 받지 못한 명령은 다시
+연결된 뒤에도 재전송하지 않는다.
+
 ## 쿠폰 목록 페이지네이션
 
 두 목록 API는 `@CursorParam`으로 `size`와 `cursor`를 받는다. `size` 기본값은 20, 허용 범위는

@@ -144,7 +144,7 @@ docker-compose.oci.yml을 명시해서 다음 순서로 실행한다.
 2. 검증 후 게시한 app image digest를 `APP_IMAGE`로 지정하고, 로컬에 없으면 GHCR에서 pull
 3. Elasticsearch와 Debezium 이미지를 `compose build --pull`로 빌드
 4. 기존 Nginx와 app을 중지해 신규 요청과 기존 outbox producer 차단
-5. MySQL, Redis, Elasticsearch, Kafka 기동 및 health 대기
+5. MySQL, Redis(일반, 상세 캐시, 쿠폰 전용), Elasticsearch, Kafka 기동 및 health 대기
 6. V25 예약 재고 컷오버 preflight one-shot 실행
 7. kafka-topic-init one-shot 실행
 8. 기존 Debezium과 connector monitor 중지
