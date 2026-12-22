@@ -86,6 +86,8 @@ design table), as Java comments do.
   `load-test/` scripts were retired on 2026-12-09 and live only in the tag `archive/aws-lab-20261209`
   (`fc1ed6a7`). Reproduce a result from that tag with the app, image, and dataset recorded in it. Do
   not restore experiment profiles, comparison APIs, archived runners, or their CI jobs.
+- Exception: `load-test/` now holds only the local coupon issuance measurement, cut down from the tag for the
+  `coupon-redis-kafka-issuance` change. It calls the public API with the production jar and has no CI job.
 - `infra/aws/foundation` and `infra/aws/dns` stay frozen. The foundation state owns the public hosted
   zone of `airbob.cloud`, the production DNS, along with lab-era persistent resources. They have no CI
   checks, and their helper scripts are in the tag. Do not apply them or delete the hosted zone; replace
