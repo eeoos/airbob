@@ -136,7 +136,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	long create(JsonNode body) {
 		Response response = requestCreation(body);
 		if (response.status() != 201) {
-			throw new AssertionError("캠페인 생성 실패: " + response);
+			throw new AssertionError("Campaign creation failed: " + response);
 		}
 		return response.data().get("id").asLong();
 	}
@@ -150,7 +150,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		long couponId = create(body);
 		Response response = prepare(couponId);
 		if (response.status() != 200) {
-			throw new AssertionError("재고 준비 실패: " + response);
+			throw new AssertionError("Stock preparation failed: " + response);
 		}
 		return couponId;
 	}
