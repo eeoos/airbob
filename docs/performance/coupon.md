@@ -1,6 +1,6 @@
 # 쿠폰 발급 AWS 성능 비교 결과
 
-[현재 발급 구조와 전환 절차](../operations/coupon-issuance-operations.md) · [로컬 후보 검증](history/coupon-local-results.md) · [측정 스크립트](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/coupon/MEASUREMENT.md)
+[현재 발급 구조와 전환 절차](../operations/coupon-issuance-operations.md) · [로컬 후보 검증](history/coupon-local-results.md) · [로컬 기준선](history/coupon-local-baseline-2026-12-22.md) · [측정 스크립트](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/coupon/MEASUREMENT.md)
 
 원본 계측 파일·설정·검증 기록: [측정 당시 보관본](https://github.com/eeoos/airbob/tree/a10b89a1bfdc173f3f327ed4657a1df2db14d2cd/docs/performance/results/coupon-aws-2026-10-11).
 
@@ -115,6 +115,23 @@ API를 측정했으므로 다른 업무가 함께 실행되는 전체 서비스 
 않았고, 두 번째에는 로컬에서 AWS SSM 관리 API로 연결하지 못한 오류를 확인했다. 두 번째 중단
 중에도 AWS의 RR 추가 시나리오 여섯 개는 완료됐다. 결과를 회수하고 미실행 RC만 이어갔다.
 인증 갱신은 측정용 로그인에 적용했고 부하의 세션과 앱 코드는 변경하지 않았다.
+
+## 구조 전환 전 로컬 기준선
+
+발급을 Redis 확정과 Kafka 저장으로 바꾸기 전에, 2026년 12월 22일 로컬에서 지금 구조를 세 번 쟀다.
+초당 100건 10초 → 2,000건 5초 → 100건 25초를 서로 다른 회원으로 보내고 예약 견적을 초당 50건씩
+함께 보냈다. 위 AWS 결과와 환경·부하가 달라 수치를 서로 비교하지 않는다.
+
+| 급증 5초 | 1회 | 2회 | 3회 | 새 구조의 목표 |
+|---|---:|---:|---:|---:|
+| 발급 p95 ms | 4,093 | 3,184 | 4,240 | 200 이하 |
+| 못 보낸 요청(예정 10,000) | 2,881 | 1,024 | 752 | 0 |
+| 발급이 쓰는 DB 커넥션 최대 | 10 | 10 | 10 | 3 이하 |
+| 견적 p95 ms, 급증 전 → 급증 중 | 10 → 4,009 | 18 → 3,190 | 11 → 4,374 | 1.5배 이하 |
+
+발급이 커넥션 풀 10개를 모두 써서 예약 견적까지 함께 느려졌다. 매진 거절은 요청당 SQL 8개와
+트랜잭션 2개, 중복 거절은 SQL 3개와 트랜잭션 1개를 썼다. 초과·중복 발급과 유실은 없었다.
+환경, 회차별 수치, 초당 3,000건·5,000건 시험과 한계는 [로컬 기준선 기록](history/coupon-local-baseline-2026-12-22.md)에 있다.
 
 ## 원본과 재계산
 
