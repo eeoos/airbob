@@ -191,7 +191,7 @@ class CouponQueryServiceTest {
 		return new MemberCouponProjection(coupon.getId() + 100, NOW.withNano(123456000),
 			coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
-			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), used, coupon.getIsActive());
+			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), used);
 	}
 
 	private CouponCampaignProjection campaign(Coupon coupon, boolean hasRemainingStock) {

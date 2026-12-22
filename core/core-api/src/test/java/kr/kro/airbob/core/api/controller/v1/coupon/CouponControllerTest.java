@@ -195,10 +195,10 @@ class CouponControllerTest extends ControllerDocsTest {
 					new MemberCouponPage.Item(
 						new MemberCouponProjection(201L, LocalDateTime.parse("2026-12-21T03:00:00"),
 							102L, "겨울 여행 할인", "숙박 예약 할인 쿠폰", DiscountType.PERCENTAGE, 10, 10000, 5000, usableFrom,
-							usableFrom.plusDays(60), false, true),
+							usableFrom.plusDays(60), false),
 						MemberCouponStatus.AVAILABLE),
 					new MemberCouponPage.Item(new MemberCouponProjection(200L, usedCreatedAt, 101L, "과거 쿠폰", null,
-						DiscountType.FIXED_AMOUNT, 1000, null, null, usableFrom, usableFrom.plusDays(60), true, true),
+						DiscountType.FIXED_AMOUNT, 1000, null, null, usableFrom, usableFrom.plusDays(60), true),
 						MemberCouponStatus.USED)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
@@ -223,7 +223,7 @@ class CouponControllerTest extends ControllerDocsTest {
 						.description("캠페인 ID. 예약 견적의 coupon_id에 사용, 보유 내역 ID가 아님"))
 						.andWithPrefix("data.", discountFields("infos[]."))
 						.andWithPrefix("data.", fieldWithPath("infos[].status").description(
-							"사용 상태. 위에서부터 적용: USED(사용 처리됨), EXPIRED(사용 종료 도달), UNAVAILABLE(비활성), UPCOMING(사용 시작 전), AVAILABLE. AVAILABLE도 금액 조건은 견적에서 다시 확인"))
+							"사용 상태. 위에서부터 적용: USED(사용 처리됨), EXPIRED(사용 종료 도달), UPCOMING(사용 시작 전), AVAILABLE. AVAILABLE도 금액 조건은 견적에서 다시 확인"))
 						.andWithPrefix("data.", pageInfoFields())));
 		}
 

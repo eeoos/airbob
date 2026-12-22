@@ -56,7 +56,7 @@ import tools.jackson.databind.ObjectMapper;
 @DisplayName("내 쿠폰 목록 MySQL 조회 계약")
 class MemberCouponReadIntegrationTest {
 
-	private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 8, 3, 0); // UTC = Seoul 12:00
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 8, 3, 0); // 한국 시간 12시
 	private static final long MEMBER_ID = 7L;
 
 	@Autowired
@@ -91,18 +91,18 @@ class MemberCouponReadIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("공유 JSON의 다섯 상태와 매진·발급 종료 쿠폰을 한 번에 반환한다")
+	@DisplayName("공유 JSON의 네 상태와 매진·발급 종료 쿠폰을 한 번에 반환한다")
 	void returnsSharedFrontendContractInOneQuery() throws Exception {
-		String[] names = {"매진 쿠폰", "사용 예정 쿠폰", "사용 완료 쿠폰", "만료 쿠폰", "비활성 쿠폰", "발급 종료 보유 쿠폰"};
+		String[] names = {"매진 쿠폰", "사용 예정 쿠폰", "사용 완료 쿠폰", "만료 쿠폰", "발급 종료 보유 쿠폰"};
 		for (int index = 0; index < names.length; index++) {
 			long couponId = 12L + index;
-			insertCoupon(couponId, names[index], couponId != 16,
+			insertCoupon(couponId, names[index], true,
 				couponId == 12 ? NOW : couponId == 13 ? NOW.plusHours(1) : NOW.minusDays(1),
 				couponId == 15 ? NOW : NOW.plusMonths(1));
 			insertOwned(101L + index, MEMBER_ID, couponId, couponId == 14, NOW.minusMinutes(index));
 		}
 		jdbc.update("UPDATE coupon SET total_quantity = 2 WHERE id = 12");
-		jdbc.update("UPDATE coupon SET issue_end_at = ? WHERE id = 17", NOW);
+		jdbc.update("UPDATE coupon SET issue_end_at = ? WHERE id = 16", NOW);
 		insertOwned(201, 8L, 12, true, NOW.plusMinutes(1));
 		Statistics statistics = prepareMeasurement();
 
@@ -122,12 +122,12 @@ class MemberCouponReadIntegrationTest {
 		"false, true, 2026-09-08T03:59:59.999999, AVAILABLE",
 		"false, true, 2026-09-08T04:00:00, EXPIRED",
 		"false, false, 2026-09-08T04:00:00, EXPIRED",
-		"false, false, 2026-09-08T02:59:59.999999, UNAVAILABLE",
-		"false, false, 2026-09-08T03:00:00, UNAVAILABLE",
+		"false, false, 2026-09-08T02:59:59.999999, UPCOMING",
+		"false, false, 2026-09-08T03:00:00, AVAILABLE",
 		"true, false, 2026-09-08T04:00:00, USED",
 		"true, false, 2026-09-08T02:59:59.999999, USED"
 	})
-	@DisplayName("시작 포함·종료 제외 경계와 사용 완료→만료→비활성→사용 예정 우선순위를 지킨다")
+	@DisplayName("상태는 사용 완료→만료→사용 예정 순서로 시작 포함·종료 제외 경계를 지키고, 캠페인의 활성 여부는 보지 않는다")
 	void preservesStatusBoundariesAndPrecedence(boolean used, boolean active, LocalDateTime now,
 		MemberCouponStatus expected) {
 		insertCoupon(12, "기간 경계", active, NOW, NOW.plusHours(1));
@@ -333,11 +333,11 @@ class MemberCouponReadIntegrationTest {
 	private void assertRead(Statistics statistics) {
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(statistics.getEntityLoadCount()).isZero();
-		assertThat(selectedColumnCount()).isEqualTo(13);
+		assertThat(selectedColumnCount()).isEqualTo(12);
 		String sql = sqlCapture.statements.getFirst();
 		String selected = sql.substring("select ".length(), sql.indexOf(" from "));
 		assertThat(selected).doesNotContain(".member_id", ".reservation_id", ".used_at", ".issue_start_at",
-			".issue_end_at", ".total_quantity", ".stock_prepared_at",
+			".issue_end_at", ".is_active", ".total_quantity", ".stock_prepared_at",
 			".updated_at", ".created_by", ".updated_by");
 		assertThat(sql).contains(" join coupon ", "limit ?").doesNotContain(" join member ", " for update",
 			" for share");

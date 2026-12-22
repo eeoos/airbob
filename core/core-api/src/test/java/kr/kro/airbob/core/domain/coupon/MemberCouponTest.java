@@ -40,18 +40,7 @@ class MemberCouponTest {
 			.isEqualTo(MemberCouponStatus.USED);
 	}
 
-	@Test
-	@DisplayName("비활성화된 미사용 쿠폰은 사용 기간이어도 UNAVAILABLE 상태다")
-	void inactiveCouponIsUnavailable() {
-		assertThat(memberCoupon(false, false).status(USABLE_FROM))
-			.isEqualTo(MemberCouponStatus.UNAVAILABLE);
-	}
-
 	private MemberCoupon memberCoupon(boolean used) {
-		return memberCoupon(used, true);
-	}
-
-	private MemberCoupon memberCoupon(boolean used, boolean active) {
 		Coupon coupon = Coupon.builder()
 			.name("보유 쿠폰")
 			.discountType(DiscountType.FIXED_AMOUNT)
@@ -60,7 +49,7 @@ class MemberCouponTest {
 			.issueEndAt(USABLE_FROM)
 			.usableFrom(USABLE_FROM)
 			.usableUntil(USABLE_UNTIL)
-			.isActive(active)
+			.isActive(true)
 			.totalQuantity(100)
 			.build();
 		return MemberCoupon.builder()
