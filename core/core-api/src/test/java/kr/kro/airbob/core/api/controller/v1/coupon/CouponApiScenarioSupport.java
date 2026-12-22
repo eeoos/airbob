@@ -1,0 +1,280 @@
+package kr.kro.airbob.core.api.controller.v1.coupon;
+
+import static org.mockito.BDDMockito.willAnswer;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.stream.LongStream;
+import java.util.stream.StreamSupport;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+
+import jakarta.servlet.http.Cookie;
+import kr.kro.airbob.ContainerContextTest;
+import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
+import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
+import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
+import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 쿠폰 명세 시나리오를 HTTP 요청과 실제 MySQL·Redis로 확인하는 테스트의 기반
+ * 세션 필터와 관리자 필터를 실제로 거치고, 캠페인 상태는 관리 API와 발급 API로만 만듦
+ * 쿠폰이 읽는 두 시각(DB 시각, 애플리케이션 시각)을 함께 고정해 발급 전·중·종료와 경계 시각을 재현
+ * 테스트마다 쿠폰·회원 행을 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
+ */
+@SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@MockElasticsearchAndS3
+abstract class CouponApiScenarioSupport extends ContainerContextTest {
+
+	static final String ADMIN_COUPONS = "/api/v1/admin/coupons";
+	static final String CAMPAIGNS = "/api/v1/coupons";
+	static final String MY_COUPONS = "/api/v1/members/me/coupons";
+
+	static final long MEMBER = 10L;
+	static final long OTHER = 20L;
+	static final long ADMIN = 40L;
+	static final long MISSING_COUPON_ID = 999_999L;
+
+	// 기본 캠페인의 일정과 그 전·중의 시각
+	static final Instant BEFORE_START = Instant.parse("2027-01-01T00:00:00Z");
+	static final Instant ISSUE_START = Instant.parse("2027-01-05T00:00:00Z");
+	static final Instant DURING_ISSUE = Instant.parse("2027-01-10T00:00:00Z");
+	static final Instant ISSUE_END = Instant.parse("2027-01-20T00:00:00Z");
+	static final Instant USABLE_UNTIL = Instant.parse("2027-01-31T00:00:00Z");
+
+	@Autowired
+	JdbcTemplate jdbc;
+	@Autowired
+	JsonMapper mapper;
+	@MockitoSpyBean
+	CouponIssueUnitStore units;
+	@MockitoSpyBean
+	CouponTimeProvider timeProvider;
+	@Autowired
+	private MockMvc mvc;
+	@Autowired
+	private SessionRedisRepository sessionRedisRepository;
+	private final Set<Long> signedIn = ConcurrentHashMap.newKeySet();
+	private volatile Instant now;
+	private volatile CountDownLatch overlap;
+
+	@BeforeEach
+	void setUpScenario() {
+		for (String table : List.of("coupon_issue_unit", "member_coupon", "coupon", "member")) {
+			jdbc.update("DELETE FROM " + table);
+		}
+		insertMember(MEMBER, "MEMBER");
+		insertMember(OTHER, "MEMBER");
+		insertMember(ADMIN, "ADMIN");
+		willAnswer(call -> {
+			awaitOverlap();
+			return LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+		}).given(units).databaseNow();
+		willAnswer(call -> LocalDateTime.ofInstant(now, ZoneOffset.UTC)).given(timeProvider).now();
+		moveTo(BEFORE_START);
+	}
+
+	/** 서버 시각 고정 */
+	void moveTo(Instant instant) {
+		now = instant;
+	}
+
+	void insertMember(long id, String role) {
+		jdbc.update("""
+			INSERT INTO member (id, nickname, status, role, email, password, created_at, updated_at)
+			VALUES (?, '쿠폰 회원', 'ACTIVE', ?, ?, 'synthetic-password-hash', NOW(6), NOW(6))
+			""", id, role, "coupon-" + id + "@test.invalid");
+	}
+
+	/** 쿠폰을 받은 적 없는 새 회원 count명의 ID */
+	List<Long> insertMembers(int count) {
+		long first = jdbc.queryForObject("SELECT MAX(id) + 1 FROM member", Long.class);
+		List<Long> ids = LongStream.range(first, first + count).boxed().toList();
+		ids.forEach(id -> insertMember(id, "MEMBER"));
+		return ids;
+	}
+
+	/** 조건을 모두 지킨 생성 본문, 선택 필드 셋은 없음 */
+	ObjectNode campaign() {
+		return mapper.createObjectNode().put("name", "겨울 여행 할인").put("discount_type", "FIXED_AMOUNT")
+			.put("discount_value", 1000).put("issue_start_at", ISSUE_START.toString())
+			.put("issue_end_at", ISSUE_END.toString()).put("usable_from", ISSUE_START.toString())
+			.put("usable_until", USABLE_UNTIL.toString()).put("is_active", true).put("total_quantity", 10);
+	}
+
+	Response requestCreation(JsonNode body) {
+		return call(ADMIN, json(MockMvcRequestBuilders.post(ADMIN_COUPONS), body.toString()));
+	}
+
+	long create(JsonNode body) {
+		Response response = requestCreation(body);
+		if (response.status() != 201) {
+			throw new AssertionError("캠페인 생성 실패: " + response);
+		}
+		return response.data().get("id").asLong();
+	}
+
+	Response prepare(long couponId) {
+		return call(ADMIN, MockMvcRequestBuilders.post(ADMIN_COUPONS + "/{id}/stock/prepare", couponId));
+	}
+
+	/** 재고까지 준비한 발급 시작 전 캠페인 */
+	long createPrepared(JsonNode body) {
+		long couponId = create(body);
+		Response response = prepare(couponId);
+		if (response.status() != 200) {
+			throw new AssertionError("재고 준비 실패: " + response);
+		}
+		return couponId;
+	}
+
+	/** 재고까지 준비한 뒤 서버 시각이 발급 기간 안으로 옮겨진 캠페인 */
+	long createOpen(JsonNode body) {
+		long couponId = createPrepared(body);
+		moveTo(DURING_ISSUE);
+		return couponId;
+	}
+
+	Response update(long couponId, String body) {
+		return call(ADMIN, json(MockMvcRequestBuilders.patch(ADMIN_COUPONS + "/{id}", couponId), body));
+	}
+
+	Response changeQuantity(long couponId, String body) {
+		return call(ADMIN, json(MockMvcRequestBuilders.patch(ADMIN_COUPONS + "/{id}/quantity", couponId), body));
+	}
+
+	Response delete(long couponId) {
+		return call(ADMIN, MockMvcRequestBuilders.delete(ADMIN_COUPONS + "/{id}", couponId));
+	}
+
+	Response issue(long memberId, long couponId) {
+		return call(memberId, MockMvcRequestBuilders.post(CAMPAIGNS + "/{id}/issue", couponId));
+	}
+
+	Response getCampaigns(long memberId, String query) {
+		return call(memberId, MockMvcRequestBuilders.get(CAMPAIGNS + query));
+	}
+
+	Response getMyCoupons(long memberId, String query) {
+		return call(memberId, MockMvcRequestBuilders.get(MY_COUPONS + query));
+	}
+
+	/** 캠페인 목록(최대 50개)의 그 캠페인, 없으면 missing 노드 */
+	JsonNode listed(long couponId) {
+		return find(getCampaigns(MEMBER, "?size=50"), "id", couponId);
+	}
+
+	/** 쿠폰함(최대 50장)에서 그 캠페인의 쿠폰, 없으면 missing 노드 */
+	JsonNode owned(long memberId, long couponId) {
+		return find(getMyCoupons(memberId, "?size=50"), "coupon_id", couponId);
+	}
+
+	List<Long> ids(Response response, String field) {
+		return StreamSupport.stream(response.data().get("infos").spliterator(), false)
+			.map(item -> item.get(field).asLong()).toList();
+	}
+
+	/**
+	 * 두 관리 요청을 겹쳐 보내고 보낸 순서대로 응답을 반환
+	 * 관리 API가 쿠폰 행을 잠근 뒤 읽는 DB 시각에서 먼저 온 요청을 나중 요청이 올 때까지 최대 0.5초 붙잡음
+	 * 행 잠금이 지켜지면 나중 요청은 먼저 온 요청이 끝나야 그 자리에 오고, 잠금이 없으면 둘 다 옛 값을 읽은 채 만남
+	 */
+	List<Response> callTogether(Supplier<Response> first, Supplier<Response> second) {
+		overlap = new CountDownLatch(2);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var firstResponse = executor.submit(first::get);
+			var secondResponse = executor.submit(second::get);
+			return List.of(firstResponse.get(20, TimeUnit.SECONDS), secondResponse.get(20, TimeUnit.SECONDS));
+		} catch (Exception exception) {
+			throw new IllegalStateException(exception);
+		} finally {
+			overlap = null;
+		}
+	}
+
+	private void awaitOverlap() throws InterruptedException {
+		CountDownLatch waiting = overlap;
+		if (waiting != null) {
+			waiting.countDown();
+			waiting.await(500, TimeUnit.MILLISECONDS);
+		}
+	}
+
+	/** 세션이 없는 요청은 memberId가 null */
+	Response call(Long memberId, MockHttpServletRequestBuilder request) {
+		if (memberId != null) {
+			request.cookie(session(memberId));
+		}
+		try {
+			MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
+			return new Response(response.getStatus(), mapper.readTree(response.getContentAsString()));
+		} catch (Exception exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
+
+	MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
+		return request.contentType(MediaType.APPLICATION_JSON).content(body);
+	}
+
+	private Cookie session(long memberId) {
+		String sessionId = "coupon-scenario-" + memberId;
+		if (signedIn.add(memberId)) {
+			sessionRedisRepository.save(sessionId, memberId);
+		}
+		return new Cookie("SESSION_ID", sessionId);
+	}
+
+	private JsonNode find(Response response, String field, long id) {
+		return StreamSupport.stream(response.data().get("infos").spliterator(), false)
+			.filter(item -> item.get(field).asLong() == id)
+			.findFirst()
+			.orElse(mapper.missingNode());
+	}
+
+	record Response(int status, JsonNode body) {
+
+		JsonNode data() {
+			return body.get("data");
+		}
+
+		String code() {
+			return body.at("/error/code").asString();
+		}
+
+		/** 상태와 오류 코드, 성공이면 코드 자리가 빈 문자열 */
+		String outcome() {
+			return status + "/" + code();
+		}
+
+		List<String> errorFields() {
+			return StreamSupport.stream(body.at("/error/data").spliterator(), false)
+				.map(error -> error.get("field").asString())
+				.toList();
+		}
+	}
+}

@@ -1,6 +1,8 @@
 package kr.kro.airbob.core.domain.coupon;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -126,11 +128,15 @@ public class Coupon extends BaseEntity {
 		this.isActive = true;
 	}
 
-	public boolean changesPreparedIssuanceConfiguration(CouponPatch dto) {
-		return differs(CouponTime.toUtc(dto.issueStartAt()), issueStartAt)
-			|| differs(CouponTime.toUtc(dto.issueEndAt()), issueEndAt)
-			|| differs(dto.isActive(), isActive)
-			|| differs(dto.totalQuantity(), totalQuantity);
+	// 발급이 시작된 뒤에도 받는 수정인지 판정
+	// 발급 설정은 발급 종료를 앞당기는 것만, 할인 조건과 사용 기간은 회원에게 유리한 쪽만 허용
+	// 보내지 않은 값과 기존과 같은 값은 변경이 아님
+	public boolean canUpdateAfterIssuanceStart(CouponPatch dto) {
+		return !changesLockedIssuance(dto) && !worsensForMembers(dto);
+	}
+
+	public boolean changesIssueStart(CouponPatch dto) {
+		return differs(CouponTime.toUtc(dto.issueStartAt()), issueStartAt);
 	}
 
 	public void markStockPrepared(LocalDateTime preparedAt) {
@@ -223,6 +229,33 @@ public class Coupon extends BaseEntity {
 
 	private static boolean exceedsTextLimit(String value) {
 		return value != null && value.length() > TEXT_MAX_LENGTH;
+	}
+
+	private boolean changesLockedIssuance(CouponPatch dto) {
+		return changesIssueStart(dto)
+			|| isLater(dto.issueEndAt(), issueEndAt)
+			|| differs(dto.isActive(), isActive)
+			|| differs(dto.totalQuantity(), totalQuantity);
+	}
+
+	// 상한이 없던 쿠폰에 최대 할인액을 두는 것도 불리한 변경, 최소 결제 금액이 없으면 0과 같음
+	private boolean worsensForMembers(CouponPatch dto) {
+		return differs(dto.discountType(), discountType)
+			|| (dto.discountValue() != null && dto.discountValue() < discountValue)
+			|| (dto.maxDiscountAmount() != null
+				&& (maxDiscountAmount == null || dto.maxDiscountAmount() < maxDiscountAmount))
+			|| (dto.minPaymentPrice() != null
+				&& dto.minPaymentPrice() > Objects.requireNonNullElse(minPaymentPrice, 0))
+			|| isLater(dto.usableFrom(), usableFrom)
+			|| isEarlier(dto.usableUntil(), usableUntil);
+	}
+
+	private boolean isLater(Instant requested, LocalDateTime current) {
+		return requested != null && CouponTime.toUtc(requested).isAfter(current);
+	}
+
+	private boolean isEarlier(Instant requested, LocalDateTime current) {
+		return requested != null && CouponTime.toUtc(requested).isBefore(current);
 	}
 
 	private boolean differs(Object requested, Object current) {
