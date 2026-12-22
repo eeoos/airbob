@@ -1,0 +1,78 @@
+{
+  "quotesPerSecond": 50,
+  "warmup": {
+    "stock": 6000,
+    "steps": [
+      {"name": "warmup", "expect": ["success"], "quotes": true, "segments": [
+        {"name": "low", "rate": 100, "seconds": 10, "vus": 500},
+        {"name": "high", "rate": 500, "seconds": 10, "vus": 1000}
+      ]}
+    ]
+  },
+  "cases": {
+    "smoke": {
+      "stock": 50,
+      "steps": [
+        {"name": "issue", "expect": ["success"], "segments": [{"name": "steady", "rate": 10, "seconds": 5, "vus": 50}]}
+      ]
+    },
+    "spike-2000": {
+      "stock": 13500,
+      "warmup": true,
+      "steps": [
+        {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
+          {"name": "before", "rate": 100, "seconds": 10, "vus": 500},
+          {"name": "peak", "rate": 2000, "seconds": 5, "vus": 4000},
+          {"name": "after", "rate": 100, "seconds": 25, "vus": 500}
+        ]}
+      ]
+    },
+    "spike-3000": {
+      "stock": 18500,
+      "warmup": true,
+      "steps": [
+        {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
+          {"name": "before", "rate": 100, "seconds": 10, "vus": 500},
+          {"name": "peak", "rate": 3000, "seconds": 5, "vus": 5500},
+          {"name": "after", "rate": 100, "seconds": 25, "vus": 500}
+        ]}
+      ]
+    },
+    "spike-5000": {
+      "stock": 28500,
+      "warmup": true,
+      "steps": [
+        {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
+          {"name": "before", "rate": 100, "seconds": 10, "vus": 500},
+          {"name": "peak", "rate": 5000, "seconds": 5, "vus": 5500},
+          {"name": "after", "rate": 100, "seconds": 25, "vus": 500}
+        ]}
+      ]
+    },
+    "rejections": {
+      "stock": 100,
+      "steps": [
+        {"name": "sell-out", "expect": ["success", "sold_out"], "segments": [
+          {"name": "steady", "rate": 100, "seconds": 2, "vus": 200}
+        ]},
+        {"name": "sold-out", "expect": ["sold_out"], "segments": [
+          {"name": "steady", "rate": 200, "seconds": 5, "vus": 400}
+        ]},
+        {"name": "duplicate", "members": "issued", "expect": ["duplicate"], "segments": [
+          {"name": "steady", "rate": 200, "seconds": 5, "vus": 400}
+        ]}
+      ]
+    },
+    "path-check": {
+      "stock": 1,
+      "steps": [
+        {"name": "rate-2000", "members": "none", "expect": ["authentication"], "segments": [
+          {"name": "steady", "rate": 2000, "seconds": 5, "vus": 4000}
+        ]},
+        {"name": "rate-5000", "members": "none", "expect": ["authentication"], "segments": [
+          {"name": "steady", "rate": 5000, "seconds": 5, "vus": 5500}
+        ]}
+      ]
+    }
+  }
+}

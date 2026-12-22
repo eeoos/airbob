@@ -1,0 +1,65 @@
+# 쿠폰 발급 로컬 부하 측정
+
+운영용 jar와 일회용 MySQL·Redis·Kafka 컨테이너를 띄우고, 실제 발급 API(`POST /api/v1/coupons/{couponId}/issue`)에 k6로 부하를 보낸다. 쿠폰 발급 구조를 바꾸기 전과 뒤를 같은 도구와 환경으로 비교하려고 만들었다(`openspec/changes/coupon-redis-kafka-issuance`). 결과는 [쿠폰 발급 성능](../docs/performance/coupon.md)에 있다.
+
+AWS 실험 도구와 발급 방식 다섯 개를 비교하던 도구는 은퇴했고 보관 태그 `archive/aws-lab-20261209`에만 있다. 여기 있는 것은 그 가운데 로컬 측정에 필요한 부분만 되살려 지금 API에 맞춘 것이다.
+
+## 실행
+
+macOS, Docker Desktop, Python 3이 필요하다. Python 패키지는 쓰지 않는다. 컨테이너 이미지는 미리 받아 둔 것만 쓰므로 다섯 개를 먼저 받는다. 앱의 기반 이미지는 `docker/app/Dockerfile`에 고정한 것이다.
+
+```bash
+for image in mysql:8.4.11 redis:7.2-alpine apache/kafka:3.7.0 grafana/k6:1.5.0 \
+  "$(sed -n 's/^ARG APP_BASE_IMAGE=//p' docker/app/Dockerfile)"; do
+  docker pull "$image"
+done
+./gradlew :core:core-api:bootJar
+python3 -B load-test/k6/coupon/run_local_e2e.py smoke
+python3 -B load-test/k6/coupon/run_local_e2e.py rejections spike-2000 --rounds 3
+```
+
+- 로컬 compose의 컨테이너와 데이터는 쓰지 않는다. 끝나면 이 실행이 만든 컨테이너와 네트워크만 지운다.
+- k6는 앱과 같은 Docker 네트워크 안에서 컨테이너로 돈다. 호스트에서 보내면 Docker Desktop의 포트 전달이 먼저 한계에 닿아 초당 5,000건에서 연결이 끊긴다. 운영의 nginx와 바깥 네트워크는 거치지 않는다.
+- 측정하는 동안 Gradle 빌드처럼 무거운 작업을 함께 돌리지 않는다.
+- 회원의 세션은 로그인 API를 거치지 않고 Redis에 바로 넣는다. 수만 번의 비밀번호 계산을 피하기 위해서다. 발급 요청의 세션 확인은 실제 경로를 그대로 지난다. 세션 저장 형식(`SessionRedisRepository`)이 바뀌면 `create_sessions`도 고친다.
+
+| 부하 이름 | 내용 |
+|---|---|
+| `smoke` | 초당 10건 5초. 도구가 끝까지 도는지 확인 |
+| `rejections` | 총수량 100에 200명, 이어 매진된 캠페인에 새 회원 1,000건, 이미 받은 회원 1,000건 |
+| `spike-2000` | design의 목표 부하. 초당 100건 10초 → 2,000건 5초 → 100건 25초 |
+| `spike-3000`, `spike-5000` | 급증만 초당 3,000건, 5,000건으로 바꾼 한계 시험 |
+| `path-check` | 로그인하지 않은 요청을 초당 2,000건, 5,000건. DB와 Redis를 쓰지 않는 401로 발생기와 연결 경로의 여유를 확인 |
+
+부하 값은 `k6/coupon/local-workloads.json`에 있다. 급증 시험은 예약 견적(`POST /api/v1/reservation-quotes`)을 초당 50건씩 함께 보내고, 앞에 다른 캠페인으로 초당 100건 10초와 500건 10초를 보내 앱을 예열한다. 예열 회차도 결과에 남지만 본 측정에 합치지 않는다.
+
+`vus`는 한 구간에서 동시에 기다릴 수 있는 요청 수이자 k6가 여는 연결 수다. 앱(Tomcat)의 최대 연결 수가 기본값 8,192라서, 견적의 연결까지 더한 합이 이를 넘으면 발급과 무관한 대기가 생긴다. 도구가 시작할 때 검사한다.
+
+## 결과
+
+`build/k6/coupon-local/<실행 시각>/`에 남는다. 커밋하지 않는다.
+
+| 파일 | 내용 |
+|---|---|
+| `environment.json` | 커밋, jar 해시, 이미지, 설정, 호스트, 함께 떠 있던 컨테이너 |
+| `results.json` | 회차별 요청, 응답 시간, DB 사용, 초과·중복, 판정 |
+| `<회차>/client.json`, `k6.log` | k6 요약과 실패한 응답 |
+| `<회차>/samples.json` | DB 커넥션과 호스트 자원의 표본 |
+| `app.log` | 앱의 시작 로그와 경고·오류 |
+
+- **응답 시간**: 요청을 시작한 구간 기준이고 연결을 기다린 시간까지 센다. 30초가 넘으면 응답 없음(`no_response`)이다.
+- **못 보낸 요청**: 동시에 기다리는 요청이 구간의 `vus`를 넘어 k6가 보내지 못한 수다. 앱이 느려서 생기므로 무효가 아니라 목표 미달이다.
+- **발급이 쓰는 DB 커넥션**: 쿠폰 테이블을 건드린 열린 트랜잭션을 0.25초마다 MySQL에서 센 값이다. 요청이 밀리면 앱의 지표 API도 함께 밀려 앱에서는 재지 않는다.
+- **거절의 DB 사용**: 발급 경로의 SQL 총합이 0인지로 판정한다. 요청당 트랜잭션 수도 남기지만 앱 전체에서 센 값이라 주기 작업이 조금 섞인다. 견적을 함께 보내는 부하에서는 발급의 몫을 가를 수 없어 남기지 않는다.
+- **CPU**: `cpuCores`는 단계 전체의 평균 코어 수다. 발생기, 앱, DB가 한 컴퓨터를 나눠 쓰므로 `host`의 CPU 값과 함께 본다.
+- **무효**: 발생기가 제시간에 움직이지 못했거나(요청을 보내지 않는 초당 20번의 박동이 하나라도 빠지거나 p99 100ms보다 늦음), 호스트 여유 메모리가 10%보다 적었거나, 관측이 끊겼거나(커넥션 표본이 없는 구간, 앱의 SQL 지표에 빠진 요청 포함), 로그인 실패나 없는 캠페인처럼 부하와 관계없는 발급 응답이 섞인 회차다. 무효 회차도 지우지 않고 남긴다.
+
+## 테스트
+
+```bash
+python3 -B -m unittest discover -s load-test/k6/test -p 'test_*.py'
+# 호스트에 k6가 있을 때
+k6 run --no-usage-report load-test/k6/test/coupon-benchmark-fixture-test.js
+```
+
+CI에서는 돌지 않으므로 도구를 고치면 직접 돌린다.

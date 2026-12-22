@@ -14,7 +14,7 @@
 | [리뷰 요약](performance/review-summary.md) | 원본 리뷰 집계와 요약 테이블 조회의 AWS 비교 |
 | [ALB·ASG 확장](performance/asg.md) | 같은 부하 단계의 지연·완료 처리량·확장 및 축소 |
 
-[결과와 실험 이력 전체 목차](performance/README.md) · [부하 테스트 스크립트와 실행 가이드](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/README.md)(보관 태그 `archive/aws-lab-20261209`)
+[결과와 실험 이력 전체 목차](performance/README.md) · [부하 테스트 스크립트와 실행 가이드](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/README.md)(보관 태그 `archive/aws-lab-20261209`) · [쿠폰 발급 로컬 측정 도구](../load-test/README.md)
 
 ## API 명세와 연동
 

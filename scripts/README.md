@@ -20,6 +20,7 @@ B 데이터셋 복원·개발 환경 인수 도구(`*-growth-b-*.py`)와 AWS 성
 2026-12-09에 저장소에서 은퇴했다. 보관 태그 `archive/aws-lab-20261209`([`fc1ed6a7`](https://github.com/eeoos/airbob/tree/fc1ed6a7e5b2736eccea39824bd632862f469e7b))에 있고,
 재현은 각 기록에 남긴 앱·이미지·데이터셋 버전으로 한다. 운영 DNS를 관리하는 `infra/aws/foundation`·`infra/aws/dns` Terraform은
 동결해 남겼고 CI 검사는 없다. 실행 도구(백엔드 준비 스크립트 등)는 태그에서 꺼내 쓴다.
+지금 [`load-test/`](../load-test/README.md)에는 태그에서 줄여 되살린 쿠폰 발급 로컬 측정만 있다.
 
 ## CI 검사 선택과 결과
 
