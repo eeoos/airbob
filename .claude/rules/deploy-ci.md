@@ -6,6 +6,7 @@ paths:
   - "docker/**/*"
   - "docker-compose*.yml"
   - "monitoring/**/*"
+  - "load-test/**/*"
 ---
 
 # Deployment, CI/CD, and the retired AWS performance lab

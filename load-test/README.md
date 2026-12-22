@@ -6,10 +6,13 @@ AWS 실험 도구와 발급 방식 다섯 개를 비교하던 도구는 은퇴�
 
 ## 실행
 
-macOS, Docker Desktop, Python 3이 필요하다. Python 패키지는 쓰지 않는다. 컨테이너 이미지는 미리 받아 둔 것만 쓰므로 없으면 먼저 받는다.
+macOS, Docker Desktop, Python 3이 필요하다. Python 패키지는 쓰지 않는다. 컨테이너 이미지는 미리 받아 둔 것만 쓰므로 다섯 개를 먼저 받는다. 앱의 기반 이미지는 `docker/app/Dockerfile`에 고정한 것이다.
 
 ```bash
-docker pull grafana/k6:1.5.0
+for image in mysql:8.4.11 redis:7.2-alpine apache/kafka:3.7.0 grafana/k6:1.5.0 \
+  "$(sed -n 's/^ARG APP_BASE_IMAGE=//p' docker/app/Dockerfile)"; do
+  docker pull "$image"
+done
 ./gradlew :core:core-api:bootJar
 python3 -B load-test/k6/coupon/run_local_e2e.py smoke
 python3 -B load-test/k6/coupon/run_local_e2e.py rejections spike-2000 --rounds 3
