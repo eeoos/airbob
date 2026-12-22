@@ -21,6 +21,8 @@ const pulseLateness = new Trend('generator_pulse_lateness', true);
 const REQUEST_TIMEOUT = '30s';
 const GRACEFUL_STOP = '35s';
 const PULSES_PER_SECOND = 20;
+// 5초 동안 멈춰도 박동이 빠지지 않는 수, 하나라도 빠지면 뒤의 예정 시각이 밀려 지연을 잴 수 없음
+const PULSE_VUS = 100;
 
 const scenarios = {};
 const thresholds = {};
@@ -44,7 +46,7 @@ for (const segment of spec.segments) {
 }
 // 요청을 보내지 않고 제시간에 시작했는지만 재는 박동, 발생기 자원이 모자라면 늦어지거나 빠짐
 scenarios.pulse = { executor: 'constant-arrival-rate', exec: 'pulse', rate: PULSES_PER_SECOND, timeUnit: '1s',
-  duration: `${spec.durationSeconds}s`, preAllocatedVUs: 5, maxVUs: 5 };
+  duration: `${spec.durationSeconds}s`, preAllocatedVUs: PULSE_VUS, maxVUs: PULSE_VUS };
 keep('pulse', [['dropped_iterations', 'count>=0']]);
 
 export const options = { scenarios, thresholds,
@@ -64,7 +66,7 @@ export function issue() {
   issueElapsed.add(Date.now() - begin);
   const outcome = classifyCouponIssueResponse(response.status, response.body);
   outcomes[outcome].add(1);
-  if (outcome === 'unexpected' || outcome === 'no_response') {
+  if (['unexpected', 'no_response', 'not_issuable'].includes(outcome)) {
     console.warn(`issue ${outcome}: status=${response.status} error=${response.error} body=${response.body}`);
   }
 }

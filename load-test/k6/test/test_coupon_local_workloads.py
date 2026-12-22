@@ -37,8 +37,8 @@ def observed(segments, **overrides):
     row = {
         'client': {'segments': segments, 'generator': {'pulses': 300, 'plannedPulses': 300, 'latenessP99Ms': 2}},
         'server': {'requests': sum(s['sent'] for s in segments), 'sqlStatements': 0, 'transactions': 0},
-        'inventory': {'issued': sum(s['outcomes']['success'] for s in segments), 'overIssued': 0, 'duplicated': 0,
-                      'issuedBeforeStep': 0},
+        'inventory': {'stock': 20, 'issued': sum(s['outcomes']['success'] for s in segments), 'overIssued': 0,
+                      'duplicated': 0, 'issuedBeforeStep': 0},
         'host': {'minMemoryFreePercent': 40}, 'diagnosticErrors': []}
     row.update(overrides)
     return row
@@ -74,7 +74,17 @@ class PlanTest(unittest.TestCase):
 
     def test_vus_over_the_server_connection_limit_are_rejected(self):
         plan = spike()
+        plan['cases']['spike']['steps'][0]['segments'][1]['vus'] = 8200
+        with self.assertRaisesRegex(ValueError, '연결 한도'):
+            prepare_plan(plan)
+
+    def test_quote_vus_count_toward_the_connection_limit(self):
+        plan = spike()
         plan['cases']['spike']['steps'][0]['segments'][1]['vus'] = 8000
+        plan['cases']['spike']['steps'][0]['quotes'] = False
+        prepare_plan(plan)
+        plan['cases']['spike']['steps'][0]['quotes'] = True
+        plan['quotesPerSecond'] = 6
         with self.assertRaisesRegex(ValueError, '연결 한도'):
             prepare_plan(plan)
 
@@ -130,7 +140,7 @@ class EvaluationTest(unittest.TestCase):
         late = observed(segments)
         late['client']['generator']['latenessP99Ms'] = 400
         missing = observed(segments)
-        missing['client']['generator']['pulses'] = 250
+        missing['client']['generator']['pulses'] = 299
         low = observed(segments, host={'minMemoryFreePercent': 5})
         unknown = observed(segments, host={'minMemoryFreePercent': None})
         for row in (late, missing, low, unknown):
@@ -141,6 +151,20 @@ class EvaluationTest(unittest.TestCase):
         self.assertEqual(evaluate(self.step(), broken)['invalidReasons'], ['관측 실패: OSError'])
         mixed = observed([segment('peak', success=19, authentication=1)])
         self.assertIn('authentication', evaluate(self.step(), mixed)['invalidReasons'][0])
+
+    def test_segment_without_connection_samples_invalidates_the_run(self):
+        segments = [segment('before', success=10), segment('peak', success=10)]
+        segments[1]['database'].update(samples=0, couponConnectionsMax=None)
+        self.assertEqual(evaluate(self.step(), observed(segments))['invalidReasons'], ['커넥션 표본 없음: peak'])
+
+    def test_answers_missing_from_the_sql_metric_invalidate_the_run(self):
+        row = observed([segment('steady', sold_out=20)], server={'requests': 0, 'sqlStatements': 0, 'transactions': 40})
+        row['inventory']['issued'] = 20
+        self.assertEqual(evaluate(self.step(['sold_out']), row)['invalidReasons'], ['SQL 지표 누락: 답한 요청 20, 지표 0'])
+        # 인증에서 막힌 요청은 발급 경로에 닿지 않아 지표에 없음
+        anonymous = observed([segment('steady', authentication=20)], server={'requests': 0, 'sqlStatements': 0,
+                                                                            'transactions': 0})
+        self.assertEqual(evaluate(self.step(['authentication']), anonymous)['invalidReasons'], [])
 
     def test_timeout_and_contention_count_as_failed_responses(self):
         row = observed([segment('peak', success=18, no_response=1, contended=1)])
@@ -153,6 +177,21 @@ class EvaluationTest(unittest.TestCase):
         row['client']['segments'][0]['quotes']['failed'] = 3
         self.assertFalse(self.goals(evaluate(self.step(), row))['실패한 견적 응답'])
 
+    def test_unsent_quotes_miss_their_goal(self):
+        row = observed([segment('peak', success=20)])
+        row['client']['segments'][0]['quotes'].update(sent=9, unsent=1)
+        self.assertFalse(self.goals(evaluate(self.step(), row))['보내지 못한 견적'])
+
+    def test_quote_ratio_is_judged_before_rounding(self):
+        segments = [segment('before', success=10, quote_p95=101), segment('peak', success=10, quote_p95=152)]
+        self.assertFalse(self.goals(evaluate(self.step(), observed(segments)))['급증 중 견적 p95 배율'])
+
+    def test_sold_out_answer_with_stock_left_misses_a_goal(self):
+        row = observed([segment('steady', success=19, sold_out=21)])
+        self.assertFalse(self.goals(evaluate(self.step(['success', 'sold_out']), row))['매진인데 남은 재고'])
+        row = observed([segment('steady', success=20, sold_out=20)])
+        self.assertTrue(self.goals(evaluate(self.step(['success', 'sold_out']), row))['매진인데 남은 재고'])
+
     def test_fewer_stored_rows_than_success_responses_is_a_loss(self):
         row = observed([segment('peak', success=20)])
         row['inventory']['issued'] = 19
@@ -160,12 +199,23 @@ class EvaluationTest(unittest.TestCase):
 
     def test_rejection_step_reports_sql_and_transactions_per_request(self):
         row = observed([segment('steady', sold_out=20)])
+        del row['client']['segments'][0]['quotes']
         row['server'].update(sqlStatements=120, transactions=41)
         result = evaluate(self.step(['sold_out']), row)
         self.assertEqual(result['perRequest'], {'sqlStatements': 6.0, 'transactions': 2.05})
         self.assertFalse(self.goals(result)['거절의 DB 사용'])
         row['server'].update(sqlStatements=0, transactions=1)
         self.assertTrue(self.goals(evaluate(self.step(['sold_out']), row))['거절의 DB 사용'])
+
+    def test_a_single_statement_among_many_rejections_misses_the_goal(self):
+        row = observed([segment('steady', sold_out=1000)])
+        row['server'].update(sqlStatements=1)
+        self.assertFalse(self.goals(evaluate(self.step(['sold_out']), row))['거절의 DB 사용'])
+
+    def test_transactions_per_request_are_not_reported_when_quotes_are_mixed_in(self):
+        row = observed([segment('peak', success=20)])
+        row['server'].update(sqlStatements=120, transactions=60)
+        self.assertEqual(evaluate(self.step(), row)['perRequest'], {'sqlStatements': 6.0, 'transactions': None})
 
 
 if __name__ == '__main__':

@@ -14,14 +14,16 @@ const ERROR_OUTCOMES = {
 export function classifyCouponIssueResponse(status, body) {
   if (status === 0) return 'no_response';
   if (status === 401 || status === 403) return 'authentication';
+  // 표에 없는 4xx(없는 캠페인, 잘못된 요청)는 부하가 아니라 시험 조건이 깨진 것이라 회차를 무효로 만드는 쪽으로 분류
+  const unknown = status >= 400 && status < 500 ? 'not_issuable' : 'unexpected';
   let parsed;
   try {
     parsed = JSON.parse(body);
   } catch (_) {
-    return 'unexpected';
+    return unknown;
   }
   if (status === 201) return parsed?.result === 'SUCCESS' ? 'success' : 'unexpected';
-  return ERROR_OUTCOMES[`${status}:${parsed?.error?.code}`] || 'unexpected';
+  return ERROR_OUTCOMES[`${status}:${parsed?.error?.code}`] || unknown;
 }
 
 // 실행기가 못 보낸 요청은 VU에 닿기 전에 버려져 사용자 태그가 없고 k6의 scenario 태그만 있음

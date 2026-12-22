@@ -22,6 +22,10 @@ export default function () {
       classify(0, null) === 'no_response'
       && classify(401, error('M004')) === 'authentication'
       && classify(502, '<html>') === 'unexpected'),
+    '표에 없는 4xx는 부하가 아니라 시험 조건의 오류': (classify) => (
+      classify(404, error('CP001')) === 'not_issuable'
+      && classify(400, '<html>') === 'not_issuable'
+      && classify(503, error('CP015')) === 'unexpected'),
   });
 
   const metrics = {

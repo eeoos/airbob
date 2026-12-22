@@ -21,7 +21,7 @@ import urllib.request
 import uuid
 
 from local_diagnostics import Diagnostics, host_sample, summarize_connections, summarize_host
-from local_workloads import evaluate, load_plan, require
+from local_workloads import evaluate, load_plan, quote_vus, require
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -100,7 +100,8 @@ class Stack:
     db_user, db_password = 'airbob', 'local-only'
 
     def __init__(self, run_id):
-        self.name = 'airbob-coupon-' + run_id
+        # 다른 작업 폴더에서 같은 초에 실행해도 서로의 자원을 지우지 않게 무작위 값을 붙임
+        self.name = f'airbob-coupon-{run_id}-{uuid.uuid4().hex[:6]}'
         self.k6_name = self.name + '-k6'
         self.containers = {}
         self.docker_socket = run(['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']).removeprefix(
@@ -271,7 +272,7 @@ class Measurement:
     def run_k6(self, step, coupon, directory):
         spec = {'couponId': coupon, 'durationSeconds': step['durationSeconds'], 'segments': step['segments']}
         if step.get('quotes'):
-            spec['quote'] = {'perSecond': self.plan['quotesPerSecond'], 'vus': self.plan['quotesPerSecond'] * 10,
+            spec['quote'] = {'perSecond': self.plan['quotesPerSecond'], 'vus': quote_vus(self.plan['quotesPerSecond']),
                              'accommodationIds': list(range(1, QUOTE_ACCOMMODATIONS + 1)),
                              'firstCheckIn': (date.today() + timedelta(days=7)).isoformat(),
                              'checkInDays': QUOTE_CHECK_IN_DAYS}
@@ -342,6 +343,10 @@ class Measurement:
                 self.run_case(name, case, round_number)
 
 
+def shown(value):
+    return round(value, 3) if isinstance(value, float) else value
+
+
 def describe(row):
     lines = [f"[{row['label']}] " + ('유효' if not row['invalidReasons'] else '무효 · ' + ' · '.join(row['invalidReasons']))]
     for segment in row['client']['segments']:
@@ -354,8 +359,8 @@ def describe(row):
                         if quotes else ''))
     lines.append(f"  발급 {row['inventory']['issued']}/{row['inventory']['stock']} 초과 {row['inventory']['overIssued']} "
                  f"중복 {row['inventory']['duplicated']} · 요청당 SQL {row['perRequest']['sqlStatements']} "
-                 f"트랜잭션 {row['perRequest']['transactions']} · CPU 코어 {row['server']['cpuCores']} · 호스트 {row['host']}")
-    lines.append('  목표 미달: ' + (', '.join(f"{g['name']} {g['value']} (목표 {g['limit']})"
+                 f"트랜잭션 {row['perRequest']['transactions'] or '-'} · CPU 코어 {row['server']['cpuCores']} · 호스트 {row['host']}")
+    lines.append('  목표 미달: ' + (', '.join(f"{g['name']} {shown(g['value'])} (목표 {g['limit']})"
                                           for g in row['goals'] if not g['passed']) or '없음'))
     return '\n'.join(lines)
 
