@@ -57,8 +57,13 @@ accommodation:
       host: ${ACCOMMODATION_DETAIL_CACHE_REDIS_HOST:${REDIS_HOST}}
       port: ${ACCOMMODATION_DETAIL_CACHE_REDIS_PORT:6379}
 
-# Actuator exposure, metrics, and log levels come from support/monitoring (monitoring.yml)
-# and support/logging (logging.yml).
+coupon:
+  redis:
+    # 일반 Redis를 기본값으로 두지 않음, 다른 Redis에 붙으면 발급 기록을 잃은 것과 구별할 수 없음
+    host: ${COUPON_REDIS_HOST}
+    port: ${COUPON_REDIS_PORT:6379}
+
+# Actuator 노출, 메트릭, 로그 레벨은 support/monitoring(monitoring.yml)과 support/logging(logging.yml)에서 설정
 management:
   endpoint:
     health:

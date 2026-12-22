@@ -160,22 +160,29 @@ class RedisMonitoringConfigurationTest {
 
 	@Test
 	void applicationProfilesPointTheCacheClientAtTheDedicatedRedis() throws IOException {
-		assertProfileCacheEndpoint("application-oci.yaml",
+		assertProfileEndpoint("application-oci.yaml", "accommodation.detail-cache.redis",
 			"${ACCOMMODATION_DETAIL_CACHE_REDIS_HOST:${REDIS_HOST}}",
 			"${ACCOMMODATION_DETAIL_CACHE_REDIS_PORT:6379}");
 	}
 
-	private void assertProfileCacheEndpoint(String resourceName, Object host, Object port)
+	@Test
+	@DisplayName("OCI 프로필은 쿠폰 전용 Redis 주소가 없을 때 다른 Redis로 대신하지 않는다")
+	void ociProfileRequiresTheCouponRedisHost() throws IOException {
+		assertProfileEndpoint("application-oci.yaml", "coupon.redis",
+			"${COUPON_REDIS_HOST}", "${COUPON_REDIS_PORT:6379}");
+	}
+
+	private void assertProfileEndpoint(String resourceName, String prefix, Object host, Object port)
 		throws IOException {
 		List<PropertySource<?>> sources = new YamlPropertySourceLoader().load(
 			resourceName,
 			new ClassPathResource(resourceName));
 
 		assertThat(sources)
-			.extracting(source -> source.getProperty("accommodation.detail-cache.redis.host"))
+			.extracting(source -> source.getProperty(prefix + ".host"))
 			.contains(host);
 		assertThat(sources)
-			.extracting(source -> source.getProperty("accommodation.detail-cache.redis.port"))
+			.extracting(source -> source.getProperty(prefix + ".port"))
 			.contains(port);
 	}
 }

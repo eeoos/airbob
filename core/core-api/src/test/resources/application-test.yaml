@@ -97,3 +97,10 @@ accommodation:
     invalidation:
       kafka:
         auto-startup: false
+
+coupon:
+  redis:
+    # 쿠폰 Redis를 쓰는 테스트가 자기 컨테이너 주소를 넣음
+    # 그 밖의 테스트가 로컬 compose의 쿠폰 Redis에 붙지 않도록 닫힌 포트
+    host: localhost
+    port: 1
