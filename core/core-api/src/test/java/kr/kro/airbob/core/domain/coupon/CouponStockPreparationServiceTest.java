@@ -26,17 +26,20 @@ class CouponStockPreparationServiceTest {
 			new CouponWriter(coupons, units));
 		var now = LocalDateTime.of(2026, 10, 9, 10, 0);
 		given(units.databaseNow()).willReturn(now);
-		var coupon = Coupon.builder().id(1L).name("coupon").totalQuantity(10)
-			.isActive(false).issueStartAt(now.plusHours(1)).issueEndAt(now.plusHours(2)).build();
-		given(coupons.findByIdForUpdate(1L)).willReturn(Optional.of(coupon));
+		given(coupons.findByIdForUpdate(1L)).willReturn(Optional.of(coupon(false, now)));
 		assertThatThrownBy(() -> service.prepare(1L)).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType())
 				.isEqualTo(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED));
-		coupon.activate();
+		given(coupons.findByIdForUpdate(1L)).willReturn(Optional.of(coupon(true, now)));
 		given(members.countByCouponId(1L)).willReturn(1L);
 		assertThatThrownBy(() -> service.prepare(1L)).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType())
 				.isEqualTo(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED));
 		then(units).should(never()).insertRange(anyLong(), anyInt(), anyInt());
+	}
+
+	private Coupon coupon(boolean active, LocalDateTime now) {
+		return Coupon.builder().id(1L).name("coupon").totalQuantity(10)
+			.isActive(active).issueStartAt(now.plusHours(1)).issueEndAt(now.plusHours(2)).build();
 	}
 }

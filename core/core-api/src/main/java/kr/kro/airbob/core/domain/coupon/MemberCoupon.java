@@ -56,11 +56,4 @@ public class MemberCoupon extends BaseEntity {
 			.used(false)
 			.build();
 	}
-
-	public MemberCouponStatus status(LocalDateTime now) {
-		if (used) {
-			return MemberCouponStatus.USED;
-		}
-		return MemberCouponStatus.resolve(false, coupon.getUsableFrom(), coupon.getUsableUntil(), now);
-	}
 }
