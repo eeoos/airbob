@@ -36,8 +36,9 @@ function values(metrics, name, scenario) {
 }
 
 function percentiles(found) {
-  const rounded = (name) => (found[name] === undefined ? null : Math.round(found[name]));
-  return { p50: rounded('p(50)'), p95: rounded('p(95)'), p99: rounded('p(99)'), max: rounded('max') };
+  // 견적 배율처럼 작은 값끼리 나누는 판정이 뒤집히지 않게 반올림은 출력할 때만 함
+  const value = (name) => found[name] ?? null;
+  return { p50: value('p(50)'), p95: value('p(95)'), p99: value('p(99)'), max: value('max') };
 }
 
 /** 구간마다 보낸 요청, 못 보낸 요청, 결과별 건수, 응답 시간 요약 */

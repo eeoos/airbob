@@ -67,6 +67,13 @@ def load_plan(path):
     return prepare_plan(json.loads(Path(path).read_text()))
 
 
+def shown(value):
+    """사람이 읽는 출력용 값, 판정에는 쓰지 않음"""
+    if value is None:
+        return '-'
+    return round(value, 3) if isinstance(value, float) else value
+
+
 def goal(name, value, limit):
     return {'name': name, 'value': value, 'limit': limit, 'passed': value is not None and value <= limit}
 
@@ -75,9 +82,9 @@ def invalid_reasons(step, row):
     reasons = []
     generator = row['client']['generator']
     lateness = generator['latenessP99Ms']
-    if (generator['pulses'] < generator['plannedPulses'] or lateness is None
-            or lateness > MAX_PULSE_LATENESS_P99_MS):
-        reasons.append(f"발생기 지연: 박동 {generator['pulses']}/{generator['plannedPulses']}, p99 {lateness}ms")
+    if generator['droppedPulses'] or lateness is None or lateness > MAX_PULSE_LATENESS_P99_MS:
+        reasons.append(f"발생기 지연: 박동 {generator['pulses']}/{generator['plannedPulses']}, "
+                       f"빠짐 {generator['droppedPulses']}, p99 {shown(lateness)}ms")
     memory = row['host']['minMemoryFreePercent']
     if memory is None or memory < MIN_MEMORY_FREE_PERCENT:
         reasons.append(f'호스트 여유 메모리 부족: {memory}%')

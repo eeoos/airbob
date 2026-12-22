@@ -6,7 +6,7 @@ import unittest
 
 COUPON = Path(__file__).resolve().parents[1] / 'coupon'
 sys.path.insert(0, str(COUPON))
-from local_workloads import evaluate, load_plan, prepare_plan
+from local_workloads import evaluate, load_plan, prepare_plan, shown
 
 
 def spike(**overrides):
@@ -35,7 +35,7 @@ def segment(name, p95=20, unsent=0, quote_p95=10, **outcomes):
 
 def observed(segments, **overrides):
     row = {
-        'client': {'segments': segments, 'generator': {'pulses': 300, 'plannedPulses': 300, 'latenessP99Ms': 2}},
+        'client': {'segments': segments, 'generator': {'pulses': 300, 'plannedPulses': 300, 'droppedPulses': 0, 'latenessP99Ms': 2}},
         'server': {'requests': sum(s['sent'] for s in segments), 'sqlStatements': 0, 'transactions': 0},
         'inventory': {'stock': 20, 'issued': sum(s['outcomes']['success'] for s in segments), 'overIssued': 0,
                       'duplicated': 0, 'issuedBeforeStep': 0},
@@ -140,7 +140,8 @@ class EvaluationTest(unittest.TestCase):
         late = observed(segments)
         late['client']['generator']['latenessP99Ms'] = 400
         missing = observed(segments)
-        missing['client']['generator']['pulses'] = 299
+        # 실행기가 한 번 더 뛰면 하나가 빠져도 횟수는 예정과 같음
+        missing['client']['generator']['droppedPulses'] = 1
         low = observed(segments, host={'minMemoryFreePercent': 5})
         unknown = observed(segments, host={'minMemoryFreePercent': None})
         for row in (late, missing, low, unknown):
@@ -185,6 +186,9 @@ class EvaluationTest(unittest.TestCase):
     def test_quote_ratio_is_judged_before_rounding(self):
         segments = [segment('before', success=10, quote_p95=101), segment('peak', success=10, quote_p95=152)]
         self.assertFalse(self.goals(evaluate(self.step(), observed(segments)))['급증 중 견적 p95 배율'])
+
+    def test_zero_transactions_are_shown_apart_from_unknown_ones(self):
+        self.assertEqual([shown(value) for value in (None, 0.0, 1.5025, 3)], ['-', 0.0, 1.502, 3])
 
     def test_sold_out_answer_with_stock_left_misses_a_goal(self):
         row = observed([segment('steady', success=19, sold_out=21)])

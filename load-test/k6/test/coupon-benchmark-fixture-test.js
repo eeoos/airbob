@@ -36,7 +36,7 @@ export default function () {
     'coupon_issue_elapsed{scenario:issue-peak}': { values: { 'p(50)': 1, 'p(95)': 2, 'p(99)': 3, max: 4 } },
     'http_reqs{scenario:quote-peak}': { values: { count: 9 } },
     'reservation_quote_failed{scenario:quote-peak}': { values: { count: 1 } },
-    'reservation_quote_elapsed{scenario:quote-peak}': { values: { 'p(95)': 7 } },
+    'reservation_quote_elapsed{scenario:quote-peak}': { values: { 'p(95)': 10.05 } },
   };
   const segments = [{ name: 'peak', seconds: 5, planned: 100 }];
   const [withQuotes] = summarizeSegments(metrics, segments, 2);
@@ -47,8 +47,8 @@ export default function () {
       s.startedAtEpochMs === 1000 && s.outcomes.success === 88 && s.outcomes.no_response === 2
       && s.outcomes.sold_out === 0),
     '발급 응답 시간': (s) => s.durationMs.p95 === 2 && s.durationMs.max === 4,
-    '견적의 못 보낸 수, 실패, 응답 시간': (s) => (
-      s.quotes.planned === 10 && s.quotes.unsent === 1 && s.quotes.failed === 1 && s.quotes.durationMs.p95 === 7),
+    '견적의 못 보낸 수, 실패, 반올림하지 않은 응답 시간': (s) => (
+      s.quotes.planned === 10 && s.quotes.unsent === 1 && s.quotes.failed === 1 && s.quotes.durationMs.p95 === 10.05),
     '견적을 보내지 않으면 견적 결과 없음': () => withoutQuotes.quotes === undefined,
   });
 }

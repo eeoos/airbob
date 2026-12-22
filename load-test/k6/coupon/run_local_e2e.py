@@ -21,7 +21,7 @@ import urllib.request
 import uuid
 
 from local_diagnostics import Diagnostics, host_sample, summarize_connections, summarize_host
-from local_workloads import evaluate, load_plan, quote_vus, require
+from local_workloads import evaluate, load_plan, quote_vus, require, shown
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -343,23 +343,19 @@ class Measurement:
                 self.run_case(name, case, round_number)
 
 
-def shown(value):
-    return round(value, 3) if isinstance(value, float) else value
-
-
 def describe(row):
     lines = [f"[{row['label']}] " + ('유효' if not row['invalidReasons'] else '무효 · ' + ' · '.join(row['invalidReasons']))]
     for segment in row['client']['segments']:
         outcomes = ', '.join(f'{name} {count}' for name, count in segment['outcomes'].items() if count)
         quotes = segment.get('quotes')
         lines.append(f"  {segment['name']}: 예정 {segment['planned']} 보냄 {segment['sent']} 못 보냄 {segment['unsent']} ({outcomes}) "
-                     f"p95 {segment['durationMs']['p95']}ms p99 {segment['durationMs']['p99']}ms "
+                     f"p95 {shown(segment['durationMs']['p95'])}ms p99 {shown(segment['durationMs']['p99'])}ms "
                      f"쿠폰 커넥션 최대 {segment['database']['couponConnectionsMax']}"
-                     + (f" · 견적 {quotes['sent']}/{quotes['planned']} 실패 {quotes['failed']} p95 {quotes['durationMs']['p95']}ms"
+                     + (f" · 견적 {quotes['sent']}/{quotes['planned']} 실패 {quotes['failed']} p95 {shown(quotes['durationMs']['p95'])}ms"
                         if quotes else ''))
     lines.append(f"  발급 {row['inventory']['issued']}/{row['inventory']['stock']} 초과 {row['inventory']['overIssued']} "
                  f"중복 {row['inventory']['duplicated']} · 요청당 SQL {row['perRequest']['sqlStatements']} "
-                 f"트랜잭션 {row['perRequest']['transactions'] or '-'} · CPU 코어 {row['server']['cpuCores']} · 호스트 {row['host']}")
+                 f"트랜잭션 {shown(row['perRequest']['transactions'])} · CPU 코어 {row['server']['cpuCores']} · 호스트 {row['host']}")
     lines.append('  목표 미달: ' + (', '.join(f"{g['name']} {shown(g['value'])} (목표 {g['limit']})"
                                           for g in row['goals'] if not g['passed']) or '없음'))
     return '\n'.join(lines)

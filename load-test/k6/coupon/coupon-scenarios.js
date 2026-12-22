@@ -106,6 +106,7 @@ export function handleSummary(data) {
     generator: {
       pulses: lateness.count || 0,
       plannedPulses: spec.durationSeconds * PULSES_PER_SECOND,
+      droppedPulses: data.metrics[scenarioMetric('dropped_iterations', 'pulse')]?.values.count || 0,
       latenessP99Ms: lateness['p(99)'] ?? null,
       latenessMaxMs: lateness.max ?? null,
     },
