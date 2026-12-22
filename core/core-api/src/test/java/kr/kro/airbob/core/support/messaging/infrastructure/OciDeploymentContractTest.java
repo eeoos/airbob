@@ -355,6 +355,24 @@ class OciDeploymentContractTest {
 	}
 
 	@Test
+	@DisplayName("쿠폰 전용 Redis는 다른 인프라와 함께 토픽 생성과 Flyway보다 먼저 띄우고 health를 기다린다")
+	void startsCouponRedisBeforeTopicsAndMigration() throws Exception {
+		DeploymentAttempt attempt = failDeploymentAt("up -d --no-deps --force-recreate debezium");
+		List<String> commands = attempt.commands().lines().toList();
+
+		assertThat(attempt.exitCode()).isNotZero();
+		String infrastructure = commands.stream()
+			.filter(command -> command.contains("up -d --wait --wait-timeout 240"))
+			.findFirst()
+			.orElseThrow();
+		assertThat(infrastructure.split(" ")).contains("redis", "redis-cache", "redis-coupon");
+		assertThat(commands.indexOf(infrastructure))
+			.isLessThan(indexOfCommand(commands, "run --rm --no-deps kafka-topic-init"))
+			.isLessThan(indexOfCommand(commands, "run --rm --no-deps flyway-migrate"));
+		assertThat(attempt.commands()).doesNotContain("--force-recreate --pull never app");
+	}
+
+	@Test
 	@DisplayName("Flyway 이후 connector bootstrap 실패도 ingress와 app을 닫은 채 roll-forward를 요구한다")
 	void keepsAdmissionClosedWhenConnectorBootstrapFailsAfterMigration() throws Exception {
 		Path deployment = tempDir.resolve("deployment");
@@ -675,6 +693,15 @@ class OciDeploymentContractTest {
 		assertThat(completed).withFailMessage(output).isTrue();
 		return new DeploymentAttempt(process.exitValue(), Files.exists(dockerLog) ? Files.readString(dockerLog) : "",
 			output);
+	}
+
+	private static int indexOfCommand(List<String> commands, String part) {
+		int index = IntStream.range(0, commands.size())
+			.filter(candidate -> commands.get(candidate).contains(part))
+			.findFirst()
+			.orElse(-1);
+		assertThat(index).as("command %s", part).isNotNegative();
+		return index;
 	}
 
 	private record DeploymentAttempt(int exitCode, String commands, String output) {

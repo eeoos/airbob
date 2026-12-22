@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
@@ -36,7 +37,7 @@ class RedisMonitoringConfigurationTest {
 	}
 
 	@Test
-	void prometheusScrapesBothRedisExportersWithDashboardLabels() throws IOException {
+	void prometheusScrapesEveryRedisExporterWithDashboardLabels() throws IOException {
 		for (String fileName : new String[] {"prometheus.local.yml", "prometheus.oci.yml"}) {
 			Map<String, Object> prometheus = yaml(
 				Path.of("monitoring", "prometheus", fileName));
@@ -44,7 +45,50 @@ class RedisMonitoringConfigurationTest {
 
 			assertRedisJob(jobs, "redis-general", "redis-exporter-general:9121", "general");
 			assertRedisJob(jobs, "redis-cache", "redis-exporter-cache:9121", "cache");
+			assertRedisJob(jobs, "redis-coupon", "redis-exporter-coupon:9121", "coupon");
 		}
+	}
+
+	@Test
+	@DisplayName("로컬과 OCI compose는 쿠폰 전용 Redis를 응답 전에 디스크에 쓰고 키를 버리지 않는 설정으로 띄운다")
+	void composeRunsTheCouponRedisWithDurableSettings() throws IOException {
+		for (String fileName : new String[] {"docker-compose.yml", "docker-compose.oci.yml"}) {
+			Map<String, Object> compose = yaml(Path.of(fileName));
+			Map<String, Object> services = map(compose.get("services"));
+			Map<String, Object> coupon = map(services.get("redis-coupon"));
+			Map<String, Object> exporter = map(services.get("redis-exporter-coupon"));
+
+			assertThat(coupon).as(fileName).isNotNull();
+			assertThat(coupon.get("image")).isEqualTo("redis:7.2-alpine");
+			assertThat(coupon.get("command").toString())
+				.contains("--appendonly yes", "--appendfsync always", "--save \"\"", "--maxmemory 256mb",
+					"--maxmemory-policy noeviction");
+			assertThat(list(coupon.get("volumes"))).containsExactly("redis-coupon-data:/data");
+			assertThat(map(compose.get("volumes"))).containsKey("redis-coupon-data");
+			assertExporter(exporter, "redis://redis-coupon:6379");
+			assertThat(exporter).doesNotContainKey("depends_on");
+			assertThat(map(map(map(services.get("prometheus")).get("depends_on")).get("redis-exporter-coupon")))
+				.containsEntry("condition", "service_started");
+		}
+	}
+
+	@Test
+	@DisplayName("로컬의 쿠폰 전용 Redis는 다른 Redis와 겹치지 않는 포트로 이 컴퓨터에만 연다")
+	void localComposePublishesTheCouponRedisOnItsOwnPort() throws IOException {
+		assertThat(list(map(services("docker-compose.yml").get("redis-coupon")).get("ports")))
+			.containsExactly("127.0.0.1:6381:6379");
+	}
+
+	@Test
+	@DisplayName("OCI 앱은 쿠폰 전용 Redis를 쓰되 그 Redis가 없어도 뜨고, 컨테이너 한도는 AOF 재작성의 복사분까지 담는다")
+	void ociComposeConnectsTheApplicationToTheCouponRedis() throws IOException {
+		Map<String, Object> services = services("docker-compose.oci.yml");
+		Map<String, Object> app = map(services.get("app"));
+		Map<String, Object> resources = map(map(map(services.get("redis-coupon")).get("deploy")).get("resources"));
+
+		assertThat(list(app.get("environment"))).contains("COUPON_REDIS_HOST=redis-coupon");
+		assertThat(map(app.get("depends_on"))).doesNotContainKey("redis-coupon");
+		assertThat(map(resources.get("limits"))).containsEntry("memory", "512M");
 	}
 
 	private void assertRedisServices(Map<String, Object> services, boolean local) {

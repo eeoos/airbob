@@ -66,6 +66,7 @@ services:
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/airbobdb?serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
       - REDIS_HOST=redis
       - ACCOMMODATION_DETAIL_CACHE_REDIS_HOST=redis-cache
+      - COUPON_REDIS_HOST=redis-coupon
       - ELASTICSEARCH_URIS=http://elasticsearch:9200
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - SPRING_KAFKA_ADMIN_AUTO_CREATE=false
@@ -109,6 +110,8 @@ services:
       redis-exporter-general:
         condition: service_started
       redis-exporter-cache:
+        condition: service_started
+      redis-exporter-coupon:
         condition: service_started
     ports:
       - "127.0.0.1:9090:9090"
@@ -515,6 +518,30 @@ services:
     networks:
       - airbob-network
 
+  # --------------------------------------------------------
+  # Redis (쿠폰 발급)
+  # 응답하기 전에 디스크에 쓰고, 메모리가 차면 키를 버리지 않고 쓰기를 거절
+  # 컨테이너 한도는 maxmemory에 AOF 재작성의 복사분을 더한 값
+  # --------------------------------------------------------
+  redis-coupon:
+    image: redis:7.2-alpine
+    container_name: redis-coupon
+    command: redis-server --save "" --appendonly yes --appendfsync always --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis-coupon-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+    networks:
+      - airbob-network
+
   redis-exporter-general:
     image: oliver006/redis_exporter:v1.89.0
     container_name: redis-exporter-general
@@ -541,6 +568,19 @@ services:
     networks:
       - airbob-network
 
+  redis-exporter-coupon:
+    image: oliver006/redis_exporter:v1.89.0
+    container_name: redis-exporter-coupon
+    environment:
+      REDIS_ADDR: redis://redis-coupon:6379
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    restart: unless-stopped
+    networks:
+      - airbob-network
+
 # --------------------------------------------------------
 # 볼륨
 # --------------------------------------------------------
@@ -550,6 +590,7 @@ volumes:
   es-data:
   es-backup:
   redis-data:
+  redis-coupon-data:
   certbot-www:
   certbot-certs:
   prometheus-data:

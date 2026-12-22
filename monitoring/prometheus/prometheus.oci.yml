@@ -34,3 +34,12 @@ scrape_configs:
           environment: oci
           namespace: cache
           instance: redis-cache
+
+  - job_name: redis-coupon
+    static_configs:
+      - targets:
+          - redis-exporter-coupon:9121
+        labels:
+          environment: oci
+          namespace: coupon
+          instance: redis-coupon

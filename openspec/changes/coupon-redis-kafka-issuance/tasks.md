@@ -20,7 +20,7 @@
 
 ## 3. 쿠폰 전용 Redis와 발급 판정
 
-- [ ] 3.1 로컬과 OCI compose에 쿠폰 전용 Redis와 exporter를 design 16의 값으로 더하고, Prometheus 수집 대상과 배포 스크립트의 시작 순서를 고친다. 검증: `RedisMonitoringConfigurationTest`, `OciDeploymentContractTest`가 새 서비스를 확인하고, 로컬에서 `CONFIG GET appendfsync`가 `always`, `maxmemory-policy`가 `noeviction`
+- [x] 3.1 로컬과 OCI compose에 쿠폰 전용 Redis와 exporter를 design 16의 값으로 더하고, Prometheus 수집 대상과 배포 스크립트의 시작 순서를 고친다. 검증: `RedisMonitoringConfigurationTest`, `OciDeploymentContractTest`가 새 서비스를 확인하고, 로컬에서 `CONFIG GET appendfsync`가 `always`, `maxmemory-policy`가 `noeviction`
 - [ ] 3.2 전용 연결 설정과 클라이언트를 더한다. 검증: Redis 없이 앱이 뜨고, 보내기 전 끊김은 "발급 안 됨", 응답 전 강제 종료와 2초 초과는 "모름"으로 갈리며, 다시 연결된 뒤 이전 명령이 실행되지 않는 통합 테스트(design 3)
 - [ ] 3.3 발급 스크립트를 판정 순서마다 실패 테스트부터 써서 구현한다(design 1, 2). 검증: 아홉 단계, 시작·종료의 1마이크로초 경계, 정확히 30초와 30초 초과, 돌려받은 번호 우선, `last`가 총수량을 넘어도 매진, 회원 1만 명 동시 요청에서 초과·중복 0
 - [ ] 3.4 메모리가 찬 상태의 발급을 시험한다. 검증: 오류로 거절되고 번호, 회원 기록, 저장 대기가 하나도 바뀌지 않음(돌려받은 번호가 있을 때 포함)
