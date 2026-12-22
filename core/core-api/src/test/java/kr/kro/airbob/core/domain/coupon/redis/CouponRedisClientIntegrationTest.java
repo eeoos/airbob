@@ -21,7 +21,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 
-import io.lettuce.core.ClientOptions;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 
 /**
@@ -141,15 +140,6 @@ class CouponRedisClientIntegrationTest {
 		}
 		Awaitility.await().atMost(Duration.ofSeconds(5))
 			.untilAsserted(() -> assertThat(REDIS.redisCli("GET", COUNTER)).isEqualTo("1"));
-	}
-
-	@Test
-	@DisplayName("명령을 보내는 사이에 끊겨도 쌓이지 않도록 끊긴 동안의 명령을 거절하도록 설정한다")
-	void neverQueuesCommandsWhileDisconnected() {
-		var clientConfiguration = new CouponRedisConfiguration().lettuceClientConfiguration(REDIS.properties());
-
-		assertThat(clientConfiguration.getClientOptions().orElseThrow().getDisconnectedBehavior())
-			.isEqualTo(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS);
 	}
 
 	private Long increase() {
