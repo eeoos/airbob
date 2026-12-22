@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 
@@ -56,6 +57,10 @@ final class CouponRedisFixture implements AutoCloseable {
 			"total", String.valueOf(total), "start", micros(start), "end", micros(end), "last", "0", "unsaved", "0")));
 	}
 
+	void deleteCampaign(long couponId) {
+		redis.delete("campaign:" + couponId);
+	}
+
 	void changeCampaign(long couponId, String field, String value) {
 		redis.opsForHash().put("campaign:" + couponId, field, value);
 	}
@@ -88,6 +93,18 @@ final class CouponRedisFixture implements AutoCloseable {
 			});
 		}
 		return contents;
+	}
+
+	Map<String, String> campaign(long couponId) {
+		return redis.<String, String>opsForHash().entries("campaign:" + couponId);
+	}
+
+	Set<String> returned(long couponId) {
+		return redis.opsForZSet().range("campaign:" + couponId + ":returned", 0, -1);
+	}
+
+	Set<String> waiting(String key) {
+		return redis.opsForZSet().range(key, 0, -1);
 	}
 
 	List<String> members(long couponId) {
