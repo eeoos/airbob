@@ -297,8 +297,10 @@ services:
     volumes:
       - redis-coupon-data:/data
     command: redis-server --save "" --appendonly yes --appendfsync always --maxmemory 256mb --maxmemory-policy noeviction
+    mem_limit: 512m
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # 디스크의 기록을 읽는 동안의 오류 응답도 실패로 처리
+      test: ["CMD", "redis-cli", "-e", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5

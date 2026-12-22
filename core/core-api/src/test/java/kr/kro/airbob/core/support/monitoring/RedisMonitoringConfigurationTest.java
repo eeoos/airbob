@@ -63,6 +63,9 @@ class RedisMonitoringConfigurationTest {
 			assertThat(coupon.get("command").toString())
 				.contains("--appendonly yes", "--appendfsync always", "--save \"\"", "--maxmemory 256mb",
 					"--maxmemory-policy noeviction");
+			// -e가 없으면 디스크의 기록을 읽느라 오류로 답하는 동안에도 정상으로 판정
+			assertThat(list(map(coupon.get("healthcheck")).get("test"))).containsExactly("CMD", "redis-cli", "-e",
+				"ping");
 			assertThat(list(coupon.get("volumes"))).containsExactly("redis-coupon-data:/data");
 			assertThat(map(compose.get("volumes"))).containsKey("redis-coupon-data");
 			assertExporter(exporter, "redis://redis-coupon:6379");
@@ -73,10 +76,12 @@ class RedisMonitoringConfigurationTest {
 	}
 
 	@Test
-	@DisplayName("로컬의 쿠폰 전용 Redis는 다른 Redis와 겹치지 않는 포트로 이 컴퓨터에만 연다")
+	@DisplayName("로컬의 쿠폰 전용 Redis는 다른 Redis와 겹치지 않는 포트로 이 컴퓨터에만 열고, OCI와 같은 컨테이너 한도를 둔다")
 	void localComposePublishesTheCouponRedisOnItsOwnPort() throws IOException {
-		assertThat(list(map(services("docker-compose.yml").get("redis-coupon")).get("ports")))
-			.containsExactly("127.0.0.1:6381:6379");
+		Map<String, Object> coupon = map(services("docker-compose.yml").get("redis-coupon"));
+
+		assertThat(list(coupon.get("ports"))).containsExactly("127.0.0.1:6381:6379");
+		assertThat(coupon).containsEntry("mem_limit", "512m");
 	}
 
 	@Test

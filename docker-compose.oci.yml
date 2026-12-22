@@ -530,7 +530,8 @@ services:
     volumes:
       - redis-coupon-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # 디스크의 기록을 읽는 동안의 오류 응답도 실패로 처리
+      test: ["CMD", "redis-cli", "-e", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
