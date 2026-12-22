@@ -17,15 +17,15 @@ final class CouponRedisKeys {
 
 	private CouponRedisKeys() {}
 
-	static String campaign(long couponId) {
+	static String toCampaignKey(long couponId) {
 		return "campaign:" + couponId;
 	}
 
-	static String members(long couponId) {
-		return campaign(couponId) + ":members";
+	static String toMembersKey(long couponId) {
+		return toCampaignKey(couponId) + ":members";
 	}
 
-	static String returned(long couponId) {
-		return campaign(couponId) + ":returned";
+	static String toReturnedKey(long couponId) {
+		return toCampaignKey(couponId) + ":returned";
 	}
 }

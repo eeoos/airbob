@@ -12,7 +12,7 @@ public record CouponIssueId(long couponId, long memberId, int issueNumber, Insta
 	/**
 	 * 캠페인:회원:번호:확정 시각(마이크로초)
 	 */
-	public String value() {
+	public String toValue() {
 		return couponId + ":" + memberId + ":" + issueNumber + ":"
 			+ ChronoUnit.MICROS.between(Instant.EPOCH, issuedAt);
 	}

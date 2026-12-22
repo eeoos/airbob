@@ -70,7 +70,7 @@ final class CouponIssuanceScripts {
 		end
 		local record = redis.call('HGET', KEYS[3], ARGV[1])
 		if not record then
-			return 'NOT_ISSUED'
+			return redis.call('HEXISTS', KEYS[2], 'closed') == 1 and 'NOT_ISSUED_WHILE_CLOSED' or 'NOT_ISSUED'
 		end
 		return string.sub(record, -1) == 'S' and 'SAVED' or 'SAVING'
 		""";
@@ -130,7 +130,7 @@ final class CouponIssuanceScripts {
 
 	private CouponIssuanceScripts() {}
 
-	static String issue(String readTime) {
+	static String createIssueScript(String readTime) {
 		return "#!lua\n" + readTime + ISSUE;
 	}
 }

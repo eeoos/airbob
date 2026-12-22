@@ -7,15 +7,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -72,14 +76,14 @@ class CouponIssueScriptIntegrationTest {
 		assertThat(judgment.result()).isEqualTo(Result.CONFIRMED);
 		assertThat(judgment.judgedAt()).isEqualTo(NOW);
 		assertThat(judgment.issueId()).contains(issueId);
-		assertThat(issueId.value()).isEqualTo("7:100:1:" + micros(NOW));
+		assertThat(issueId.toValue()).isEqualTo("7:100:1:" + micros(NOW));
 		assertThat(redis.contents()).isEqualTo(Map.of(
 			"ready", "1",
 			"campaign:7",
 			Map.of("total", "10", "start", micros(START), "end", micros(END), "last", "1", "unsaved", "1"),
 			"campaign:7:members", Map.of("100", "1:" + micros(NOW) + ":U"),
-			"pending", Map.of(issueId.value(), micros(NOW)),
-			"publish-due", Map.of(issueId.value(), micros(NOW.plusSeconds(15)))));
+			"pending", Map.of(issueId.toValue(), micros(NOW)),
+			"publish-due", Map.of(issueId.toValue(), micros(NOW.plusSeconds(15)))));
 	}
 
 	@Test
@@ -219,12 +223,14 @@ class CouponIssueScriptIntegrationTest {
 	@Test
 	@DisplayName("9. 돌려받은 번호 가운데 가장 작은 것부터 주고, 다 주면 마지막 번호 다음을 준다")
 	void issuesReturnedNumbersFirst() {
-		redis.changeCampaign(COUPON, "last", "9");
+		redis.changeCampaign(COUPON, "total", "11");
+		redis.changeCampaign(COUPON, "last", "10");
 		redis.addReturned(COUPON, 10, 9, 2);
 
 		assertThat(IntStream.range(0, 4)
 			.map(index -> issueAt(NOW, MEMBER + index).issueId().orElseThrow().issueNumber()))
-			.containsExactly(2, 9, 10, 10);
+			.containsExactly(2, 9, 10, 11);
+		assertRejected(NOW, MEMBER + 4, Result.SOLD_OUT);
 	}
 
 	@ParameterizedTest
@@ -249,13 +255,13 @@ class CouponIssueScriptIntegrationTest {
 		CouponIssuanceStore store = new CouponIssuanceStore(client);
 		AtomicInteger inFlight = new AtomicInteger();
 		AtomicInteger maxInFlight = new AtomicInteger();
-		List<Callable<CouponIssueJudgment>> requests = new ArrayList<>();
+		List<Callable<Entry<Long, CouponIssueJudgment>>> requests = new ArrayList<>();
 		for (int index = 0; index < members * 2; index++) {
 			long memberId = 1 + index % members;
 			requests.add(() -> {
 				maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
 				try {
-					return store.issue(COUPON, memberId);
+					return Map.entry(memberId, store.issue(COUPON, memberId));
 				} finally {
 					inFlight.decrementAndGet();
 				}
@@ -263,21 +269,27 @@ class CouponIssueScriptIntegrationTest {
 		}
 		Collections.shuffle(requests, new Random(1));
 
-		List<CouponIssueJudgment> judgments = new ArrayList<>();
+		Map<Long, List<Result>> resultsByMember = new HashMap<>();
+		List<CouponIssueId> confirmed = new ArrayList<>();
 		try (ExecutorService executor = Executors.newFixedThreadPool(100)) {
-			for (Future<CouponIssueJudgment> future : executor.invokeAll(requests)) {
-				judgments.add(future.get());
+			for (Future<Entry<Long, CouponIssueJudgment>> future : executor.invokeAll(requests)) {
+				long memberId = future.get().getKey();
+				CouponIssueJudgment judgment = future.get().getValue();
+				resultsByMember.computeIfAbsent(memberId, key -> new ArrayList<>()).add(judgment.result());
+				judgment.issueId().ifPresent(confirmed::add);
 			}
 		}
 
 		assertThat(maxInFlight.get()).as("requests in flight at once").isGreaterThan(50);
-		List<CouponIssueId> confirmed = judgments.stream().flatMap(judgment -> judgment.issueId().stream()).toList();
 		assertThat(confirmed).hasSize(total);
 		assertThat(confirmed).extracting(CouponIssueId::memberId).doesNotHaveDuplicates();
 		assertThat(confirmed).extracting(CouponIssueId::issueNumber)
 			.containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(1, total).boxed().toList());
-		assertThat(judgments).extracting(CouponIssueJudgment::result)
-			.containsOnly(Result.CONFIRMED, Result.ALREADY_ISSUED, Result.SOLD_OUT);
+		Set<Long> holders = confirmed.stream().map(CouponIssueId::memberId).collect(Collectors.toSet());
+		assertThat(resultsByMember).hasSize(members).allSatisfy((memberId, results) -> assertThat(results)
+			.containsExactlyInAnyOrderElementsOf(holders.contains(memberId)
+				? List.of(Result.CONFIRMED, Result.ALREADY_ISSUED)
+				: List.of(Result.SOLD_OUT, Result.SOLD_OUT)));
 		assertThat(redis.members(COUPON)).hasSize(total);
 		assertThat(redis.contents()).extractingByKeys("pending", "publish-due")
 			.allSatisfy(entries -> assertThat((Map<?, ?>)entries).hasSize(total));

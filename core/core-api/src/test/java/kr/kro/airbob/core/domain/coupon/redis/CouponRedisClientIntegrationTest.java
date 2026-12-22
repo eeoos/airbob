@@ -5,7 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.awaitility.Awaitility;
@@ -31,6 +38,7 @@ import kr.kro.airbob.testsupport.CouponRedisContainer;
 class CouponRedisClientIntegrationTest {
 
 	private static final String COUNTER = "counter";
+	private static final int CONCURRENT_REQUESTS = 6;
 	private static final DefaultRedisScript<Long> INCREASE = new DefaultRedisScript<>(
 		"return redis.call('INCR', KEYS[1])", Long.class);
 	private static final DefaultRedisScript<Long> FAIL = new DefaultRedisScript<>(
@@ -108,18 +116,21 @@ class CouponRedisClientIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("보낸 뒤 답하기 전에 Redis가 강제 종료되면 결과를 모른다고 하고, 다시 연결된 뒤 그 명령을 보내지 않는다")
+	@DisplayName("보낸 뒤 답하기 전에 Redis가 강제 종료되면 바로 결과를 모른다고 하고, 다시 연결된 뒤 그 명령을 보내지 않는다")
 	void reportsUnknownOutcomeWithoutResendingWhenKilledBeforeReply() throws InterruptedException {
 		REDIS.freezeRedis();
 		AtomicReference<Throwable> failure = new AtomicReference<>();
 		Thread request = Thread.ofPlatform().start(() -> failure.set(catchThrowable(this::increase)));
 		awaitWaiting(request);
 
-		// 명령의 제한 시간 2초 안에 다시 살아나, 재전송한다면 이 요청이 성공으로 끝나는 시점
-		REDIS.restartRedisAbruptly();
-		request.join();
-
-		assertThat(failure.get()).isInstanceOf(CouponRedisOutcomeUnknownException.class);
+		REDIS.killRedis();
+		try {
+			// 제한 시간 2초를 기다리지 않고 끝나야 다시 연결될 때 보낼 명령이 남지 않음
+			assertThat(request.join(Duration.ofSeconds(1))).isTrue();
+			assertThat(failure.get()).isInstanceOf(CouponRedisOutcomeUnknownException.class);
+		} finally {
+			REDIS.startRedis();
+		}
 		awaitReconnected();
 		assertThat(REDIS.redisCli("EXISTS", COUNTER)).isEqualTo("0");
 	}
@@ -140,6 +151,53 @@ class CouponRedisClientIntegrationTest {
 		}
 		Awaitility.await().atMost(Duration.ofSeconds(5))
 			.untilAsserted(() -> assertThat(REDIS.redisCli("GET", COUNTER)).isEqualTo("1"));
+	}
+
+	@Test
+	@DisplayName("처음 연결할 때 Redis가 답하지 않으면, 몰린 요청이 차례로 연결을 시도하지 않고 함께 거절된다")
+	void doesNotQueueRequestsBehindTheFirstConnection() throws Exception {
+		CouponRedisClient unconnected = new CouponRedisConfiguration().couponRedisClient(REDIS.properties());
+		REDIS.freezeRedis();
+		try {
+			long startedAt = System.nanoTime();
+
+			assertThat(requestTogether(unconnected)).hasSize(CONCURRENT_REQUESTS)
+				.allSatisfy(failure -> assertThat(failure).isInstanceOf(CouponRedisRejectedException.class));
+
+			// 앞선 연결을 1초 기다린 뒤 직접 시도한 연결이 2초 만에 실패하는 경우까지
+			assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(4));
+		} finally {
+			REDIS.resumeRedis();
+			unconnected.destroy();
+		}
+	}
+
+	@Test
+	@DisplayName("처음 연결하는 동안 몰린 요청은 연결을 기다렸다가 모두 실행한다")
+	void waitsForTheFirstConnection() throws Exception {
+		CouponRedisClient unconnected = new CouponRedisConfiguration().couponRedisClient(REDIS.properties());
+		try {
+			assertThat(requestTogether(unconnected)).hasSize(CONCURRENT_REQUESTS).containsOnlyNulls();
+			assertThat(REDIS.redisCli("GET", COUNTER)).isEqualTo(String.valueOf(CONCURRENT_REQUESTS));
+		} finally {
+			unconnected.destroy();
+		}
+	}
+
+	// 요청마다 실패 원인, 성공했으면 null
+	private List<Throwable> requestTogether(CouponRedisClient target) throws Exception {
+		CyclicBarrier start = new CyclicBarrier(CONCURRENT_REQUESTS);
+		Callable<Throwable> request = () -> {
+			start.await();
+			return catchThrowable(() -> target.execute(INCREASE, List.of(COUNTER)));
+		};
+		List<Throwable> failures = new ArrayList<>();
+		try (ExecutorService executor = Executors.newFixedThreadPool(CONCURRENT_REQUESTS)) {
+			for (Future<Throwable> future : executor.invokeAll(Collections.nCopies(CONCURRENT_REQUESTS, request))) {
+				failures.add(future.get());
+			}
+		}
+		return failures;
 	}
 
 	private Long increase() {

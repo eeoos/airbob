@@ -35,7 +35,7 @@ public class CouponIssuanceStore {
 
 	CouponIssuanceStore(CouponRedisClient client, String readTime) {
 		this.client = client;
-		this.issueScript = RedisScript.of(CouponIssuanceScripts.issue(readTime), List.class);
+		this.issueScript = RedisScript.of(CouponIssuanceScripts.createIssueScript(readTime), List.class);
 	}
 
 	/**
@@ -44,8 +44,9 @@ public class CouponIssuanceStore {
 	 */
 	public CouponIssueJudgment issue(long couponId, long memberId) {
 		List<?> reply = client.execute(issueScript,
-			List.of(CouponRedisKeys.READY, CouponRedisKeys.campaign(couponId), CouponRedisKeys.members(couponId),
-				CouponRedisKeys.returned(couponId), CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE),
+			List.of(CouponRedisKeys.READY, CouponRedisKeys.toCampaignKey(couponId),
+				CouponRedisKeys.toMembersKey(couponId),
+				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE),
 			Long.toString(couponId), Long.toString(memberId));
 		Result result = Result.valueOf((String)reply.get(0));
 		Instant judgedAt = Instant.EPOCH.plus((Long)reply.get(1), ChronoUnit.MICROS);
@@ -61,17 +62,17 @@ public class CouponIssuanceStore {
 	public void markSaved(List<CouponIssueId> issueIds) {
 		List<String> keys = new ArrayList<>(List.of(CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE));
 		for (CouponIssueId issueId : issueIds) {
-			keys.add(CouponRedisKeys.campaign(issueId.couponId()));
-			keys.add(CouponRedisKeys.members(issueId.couponId()));
+			keys.add(CouponRedisKeys.toCampaignKey(issueId.couponId()));
+			keys.add(CouponRedisKeys.toMembersKey(issueId.couponId()));
 		}
-		client.execute(MARK_SAVED, keys, issueIds.stream().map(CouponIssueId::value).toArray(String[]::new));
+		client.execute(MARK_SAVED, keys, issueIds.stream().map(CouponIssueId::toValue).toArray(String[]::new));
 	}
 
 	/**
 	 * 격리한 발급을 저장 대기에서 제거, 회원에게는 계속 저장 중인 발급
 	 */
 	public void quarantine(CouponIssueId issueId) {
-		client.execute(QUARANTINE, List.of(CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE), issueId.value());
+		client.execute(QUARANTINE, List.of(CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE), issueId.toValue());
 	}
 
 	/**
@@ -81,14 +82,15 @@ public class CouponIssuanceStore {
 	public void cancel(CouponIssueId issueId, boolean numberReusable) {
 		long couponId = issueId.couponId();
 		client.execute(CANCEL,
-			List.of(CouponRedisKeys.campaign(couponId), CouponRedisKeys.members(couponId),
-				CouponRedisKeys.returned(couponId), CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE),
-			issueId.value(), Boolean.toString(numberReusable));
+			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
+				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE),
+			issueId.toValue(), Boolean.toString(numberReusable));
 	}
 
 	public CouponIssueLookup find(long couponId, long memberId) {
 		return CouponIssueLookup.valueOf(client.execute(FIND,
-			List.of(CouponRedisKeys.READY, CouponRedisKeys.campaign(couponId), CouponRedisKeys.members(couponId)),
+			List.of(CouponRedisKeys.READY, CouponRedisKeys.toCampaignKey(couponId),
+				CouponRedisKeys.toMembersKey(couponId)),
 			Long.toString(memberId)));
 	}
 }

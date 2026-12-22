@@ -94,7 +94,7 @@ class CouponIssueFollowUpScriptIntegrationTest {
 			CouponIssueId saved = issue(COUPON, MEMBER, NOW);
 			store.markSaved(List.of(saved));
 			Map<String, Object> expected = redis.contents();
-			redis.addPending(saved.value(), NOW);
+			redis.addPending(saved.toValue(), NOW);
 
 			store.markSaved(List.of(saved));
 
@@ -281,6 +281,16 @@ class CouponIssueFollowUpScriptIntegrationTest {
 		}
 
 		@Test
+		@DisplayName("닫힌 캠페인은 기록이 없으면 숨긴 캠페인인지 확인하게 하고, 기록이 있으면 그대로 알린다")
+		void distinguishesClosedCampaign() {
+			issue(COUPON, MEMBER, NOW);
+			redis.changeCampaign(COUPON, "closed", "1");
+
+			assertThat(store.find(COUPON, OTHER_MEMBER)).isEqualTo(CouponIssueLookup.NOT_ISSUED_WHILE_CLOSED);
+			assertThat(store.find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.SAVING);
+		}
+
+		@Test
 		@DisplayName("적재 완료 표시가 없으면 기록이 있어도 믿지 않는다")
 		void doesNotTrustRecordsWithoutTheReadyMark() {
 			issue(COUPON, MEMBER, NOW);
@@ -303,8 +313,8 @@ class CouponIssueFollowUpScriptIntegrationTest {
 	}
 
 	private void assertWaiting(CouponIssueId issueId) {
-		assertThat(redis.waiting("pending")).containsExactly(issueId.value());
-		assertThat(redis.waiting("publish-due")).containsExactly(issueId.value());
+		assertThat(redis.waiting("pending")).containsExactly(issueId.toValue());
+		assertThat(redis.waiting("publish-due")).containsExactly(issueId.toValue());
 	}
 
 	private void assertNotWaiting() {

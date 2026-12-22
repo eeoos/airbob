@@ -1,6 +1,10 @@
 package kr.kro.airbob.core.domain.coupon.redis;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
@@ -18,8 +22,14 @@ public final class CouponRedisClient {
 
 	private final SharedConnectionFactory connectionFactory;
 	private final StringRedisTemplate redisTemplate;
+	private final Duration connectTimeout;
+	private final Lock firstConnection = new ReentrantLock();
+	// 한 번 연결한 뒤에는 Lettuce가 같은 연결을 스스로 다시 이음
+	private volatile boolean connectedOnce;
 
-	CouponRedisClient(RedisStandaloneConfiguration server, LettuceClientConfiguration client) {
+	CouponRedisClient(RedisStandaloneConfiguration server, LettuceClientConfiguration client,
+		Duration connectTimeout) {
+		this.connectTimeout = connectTimeout;
 		this.connectionFactory = new SharedConnectionFactory(server, client);
 		this.connectionFactory.afterPropertiesSet();
 		this.redisTemplate = new StringRedisTemplate(connectionFactory);
@@ -43,14 +53,36 @@ public final class CouponRedisClient {
 
 	// 보내기 전에 확인해, 끊겨 있던 경우와 보낸 뒤 끊긴 경우를 예외 종류나 메시지에 기대지 않고 구분
 	private void requireConnection() {
-		boolean connected;
+		if (!connectedOnce) {
+			connectFirst();
+		}
+		if (!connectionFactory.isSharedConnectionOpen()) {
+			throw new CouponRedisRejectedException("The coupon Redis is disconnected.", null);
+		}
+	}
+
+	// 한 요청만 연결을 시도하고 나머지는 연결 제한 시간까지만 기다림
+	// 답 없는 Redis에 요청마다 차례로 연결을 시도하면 뒤에 선 요청일수록 오래 기다림
+	private void connectFirst() {
+		if (!awaitFirstConnectionTurn()) {
+			throw new CouponRedisRejectedException("The coupon Redis is not connected yet.", null);
+		}
 		try {
-			connected = connectionFactory.isSharedConnectionOpen();
+			connectionFactory.isSharedConnectionOpen();
+			connectedOnce = true;
 		} catch (RuntimeException exception) {
 			throw new CouponRedisRejectedException("Could not connect to the coupon Redis.", exception);
+		} finally {
+			firstConnection.unlock();
 		}
-		if (!connected) {
-			throw new CouponRedisRejectedException("The coupon Redis is disconnected.", null);
+	}
+
+	private boolean awaitFirstConnectionTurn() {
+		try {
+			return firstConnection.tryLock(connectTimeout.toNanos(), TimeUnit.NANOSECONDS);
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			throw new CouponRedisRejectedException("Interrupted while connecting to the coupon Redis.", exception);
 		}
 	}
 

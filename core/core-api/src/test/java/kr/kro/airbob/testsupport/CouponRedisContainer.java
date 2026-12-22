@@ -68,14 +68,6 @@ public final class CouponRedisContainer extends GenericContainer<CouponRedisCont
 	}
 
 	/**
-	 * 강제 종료하고 바로 다시 띄움
-	 */
-	public void restartRedisAbruptly() {
-		run("pkill", "-9", "redis-server");
-		awaitRedis();
-	}
-
-	/**
 	 * 연결은 받지만 답하지 않는 상태, resumeRedis로 풀면 밀린 명령을 이어서 실행
 	 */
 	public void freezeRedis() {

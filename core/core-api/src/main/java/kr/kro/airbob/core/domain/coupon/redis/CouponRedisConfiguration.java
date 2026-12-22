@@ -22,10 +22,10 @@ public class CouponRedisConfiguration {
 	CouponRedisClient couponRedisClient(CouponRedisProperties properties) {
 		return new CouponRedisClient(
 			new RedisStandaloneConfiguration(properties.host(), properties.port()),
-			lettuceClientConfiguration(properties));
+			createLettuceClientConfiguration(properties), properties.connectTimeout());
 	}
 
-	private static LettuceClientConfiguration lettuceClientConfiguration(CouponRedisProperties properties) {
+	private static LettuceClientConfiguration createLettuceClientConfiguration(CouponRedisProperties properties) {
 		ClientOptions clientOptions = ClientOptions.builder()
 			.socketOptions(SocketOptions.builder().connectTimeout(properties.connectTimeout()).build())
 			// 끊긴 동안의 명령은 쌓지 않고 거절, 답을 못 받은 명령도 끊기는 순간 실패로 끝내 재전송하지 않음
