@@ -12,10 +12,10 @@
 
 - 쿠폰 전용 Redis가 재고, 중복, 발급 기간을 한 번에 판정해 발급을 확정한다. Kafka와 MySQL은 확정된 결과를 저장만 한다.
 - 발급 API는 저장을 기다리지 않고 201로 답한다. 응답 직후에는 쿠폰함에 아직 없을 수 있다.
-- 결과를 2초 안에 알 수 없으면 새 오류 503/`CP015`로 답한다. 확정된 발급은 취소하지 않고 끝까지 저장한다.
+- 결과를 2초 안에 알 수 없으면 새 오류 503/`CP015`로 답한다. 확정된 발급은 시간 초과나 업무상 이유로 취소하지 않고 끝까지 저장한다.
 - 발급 저장소가 멈추거나 저장이 30초 넘게 밀리면 새 발급을 503/`CP012`로 멈추고 운영자에게 알린다. 밀린 저장이 풀리면 저절로 다시 연다.
 - 발급 결과 확인 API `GET /api/v1/coupons/{couponId}/issue`를 더한다(`SAVED`, `SAVING`, `NOT_ISSUED`).
-- 저장할 수 없는 발급은 격리한다. 관리자 API로 격리 목록을 보고 다시 저장하거나 취소한다.
+- 저장할 수 없는 발급은 격리하고 다시 발행하지 않는다. 관리자 API로 격리 목록을 보고 다시 저장하거나 취소한다. 취소는 격리된 발급에만 할 수 있다.
 - 발급 기록을 잃으면 모든 발급을 멈추고, 관리자가 재건 API로 되살린다.
 - 초과 발급은 발급 번호(1번부터 총수량까지)와 `UNIQUE(coupon_id, issue_number)`로 막는다. `coupon_issue_unit`은 없앤다.
 - **BREAKING** 캠페인 목록의 `SOLD_OUT`은 총수량이 모두 저장된 뒤에 나온다. 매진 직후 잠시 `OPEN`으로 보일 수 있다.
@@ -55,7 +55,7 @@
 
 **API**
 
-- 바뀜: `POST /api/v1/coupons/{couponId}/issue`, `GET /api/v1/coupons`, `GET /api/v1/members/me/coupons`, `PATCH /api/v1/admin/coupons/{couponId}`, `PATCH .../quantity`, `DELETE /api/v1/admin/coupons/{couponId}`, `POST .../stock/prepare`
+- 바뀜: `POST /api/v1/coupons/{couponId}/issue`, `GET /api/v1/coupons`, `GET /api/v1/members/me/coupons`, `POST /api/v1/admin/coupons`, `PATCH /api/v1/admin/coupons/{couponId}`, `PATCH .../quantity`, `DELETE /api/v1/admin/coupons/{couponId}`, `POST .../stock/prepare`
 - 새로 생김: `GET /api/v1/coupons/{couponId}/issue`, 재건·격리 목록·다시 저장·발급 취소 관리자 API
 - 오류 코드: `CP015`(결과 확인 중), `CP016`(재건 거절), `CP017`(격리된 발급 없음), `CP018`(격리 상태 아님) 추가, `CP011` 삭제, `CP012`의 문구 변경
 
@@ -63,19 +63,20 @@
 
 - 쓰는 API는 `GET /coupons`, `GET /members/me/coupons`, `POST /coupons/{id}/issue` 셋이다(`features/accommodations/detail/api/couponApiFactory.ts:16-34`). 관리자 쿠폰 API 사용처는 없다.
 - `screens/accommodation-detail/useAccommodationCouponCommand.ts:98-131`은 발급 성공이나 `CP003` 뒤에 내 쿠폰 목록을 다시 읽어 적용한다. 새 구조에서는 아직 저장되지 않아 목록에 없을 수 있으므로 확인 API로 바꿔야 한다.
-- `accommodationDetailErrors.ts:23-52`에는 `CP012`, `CP015` 문구가 없고, 백엔드에 없는 `CP004` 문구가 있다.
+- `accommodationDetailErrors.ts:23-52`에는 `CP012`, `CP015` 문구가 없고, 백엔드에 없는 `CP004` 문구가 있다. `CP001` 문구는 발급이 끝난 경우까지 담도록 바꾼다.
+- `model/coupon.ts:28`과 `api/__fixtures__/member-coupons.json`에 없어지는 `UNAVAILABLE`이 있다. 계약 JSON은 두 저장소가 같아야 한다.
 - `mappers.ts:168,196-202`는 모르는 상태 값을 받으면 목록 전체를 오류로 만든다. 새 상태 값은 목록 API에 더하지 않는다.
 - 백엔드 다음에 별도 PR로 고친다.
 
 **데이터베이스**
 
 - `member_coupon`에 `issue_number`, `issued_at`을 더하고 기존 행을 채운다(테이블 재작성).
-- 격리 기록과 저장 수를 담는 테이블을 더하고 `coupon_issue_unit`을 지운다.
+- 격리 기록, 저장 수, 발급 저장소 연결 장애를 담는 테이블을 더하고 `coupon_issue_unit`을 지운다.
 
 **인프라와 운영**
 
 - 쿠폰 전용 Redis와 exporter, Kafka 토픽 `COUPON_ISSUANCE.events`와 `COUPON_ISSUANCE.events.DLT`를 로컬과 OCI compose에 더한다.
-- Redis나 Kafka가 멈추면 쿠폰 발급도 멈춘다.
+- Redis가 멈추면 쿠폰 발급이 바로 멈춘다. Kafka가 멈추면 발급은 확정되지만 503/`CP015`로 답하고, 저장이 30초 넘게 밀리면 새 발급이 멈춘다.
 - 새 앱은 발급이 멈춘 상태로 뜬다. 재건 API를 불러야 발급이 열린다. 옛 앱과 함께 띄우지 않는다.
 
 **문서와 규칙**
