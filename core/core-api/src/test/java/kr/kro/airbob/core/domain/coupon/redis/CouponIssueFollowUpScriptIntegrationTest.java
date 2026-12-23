@@ -195,6 +195,20 @@ class CouponIssueFollowUpScriptIntegrationTest {
 		}
 
 		@Test
+		@DisplayName("발급 정보를 지운 캠페인의 정보를 새로 만들지 않고 번호도 돌려주지 않는다")
+		void doesNotCreateCampaign() {
+			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
+			redis.deleteCampaign(COUPON);
+
+			store.cancel(canceled, true);
+
+			assertThat(redis.members(COUPON)).isEmpty();
+			assertThat(redis.campaign(COUPON)).isEmpty();
+			assertThat(redis.returned(COUPON)).isEmpty();
+			assertNotWaiting();
+		}
+
+		@Test
 		@DisplayName("돌려준 번호를 다른 회원이 받은 뒤 다시 취소해도 번호를 또 돌려주지 않는다")
 		void returnsTheNumberOnlyOnce() {
 			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
