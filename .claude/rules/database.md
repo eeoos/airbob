@@ -152,3 +152,12 @@ paths:
   full-width group the old comparison matched), fails an ALTER. The local copy of production data (2 groups, 46 codes,
   checked 2026-12-19 at V38) had no NULL `created_at` and every identifier matched `^[A-Z][A-Z0-9_]*$`. Older binaries
   keep running after it.
+- V52: adds the schema of the batched coupon saving. `member_coupon` gets `issue_number` and `issued_at`
+  (`ALGORITHM=INSTANT`) and `uk_member_coupon_issue_number (coupon_id, issue_number)` (`ALGORITHM=INPLACE, LOCK=NONE`).
+  Both columns stay NULL-able because the old issuance path inserts without them until the switch; NULLs never collide
+  in the unique key, and NOT NULL comes with the backfill (V53). New tables: `coupon_issue_quarantine` (one row per
+  issue, keyed by member, campaign, and confirmation time; no foreign key, because it also holds issues of missing
+  members and campaigns), `coupon_saved_count` (kept off the `coupon` row, where the INSERT's foreign key check takes
+  a shared lock and two consumers updating the same row would deadlock), and `coupon_issue_outage` (one row, `id` 1).
+  Each statement commits on its own, so after a failure drop the columns, key, and tables that the earlier statements
+  created, then run `flyway repair` and the migration again. Older binaries ignore the new columns and tables.
