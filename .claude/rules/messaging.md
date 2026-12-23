@@ -58,18 +58,21 @@ Operations: `docs/operations/outbox-operations.md` and
 - For a transient failure the error handler seeks back to the start of the batch, sleeps, and lets the next poll read
   it again. Do not switch to the framework's batch retry loop: it re-invokes the listener with the batch in memory,
   skips the batch when a poll inside the loop fails, and keeps processing partitions that were already revoked.
-- The DLT record carries the cause and the source coordinates in headers and no exception text. Its consumer writes
-  the quarantine row and the alert in one transaction, then removes the issue from Redis `pending`, and acks
-  only after both. The alert is appended only when the row becomes `QUARANTINED`. An issue already saved from another
-  copy is not quarantined, and a DLT record older than the row's last quarantine does not undo `RETRYING`; both
-  leave Redis untouched. If even the issue ID header is unreadable, it only alerts.
+- `CouponIssueQuarantineRecoverer` quarantines on the saving consumer itself: it sends the original to the DLT, writes
+  the quarantine row and the alert in one transaction, then removes the issue from Redis `pending`. If any step fails,
+  the record is read again after the same back-off. Do not move this to a DLT consumer: copies of one issue share a
+  partition, so one consumer handles them in order, and a separate consumer could quarantine an issue that was saved or
+  retried in between. The coupon DLT has no consumer; it only keeps originals (cause and source coordinates in headers,
+  no exception text).
+- The alert is appended only when the row becomes `QUARANTINED`. An issue already saved from another copy is not
+  quarantined. If even the issue ID header is unreadable, it only alerts.
 
 ## Durable operator alerts
 
-- Payment manual-review transitions, manual-resolution actions, and payment/search/cache/coupon DLT
-  incidents append an operator-alert event transactionally.
+- Payment manual-review transitions, manual-resolution actions, and payment/search/cache DLT
+  incidents and coupon quarantines append an operator-alert event transactionally.
 - DLT handlers record the incident in their own transaction (the alert append; for payment also the
-  quarantined generation's redispatch, for coupons also the quarantine row) and ack the DLT record only after it
+  quarantined generation's redispatch) and ack the DLT record only after it
   commits (`DltIncidentAcknowledger`). When any part of that recording fails they nack the record for a
   retry interval instead of throwing: `FAIL_ON_ERROR` skips a DLT record whose handler throws, so
   the incident would be lost.
