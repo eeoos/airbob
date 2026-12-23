@@ -36,6 +36,16 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
   `CP012`.
 - `UNIQUE(member_id, coupon_id)` and whole-transaction rollback prevent duplicates.
 
+## Quarantined issues
+
+- Retry and cancel accept only `QUARANTINED` (`CP018` otherwise, `CP017` for an unknown ID), decided under the row lock.
+- Cancel commits `CANCELING` first, then undoes Redis, then commits `CANCELED`. Never change Redis first: the number could
+  go to another member while the issue can still be retried. After `CANCELING` is committed the API answers 200 and
+  `CouponIssueCancelService.finishCanceling` finishes what failed.
+- Undo issues that share a number in one script call. One at a time, an interrupted cancellation returns the number twice
+  or never. A number also held by a saved or an unsettled quarantined issue, or over the total, is not returned.
+- The rebuild locks the coupon row, then the quarantine rows. Do not lock the coupon row while holding quarantine rows.
+
 ## Changes after start
 
 - "Started" means `issue_start_at` has been reached or an issued coupon exists. After that

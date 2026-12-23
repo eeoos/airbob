@@ -64,6 +64,16 @@ final class CouponIssuanceScripts {
 		end
 		""";
 
+	/**
+	 * 저장 대기에 지금 시각으로 추가, 확정한 시각을 쓰면 넣자마자 저장이 밀린 것으로 보임
+	 * 이미 있으면 그대로 두어(NX), 다시 발행해도 계속 저장되지 않으면 저장 지연으로 드러남
+	 */
+	private static final String WAIT_FOR_SAVE = """
+		for _, issue_id in ipairs(ARGV) do
+			redis.call('ZADD', KEYS[1], 'NX', string.format('%.0f', now), issue_id)
+		end
+		""";
+
 	/** 저장 대기에서만 제거, 회원 기록과 번호는 계속 쓰인 것으로 유지 */
 	static final String QUARANTINE = """
 		#!lua flags=allow-oom
@@ -71,25 +81,39 @@ final class CouponIssuanceScripts {
 		redis.call('ZREM', KEYS[2], ARGV[1])
 		""";
 
-	/** 식별자가 같고 저장되지 않은 회원 기록만 지워, 두 번 실행해도 번호는 한 번만 반환 */
+	/**
+	 * 같은 번호를 쓰는 발급들의 취소
+	 * 식별자가 같고 저장되지 않은 회원 기록만 지우고, 하나라도 지웠을 때만 번호를 돌려주어 두 번 실행해도 한 번만 반환
+	 */
 	static final String CANCEL = """
 		#!lua flags=allow-oom
 		local campaign, members, returned = KEYS[1], KEYS[2], KEYS[3]
 		local pending, publish_due = KEYS[4], KEYS[5]
-		local issue_id, number_reusable = ARGV[1], ARGV[2] == 'true'
-		local member_id, number, issued_at = string.match(issue_id, '^%d+:(%d+):(%d+):(%d+)$')
-		if redis.call('HGET', members, member_id) == number .. ':' .. issued_at .. ':U' then
-			redis.call('HDEL', members, member_id)
-			local total = redis.call('HGET', campaign, 'total')
-			if total then
-				redis.call('HINCRBY', campaign, 'unsaved', -1)
-				if number_reusable and tonumber(number) <= tonumber(total) then
-					redis.call('ZADD', returned, number, number)
-				end
+		local number_reusable = ARGV[1] == 'true'
+		local removed, number = 0, nil
+		for index = 2, #ARGV do
+			local issue_id = ARGV[index]
+			local member_id, record = string.match(issue_id, '^%d+:(%d+):(%d+:%d+)$')
+			if redis.call('HGET', members, member_id) == record .. ':U' then
+				redis.call('HDEL', members, member_id)
+				removed = removed + 1
+				number = string.match(record, '^%d+')
+			end
+			redis.call('ZREM', pending, issue_id)
+			redis.call('ZREM', publish_due, issue_id)
+		end
+		local total = redis.call('HGET', campaign, 'total')
+		if removed > 0 and total then
+			redis.call('HINCRBY', campaign, 'unsaved', -removed)
+			if number_reusable and tonumber(number) <= tonumber(total) then
+				redis.call('ZADD', returned, number, number)
 			end
 		end
-		redis.call('ZREM', pending, issue_id)
-		redis.call('ZREM', publish_due, issue_id)
+		""";
+
+	static final String REQUIRE_RESPONSE = """
+		#!lua flags=no-writes
+		return 'OK'
 		""";
 
 	static final String FIND = """
@@ -311,6 +335,10 @@ final class CouponIssuanceScripts {
 
 	static String createReadPublishDueScript(String readTime) {
 		return "#!lua flags=no-writes\n" + readTime + READ_PUBLISH_DUE;
+	}
+
+	static String createWaitForSaveScript(String readTime) {
+		return "#!lua flags=allow-oom\n" + readTime + WAIT_FOR_SAVE;
 	}
 
 	static String createPostponePublishScript(String readTime) {

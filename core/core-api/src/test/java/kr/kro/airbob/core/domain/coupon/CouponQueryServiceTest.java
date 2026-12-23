@@ -19,6 +19,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.SliceImpl;
 
 import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponseDto;
+import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
@@ -45,6 +46,8 @@ class CouponQueryServiceTest {
 	private CouponTimeProvider timeProvider;
 	@Mock
 	private kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore units;
+	@Mock
+	private CouponIssueQuarantineRepository quarantineRepository;
 
 	private CouponQueryService service;
 	private CursorDecoder cursorDecoder;
@@ -55,7 +58,7 @@ class CouponQueryServiceTest {
 			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 		cursorDecoder = new CursorDecoder(objectMapper);
 		service = new CouponQueryService(
-			new CouponReader(couponRepository, memberCouponRepository, units),
+			new CouponReader(couponRepository, memberCouponRepository, units, quarantineRepository),
 			timeProvider,
 			new CursorPageInfoCreator(new CursorEncoder(objectMapper)));
 	}

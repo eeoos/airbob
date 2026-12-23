@@ -143,6 +143,8 @@ public enum ErrorType {
 	COUPON_CONFIGURATION_LOCKED(HttpStatus.CONFLICT, ErrorCode.CP014, "발급이 시작된 쿠폰에는 할 수 없는 변경입니다.",
 		LogLevel.INFO),
 	COUPON_REBUILD_REJECTED(HttpStatus.CONFLICT, ErrorCode.CP016, "지금은 쿠폰 발급 기록을 재건할 수 없습니다.", LogLevel.INFO),
+	COUPON_ISSUE_QUARANTINE_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.CP017, "존재하지 않는 격리 발급입니다.", LogLevel.INFO),
+	COUPON_ISSUE_NOT_QUARANTINED(HttpStatus.CONFLICT, ErrorCode.CP018, "지금 격리된 발급이 아닙니다.", LogLevel.INFO),
 
 	// 이미지
 	INVALID_IMAGE_FORMAT(HttpStatus.BAD_REQUEST, ErrorCode.I003, "지원하지 않는 이미지 형식입니다. (JPG, PNG만 가능합니다)", LogLevel.INFO),

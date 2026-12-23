@@ -18,6 +18,7 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
+import kr.kro.airbob.core.domain.coupon.CouponIssueId;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 
 /**
@@ -78,8 +79,32 @@ public final class CouponRedisFixture implements AutoCloseable {
 		redis.opsForHash().put("campaign:" + couponId, field, value);
 	}
 
+	public void changeTotal(long couponId, int total) {
+		changeCampaign(couponId, "total", String.valueOf(total));
+	}
+
 	public void changeStart(long couponId, Instant start) {
 		changeCampaign(couponId, "start", micros(start));
+	}
+
+	public void changeEnd(long couponId, Instant end) {
+		changeCampaign(couponId, "end", micros(end));
+	}
+
+	/** 발급 판정을 거치지 않은 저장 대기 발급 */
+	public void addIssue(CouponIssueId issueId) {
+		addPending(issueId.toValue(), issueId.issuedAt());
+		addMember(issueId.couponId(), issueId.memberId(),
+			issueId.issueNumber() + ":" + micros(issueId.issuedAt()) + ":U");
+		redis.opsForHash().increment("campaign:" + issueId.couponId(), "unsaved", 1);
+	}
+
+	/** 같은 회원의 확정된 발급을 다른 확정 시각의 발급으로 바꿈 */
+	public void replaceIssue(CouponIssueId confirmed, CouponIssueId replacement) {
+		redis.opsForZSet().remove("pending", confirmed.toValue());
+		redis.opsForZSet().remove("publish-due", confirmed.toValue());
+		redis.opsForHash().increment("campaign:" + confirmed.couponId(), "unsaved", -1);
+		addIssue(replacement);
 	}
 
 	void addMember(long couponId, long memberId, String record) {
@@ -95,6 +120,10 @@ public final class CouponRedisFixture implements AutoCloseable {
 	/** 저장을 기다리기 시작한 시각, 이미 기다리는 발급이면 그 시각을 바꿈 */
 	public void addPending(String issueId, Instant waitingSince) {
 		redis.opsForZSet().add("pending", issueId, Double.parseDouble(micros(waitingSince)));
+	}
+
+	public Instant waitingSince(String issueId) {
+		return Instant.EPOCH.plus(redis.opsForZSet().score("pending", issueId).longValue(), ChronoUnit.MICROS);
 	}
 
 	public void changePublishDue(String issueId, Instant publishAt) {

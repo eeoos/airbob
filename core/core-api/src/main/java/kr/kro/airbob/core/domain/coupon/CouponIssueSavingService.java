@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CouponIssueSavingService {
 
 	private final CouponIssueSaver saver;
+	private final CouponIssueQuarantineProcessor quarantineProcessor;
 	private final CouponIssuanceStore store;
 
 	/**
@@ -36,7 +37,7 @@ public class CouponIssueSavingService {
 		CouponIssueSaveResult result = saveToDatabase(issueIds);
 		markSaved(result.saved());
 		// 저장 대기에 남으면 저장이 밀린 것으로 보여 모든 캠페인의 발급이 멈추므로, 지우지 못하면 예외로 알려 다시 부르게 함
-		result.closed().forEach(store::quarantine);
+		result.closed().forEach(quarantineProcessor::stopWaiting);
 		return result.unsavable().stream().findFirst();
 	}
 

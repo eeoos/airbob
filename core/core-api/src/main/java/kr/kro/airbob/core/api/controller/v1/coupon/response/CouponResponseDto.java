@@ -6,6 +6,10 @@ import java.util.List;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
 import kr.kro.airbob.core.domain.coupon.CouponIssuanceStatus;
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantinePage;
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineProjection;
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineStatus;
 import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
@@ -95,6 +99,37 @@ public class CouponResponseDto {
 		CursorResponse.PageInfo pageInfo) {
 		public static MemberCouponInfos from(MemberCouponPage page) {
 			return new MemberCouponInfos(page.coupons().stream().map(MemberCouponInfo::from).toList(), page.pageInfo());
+		}
+	}
+
+	public record IssueQuarantineInfo(
+		Long id,
+		Long couponId,
+		Long memberId,
+		Integer issueNumber,
+		CouponIssueQuarantineCause cause,
+		CouponIssueQuarantineStatus status,
+		String cancelReason,
+		Instant quarantinedAt) {
+		public static IssueQuarantineInfo from(CouponIssueQuarantineProjection quarantine) {
+			return new IssueQuarantineInfo(
+				quarantine.id(),
+				quarantine.couponId(),
+				quarantine.memberId(),
+				quarantine.issueNumber(),
+				quarantine.cause(),
+				quarantine.status(),
+				quarantine.cancelReason(),
+				quarantine.quarantinedAt());
+		}
+	}
+
+	public record IssueQuarantineInfos(
+		List<IssueQuarantineInfo> infos,
+		CursorResponse.PageInfo pageInfo) {
+		public static IssueQuarantineInfos from(CouponIssueQuarantinePage page) {
+			return new IssueQuarantineInfos(page.quarantines().stream().map(IssueQuarantineInfo::from).toList(),
+				page.pageInfo());
 		}
 	}
 }

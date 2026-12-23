@@ -6,6 +6,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Component;
 
+import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
@@ -14,7 +15,10 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
-/** 쿠폰 정책·발급 내역 조회 구현 컴포넌트. 발급 판단에 쓰는 시각은 MySQL UTC 시각이다. */
+/**
+ * 쿠폰 정책과 발급 내역, 격리된 발급의 조회 구현 컴포넌트
+ * 발급 판단에 쓰는 시각은 MySQL UTC 시각
+ */
 @Component
 @RequiredArgsConstructor
 public class CouponReader {
@@ -22,12 +26,13 @@ public class CouponReader {
 	private final CouponRepository couponRepository;
 	private final MemberCouponRepository memberCouponRepository;
 	private final CouponIssueUnitStore units;
+	private final CouponIssueQuarantineRepository quarantineRepository;
 
 	public LocalDateTime readDatabaseNow() {
 		return units.databaseNow();
 	}
 
-	/** 관리자 변경용으로 쿠폰 정책을 FOR UPDATE로 잠근다. */
+	/** 관리자 변경용으로 쿠폰 정책을 FOR UPDATE로 잠금 */
 	public Coupon readForUpdate(Long couponId) {
 		return couponRepository.findByIdForUpdate(couponId)
 			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
@@ -46,5 +51,11 @@ public class CouponReader {
 	public Slice<MemberCouponProjection> readMemberCoupons(Long memberId, CursorRequest.CursorPageRequest request) {
 		return memberCouponRepository.findByMemberIdWithCursor(
 			memberId, request.lastId(), request.lastCreatedAt(), PageRequest.of(0, request.size()));
+	}
+
+	public Slice<CouponIssueQuarantineProjection> readIssueQuarantines(
+		CouponIssueQuarantineStatus status, CursorRequest.CursorPageRequest request) {
+		return quarantineRepository.findAllWithCursor(status, request.lastId(),
+			CouponTime.toInstant(request.lastCreatedAt()), PageRequest.of(0, request.size()));
 	}
 }

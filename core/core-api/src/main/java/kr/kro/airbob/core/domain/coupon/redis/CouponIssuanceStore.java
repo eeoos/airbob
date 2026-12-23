@@ -23,6 +23,7 @@ public class CouponIssuanceStore {
 	private static final RedisScript<Void> MARK_SAVED = RedisScript.of(CouponIssuanceScripts.MARK_SAVED);
 	private static final RedisScript<Void> QUARANTINE = RedisScript.of(CouponIssuanceScripts.QUARANTINE);
 	private static final RedisScript<Void> CANCEL = RedisScript.of(CouponIssuanceScripts.CANCEL);
+	private static final RedisScript<Void> REQUIRE_RESPONSE = RedisScript.of(CouponIssuanceScripts.REQUIRE_RESPONSE);
 	private static final RedisScript<Void> OPEN = RedisScript.of(CouponIssuanceScripts.OPEN);
 	private static final RedisScript<Void> REMOVE = RedisScript.of(CouponIssuanceScripts.REMOVE);
 	@SuppressWarnings("rawtypes")
@@ -37,6 +38,7 @@ public class CouponIssuanceStore {
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> readPublishDueScript;
 	private final RedisScript<Void> postponePublishScript;
+	private final RedisScript<Void> waitForSaveScript;
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> closeScript;
 	private final RedisScript<Void> removeEndedScript;
@@ -57,6 +59,7 @@ public class CouponIssuanceStore {
 		this.readPublishDueScript = RedisScript.of(
 			CouponIssuanceScripts.createReadPublishDueScript(readTime), List.class);
 		this.postponePublishScript = RedisScript.of(CouponIssuanceScripts.createPostponePublishScript(readTime));
+		this.waitForSaveScript = RedisScript.of(CouponIssuanceScripts.createWaitForSaveScript(readTime));
 		this.closeScript = RedisScript.of(CouponIssuanceScripts.createCloseScript(readTime), List.class);
 		this.removeEndedScript = RedisScript.of(CouponIssuanceScripts.createRemoveEndedScript(readTime));
 		this.readOverduePendingScript = RedisScript.of(
@@ -116,6 +119,14 @@ public class CouponIssuanceStore {
 	}
 
 	/**
+	 * 격리를 푼 발급을 저장 대기에 추가, 이미 기다리면 기다리기 시작한 시각을 유지
+	 */
+	public void waitForSave(List<CouponIssueId> issueIds) {
+		client.execute(waitForSaveScript, List.of(CouponRedisKeys.PENDING),
+			issueIds.stream().map(CouponIssueId::toValue).toArray(String[]::new));
+	}
+
+	/**
 	 * 격리한 발급을 저장 대기에서 제거, 회원에게는 계속 저장 중인 발급
 	 */
 	public void quarantine(CouponIssueId issueId) {
@@ -124,14 +135,25 @@ public class CouponIssuanceStore {
 
 	/**
 	 * 저장되지 않은 발급을 없던 것으로 되돌림, 여러 번 불러도 번호는 한 번만 반환
-	 * @param numberReusable 같은 번호가 이미 저장돼 있으면 false, 총수량을 넘는 번호는 true여도 반환하지 않음
+	 * @param issueIds 같은 캠페인에서 같은 번호를 쓰는 발급, 보통 한 건
+	 * @param numberReusable 같은 번호를 쓰는 다른 발급이 저장됐거나 격리돼 있거나 DB의 총수량을 넘으면 false, Redis의 총수량을 넘는 번호는 true여도 반환하지 않음
 	 */
-	public void cancel(CouponIssueId issueId, boolean numberReusable) {
-		long couponId = issueId.couponId();
+	public void cancel(List<CouponIssueId> issueIds, boolean numberReusable) {
+		long couponId = issueIds.getFirst().couponId();
 		client.execute(CANCEL,
 			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
 				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE),
-			issueId.toValue(), Boolean.toString(numberReusable));
+			Stream.concat(Stream.of(Boolean.toString(numberReusable)), issueIds.stream().map(CouponIssueId::toValue))
+				.toArray(String[]::new));
+	}
+
+	/**
+	 * 아무것도 바꾸지 않고 응답하는지만 확인
+	 * @throws CouponRedisRejectedException 연결이 끊긴 상태
+	 * @throws CouponRedisOutcomeUnknownException 제한 시간 안에 답이 없음
+	 */
+	public void requireResponse() {
+		client.execute(REQUIRE_RESPONSE, List.of());
 	}
 
 	/** 저장을 기다린 지 30초를 넘긴 발급, 오래된 순서 */

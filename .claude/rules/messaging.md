@@ -69,6 +69,13 @@ Operations: `docs/operations/outbox-operations.md` and
   finishes, and keep both on the same `SAVING_GROUP`.
 - The alert is appended only when the row becomes `QUARANTINED`. An issue already saved from another copy is not
   quarantined. If even the issue ID header is unreadable, it only alerts.
+- An issue released from quarantine (`RETRYING`) is republished from its MySQL row, not from Redis `publish-due`:
+  `CouponIssueRepublishService.republishRetrying` reads `next_publish_at`.
+- Only `CouponIssueQuarantineProcessor` changes a quarantined issue's place in Redis `pending`, always under the row
+  lock. Without the lock when adding it (`preparePublish`), an issue saved or quarantined again in between stays in
+  `pending` with no consumer left to remove it, and every campaign stops issuing. Without the lock when removing it
+  (`stopWaiting`), a retry requested in between loses its new `pending` entry, so a delayed save goes unnoticed and a
+  failed saved mark is never repaired.
 
 ## Durable operator alerts
 

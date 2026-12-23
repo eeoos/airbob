@@ -238,7 +238,7 @@ class CouponCampaignScriptIntegrationTest {
 
 			storeAt(END).removeEnded();
 			assertThat(storeAt(END).find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.SAVING);
-			storeAt(END).cancel(issueId, true);
+			storeAt(END).cancel(List.of(issueId), true);
 			storeAt(END).removeEnded();
 
 			assertThat(redis.contents()).isEqualTo(Map.of("ready", "1"));

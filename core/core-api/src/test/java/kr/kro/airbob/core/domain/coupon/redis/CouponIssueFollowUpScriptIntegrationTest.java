@@ -150,7 +150,7 @@ class CouponIssueFollowUpScriptIntegrationTest {
 		@DisplayName("같은 회원이 취소 뒤 같은 번호로 다시 받은 발급은 이전 식별자로 바꾸지 않는다")
 		void leavesNewerIssueOfTheSameMember() {
 			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
-			store.cancel(canceled, true);
+			store.cancel(List.of(canceled), true);
 			CouponIssueId current = issue(COUPON, MEMBER, LATER);
 			Map<String, Object> before = redis.contents();
 
@@ -211,7 +211,7 @@ class CouponIssueFollowUpScriptIntegrationTest {
 		@DisplayName("같은 회원이 같은 번호로 다시 받은 발급은 저장 대기에 그대로 둔다")
 		void leavesNewerIssueOfTheSameMember() {
 			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
-			store.cancel(canceled, true);
+			store.cancel(List.of(canceled), true);
 			CouponIssueId current = issue(COUPON, MEMBER, LATER);
 
 			store.quarantine(canceled);
@@ -230,7 +230,7 @@ class CouponIssueFollowUpScriptIntegrationTest {
 			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
 			CouponIssueId waiting = issue(COUPON, OTHER_MEMBER, NOW);
 
-			store.cancel(canceled, true);
+			store.cancel(List.of(canceled), true);
 
 			assertThat(redis.members(COUPON)).containsExactly("2:" + micros(NOW) + ":U");
 			assertThat(redis.campaign(COUPON)).containsEntry("last", "2").containsEntry("unsaved", "1");
@@ -245,7 +245,7 @@ class CouponIssueFollowUpScriptIntegrationTest {
 			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
 			redis.deleteCampaign(COUPON);
 
-			store.cancel(canceled, true);
+			store.cancel(List.of(canceled), true);
 
 			assertThat(redis.members(COUPON)).isEmpty();
 			assertThat(redis.campaign(COUPON)).isEmpty();
@@ -257,11 +257,11 @@ class CouponIssueFollowUpScriptIntegrationTest {
 		@DisplayName("돌려준 번호를 다른 회원이 받은 뒤 다시 취소해도 번호를 또 돌려주지 않는다")
 		void returnsTheNumberOnlyOnce() {
 			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
-			store.cancel(canceled, true);
+			store.cancel(List.of(canceled), true);
 			assertThat(issue(COUPON, OTHER_MEMBER, LATER).issueNumber()).isEqualTo(1);
 			Map<String, Object> before = redis.contents();
 
-			store.cancel(canceled, true);
+			store.cancel(List.of(canceled), true);
 
 			assertThat(redis.contents()).isEqualTo(before);
 		}
@@ -270,11 +270,11 @@ class CouponIssueFollowUpScriptIntegrationTest {
 		@DisplayName("같은 회원이 같은 번호로 다시 받은 발급은 이전 식별자로 취소되지 않는다")
 		void leavesNewerIssueOfTheSameMember() {
 			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
-			store.cancel(canceled, true);
+			store.cancel(List.of(canceled), true);
 			issue(COUPON, MEMBER, LATER);
 			Map<String, Object> before = redis.contents();
 
-			store.cancel(canceled, true);
+			store.cancel(List.of(canceled), true);
 
 			assertThat(redis.contents()).isEqualTo(before);
 		}
@@ -286,7 +286,7 @@ class CouponIssueFollowUpScriptIntegrationTest {
 			store.markSaved(List.of(saved));
 			Map<String, Object> before = redis.contents();
 
-			store.cancel(saved, true);
+			store.cancel(List.of(saved), true);
 
 			assertThat(redis.contents()).isEqualTo(before);
 		}
@@ -296,11 +296,35 @@ class CouponIssueFollowUpScriptIntegrationTest {
 		void doesNotReturnUnusableNumber() {
 			CouponIssueId canceled = issue(COUPON, MEMBER, NOW);
 
-			store.cancel(canceled, false);
+			store.cancel(List.of(canceled), false);
 
 			assertThat(redis.members(COUPON)).isEmpty();
 			assertThat(redis.campaign(COUPON)).containsEntry("unsaved", "0");
 			assertThat(redis.returned(COUPON)).isEmpty();
+		}
+
+		@Test
+		@DisplayName("번호가 겹친 발급을 함께 취소하면, 앞서 지워진 발급이 섞여 있어도 번호를 한 번만 돌려준다")
+		void returnsSharedNumberOnce() {
+			CouponIssueId removedBefore = issue(COUPON, MEMBER, NOW);
+			CouponIssueId sharing = new CouponIssueId(COUPON, OTHER_MEMBER, removedBefore.issueNumber(), NOW);
+			CouponIssueId another = new CouponIssueId(COUPON, 3, removedBefore.issueNumber(), NOW);
+			redis.addIssue(sharing);
+			redis.addIssue(another);
+			store.cancel(List.of(removedBefore), false);
+
+			store.cancel(List.of(removedBefore, sharing, another), true);
+
+			assertThat(redis.members(COUPON)).isEmpty();
+			assertThat(redis.campaign(COUPON)).containsEntry("unsaved", "0");
+			assertThat(redis.returned(COUPON)).containsExactly("1");
+			assertNotWaiting();
+			assertThat(issue(COUPON, MEMBER, LATER).issueNumber()).isEqualTo(1);
+			Map<String, Object> before = redis.contents();
+
+			store.cancel(List.of(removedBefore, sharing, another), true);
+
+			assertThat(redis.contents()).isEqualTo(before);
 		}
 
 		@Test
@@ -313,8 +337,8 @@ class CouponIssueFollowUpScriptIntegrationTest {
 				redis.addMember(COUPON, issueId.memberId(), issueId.issueNumber() + ":" + micros(NOW) + ":U");
 			}
 
-			store.cancel(lastOne, true);
-			store.cancel(beyondTotal, true);
+			store.cancel(List.of(lastOne), true);
+			store.cancel(List.of(beyondTotal), true);
 
 			assertThat(redis.returned(COUPON)).containsExactly("1000");
 			assertThat(redis.members(COUPON)).isEmpty();

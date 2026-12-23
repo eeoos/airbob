@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.coupon.Coupon;
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantine;
 import kr.kro.airbob.core.domain.coupon.CouponPatch;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.NewCoupon;
@@ -20,6 +21,10 @@ public class CouponRequestDto {
 
 	public record Quantity(
 		@NotNull @Positive Integer totalQuantity) {
+	}
+
+	public record CancelIssue(
+		@NotBlank @NotBlankWhenPresent @Size(max = CouponIssueQuarantine.CANCEL_REASON_MAX_LENGTH) String reason) {
 	}
 
 	// 필드 하나만 보고 판정하는 규칙은 여기서 400(C001)

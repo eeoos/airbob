@@ -46,4 +46,15 @@ public class CouponQueryService {
 			MemberCouponProjection::createdAt);
 		return new MemberCouponPage(coupons, pageInfo);
 	}
+
+	/** 커서의 시각은 격리 시각, status가 null이면 모든 처리 상태 */
+	@Transactional(readOnly = true)
+	public CouponIssueQuarantinePage getIssueQuarantines(CouponIssueQuarantineStatus status,
+		CursorRequest.CursorPageRequest request) {
+		Slice<CouponIssueQuarantineProjection> slice = couponReader.readIssueQuarantines(status, request);
+		CursorResponse.PageInfo pageInfo = cursorPageInfoCreator.createPageInfo(
+			slice.getContent(), slice.hasNext(), CouponIssueQuarantineProjection::id,
+			quarantine -> CouponTime.toUtc(quarantine.quarantinedAt()));
+		return new CouponIssueQuarantinePage(slice.getContent(), pageInfo);
+	}
 }

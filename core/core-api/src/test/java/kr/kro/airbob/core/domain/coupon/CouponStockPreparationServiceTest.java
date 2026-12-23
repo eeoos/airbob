@@ -10,6 +10,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
@@ -22,7 +23,8 @@ class CouponStockPreparationServiceTest {
 		var coupons = mock(CouponRepository.class);
 		var members = mock(MemberCouponRepository.class);
 		var units = mock(CouponIssueUnitStore.class);
-		var service = new CouponStockPreparationService(new CouponReader(coupons, members, units),
+		var service = new CouponStockPreparationService(
+			new CouponReader(coupons, members, units, mock(CouponIssueQuarantineRepository.class)),
 			new CouponWriter(coupons, units));
 		var now = LocalDateTime.of(2026, 10, 9, 10, 0);
 		given(units.databaseNow()).willReturn(now);

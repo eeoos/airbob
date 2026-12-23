@@ -56,7 +56,7 @@
 **API**
 
 - 바뀜: `POST /api/v1/coupons/{couponId}/issue`, `GET /api/v1/coupons`, `GET /api/v1/members/me/coupons`, `POST /api/v1/admin/coupons`, `PATCH /api/v1/admin/coupons/{couponId}`, `PATCH .../quantity`, `DELETE /api/v1/admin/coupons/{couponId}`, `POST .../stock/prepare`
-- 새로 생김: `GET /api/v1/coupons/{couponId}/issue`, 재건·격리 목록·다시 저장·발급 취소 관리자 API
+- 새로 생김: `GET /api/v1/coupons/{couponId}/issue`, 관리자 API `POST /api/v1/admin/coupon-issuance/rebuild`(재건), `GET /api/v1/admin/coupon-issuance/quarantines`(격리 목록), `POST .../quarantines/{quarantineId}/retry`(다시 저장), `POST .../quarantines/{quarantineId}/cancel`(발급 취소)
 - 오류 코드: `CP015`(결과 확인 중), `CP016`(재건 거절), `CP017`(격리된 발급 없음), `CP018`(격리 상태 아님) 추가, `CP011` 삭제, `CP012`의 문구 변경
 
 **airbob-front (`../airbob-front`, `f77c28e` 기준으로 확인)**
