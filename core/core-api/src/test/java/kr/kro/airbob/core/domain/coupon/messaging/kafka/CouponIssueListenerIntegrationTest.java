@@ -11,16 +11,20 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +40,7 @@ import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.kafka.listener.MessageListenerContainer;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
@@ -213,6 +218,10 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 		assertThat(alerts()).hasSize(2).allSatisfy(alert -> assertThat(alert)
 			.contains("COUPON_ISSUE_QUARANTINED", "\"source_topic\":\"COUPON_ISSUANCE.events\""));
 		assertThat(countDltRecords()).isEqualTo(dltRecordsBefore + 2);
+		// 예외 메시지나 스택을 싣는 프레임워크 기본 헤더가 없음
+		assertThat(readDltHeaderNames()).containsExactlyInAnyOrder(CouponIssueConfirmedV1.ISSUE_ID_HEADER,
+			KafkaHeaders.ORIGINAL_TOPIC, KafkaHeaders.ORIGINAL_PARTITION, KafkaHeaders.ORIGINAL_OFFSET,
+			CouponIssuanceKafkaConsumerConfiguration.QUARANTINE_CAUSE_HEADER);
 		assertThat(savedCount(COUPON)).isEqualTo(3);
 	}
 
@@ -341,13 +350,29 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 	}
 
 	private long countDltRecords() {
+		try (Consumer<Object, Object> consumer = createDltConsumer()) {
+			return consumer.endOffsets(consumer.assignment()).values().stream().mapToLong(Long::longValue).sum();
+		}
+	}
+
+	/** DLT에 쌓인 모든 레코드의 헤더 이름 */
+	private Set<String> readDltHeaderNames() {
+		Set<String> names = new HashSet<>();
+		try (Consumer<Object, Object> consumer = createDltConsumer()) {
+			consumer.seekToBeginning(consumer.assignment());
+			KafkaTestUtils.getRecords(consumer, Duration.ofSeconds(10), (int)countDltRecords())
+				.forEach(record -> record.headers().forEach(header -> names.add(header.key())));
+		}
+		return names;
+	}
+
+	private Consumer<Object, Object> createDltConsumer() {
 		Map<String, Object> properties = new HashMap<>(
 			KafkaTestUtils.consumerProps(broker, "coupon-dlt-assertion", false));
-		try (Consumer<Object, Object> consumer = new DefaultKafkaConsumerFactory<>(properties).createConsumer()) {
-			List<TopicPartition> partitions = IntStream.range(0, 3)
-				.mapToObj(partition -> new TopicPartition(DLT, partition)).toList();
-			return consumer.endOffsets(partitions).values().stream().mapToLong(Long::longValue).sum();
-		}
+		properties.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+		Consumer<Object, Object> consumer = new DefaultKafkaConsumerFactory<>(properties).createConsumer();
+		consumer.assign(IntStream.range(0, 3).mapToObj(partition -> new TopicPartition(DLT, partition)).toList());
+		return consumer;
 	}
 
 	private int savedCount(long couponId) {
