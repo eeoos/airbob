@@ -115,7 +115,7 @@ class CouponRedisClientIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Redis가 오래 멈췄다 살아나도 재연결 간격이 1초를 넘지 않아 곧 다시 실행한다")
+	@DisplayName("Redis가 오래 멈췄다 살아나도 곧 다시 연결해 실행한다")
 	void reconnectsSoonAfterLongOutage() {
 		REDIS.killRedis();
 		try {
