@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.coupon.messaging.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.BDDMockito.given;
@@ -18,17 +19,21 @@ import java.util.stream.LongStream;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.listener.BatchListenerFailedException;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
+import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.MessageListenerContainer;
 import org.springframework.util.backoff.BackOffExecution;
 
@@ -41,6 +46,9 @@ class CouponIssueBatchErrorHandlerTest {
 	private static final TopicPartition SECOND = new TopicPartition("coupon", 1);
 	private static final ConsumerRecords<String, String> BATCH = new ConsumerRecords<>(Map.of(
 		FIRST, List.of(record(FIRST, 10), record(FIRST, 11)), SECOND, List.of(record(SECOND, 5))), Map.of());
+	private static final Duration COMMIT_TIMEOUT = Duration.ofSeconds(5);
+	private static final Duration FIRST_INTERVAL_MIN = Duration.ofMillis(900);
+	private static final Duration FIRST_INTERVAL_MAX = Duration.ofMillis(1_800);
 
 	@Mock
 	private ConsumerRecordRecoverer quarantineRecoverer;
@@ -104,6 +112,38 @@ class CouponIssueBatchErrorHandlerTest {
 
 		then(consumer).should(times(2)).seek(FIRST, 10L);
 		then(consumer).should(never()).commitSync(anyMap(), any(Duration.class));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {1, 2})
+	@DisplayName("앞 발급은 커밋하고 격리하지 못한 발급부터 다시 읽으며, 격리한 뒤에야 그 발급을 커밋하고 다음 실패는 1초부터 다시 쉰다")
+	void commitsRecordOnlyAfterQuarantine(int failedIndex) {
+		long failedOffset = 10L + failedIndex;
+		ContainerProperties properties = new ContainerProperties(FIRST.topic());
+		properties.setSyncCommitTimeout(COMMIT_TIMEOUT);
+		given(container.getContainerProperties()).willReturn(properties);
+		given(container.isRunning()).willReturn(true);
+		RuntimeException dltFailure = new IllegalStateException("DLT is not available");
+		willThrow(dltFailure).willDoNothing().willThrow(dltFailure).given(quarantineRecoverer).accept(any(), any());
+
+		assertThat(measure(() -> quarantine(failedIndex))).isBetween(FIRST_INTERVAL_MIN, FIRST_INTERVAL_MAX);
+		then(consumer).should().commitSync(Map.of(FIRST, new OffsetAndMetadata(failedOffset)), COMMIT_TIMEOUT);
+		then(consumer).should().seek(FIRST, failedOffset);
+		then(consumer).should(never()).commitSync(Map.of(FIRST, new OffsetAndMetadata(failedOffset + 1)),
+			COMMIT_TIMEOUT);
+
+		catchThrowable(() -> quarantine(failedIndex));
+		then(consumer).should().commitSync(Map.of(FIRST, new OffsetAndMetadata(failedOffset + 1)), COMMIT_TIMEOUT);
+
+		assertThat(measure(() -> quarantine(failedIndex))).isBetween(FIRST_INTERVAL_MIN, FIRST_INTERVAL_MAX);
+	}
+
+	private void quarantine(int failedIndex) {
+		ConsumerRecords<String, String> batch = new ConsumerRecords<>(
+			Map.of(FIRST, List.of(record(FIRST, 10), record(FIRST, 11), record(FIRST, 12))), Map.of());
+		errorHandler.handleBatch(new BatchListenerFailedException("Coupon issue cannot be saved",
+			new UnsavableCouponIssueException(CouponIssueQuarantineCause.MEMBER_NOT_FOUND),
+			batch.records(FIRST).get(failedIndex)), batch, consumer, container, listener);
 	}
 
 	private void failToQuarantine() {

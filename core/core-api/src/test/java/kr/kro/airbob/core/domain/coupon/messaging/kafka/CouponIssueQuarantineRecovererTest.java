@@ -59,8 +59,8 @@ class CouponIssueQuarantineRecovererTest {
 		recoverer.accept(record, failure);
 
 		InOrder order = inOrder(deadLetterRecoverer, quarantineService);
-		order.verify(deadLetterRecoverer).accept(record, failure);
-		order.verify(quarantineService).quarantine(ISSUE_ID, CouponIssueQuarantineCause.UNREADABLE_MESSAGE,
+		then(deadLetterRecoverer).should(order).accept(record, failure);
+		then(quarantineService).should(order).quarantine(ISSUE_ID, CouponIssueQuarantineCause.UNREADABLE_MESSAGE,
 			new OperatorAlertSourcePosition(CouponIssueConfirmedV1.TOPIC, 2, 15L));
 	}
 
