@@ -3,6 +3,7 @@ package kr.kro.airbob.core.domain.coupon.redis;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,12 +25,15 @@ import kr.kro.airbob.testsupport.CouponRedisContainer;
  * 시험 대상 클라이언트와 다른 연결 사용
  */
 @Tag("context")
-final class CouponRedisFixture implements AutoCloseable {
+public final class CouponRedisFixture implements AutoCloseable {
 
 	private final LettuceConnectionFactory connectionFactory;
 	private final StringRedisTemplate redis;
+	private final CouponRedisContainer container;
+	private final List<CouponRedisClient> openedClients = new ArrayList<>();
 
-	CouponRedisFixture(CouponRedisContainer container) {
+	public CouponRedisFixture(CouponRedisContainer container) {
+		this.container = container;
 		connectionFactory = new LettuceConnectionFactory(
 			new RedisStandaloneConfiguration(container.properties().host(), container.properties().port()),
 			LettuceClientConfiguration.builder().shutdownQuietPeriod(Duration.ZERO).build());
@@ -37,14 +41,23 @@ final class CouponRedisFixture implements AutoCloseable {
 		redis = new StringRedisTemplate(connectionFactory);
 	}
 
-	void clear() {
+	/**
+	 * 앱과 같은 구성의 발급 저장소, 스프링 컨텍스트 없는 테스트용이며 이 도구를 닫을 때 함께 닫음
+	 */
+	public CouponIssuanceStore openStore() {
+		CouponRedisClient client = new CouponRedisConfiguration().couponRedisClient(container.properties());
+		openedClients.add(client);
+		return new CouponIssuanceStore(client);
+	}
+
+	public void clear() {
 		redis.execute((RedisCallback<Void>)connection -> {
 			connection.serverCommands().flushAll();
 			return null;
 		});
 	}
 
-	void markReady() {
+	public void markReady() {
 		redis.opsForValue().set("ready", "1");
 	}
 
@@ -52,7 +65,7 @@ final class CouponRedisFixture implements AutoCloseable {
 		redis.delete("ready");
 	}
 
-	void createCampaign(long couponId, int total, Instant start, Instant end) {
+	public void createCampaign(long couponId, int total, Instant start, Instant end) {
 		redis.opsForHash().putAll("campaign:" + couponId, new HashMap<>(Map.of(
 			"total", String.valueOf(total), "start", micros(start), "end", micros(end), "last", "0", "unsaved", "0")));
 	}
@@ -79,6 +92,14 @@ final class CouponRedisFixture implements AutoCloseable {
 		redis.opsForZSet().add("pending", issueId, Double.parseDouble(micros(waitingSince)));
 	}
 
+	public void changePublishDue(String issueId, Instant publishAt) {
+		redis.opsForZSet().add("publish-due", issueId, Double.parseDouble(micros(publishAt)));
+	}
+
+	public Instant publishDue(String issueId) {
+		return Instant.EPOCH.plus(redis.opsForZSet().score("publish-due", issueId).longValue(), ChronoUnit.MICROS);
+	}
+
 	/**
 	 * 모든 키의 내용, 거절된 요청이 아무것도 바꾸지 않았는지 비교하는 데도 사용
 	 */
@@ -95,7 +116,7 @@ final class CouponRedisFixture implements AutoCloseable {
 		return contents;
 	}
 
-	Map<String, String> campaign(long couponId) {
+	public Map<String, String> campaign(long couponId) {
 		return redis.<String, String>opsForHash().entries("campaign:" + couponId);
 	}
 
@@ -103,7 +124,7 @@ final class CouponRedisFixture implements AutoCloseable {
 		return redis.opsForZSet().range("campaign:" + couponId + ":returned", 0, -1);
 	}
 
-	Set<String> waiting(String key) {
+	public Set<String> waiting(String key) {
 		return redis.opsForZSet().range(key, 0, -1);
 	}
 
@@ -111,7 +132,7 @@ final class CouponRedisFixture implements AutoCloseable {
 		return redis.<String, String>opsForHash().values("campaign:" + couponId + ":members");
 	}
 
-	Instant time() {
+	public Instant time() {
 		Long micros = redis.execute((RedisCallback<Long>)connection -> connection
 			.serverCommands().time(TimeUnit.MICROSECONDS));
 		return Instant.EPOCH.plus(micros, ChronoUnit.MICROS);
@@ -130,6 +151,7 @@ final class CouponRedisFixture implements AutoCloseable {
 
 	@Override
 	public void close() {
+		openedClients.forEach(CouponRedisClient::destroy);
 		connectionFactory.destroy();
 	}
 }

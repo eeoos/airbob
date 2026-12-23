@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -48,6 +49,11 @@ public class MemberCoupon extends BaseEntity {
 
 	// 사용된 예약 (사용 시점에 연결, nullable)
 	private Long reservationId;
+
+	// 발급 번호와 확정 시각, 묶음 저장이 채우고 옛 발급 경로로 저장한 쿠폰은 NULL
+	private Integer issueNumber;
+
+	private Instant issuedAt;
 
 	public static MemberCoupon issue(Member member, Coupon coupon) {
 		return MemberCoupon.builder()

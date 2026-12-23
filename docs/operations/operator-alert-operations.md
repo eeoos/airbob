@@ -61,10 +61,16 @@ Kafka topic 자동 생성은 끈 채로 둔다. listener를 켜기 전에 main·
 
 ## 원인 사건 DLT의 알림 저장
 
-결제 작업·검색 색인·상세 캐시 DLT handler는 자기 트랜잭션에서 사건을 기록하고, 커밋된 뒤에만 DLT 레코드를
-ack한다. 검색 색인·상세 캐시는 `OperatorAlertEnqueueService`로 알림만 저장하고, 결제는
+결제 작업·검색 색인·상세 캐시 DLT handler는 자기 트랜잭션에서 사건을 기록하고, 커밋된 뒤에만 DLT
+레코드를 ack한다. 검색 색인·상세 캐시는 `OperatorAlertEnqueueService`로 알림만 저장하고, 결제는
 `PaymentOperationDltIncidentService`가 작업 잠금, 격리된 세대의 재배차, 실행 이벤트 저장, 알림 저장을 한
 트랜잭션에서 한다.
+
+쿠폰 발급의 DLT는 원본 보관용이라 handler가 없다. 저장 소비자가 원본을 DLT에 남긴 뒤
+`CouponIssueQuarantineRecorder`로 격리 기록과 알림을 한 트랜잭션에서 저장하고, 쿠폰 전용 Redis의 저장 대기에서 그
+발급을 지운다. 같은 발급이 이미 격리됐거나 저장·취소가 끝났으면 알림을 새로 남기지 않는다.
+
+아래는 DLT handler가 있는 세 흐름의 동작이다.
 
 기록이 실패하면 ack하지 않고 `MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초)가 지난 뒤 같은
 레코드를 다시 처리하며, 기록될 때까지 되풀이한다.
@@ -96,6 +102,10 @@ ack한다. 검색 색인·상세 캐시는 `OperatorAlertEnqueueService`로 알�
    검색 색인·상세 캐시는 알림 저장, 결제는 작업 잠금·재배차·실행 이벤트·알림 저장 중 하나다. 원인을 고치면
    DLT에 남아 있는 레코드가 다음 간격에 처리된다. 멈춘 동안 보관 기간이 지나 지워진 레코드는 다시 처리되지
    않으므로, 결제는 [결제 작업 런북](payment-operation-runbook.md)의 stale `QUEUED` 절차로 확인한다.
+6. `COUPON_ISSUANCE.events`의 consumer lag가 줄지 않고 `Coupon issue batch was not processed` 경고가 되풀이되면 쿠폰
+   발급의 저장이나 격리가 실패하는 중이다. 경고의 `failure`가 `UnsavableCouponIssueException`이면 격리(DLT 전송, 격리
+   기록·알림 저장, Redis의 저장 대기 제거)가 실패한 것이므로 바로 앞의 오류 로그에서 원인을 본다. 원인을 고치면
+   하던 시도가 끝나고 최대 5초를 쉰 뒤 다시 시도한다. DLT 전송은 실패로 끝나기까지 10초가 걸릴 수 있다.
 
 ## 재처리
 
@@ -109,6 +119,6 @@ ack한다. 검색 색인·상세 캐시는 `OperatorAlertEnqueueService`로 알�
 같은 종류·대상·발생의 알림을 여러 번 넣어도 안전하다. 알림 전용 MySQL adapter는
 `INSERT ... AS incoming ON DUPLICATE KEY UPDATE` 문장 하나를 쓰고, 중복이면 바뀌는 칸이 없어 행을 고치지
 않으며 binlog에도 행 변경이 남지 않는다(outbox는 insert만 받는다는 Debezium 계약). 그래서 동시 재시도도
-outbox 행 하나로 모인다. 무관한 이벤트 ID 충돌은 중복으로 보지 않고 오류로 낸다. 업무 전이 안의 저장과 결제
-DLT의 사건 기록은 그 트랜잭션에 참여해 함께 롤백되고, 검색 색인·상세 캐시 DLT handler는 필요한 트랜잭션을
+outbox 행 하나로 모인다. 무관한 이벤트 ID 충돌은 중복으로 보지 않고 오류로 낸다. 업무 전이 안의 저장과 결제·쿠폰
+발급 DLT의 사건 기록은 그 트랜잭션에 참여해 함께 롤백되고, 검색 색인·상세 캐시 DLT handler는 필요한 트랜잭션을
 여는 `OperatorAlertEnqueueService`를 쓴다.

@@ -46,6 +46,9 @@ Domain Kafka adapters live beside their domain; reusable messaging contracts and
   accommodation, a non-thumbnail image, or a review change that keeps the review count and average.
 - Integration events are appended through the transactional outbox (`OutboxWriter`) inside the
   business transaction. See `.claude/rules/messaging.md`.
+- Coupon issuance is the only exception to both the outbox rule and "Kafka records are wake-up signals": its records
+  are published directly and carry issues already confirmed in the coupon Redis but not yet saved in MySQL.
+  Do not extend the exception to other flows.
 
 ## Area rules
 

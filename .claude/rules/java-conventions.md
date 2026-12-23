@@ -107,7 +107,9 @@ exception: it covers the whole file you touch.
   `SharedContainers.createDatabase()`. An Elasticsearch test uses `SharedElasticsearch` and registers
   `@ExtendWith(SharedElasticsearch.CleanupExtension.class)`, which deletes the `accommodations*` indices before each
   class; no entry point registers it for you. Do not start containers per class with `@Container` and
-  `@DynamicPropertySource` in new tests. A test that creates DDL or a trigger in the shared database
+  `@DynamicPropertySource` in new tests. The exception is a test that makes its container fail (stop, kill, fill
+  memory): it starts its own, because a failing shared container breaks the other tests in the same run.
+  A test that creates DDL or a trigger in the shared database
   (`airbobdb_test`) undoes it in `@AfterEach`, `@AfterAll`, or `finally`; a changed migrated table fails the next
   class. Databases from `createDatabase()` are outside that cleanup and check. Both entry points close their
   context after each class (`@DirtiesContext`), so a test does not declare it again: context keys rarely match, so

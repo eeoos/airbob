@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.operatoralert;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -93,6 +94,28 @@ public record OperatorAlertRequest(
 			OperatorAlertKind.ACCOMMODATION_CACHE_QUARANTINED,
 			null,
 			OperatorAlertSummaryCode.CACHE_INVALIDATION_FAILED,
+			sourcePosition);
+	}
+
+	/** 다시 저장을 요청한 발급은 같은 메시지로 또 격리될 수 있어, 격리한 시각까지 넣어 새 알림으로 구분 */
+	public static OperatorAlertRequest couponIssueQuarantined(OperatorAlertSourcePosition sourcePosition,
+		Instant quarantinedAt) {
+		Objects.requireNonNull(quarantinedAt, "quarantinedAt must not be null");
+		OperatorAlertRequest message = couponIssueUnidentified(sourcePosition);
+		return new OperatorAlertRequest(
+			message.kind(),
+			message.subjectUid(),
+			message.summaryCode(),
+			message.sourcePosition(),
+			deterministicUid(message.occurrenceUid() + ":" + quarantinedAt));
+	}
+
+	/** 어느 발급인지 몰라 격리 기록이 없으므로, 같은 메시지가 다시 와도 알림이 늘지 않게 메시지 위치로만 구분 */
+	public static OperatorAlertRequest couponIssueUnidentified(OperatorAlertSourcePosition sourcePosition) {
+		return quarantined(
+			OperatorAlertKind.COUPON_ISSUE_QUARANTINED,
+			null,
+			OperatorAlertSummaryCode.COUPON_ISSUE_SAVE_FAILED,
 			sourcePosition);
 	}
 

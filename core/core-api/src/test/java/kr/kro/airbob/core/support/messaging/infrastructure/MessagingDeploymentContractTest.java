@@ -20,6 +20,7 @@ import kr.kro.airbob.core.domain.payment.messaging.event.PaymentOperationExecuti
 import kr.kro.airbob.core.domain.payment.messaging.kafka.PaymentOperationExecutionListener;
 import kr.kro.airbob.core.domain.search.messaging.event.AccommodationSearchRefreshRequestedV1;
 import kr.kro.airbob.core.domain.search.messaging.kafka.AccommodationSearchRefreshListener;
+import kr.kro.airbob.core.support.messaging.event.IntegrationEventDestination;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -39,7 +40,9 @@ class MessagingDeploymentContractTest {
 		"ACCOMMODATION_CACHE.events.DLT",
 		"OPERATOR_ALERT.events",
 		"OPERATOR_ALERT.events.RETRY",
-		"OPERATOR_ALERT.events.DLT");
+		"OPERATOR_ALERT.events.DLT",
+		"COUPON_ISSUANCE.events",
+		"COUPON_ISSUANCE.events.DLT");
 
 	private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
@@ -107,7 +110,7 @@ class MessagingDeploymentContractTest {
 	}
 
 	@Test
-	@DisplayName("topic bootstrap은 네 스트림의 primary retry DLT를 같은 partition 수로 검증한다")
+	@DisplayName("topic bootstrap은 모든 업무 topic을 같은 partition 수로 만들고 검증한다")
 	void provisionsBusinessTopicsExplicitly() throws IOException {
 		String script = read("docker/kafka/init-topics.sh");
 
@@ -117,6 +120,15 @@ class MessagingDeploymentContractTest {
 			.contains("\"__debezium-heartbeat.airbob_outbox\" 1")
 			.contains("assert_partition_count \"$topic\" \"$BUSINESS_TOPIC_PARTITIONS\"");
 		BUSINESS_TOPICS.forEach(topic -> assertThat(script).contains("\"" + topic + "\""));
+	}
+
+	@Test
+	@DisplayName("쿠폰 발급 topic은 primary와 DLT만 있고 retry topic이 없다")
+	void provisionsCouponIssuanceWithoutRetryTopic() throws IOException {
+		String topic = IntegrationEventDestination.COUPON_ISSUANCE.topic();
+
+		assertThat(BUSINESS_TOPICS).contains(topic, IntegrationEventDestination.toDltTopic(topic));
+		assertThat(read("docker/kafka/init-topics.sh")).doesNotContain(topic + ".RETRY");
 	}
 
 	@Test

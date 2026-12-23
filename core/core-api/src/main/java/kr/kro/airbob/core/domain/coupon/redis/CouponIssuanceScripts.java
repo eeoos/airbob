@@ -32,6 +32,19 @@ final class CouponIssuanceScripts {
 		end
 		""";
 
+	/** 발행 시각이 된 발급을 오래된 순서로 조회 */
+	private static final String READ_PUBLISH_DUE = """
+		return redis.call('ZRANGE', KEYS[1], '-inf', string.format('%.0f', now), 'BYSCORE', 'LIMIT', 0, ARGV[1])
+		""";
+
+	/** 지금부터 5분 뒤로 연기, 그사이 저장돼 지워진 발급은 다시 넣지 않음(XX) */
+	private static final String POSTPONE_PUBLISH = """
+		local publish_at = string.format('%.0f', now + 300000000)
+		for _, issue_id in ipairs(ARGV) do
+			redis.call('ZADD', KEYS[1], 'XX', publish_at, issue_id)
+		end
+		""";
+
 	/** 저장 대기에서만 제거, 회원 기록과 번호는 계속 쓰인 것으로 유지 */
 	static final String QUARANTINE = """
 		#!lua flags=allow-oom
@@ -132,5 +145,13 @@ final class CouponIssuanceScripts {
 
 	static String createIssueScript(String readTime) {
 		return "#!lua\n" + readTime + ISSUE;
+	}
+
+	static String createReadPublishDueScript(String readTime) {
+		return "#!lua flags=no-writes\n" + readTime + READ_PUBLISH_DUE;
+	}
+
+	static String createPostponePublishScript(String readTime) {
+		return "#!lua flags=allow-oom\n" + readTime + POSTPONE_PUBLISH;
 	}
 }
