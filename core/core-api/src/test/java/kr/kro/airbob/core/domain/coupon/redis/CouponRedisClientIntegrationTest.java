@@ -12,13 +12,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.LockSupport;
+import java.util.stream.IntStream;
 
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterAll;
@@ -181,35 +182,59 @@ class CouponRedisClientIntegrationTest {
 	@DisplayName("몰린 요청은 첫 연결의 실패를 함께 받아 다시 시도하지 않고, 그 뒤에 온 요청은 새로 시도한다")
 	void sharesTheFailureOfTheFirstConnection() throws Exception {
 		AtomicInteger attempts = new AtomicInteger();
+		CountDownLatch refusal = new CountDownLatch(1);
+		// 기다리던 요청이 시간 초과로 끝나지 않도록 넉넉한 제한 시간
+		Duration timeout = Duration.ofSeconds(10);
 		try (ServerSocket server = new ServerSocket(0)) {
-			Thread.ofPlatform().daemon().start(() -> refuseConnections(server, attempts));
-			CouponRedisClient unconnected = new CouponRedisConfiguration().couponRedisClient(new CouponRedisProperties(
-				"localhost", server.getLocalPort(), Duration.ofSeconds(1), Duration.ofSeconds(2)));
+			Thread.ofPlatform().daemon().start(() -> refuseConnections(server, attempts, refusal));
+			CouponRedisClient unconnected = new CouponRedisConfiguration().couponRedisClient(
+				new CouponRedisProperties("localhost", server.getLocalPort(), timeout, timeout));
 			try {
-				assertThat(requestTogether(unconnected)).hasSize(CONCURRENT_REQUESTS)
+				List<Throwable> failures = Collections.synchronizedList(new ArrayList<>());
+				List<Thread> requests = IntStream.range(0, CONCURRENT_REQUESTS).mapToObj(index -> Thread.ofPlatform()
+					.start(() -> failures.add(catchThrowable(() -> unconnected.execute(INCREASE, List.of(COUNTER))))))
+					.toList();
+				// 한 요청은 연결의 결과를, 나머지는 그 요청이 끝나기를 기다리는 상태
+				Awaitility.await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(5))
+					.until(() -> attempts.get() == 1
+						&& requests.stream().allMatch(CouponRedisClientIntegrationTest::isWaiting));
+				refusal.countDown();
+				for (Thread request : requests) {
+					request.join();
+				}
+
+				assertThat(failures).hasSize(CONCURRENT_REQUESTS)
 					.allSatisfy(failure -> assertThat(failure).isInstanceOf(CouponRedisRejectedException.class));
+				assertThat(failures).extracting(Throwable::getMessage)
+					.filteredOn("Another request failed to connect to the coupon Redis."::equals)
+					.hasSize(CONCURRENT_REQUESTS - 1);
 				assertThat(attempts).hasValue(1);
 
 				assertThatThrownBy(() -> unconnected.execute(INCREASE, List.of(COUNTER)))
 					.isInstanceOf(CouponRedisRejectedException.class);
 				assertThat(attempts).hasValue(2);
 			} finally {
+				refusal.countDown();
 				unconnected.destroy();
 			}
 		}
 	}
 
-	// 다른 요청이 모두 기다리기 시작할 만큼 늦게, 기다리는 제한 시간 1초보다는 빨리 끊음
-	private static void refuseConnections(ServerSocket server, AtomicInteger attempts) {
+	// 신호를 받을 때까지 답하지 않다가 끊고, 그 뒤의 연결은 바로 끊음
+	private static void refuseConnections(ServerSocket server, AtomicInteger attempts, CountDownLatch refusal) {
 		while (!server.isClosed()) {
 			try (Socket connection = server.accept()) {
 				attempts.incrementAndGet();
-				LockSupport.parkNanos(Duration.ofMillis(300).toNanos());
-			} catch (IOException exception) {
+				refusal.await();
+			} catch (IOException | InterruptedException exception) {
 				// 테스트가 끝나 서버를 닫으면 accept가 실패
 				return;
 			}
 		}
+	}
+
+	private static boolean isWaiting(Thread request) {
+		return request.getState() == Thread.State.WAITING || request.getState() == Thread.State.TIMED_WAITING;
 	}
 
 	@Test
