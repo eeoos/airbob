@@ -152,6 +152,19 @@ class CouponIssuanceAdminControllerTest extends ControllerDocsTest {
 				.getIssueQuarantines(CouponIssueQuarantineStatus.valueOf(status), request);
 		}
 
+		@Test
+		@DisplayName("처리 상태가 빈 값이면 거르지 않는다")
+		void doesNotFilterByEmptyStatus() throws Exception {
+			var request = new CursorRequest.CursorPageRequest(20, null, null);
+			given(couponQueryService.getIssueQuarantines(null, request))
+				.willReturn(new CouponIssueQuarantinePage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
+
+			mockMvc.perform(get(QUARANTINES).cookie(SESSION).param("status", ""))
+				.andExpect(status().isOk());
+
+			then(couponQueryService).should().getIssueQuarantines(null, request);
+		}
+
 		@ParameterizedTest
 		@ValueSource(strings = {"UNKNOWN", "quarantined", "0"})
 		@DisplayName("없는 처리 상태는 조회 없이 400(C004)으로 거절한다")

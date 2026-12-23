@@ -15,7 +15,10 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
-/** 쿠폰 정책·발급 내역 조회 구현 컴포넌트. 발급 판단에 쓰는 시각은 MySQL UTC 시각이다. */
+/**
+ * 쿠폰 정책과 발급 내역, 격리된 발급의 조회 구현 컴포넌트
+ * 발급 판단에 쓰는 시각은 MySQL UTC 시각
+ */
 @Component
 @RequiredArgsConstructor
 public class CouponReader {
@@ -29,7 +32,7 @@ public class CouponReader {
 		return units.databaseNow();
 	}
 
-	/** 관리자 변경용으로 쿠폰 정책을 FOR UPDATE로 잠근다. */
+	/** 관리자 변경용으로 쿠폰 정책을 FOR UPDATE로 잠금 */
 	public Coupon readForUpdate(Long couponId) {
 		return couponRepository.findByIdForUpdate(couponId)
 			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
