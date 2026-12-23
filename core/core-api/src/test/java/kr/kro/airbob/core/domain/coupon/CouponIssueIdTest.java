@@ -24,7 +24,8 @@ class CouponIssueIdTest {
 
 	@ParameterizedTest
 	@NullSource
-	@ValueSource(strings = {"", "7:42:3", "7:42:3:1797987600123456:1", "7:42:0:1797987600123456", "7:x:3:1797987600123456",
+	@ValueSource(strings = {"", "7:42:3", "7:42:3:1797987600123456:1", "7:42:0:1797987600123456",
+		"7:x:3:1797987600123456",
 		"-7:42:3:1797987600123456", "7:42:99999999999:1797987600123456"})
 	@DisplayName("발급 식별자가 아닌 글자는 거절한다")
 	void rejectsOtherValues(String value) {

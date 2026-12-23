@@ -54,6 +54,51 @@ class CouponIssueFollowUpScriptIntegrationTest {
 	}
 
 	@Nested
+	@DisplayName("다시 발행할 발급")
+	class PublishDueTest {
+
+		@Test
+		@DisplayName("확정하고 15초가 된 발급부터 오래된 순서로 읽는다")
+		void readsIssuesFifteenSecondsAfterConfirmation() {
+			CouponIssueId first = issue(COUPON, MEMBER, NOW);
+			CouponIssueId second = issue(OTHER_COUPON, MEMBER, NOW.plusNanos(1_000));
+
+			assertThat(storeAt(NOW.plusSeconds(15).minusNanos(1_000)).readPublishDue(10)).isEmpty();
+			assertThat(storeAt(NOW.plusSeconds(15)).readPublishDue(10)).containsExactly(first);
+			assertThat(storeAt(NOW.plusSeconds(16)).readPublishDue(10)).containsExactly(first, second);
+			assertThat(storeAt(NOW.plusSeconds(16)).readPublishDue(1)).containsExactly(first);
+		}
+
+		@Test
+		@DisplayName("미루면 그때부터 5분 뒤에 다시 읽힌다")
+		void readsPostponedIssueAfterFiveMinutes() {
+			CouponIssueId issueId = issue(COUPON, MEMBER, NOW);
+			Instant published = NOW.plusSeconds(20);
+
+			storeAt(published).postponePublish(List.of(issueId));
+
+			assertThat(storeAt(published.plusSeconds(300).minusNanos(1_000)).readPublishDue(10)).isEmpty();
+			assertThat(storeAt(published.plusSeconds(300)).readPublishDue(10)).containsExactly(issueId);
+			assertThat(redis.waiting("pending")).containsExactly(issueId.toValue());
+		}
+
+		@Test
+		@DisplayName("발행하는 사이 저장된 발급은 미뤄도 다시 발행 대상이 되지 않는다")
+		void doesNotRestoreIssueSavedMeanwhile() {
+			CouponIssueId issueId = issue(COUPON, MEMBER, NOW);
+			store.markSaved(List.of(issueId));
+
+			storeAt(NOW).postponePublish(List.of(issueId));
+
+			assertNotWaiting();
+		}
+
+		private CouponIssuanceStore storeAt(Instant now) {
+			return new CouponIssuanceStore(client, "local now = " + micros(now) + "\n");
+		}
+	}
+
+	@Nested
 	@DisplayName("저장됨 표시")
 	class MarkSavedTest {
 

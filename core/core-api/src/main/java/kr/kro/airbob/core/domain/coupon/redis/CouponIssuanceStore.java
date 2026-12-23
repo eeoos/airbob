@@ -27,6 +27,9 @@ public class CouponIssuanceStore {
 	private final CouponRedisClient client;
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> issueScript;
+	@SuppressWarnings("rawtypes")
+	private final RedisScript<List> readPublishDueScript;
+	private final RedisScript<Void> postponePublishScript;
 
 	@Autowired
 	public CouponIssuanceStore(CouponRedisClient client) {
@@ -36,6 +39,9 @@ public class CouponIssuanceStore {
 	CouponIssuanceStore(CouponRedisClient client, String readTime) {
 		this.client = client;
 		this.issueScript = RedisScript.of(CouponIssuanceScripts.createIssueScript(readTime), List.class);
+		this.readPublishDueScript = RedisScript.of(
+			CouponIssuanceScripts.createReadPublishDueScript(readTime), List.class);
+		this.postponePublishScript = RedisScript.of(CouponIssuanceScripts.createPostponePublishScript(readTime));
 	}
 
 	/**
@@ -66,6 +72,23 @@ public class CouponIssuanceStore {
 			keys.add(CouponRedisKeys.toMembersKey(issueId.couponId()));
 		}
 		client.execute(MARK_SAVED, keys, issueIds.stream().map(CouponIssueId::toValue).toArray(String[]::new));
+	}
+
+	/**
+	 * 확정하고 15초가 지났거나 다시 발행하고 5분이 지났는데도 저장되지 않은 발급, 오래된 순서
+	 */
+	public List<CouponIssueId> readPublishDue(int limit) {
+		List<?> issueIds = client.execute(readPublishDueScript, List.of(CouponRedisKeys.PUBLISH_DUE),
+			Integer.toString(limit));
+		return issueIds.stream().map(issueId -> CouponIssueId.from((String)issueId)).toList();
+	}
+
+	/**
+	 * 브로커가 받은 발급의 다음 발행을 5분 뒤로 연기
+	 */
+	public void postponePublish(List<CouponIssueId> issueIds) {
+		client.execute(postponePublishScript, List.of(CouponRedisKeys.PUBLISH_DUE),
+			issueIds.stream().map(CouponIssueId::toValue).toArray(String[]::new));
 	}
 
 	/**
