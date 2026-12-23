@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.coupon.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -30,6 +31,19 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRep
 	Optional<Coupon> findByIdForUpdateSkipLocked(
 		@Param("id")
 		Long id);
+
+	/** 활성이고 재고가 준비됐으며 발급이 끝나지 않은 캠페인 */
+	@Query("""
+		select c
+		from Coupon c
+		where c.isActive = true
+		  and c.stockPreparedAt is not null
+		  and c.issueEndAt > :now
+		order by c.id
+		""")
+	List<Coupon> findAllListedAt(
+		@Param("now")
+		LocalDateTime now);
 
 	@Lock(LockModeType.PESSIMISTIC_READ)
 	@Query("select c from Coupon c where c.id = :id")

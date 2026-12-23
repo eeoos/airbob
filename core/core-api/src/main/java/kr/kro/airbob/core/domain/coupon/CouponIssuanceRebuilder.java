@@ -1,0 +1,114 @@
+package kr.kro.airbob.core.domain.coupon;
+
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceTerms;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRebuildStore;
+import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
+import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
+import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 저장된 발급과 격리된 발급으로 한 캠페인의 발급 기록을 되살리는 구현 컴포넌트
+ */
+@Component
+@RequiredArgsConstructor
+public class CouponIssuanceRebuilder {
+
+	private static final int LOAD_SIZE = 1_000;
+
+	private final CouponRepository couponRepository;
+	private final MemberCouponRepository memberCouponRepository;
+	private final CouponIssueQuarantineRepository quarantineRepository;
+	private final CouponRebuildStore store;
+
+	/** 활성이고 재고가 준비됐으며 발급이 끝나지 않은 캠페인 */
+	@Transactional(readOnly = true)
+	public List<CouponIssuanceTerms> findCampaigns() {
+		return couponRepository.findAllListedAt(couponRepository.findDatabaseUtcNow()).stream()
+			.map(CouponIssuanceTerms::from)
+			.toList();
+	}
+
+	/** 격리를 풀어 저장을 기다리는 발급이 있는지 */
+	@Transactional(readOnly = true)
+	public boolean hasRetryingIssue(List<Long> couponIds) {
+		return quarantineRepository.existsByCouponIdInAndStatus(couponIds, CouponIssueQuarantineStatus.RETRYING);
+	}
+
+	/**
+	 * 쿠폰 행과 격리 기록을 잠근 채 올려, 그사이의 설정 변경과 격리 처리는 되살린 기록에 이어서 반영됨
+	 * 그사이 발급하지 않게 된 캠페인은 올리지 않음
+	 */
+	@Transactional
+	public void rebuild(long couponId) {
+		couponRepository.findByIdForUpdate(couponId)
+			.filter(coupon -> coupon.isListedAt(couponRepository.findDatabaseUtcNow()))
+			.filter(coupon -> store.startLoading(couponId))
+			.ifPresent(coupon -> load(CouponIssuanceTerms.from(coupon)));
+	}
+
+	private void load(CouponIssuanceTerms terms) {
+		long couponId = terms.couponId();
+		List<CouponIssueQuarantine> quarantines = quarantineRepository.findAllByCouponIdForUpdate(couponId);
+		List<CouponIssueId> saved = memberCouponRepository.findIssueIdsByCouponId(couponId);
+		List<CouponIssueId> quarantined = findUnsaved(quarantines, saved);
+
+		BitSet usedNumbers = new BitSet(terms.totalQuantity() + 1);
+		saved.forEach(issueId -> markUsed(usedNumbers, issueId, terms));
+		quarantined.forEach(issueId -> markUsed(usedNumbers, issueId, terms));
+		// 비트 자리가 곧 번호, 0번은 쓰지 않음
+		int lastNumber = Math.max(usedNumbers.length() - 1, 0);
+
+		forEachPart(saved, part -> store.loadIssues(couponId, part, true));
+		forEachPart(quarantined, part -> store.loadIssues(couponId, part, false));
+		forEachPart(findGaps(usedNumbers, lastNumber), part -> store.loadReturned(couponId, part));
+		store.finishLoading(terms, lastNumber, quarantined.size(), saved.size() + quarantined.size());
+	}
+
+	/** 회원마다 한 건, 이미 저장된 쿠폰이 있는 회원의 격리 기록은 제외 */
+	private static List<CouponIssueId> findUnsaved(List<CouponIssueQuarantine> quarantines,
+		List<CouponIssueId> saved) {
+		Set<Long> holders = saved.stream().map(CouponIssueId::memberId).collect(Collectors.toSet());
+		Map<Long, CouponIssueId> unsaved = new LinkedHashMap<>();
+		quarantines.stream()
+			.filter(CouponIssueQuarantine::isUnsettled)
+			.map(CouponIssueQuarantine::toIssueId)
+			.filter(issueId -> !holders.contains(issueId.memberId()))
+			.forEach(issueId -> unsaved.put(issueId.memberId(), issueId));
+		return List.copyOf(unsaved.values());
+	}
+
+	// 총수량을 넘는 번호를 쓴 것으로 세면 이어서 총수량을 넘는 번호를 계속 줌
+	private static void markUsed(BitSet usedNumbers, CouponIssueId issueId, CouponIssuanceTerms terms) {
+		if (issueId.issueNumber() <= terms.totalQuantity()) {
+			usedNumbers.set(issueId.issueNumber());
+		}
+	}
+
+	private static List<Integer> findGaps(BitSet usedNumbers, int lastNumber) {
+		List<Integer> gaps = new ArrayList<>();
+		for (int number = usedNumbers.nextClearBit(1); number < lastNumber; number = usedNumbers
+			.nextClearBit(number + 1)) {
+			gaps.add(number);
+		}
+		return gaps;
+	}
+
+	private static <T> void forEachPart(List<T> values, Consumer<List<T>> action) {
+		for (int from = 0; from < values.size(); from += LOAD_SIZE) {
+			action.accept(values.subList(from, Math.min(from + LOAD_SIZE, values.size())));
+		}
+	}
+}

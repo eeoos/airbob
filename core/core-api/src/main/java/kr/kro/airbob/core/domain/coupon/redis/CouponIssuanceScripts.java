@@ -27,7 +27,7 @@ final class CouponIssuanceScripts {
 	 * 멈춘 원인을 적는 조각, 이미 적혀 있으면 처음 시각 유지
 	 * 값은 시작 시각, 알림을 남겼는지(N, A), 저절로 풀리는 시각(캠페인의 발급 종료)
 	 */
-	private static final String RECORD_STOP = """
+	static final String RECORD_STOP = """
 		local function record_stop(stops, cause, ends_at)
 			redis.call('HSETNX', stops, cause, string.format('%.0f:N:%s', now, ends_at or ''))
 		end
