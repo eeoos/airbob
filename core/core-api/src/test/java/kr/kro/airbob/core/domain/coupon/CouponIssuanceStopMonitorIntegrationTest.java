@@ -321,6 +321,32 @@ class CouponIssuanceStopMonitorIntegrationTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("Redis가 응답했으면 그때 DB가 멈춰 있었어도 끊김을 처음부터 다시 세어 알리지 않는다")
+	void countsFromStartAfterRedisResponds() {
+		REDIS_CONTAINER.killRedis();
+		try {
+			monitorTimes(2);
+		} finally {
+			resumeRedis();
+		}
+		MYSQL.halt();
+		try {
+			assertThatThrownBy(monitor::monitor).as("clearing the outage needs the database")
+				.isInstanceOf(Exception.class);
+		} finally {
+			resumeDatabase();
+		}
+		REDIS_CONTAINER.killRedis();
+		try {
+			monitorTimes(2);
+		} finally {
+			resumeRedis();
+		}
+
+		assertAlerts();
+	}
+
+	@Test
 	@DisplayName("Redis와 DB가 함께 멈춰 알림을 남기지 못했으면, Redis가 먼저 살아나도 DB가 살아난 뒤 알림을 남긴다")
 	void alertsRedisOutageAfterDatabaseRecovers() {
 		MYSQL.halt();

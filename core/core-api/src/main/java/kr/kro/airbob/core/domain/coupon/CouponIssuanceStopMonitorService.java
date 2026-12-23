@@ -86,8 +86,9 @@ public class CouponIssuanceStopMonitorService {
 	private void recordResponse() {
 		// DB도 멈춰 있어 남기지 못한 장애, 이미 남겼으면 아무것도 바뀌지 않음
 		recordOutage();
-		recorder.clearOutage();
+		// 장애 기록을 지우지 못해도 다음 감시에서 다시 지우므로 먼저 셈을 되돌림
 		consecutiveFailures = 0;
+		recorder.clearOutage();
 	}
 
 	private void recordOutage() {
