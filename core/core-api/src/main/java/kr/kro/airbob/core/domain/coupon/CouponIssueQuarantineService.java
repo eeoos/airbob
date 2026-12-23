@@ -2,7 +2,6 @@ package kr.kro.airbob.core.domain.coupon;
 
 import org.springframework.stereotype.Service;
 
-import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import lombok.RequiredArgsConstructor;
 
@@ -14,7 +13,7 @@ import lombok.RequiredArgsConstructor;
 public class CouponIssueQuarantineService {
 
 	private final CouponIssueQuarantineRecorder recorder;
-	private final CouponIssuanceStore store;
+	private final CouponIssueQuarantineProcessor quarantineProcessor;
 
 	/**
 	 * 격리 기록과 알림을 남긴 뒤 저장 대기에서 제거
@@ -23,7 +22,7 @@ public class CouponIssueQuarantineService {
 	public void quarantine(CouponIssueId issueId, CouponIssueQuarantineCause cause,
 		OperatorAlertSourcePosition sourcePosition) {
 		if (recorder.record(issueId, cause, sourcePosition)) {
-			store.quarantine(issueId);
+			quarantineProcessor.stopWaiting(issueId);
 		}
 	}
 

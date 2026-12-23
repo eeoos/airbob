@@ -19,7 +19,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 격리된 발급을 다시 저장하거나 취소하는 단계마다의 구현 컴포넌트
+ * 격리된 발급의 저장 대기 정리, 다시 저장과 취소의 단계마다의 구현 컴포넌트
  * 처리 상태를 먼저 커밋해, 도중에 멈춰도 그 상태를 읽어 이어서 끝냄
  */
 @Component
@@ -55,6 +55,18 @@ public class CouponIssueQuarantineProcessor {
 			.toList();
 		store.waitForSave(issueIds);
 		return issueIds;
+	}
+
+	/**
+	 * 격리된 발급을 저장 대기에서 제거, 그사이 다시 저장을 요청했거나 저장된 발급은 그대로 둠
+	 * 행을 잠근 채 지워야 preparePublish가 새로 넣은 저장 대기를 지우지 않음
+	 * 지우면 저장이 밀려도 드러나지 않고, 저장됨 표시가 실패했을 때 이어서 표시할 수 없음
+	 */
+	@Transactional
+	public void stopWaiting(CouponIssueId issueId) {
+		quarantineRepository.findByIssueForUpdate(issueId.memberId(), issueId.couponId(), issueId.issuedAt())
+			.filter(CouponIssueQuarantine::isExcludedFromSaving)
+			.ifPresent(quarantine -> store.quarantine(issueId));
 	}
 
 	/** 발행하는 사이 저장됐거나, 다시 격리돼 또 다시 저장을 요청한 발급은 그대로 둠 */

@@ -52,6 +52,7 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueId;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueRepublishService;
+import kr.kro.airbob.core.domain.coupon.CouponIssueSaver;
 import kr.kro.airbob.core.domain.coupon.CouponIssueSavingService;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssuePublisher;
@@ -98,6 +99,8 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 	private CouponIssueSavingService savingService;
 	@MockitoSpyBean
 	private CouponIssuanceStore store;
+	@MockitoSpyBean
+	private CouponIssueSaver saver;
 	@MockitoSpyBean
 	private CouponIssuePublisher publisher;
 	@Autowired
@@ -369,6 +372,47 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 			saving.get().get(10, TimeUnit.SECONDS);
 			assertThat(status(issueId)).isEqualTo("SAVED");
 			assertThat(REDIS.waiting("pending")).isEmpty();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"RETRYING", "SAVED"})
+		@DisplayName("격리된 발급의 사본을 건너뛰는 사이 다시 저장을 요청했거나 저장까지 됐으면 저장 대기에서 지우지 않는다")
+		void keepsWaitingWhenRetriedBeforeCleanup(String status) {
+			openCampaign(100);
+			acknowledgeWithoutKafka();
+			CouponIssueId issueId = quarantine(confirm(MEMBER), CouponIssueQuarantineCause.MEMBER_NOT_FOUND);
+			willAnswer(invocation -> {
+				Object skipped = invocation.callRealMethod();
+				retry(quarantineId(issueId));
+				changeStatus(issueId, status);
+				return skipped;
+			}).given(saver).save(List.of(issueId));
+
+			savingService.save(List.of(issueId));
+
+			assertThat(REDIS.waiting("pending")).containsExactly(issueId.toValue());
+		}
+
+		@Test
+		@DisplayName("격리하며 저장 대기에서 지우는 순간과 다시 저장이 겹쳐도 저장 대기에 남는다")
+		void keepsWaitingWhenRetriedDuringCleanup() throws Exception {
+			openCampaign(100);
+			acknowledgeWithoutKafka();
+			AtomicReference<CompletableFuture<Void>> retrying = new AtomicReference<>();
+			willAnswer(invocation -> {
+				CouponIssueId issueId = invocation.getArgument(0);
+				retrying.set(CompletableFuture.runAsync(() -> republishService.retry(quarantineId(issueId))));
+				// 다시 저장이 먼저 끝나면 새로 넣은 저장 대기를 지우게 됨
+				assertThatExceptionOfType(TimeoutException.class)
+					.isThrownBy(() -> retrying.get().get(500, TimeUnit.MILLISECONDS));
+				return invocation.callRealMethod();
+			}).given(store).quarantine(any());
+
+			CouponIssueId issueId = quarantine(confirm(MEMBER), CouponIssueQuarantineCause.MEMBER_NOT_FOUND);
+
+			retrying.get().get(10, TimeUnit.SECONDS);
+			assertThat(status(issueId)).isEqualTo("RETRYING");
+			assertThat(REDIS.waiting("pending")).containsExactly(issueId.toValue());
 		}
 	}
 

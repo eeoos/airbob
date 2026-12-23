@@ -85,6 +85,11 @@ public class CouponIssueQuarantine {
 		return status == CouponIssueQuarantineStatus.RETRYING;
 	}
 
+	/** 저장을 기다리지도 않고 저장되지도 않아, 저장 대기에 있으면 안 되는 발급인지 */
+	public boolean isExcludedFromSaving() {
+		return !isAwaitingSave() && status != CouponIssueQuarantineStatus.SAVED;
+	}
+
 	/** 저장도 취소도 정해지지 않아 회원 기록과 번호를 차지하는 발급인지 */
 	public boolean isUnsettled() {
 		return status == CouponIssueQuarantineStatus.QUARANTINED || isAwaitingSave();
