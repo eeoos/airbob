@@ -6,22 +6,23 @@ import static org.mockito.BDDMockito.willAnswer;
 
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -53,6 +54,7 @@ import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.coupon.CouponIssueId;
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
 import kr.kro.airbob.core.domain.coupon.CouponIssueRepublishService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueSavingService;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
@@ -109,7 +111,7 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 	private JdbcTemplate jdbc;
 	@MockitoSpyBean
 	private CouponIssueSavingService savingService;
-	private long dltRecordsBefore;
+	private Map<TopicPartition, Long> dltOffsetsBefore;
 
 	@DynamicPropertySource
 	static void containers(DynamicPropertyRegistry registry) {
@@ -148,7 +150,7 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 			REDIS.createCampaign(couponId, 1000, REDIS.time().minus(Duration.ofHours(1)),
 				REDIS.time().plus(Duration.ofHours(1)));
 		}
-		dltRecordsBefore = countDltRecords();
+		dltOffsetsBefore = readEndOffsets(DLT);
 	}
 
 	@AfterEach
@@ -171,7 +173,7 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 			assertThat(REDIS.waiting("pending")).isEmpty();
 		});
 		assertThat(savedMembers(COUPON)).hasSize(300);
-		assertThat(countDltRecords()).isEqualTo(dltRecordsBefore);
+		assertThat(countNewDltRecords()).isZero();
 	}
 
 	@Test
@@ -202,9 +204,9 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 		pauseSaving();
 		// 멈춰 둔 동안 한 파티션에 쌓아 한 묶음으로 전달
 		sendToPartitionZero(first, message(first));
-		sendToPartitionZero(unreadable, "{\"broken\":");
+		long unreadableOffset = sendToPartitionZero(unreadable, "{\"broken\":");
 		sendToPartitionZero(between, message(between));
-		sendToPartitionZero(missingMember, message(missingMember));
+		long missingMemberOffset = sendToPartitionZero(missingMember, message(missingMember));
 		sendToPartitionZero(last, message(last));
 
 		savingContainer().resume();
@@ -217,11 +219,10 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 		});
 		assertThat(alerts()).hasSize(2).allSatisfy(alert -> assertThat(alert)
 			.contains("COUPON_ISSUE_QUARANTINED", "\"source_topic\":\"COUPON_ISSUANCE.events\""));
-		assertThat(countDltRecords()).isEqualTo(dltRecordsBefore + 2);
-		// 예외 메시지나 스택을 싣는 프레임워크 기본 헤더가 없음
-		assertThat(readDltHeaderNames()).containsExactlyInAnyOrder(CouponIssueConfirmedV1.ISSUE_ID_HEADER,
-			KafkaHeaders.ORIGINAL_TOPIC, KafkaHeaders.ORIGINAL_PARTITION, KafkaHeaders.ORIGINAL_OFFSET,
-			CouponIssuanceKafkaConsumerConfiguration.QUARANTINE_CAUSE_HEADER);
+		// 레코드마다 정해진 헤더가 하나씩만 있음, 예외 메시지나 스택을 싣는 프레임워크 기본 헤더가 없음
+		assertThat(readNewDltRecords()).extracting(this::readHeaders).containsExactlyInAnyOrder(
+			dltHeaders(unreadable, CouponIssueQuarantineCause.UNREADABLE_MESSAGE, unreadableOffset),
+			dltHeaders(missingMember, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, missingMemberOffset));
 		assertThat(savedCount(COUPON)).isEqualTo(3);
 	}
 
@@ -252,6 +253,7 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 		startListeners();
 		pauseSaving();
 		MYSQL.halt();
+		Map<TopicPartition, Long> endOffsetsBefore = readEndOffsets(CouponIssueConfirmedV1.TOPIC);
 		try {
 			// 멈춰 둔 동안 쌓아 파티션마다 한 묶음으로 전달
 			sendToPartition(1, normal.get(0), message(normal.get(0)));
@@ -263,7 +265,10 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 			savingContainer().resume();
 			Awaitility.await().atMost(Duration.ofSeconds(50))
 				.until(() -> attempts.size() >= 2 && attempts.values().stream().allMatch(list -> list.size() >= 6));
-			assertThat(countDltRecords()).isEqualTo(dltRecordsBefore);
+			assertThat(countNewDltRecords()).isZero();
+			// 저장하지 못한 발급을 지나쳐 커밋하면 소비자가 다시 뜰 때 건너뜀
+			assertThat(readCommittedOffsets()).allSatisfy((partition, committed) -> assertThat(committed)
+				.isLessThanOrEqualTo(endOffsetsBefore.get(partition)));
 		} finally {
 			MYSQL.resume();
 		}
@@ -274,7 +279,7 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 			assertThat(quarantines()).containsExactly(MISSING_MEMBER + "|MEMBER_NOT_FOUND|QUARANTINED");
 			assertThat(REDIS.waiting("pending")).isEmpty();
 		});
-		assertThat(countDltRecords()).isEqualTo(dltRecordsBefore + 1);
+		assertThat(countNewDltRecords()).isEqualTo(1);
 		assertThat(attempts.values()).allSatisfy(list -> assertBackOff(list.subList(0, 6)));
 		assertThat(attempts.values()).extracting(list -> list.getFirst().issues()).containsExactlyInAnyOrder(2, 3);
 	}
@@ -337,41 +342,79 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 			issueId.issueNumber(), issueId.issuedAt(), Instant.EPOCH);
 	}
 
-	private void sendToPartitionZero(CouponIssueId issueId, String message) throws Exception {
-		sendToPartition(0, issueId, message);
+	private long sendToPartitionZero(CouponIssueId issueId, String message) throws Exception {
+		return sendToPartition(0, issueId, message);
 	}
 
-	private void sendToPartition(int partition, CouponIssueId issueId, String message) throws Exception {
+	/** @return 보낸 레코드의 오프셋 */
+	private long sendToPartition(int partition, CouponIssueId issueId, String message) throws Exception {
 		ProducerRecord<String, String> record = new ProducerRecord<>(
 			CouponIssueConfirmedV1.TOPIC, partition, String.valueOf(issueId.memberId()), message);
 		record.headers().add(CouponIssueConfirmedV1.ISSUE_ID_HEADER,
 			issueId.toValue().getBytes(StandardCharsets.UTF_8));
-		kafkaTemplate.send(record).get(10, TimeUnit.SECONDS);
+		return kafkaTemplate.send(record).get(10, TimeUnit.SECONDS).getRecordMetadata().offset();
 	}
 
-	private long countDltRecords() {
-		try (Consumer<Object, Object> consumer = createDltConsumer()) {
-			return consumer.endOffsets(consumer.assignment()).values().stream().mapToLong(Long::longValue).sum();
+	private long countNewDltRecords() {
+		return readEndOffsets(DLT).entrySet().stream()
+			.mapToLong(end -> end.getValue() - dltOffsetsBefore.get(end.getKey())).sum();
+	}
+
+	private Map<TopicPartition, Long> readEndOffsets(String topic) {
+		try (Consumer<String, String> consumer = createConsumer("coupon-assertion", topic)) {
+			return consumer.endOffsets(consumer.assignment());
 		}
 	}
 
-	/** DLT에 쌓인 모든 레코드의 헤더 이름 */
-	private Set<String> readDltHeaderNames() {
-		Set<String> names = new HashSet<>();
-		try (Consumer<Object, Object> consumer = createDltConsumer()) {
-			consumer.seekToBeginning(consumer.assignment());
-			KafkaTestUtils.getRecords(consumer, Duration.ofSeconds(10), (int)countDltRecords())
-				.forEach(record -> record.headers().forEach(header -> names.add(header.key())));
+	/** 저장 소비자 그룹이 커밋한 위치, 커밋한 적 없는 파티션은 없음 */
+	private Map<TopicPartition, Long> readCommittedOffsets() {
+		try (Consumer<String, String> consumer = createConsumer(savingContainer().getGroupId(),
+			CouponIssueConfirmedV1.TOPIC)) {
+			Map<TopicPartition, Long> committed = new HashMap<>();
+			consumer.committed(consumer.assignment()).forEach((partition, offset) -> {
+				if (offset != null) {
+					committed.put(partition, offset.offset());
+				}
+			});
+			return committed;
 		}
-		return names;
 	}
 
-	private Consumer<Object, Object> createDltConsumer() {
-		Map<String, Object> properties = new HashMap<>(
-			KafkaTestUtils.consumerProps(broker, "coupon-dlt-assertion", false));
+	/** 이번 테스트에서 DLT에 쌓인 레코드 */
+	private List<ConsumerRecord<String, String>> readNewDltRecords() {
+		try (Consumer<String, String> consumer = createConsumer("coupon-assertion", DLT)) {
+			dltOffsetsBefore.forEach(consumer::seek);
+			List<ConsumerRecord<String, String>> records = new ArrayList<>();
+			KafkaTestUtils.getRecords(consumer, Duration.ofSeconds(10), (int)countNewDltRecords())
+				.forEach(records::add);
+			return records;
+		}
+	}
+
+	private List<String> readHeaders(ConsumerRecord<String, String> record) {
+		List<String> headers = new ArrayList<>();
+		record.headers().forEach(header -> headers.add(header.key() + "=" + switch (header.key()) {
+			case KafkaHeaders.ORIGINAL_PARTITION -> ByteBuffer.wrap(header.value()).getInt();
+			case KafkaHeaders.ORIGINAL_OFFSET -> ByteBuffer.wrap(header.value()).getLong();
+			default -> new String(header.value(), StandardCharsets.UTF_8);
+		}));
+		return headers.stream().sorted().toList();
+	}
+
+	/** 0번 파티션에서 온 DLT 레코드가 가져야 할 헤더 전부 */
+	private List<String> dltHeaders(CouponIssueId issueId, CouponIssueQuarantineCause cause, long offset) {
+		return Stream.of(CouponIssueConfirmedV1.ISSUE_ID_HEADER + "=" + issueId.toValue(),
+			KafkaHeaders.ORIGINAL_TOPIC + "=" + CouponIssueConfirmedV1.TOPIC, KafkaHeaders.ORIGINAL_PARTITION + "=0",
+			KafkaHeaders.ORIGINAL_OFFSET + "=" + offset,
+			CouponIssuanceKafkaConsumerConfiguration.QUARANTINE_CAUSE_HEADER + "=" + cause).sorted().toList();
+	}
+
+	private Consumer<String, String> createConsumer(String group, String topic) {
+		Map<String, Object> properties = new HashMap<>(KafkaTestUtils.consumerProps(broker, group, false));
 		properties.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-		Consumer<Object, Object> consumer = new DefaultKafkaConsumerFactory<>(properties).createConsumer();
-		consumer.assign(IntStream.range(0, 3).mapToObj(partition -> new TopicPartition(DLT, partition)).toList());
+		Consumer<String, String> consumer = new DefaultKafkaConsumerFactory<String, String>(properties)
+			.createConsumer();
+		consumer.assign(IntStream.range(0, 3).mapToObj(partition -> new TopicPartition(topic, partition)).toList());
 		return consumer;
 	}
 
