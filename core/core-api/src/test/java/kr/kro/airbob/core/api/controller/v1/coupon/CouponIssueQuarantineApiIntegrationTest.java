@@ -383,13 +383,17 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 			CouponIssueId issueId = quarantine(confirm(MEMBER), CouponIssueQuarantineCause.MEMBER_NOT_FOUND);
 			willAnswer(invocation -> {
 				Object skipped = invocation.callRealMethod();
-				retry(quarantineId(issueId));
-				changeStatus(issueId, status);
+				// 같은 스레드에서 부르면 소비자의 트랜잭션에 합쳐짐
+				CompletableFuture.runAsync(() -> {
+					republishService.retry(quarantineId(issueId));
+					changeStatus(issueId, status);
+				}).join();
 				return skipped;
 			}).given(saver).save(List.of(issueId));
 
 			savingService.save(List.of(issueId));
 
+			assertThat(status(issueId)).isEqualTo(status);
 			assertThat(REDIS.waiting("pending")).containsExactly(issueId.toValue());
 		}
 
