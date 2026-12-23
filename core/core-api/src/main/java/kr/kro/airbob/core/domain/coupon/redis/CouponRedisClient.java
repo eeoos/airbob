@@ -20,6 +20,7 @@ import io.lettuce.core.RedisCommandExecutionException;
  */
 public final class CouponRedisClient {
 
+	private final LettuceClientConfiguration clientConfiguration;
 	private final SharedConnectionFactory connectionFactory;
 	private final StringRedisTemplate redisTemplate;
 	private final Duration connectTimeout;
@@ -30,6 +31,7 @@ public final class CouponRedisClient {
 
 	CouponRedisClient(RedisStandaloneConfiguration server, LettuceClientConfiguration client,
 		Duration connectTimeout) {
+		this.clientConfiguration = client;
 		this.connectTimeout = connectTimeout;
 		this.connectionFactory = new SharedConnectionFactory(server, client);
 		this.connectionFactory.afterPropertiesSet();
@@ -109,6 +111,9 @@ public final class CouponRedisClient {
 
 	void destroy() {
 		connectionFactory.destroy();
+		// 따로 만들어 넘긴 자원은 Lettuce가 닫지 않음
+		clientConfiguration.getClientResources()
+			.ifPresent(resources -> resources.shutdown(0, 0, TimeUnit.MILLISECONDS).awaitUninterruptibly());
 	}
 
 	/**

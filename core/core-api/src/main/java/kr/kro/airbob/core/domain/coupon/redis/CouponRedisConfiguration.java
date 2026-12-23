@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.coupon.redis;
 
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,6 +11,8 @@ import org.springframework.data.redis.connection.lettuce.LettuceClientConfigurat
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.ClientOptions.DisconnectedBehavior;
 import io.lettuce.core.SocketOptions;
+import io.lettuce.core.resource.ClientResources;
+import io.lettuce.core.resource.Delay;
 
 /**
  * 쿠폰 전용 Redis 클라이언트 구성
@@ -17,6 +20,8 @@ import io.lettuce.core.SocketOptions;
  */
 @Configuration
 public class CouponRedisConfiguration {
+
+	private static final Duration MAX_RECONNECT_DELAY = Duration.ofSeconds(1);
 
 	@Bean(destroyMethod = "destroy")
 	CouponRedisClient couponRedisClient(CouponRedisProperties properties) {
@@ -32,10 +37,19 @@ public class CouponRedisConfiguration {
 			.disconnectedBehavior(DisconnectedBehavior.REJECT_COMMANDS)
 			.build();
 		return LettuceClientConfiguration.builder()
+			.clientResources(createClientResources())
 			.clientOptions(clientOptions)
 			.commandTimeout(properties.commandTimeout())
 			.shutdownQuietPeriod(Duration.ZERO)
 			.shutdownTimeout(Duration.ZERO)
+			.build();
+	}
+
+	// 기본 상한 30초면 Redis가 살아난 뒤에도 그만큼 발급이 더 멈춤
+	// 빈으로 두면 일반 Redis 클라이언트도 이 설정을 쓰므로 CouponRedisClient가 갖고 닫음
+	private static ClientResources createClientResources() {
+		return ClientResources.builder()
+			.reconnectDelay(Delay.exponential(Duration.ZERO, MAX_RECONNECT_DELAY, 2, TimeUnit.MILLISECONDS))
 			.build();
 	}
 }

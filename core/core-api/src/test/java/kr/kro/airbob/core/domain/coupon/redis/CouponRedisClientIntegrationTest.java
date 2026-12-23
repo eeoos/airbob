@@ -115,6 +115,21 @@ class CouponRedisClientIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("Redis가 오래 멈췄다 살아나도 재연결 간격이 1초를 넘지 않아 곧 다시 실행한다")
+	void reconnectsSoonAfterLongOutage() {
+		REDIS.killRedis();
+		try {
+			// Lettuce 기본 간격이면 끊긴 뒤 약 5초와 9초에 시도해(실측), 지금 살아나도 3초 넘게 끊겨 있을 시점
+			Awaitility.await().pollDelay(Duration.ofMillis(5_500)).until(() -> true);
+		} finally {
+			REDIS.startRedis();
+		}
+
+		Awaitility.await().atMost(Duration.ofMillis(2_500)).pollInterval(Duration.ofMillis(20))
+			.until(this::answersPing);
+	}
+
+	@Test
 	@DisplayName("Redis가 오류로 답하면 실행되지 않은 것으로 거절한다")
 	void rejectsCommandsAnsweredWithAnError() {
 		assertThatThrownBy(() -> client.execute(FAIL, List.of(COUNTER)))
