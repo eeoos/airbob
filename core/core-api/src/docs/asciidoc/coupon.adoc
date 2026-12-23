@@ -322,8 +322,9 @@ include::{snippets}/coupon-issuance-admin/retry-quarantined-issue/error-codes.ad
 `POST /api/v1/admin/coupon-issuance/quarantines/{quarantineId}/cancel`
 
 격리된 발급을 저장하지 않기로 하고 사유를 남긴다. 되돌릴 수 없다. 그 회원은 받지 않은 상태가 되고, 발급 기간 안이면 그 발급이 차지하던 재고를 다시 발급할 수 있다.
+200은 취소하기로 확정했다는 뜻이다. 재고와 회원 상태는 보통 답하기 전에 돌아온다. 도중에 실패하면 격리 목록의 ``status``가 ``CANCELING``으로 남았다가 다시 요청하지 않아도 이어서 끝나 ``CANCELED``가 된다.
 저장됐거나 격리된 다른 발급과 번호가 겹친 발급, 총수량을 넘는 번호의 발급은 취소해도 재고가 늘지 않는다.
-지금 격리된 발급이 아니면 409(`CP018`), 발급 저장소가 응답하지 않으면 503(`CP012`)이며 발급은 격리된 채 남는다.
+지금 격리된 발급이 아니면 409(`CP018`)다. 취소하기로 확정하기 전에 발급 저장소가 응답하지 않으면 503(`CP012`)이며 발급은 격리된 채 남는다.
 
 .요청
 include::{snippets}/coupon-issuance-admin/cancel-quarantined-issue/http-request.adoc[]
