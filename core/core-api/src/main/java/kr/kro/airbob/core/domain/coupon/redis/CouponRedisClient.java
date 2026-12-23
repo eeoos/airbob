@@ -26,6 +26,7 @@ public final class CouponRedisClient {
 	private final Lock firstConnection = new ReentrantLock();
 	// 한 번 연결한 뒤에는 Lettuce가 같은 연결을 스스로 다시 이음
 	private volatile boolean connectedOnce;
+	private volatile int failedFirstConnections;
 
 	CouponRedisClient(RedisStandaloneConfiguration server, LettuceClientConfiguration client,
 		Duration connectTimeout) {
@@ -61,19 +62,30 @@ public final class CouponRedisClient {
 		}
 	}
 
-	// 한 요청만 연결을 시도하고 나머지는 연결 제한 시간까지만 기다림
+	// 한 요청만 연결을 시도하고, 나머지는 연결 제한 시간까지만 기다려 그 결과를 함께 받음
 	// 답 없는 Redis에 요청마다 차례로 연결을 시도하면 뒤에 선 요청일수록 오래 기다림
 	private void connectFirst() {
+		int failuresBeforeWaiting = failedFirstConnections;
 		if (!awaitFirstConnectionTurn()) {
 			throw new CouponRedisRejectedException("The coupon Redis is not connected yet.", null);
 		}
 		try {
+			if (failedFirstConnections != failuresBeforeWaiting) {
+				throw new CouponRedisRejectedException("Another request failed to connect to the coupon Redis.", null);
+			}
+			connect();
+		} finally {
+			firstConnection.unlock();
+		}
+	}
+
+	private void connect() {
+		try {
 			connectionFactory.isSharedConnectionOpen();
 			connectedOnce = true;
 		} catch (RuntimeException exception) {
+			failedFirstConnections++;
 			throw new CouponRedisRejectedException("Could not connect to the coupon Redis.", exception);
-		} finally {
-			firstConnection.unlock();
 		}
 	}
 

@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,7 +16,9 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterAll;
@@ -164,11 +169,46 @@ class CouponRedisClientIntegrationTest {
 			assertThat(requestTogether(unconnected)).hasSize(CONCURRENT_REQUESTS)
 				.allSatisfy(failure -> assertThat(failure).isInstanceOf(CouponRedisRejectedException.class));
 
-			// 앞선 연결을 1초 기다린 뒤 직접 시도한 연결이 2초 만에 실패하는 경우까지
-			assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(4));
+			// 연결을 시도한 한 요청이 2초 만에 실패할 때까지
+			assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(3));
 		} finally {
 			REDIS.resumeRedis();
 			unconnected.destroy();
+		}
+	}
+
+	@Test
+	@DisplayName("몰린 요청은 첫 연결의 실패를 함께 받아 다시 시도하지 않고, 그 뒤에 온 요청은 새로 시도한다")
+	void sharesTheFailureOfTheFirstConnection() throws Exception {
+		AtomicInteger attempts = new AtomicInteger();
+		try (ServerSocket server = new ServerSocket(0)) {
+			Thread.ofPlatform().daemon().start(() -> refuseConnections(server, attempts));
+			CouponRedisClient unconnected = new CouponRedisConfiguration().couponRedisClient(new CouponRedisProperties(
+				"localhost", server.getLocalPort(), Duration.ofSeconds(1), Duration.ofSeconds(2)));
+			try {
+				assertThat(requestTogether(unconnected)).hasSize(CONCURRENT_REQUESTS)
+					.allSatisfy(failure -> assertThat(failure).isInstanceOf(CouponRedisRejectedException.class));
+				assertThat(attempts).hasValue(1);
+
+				assertThatThrownBy(() -> unconnected.execute(INCREASE, List.of(COUNTER)))
+					.isInstanceOf(CouponRedisRejectedException.class);
+				assertThat(attempts).hasValue(2);
+			} finally {
+				unconnected.destroy();
+			}
+		}
+	}
+
+	// 다른 요청이 모두 기다리기 시작할 만큼 늦게, 기다리는 제한 시간 1초보다는 빨리 끊음
+	private static void refuseConnections(ServerSocket server, AtomicInteger attempts) {
+		while (!server.isClosed()) {
+			try (Socket connection = server.accept()) {
+				attempts.incrementAndGet();
+				LockSupport.parkNanos(Duration.ofMillis(300).toNanos());
+			} catch (IOException exception) {
+				// 테스트가 끝나 서버를 닫으면 accept가 실패
+				return;
+			}
 		}
 	}
 
