@@ -10,12 +10,14 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.coupon.CouponIssueId;
+import lombok.RequiredArgsConstructor;
 
 /**
  * 잃은 발급 기록을 쿠폰 전용 Redis에 되살리는 저장소
  * 캠페인은 startLoading, 회원 기록과 빈 번호, finishLoading 순서로 올리고 finishLoading 전에는 발급하지 않음
  */
 @Component
+@RequiredArgsConstructor
 public class CouponRebuildStore {
 
 	private static final RedisScript<Long> IS_READY = RedisScript.of(CouponRebuildScripts.IS_READY, Long.class);
@@ -33,10 +35,6 @@ public class CouponRebuildStore {
 	private static final RedisScript<Void> MARK_READY = RedisScript.of(CouponRebuildScripts.MARK_READY);
 
 	private final CouponRedisClient client;
-
-	public CouponRebuildStore(CouponRedisClient client) {
-		this.client = client;
-	}
 
 	/** 적재 완료 표시가 있는지, 없으면 발급 기록을 통째로 잃은 것 */
 	public boolean isReady() {

@@ -10,7 +10,7 @@ import java.util.Optional;
  */
 public record CouponIssuanceStop(CouponIssuanceStopCause cause, Optional<Long> couponId, Instant startedAt) {
 
-	static CouponIssuanceStop from(String field, String startedAtMicros) {
+	static CouponIssuanceStop of(String field, String startedAtMicros) {
 		String[] parts = field.split(":");
 		return new CouponIssuanceStop(CouponIssuanceStopCause.valueOf(parts[0]),
 			parts.length > 1 ? Optional.of(Long.valueOf(parts[1])) : Optional.empty(),

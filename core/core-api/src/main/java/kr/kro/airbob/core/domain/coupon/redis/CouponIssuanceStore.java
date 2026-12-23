@@ -160,7 +160,7 @@ public class CouponIssuanceStore {
 			List.of(CouponRedisKeys.READY, CouponRedisKeys.PENDING, CouponRedisKeys.STOPS));
 		List<CouponIssuanceStop> stops = new ArrayList<>();
 		for (int index = 0; index < reply.size(); index += 2) {
-			stops.add(CouponIssuanceStop.from((String)reply.get(index), (String)reply.get(index + 1)));
+			stops.add(CouponIssuanceStop.of((String)reply.get(index), (String)reply.get(index + 1)));
 		}
 		return stops;
 	}
