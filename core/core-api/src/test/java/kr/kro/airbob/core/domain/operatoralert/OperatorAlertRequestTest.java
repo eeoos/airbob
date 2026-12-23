@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.event.AccommodationDetailCacheInvalidationRequestedV1;
+import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertKind;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSummaryCode;
@@ -81,6 +82,20 @@ class OperatorAlertRequestTest {
 
 		assertThat(request.kind()).isEqualTo(OperatorAlertKind.ACCOMMODATION_CACHE_QUARANTINED);
 		assertThat(request.summaryCode()).isEqualTo(OperatorAlertSummaryCode.CACHE_INVALIDATION_FAILED);
+		assertThat(request.subjectUid()).isEqualTo(request.occurrenceUid());
+		assertThat(request.sourcePosition()).isEqualTo(source);
+	}
+
+	@Test
+	@DisplayName("쿠폰 발급 격리 알림은 어느 발급인지 싣지 않고 출처 좌표로만 구분한다")
+	void identifiesCouponIssueQuarantineOnlyByCoordinate() {
+		OperatorAlertSourcePosition source = OperatorAlertSourcePosition.from(
+			CouponIssueConfirmedV1.DESCRIPTOR, CouponIssueConfirmedV1.TOPIC, 1, 23L);
+
+		OperatorAlertRequest request = OperatorAlertRequest.couponIssueQuarantined(source);
+
+		assertThat(request.kind()).isEqualTo(OperatorAlertKind.COUPON_ISSUE_QUARANTINED);
+		assertThat(request.summaryCode()).isEqualTo(OperatorAlertSummaryCode.COUPON_ISSUE_SAVE_FAILED);
 		assertThat(request.subjectUid()).isEqualTo(request.occurrenceUid());
 		assertThat(request.sourcePosition()).isEqualTo(source);
 	}

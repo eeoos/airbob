@@ -1,6 +1,6 @@
 package kr.kro.airbob.core.domain.operatoralert.event;
 
-/** Safe, operator-facing summaries. Raw exception or provider messages must not cross this port. */
+/** 운영자에게 보이는 안전한 요약, 예외나 결제사 메시지 원문은 싣지 않음 */
 public enum OperatorAlertSummaryCode {
 	PROVIDER_RESULT_UNKNOWN,
 	RECONCILIATION_REQUESTED,
@@ -11,5 +11,6 @@ public enum OperatorAlertSummaryCode {
 	MESSAGE_PROCESSING_FAILED,
 	INDEX_REFRESH_FAILED,
 	CACHE_INVALIDATION_FAILED,
+	COUPON_ISSUE_SAVE_FAILED,
 	OUTBOX_DELIVERY_DELAYED
 }

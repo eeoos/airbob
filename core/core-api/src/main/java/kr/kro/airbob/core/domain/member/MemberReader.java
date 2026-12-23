@@ -32,6 +32,11 @@ public class MemberReader {
 			.orElseThrow(() -> new CoreException(ErrorType.UNAUTHORIZED_ACCESS));
 	}
 
+	/** 상태와 관계없이 회원 행이 있는지 */
+	public boolean exists(Long memberId) {
+		return memberRepository.existsById(memberId);
+	}
+
 	/** 조회 없이 회원 참조(프록시)를 만든다. 존재 확인이 필요 없는 연관관계 저장용이다. */
 	public Member readReference(Long memberId) {
 		return memberRepository.getReferenceById(memberId);

@@ -96,6 +96,14 @@ public record OperatorAlertRequest(
 			sourcePosition);
 	}
 
+	public static OperatorAlertRequest couponIssueQuarantined(OperatorAlertSourcePosition sourcePosition) {
+		return quarantined(
+			OperatorAlertKind.COUPON_ISSUE_QUARANTINED,
+			null,
+			OperatorAlertSummaryCode.COUPON_ISSUE_SAVE_FAILED,
+			sourcePosition);
+	}
+
 	private static OperatorAlertRequest quarantined(
 		OperatorAlertKind kind,
 		UUID decodedSubjectUid,

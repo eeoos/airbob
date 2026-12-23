@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.coupon.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -12,12 +13,15 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import kr.kro.airbob.core.domain.coupon.MemberCoupon;
+import kr.kro.airbob.core.domain.coupon.repository.projection.CouponHolderProjection;
 import kr.kro.airbob.core.domain.coupon.repository.querydsl.MemberCouponRepositoryCustom;
 
 @Repository
 public interface MemberCouponRepository extends JpaRepository<MemberCoupon, Long>, MemberCouponRepositoryCustom {
 
 	boolean existsByMemberIdAndCouponId(Long memberId, Long couponId);
+
+	boolean existsByCouponIdAndIssueNumber(Long couponId, Integer issueNumber);
 
 	long countByCouponId(Long couponId);
 
@@ -35,6 +39,18 @@ public interface MemberCouponRepository extends JpaRepository<MemberCoupon, Long
 		Long memberId,
 		@Param("couponId")
 		Long couponId);
+
+	@Query("""
+		select mc.member.id as memberId, mc.coupon.id as couponId
+		from MemberCoupon mc
+		where mc.member.id in :memberIds
+		  and mc.coupon.id in :couponIds
+		""")
+	List<CouponHolderProjection> findHolders(
+		@Param("memberIds")
+		Collection<Long> memberIds,
+		@Param("couponIds")
+		Collection<Long> couponIds);
 
 	/**
 	 * 미사용 상태일 때만 사용 처리한다. 영향 행이 0이면 이미 사용된 것 → 중복 사용 방지.
