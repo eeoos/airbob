@@ -22,6 +22,10 @@ public class CouponIssuanceStore {
 	private static final RedisScript<Void> MARK_SAVED = RedisScript.of(CouponIssuanceScripts.MARK_SAVED);
 	private static final RedisScript<Void> QUARANTINE = RedisScript.of(CouponIssuanceScripts.QUARANTINE);
 	private static final RedisScript<Void> CANCEL = RedisScript.of(CouponIssuanceScripts.CANCEL);
+	private static final RedisScript<Void> OPEN = RedisScript.of(CouponIssuanceScripts.OPEN);
+	private static final RedisScript<Void> REMOVE = RedisScript.of(CouponIssuanceScripts.REMOVE);
+	@SuppressWarnings("rawtypes")
+	private static final RedisScript<List> READ_CLOSED = RedisScript.of(CouponIssuanceScripts.READ_CLOSED, List.class);
 	private static final RedisScript<String> FIND = RedisScript.of(CouponIssuanceScripts.FIND, String.class);
 
 	private final CouponRedisClient client;
@@ -30,6 +34,8 @@ public class CouponIssuanceStore {
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> readPublishDueScript;
 	private final RedisScript<Void> postponePublishScript;
+	@SuppressWarnings("rawtypes")
+	private final RedisScript<List> closeScript;
 
 	@Autowired
 	public CouponIssuanceStore(CouponRedisClient client) {
@@ -42,6 +48,7 @@ public class CouponIssuanceStore {
 		this.readPublishDueScript = RedisScript.of(
 			CouponIssuanceScripts.createReadPublishDueScript(readTime), List.class);
 		this.postponePublishScript = RedisScript.of(CouponIssuanceScripts.createPostponePublishScript(readTime));
+		this.closeScript = RedisScript.of(CouponIssuanceScripts.createCloseScript(readTime), List.class);
 	}
 
 	/**
@@ -110,10 +117,53 @@ public class CouponIssuanceStore {
 			issueId.toValue(), Boolean.toString(numberReusable));
 	}
 
+	/**
+	 * 새 발급을 멈추고 그 순간의 상태를 확인, open이나 remove를 부를 때까지 닫힘
+	 * 발급 정보가 없는 시작 전 캠페인은 닫힌 채 생성(재고 준비, 비활성에서 다시 활성으로 바꿀 때)
+	 */
+	public CouponCampaignClosing close(CouponIssuanceTerms terms) {
+		long couponId = terms.couponId();
+		List<?> reply = client.execute(closeScript,
+			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
+				CouponRedisKeys.CLOSED),
+			toArguments(terms));
+		return new CouponCampaignClosing((Long)reply.get(0) == 1, (Long)reply.get(1) == 1);
+	}
+
+	/** 넘겨받은 설정으로 바꾸고 발급을 다시 엶, 발급 정보가 없으면 만들지 않음 */
+	public void open(CouponIssuanceTerms terms) {
+		client.execute(OPEN,
+			List.of(CouponRedisKeys.toCampaignKey(terms.couponId()), CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
+			toArguments(terms));
+	}
+
+	/** 캠페인의 발급 정보 제거, 저장 대기는 그대로라 확정된 발급은 끝까지 저장됨 */
+	public void remove(long couponId) {
+		client.execute(REMOVE,
+			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
+				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
+			Long.toString(couponId));
+	}
+
+	/** 설정을 바꾸는 중이거나 바꾸다 실패해 닫혀 있는 캠페인 */
+	public List<Long> readClosed() {
+		List<?> couponIds = client.execute(READ_CLOSED, List.of(CouponRedisKeys.CLOSED));
+		return couponIds.stream().map(couponId -> Long.valueOf((String)couponId)).toList();
+	}
+
 	public CouponIssueLookup find(long couponId, long memberId) {
 		return CouponIssueLookup.valueOf(client.execute(FIND,
 			List.of(CouponRedisKeys.READY, CouponRedisKeys.toCampaignKey(couponId),
 				CouponRedisKeys.toMembersKey(couponId)),
 			Long.toString(memberId)));
+	}
+
+	private static String[] toArguments(CouponIssuanceTerms terms) {
+		return new String[] {Long.toString(terms.couponId()), Integer.toString(terms.totalQuantity()),
+			toMicros(terms.issueStartAt()), toMicros(terms.issueEndAt())};
+	}
+
+	private static String toMicros(Instant instant) {
+		return Long.toString(ChronoUnit.MICROS.between(Instant.EPOCH, instant));
 	}
 }

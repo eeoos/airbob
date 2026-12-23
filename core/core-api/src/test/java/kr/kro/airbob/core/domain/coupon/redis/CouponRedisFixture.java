@@ -78,6 +78,10 @@ public final class CouponRedisFixture implements AutoCloseable {
 		redis.opsForHash().put("campaign:" + couponId, field, value);
 	}
 
+	public void changeStart(long couponId, Instant start) {
+		changeCampaign(couponId, "start", micros(start));
+	}
+
 	void addMember(long couponId, long memberId, String record) {
 		redis.opsForHash().put("campaign:" + couponId + ":members", String.valueOf(memberId), record);
 	}
@@ -109,6 +113,7 @@ public final class CouponRedisFixture implements AutoCloseable {
 			contents.put(key, switch (redis.type(key)) {
 				case STRING -> redis.opsForValue().get(key);
 				case HASH -> new TreeMap<>(redis.<String, String>opsForHash().entries(key));
+				case SET -> redis.opsForSet().members(key);
 				case ZSET -> scores(key);
 				default -> throw new IllegalStateException("Unexpected key type: " + key);
 			});

@@ -88,6 +88,51 @@ final class CouponIssuanceScripts {
 		return string.sub(record, -1) == 'S' and 'SAVED' or 'SAVING'
 		""";
 
+	/**
+	 * 새 발급을 막고 시작 여부와 발급 유무를 함께 반환
+	 * 발급 정보가 없으면 시작 전에만 닫힌 채 생성, 시작된 뒤에 빈 정보를 만들면 이미 준 번호를 다시 줌
+	 */
+	private static final String CLOSE = """
+		local campaign, members, closed = KEYS[1], KEYS[2], KEYS[3]
+		local coupon_id, total, starts_at, ends_at = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
+		local started = now >= tonumber(starts_at)
+		if redis.call('EXISTS', campaign) == 0 then
+			if started then
+				return {1, 0}
+			end
+			redis.call('HSET', campaign, 'total', total, 'start', starts_at, 'end', ends_at, 'last', 0, 'unsaved', 0)
+		end
+		redis.call('HSET', campaign, 'closed', 1)
+		redis.call('SADD', closed, coupon_id)
+		return {started and 1 or 0, redis.call('EXISTS', members)}
+		""";
+
+	/** 설정을 바꾸고 열기, 닫은 뒤 발급 정보가 사라졌으면 재건할 때까지 만들지 않음 */
+	static final String OPEN = """
+		#!lua
+		local campaign, closed, ends = KEYS[1], KEYS[2], KEYS[3]
+		local coupon_id, total, starts_at, ends_at = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
+		if redis.call('EXISTS', campaign) == 1 then
+			redis.call('HSET', campaign, 'total', total, 'start', starts_at, 'end', ends_at)
+			redis.call('HDEL', campaign, 'closed')
+			redis.call('ZADD', ends, ends_at, coupon_id)
+		end
+		redis.call('SREM', closed, coupon_id)
+		""";
+
+	/** 캠페인의 모든 키와 목록 항목 제거 */
+	static final String REMOVE = """
+		#!lua flags=allow-oom
+		redis.call('UNLINK', KEYS[1], KEYS[2], KEYS[3])
+		redis.call('SREM', KEYS[4], ARGV[1])
+		redis.call('ZREM', KEYS[5], ARGV[1])
+		""";
+
+	static final String READ_CLOSED = """
+		#!lua flags=no-writes
+		return redis.call('SMEMBERS', KEYS[1])
+		""";
+
 	/** 판정 순서가 곧 응답의 우선순위 */
 	private static final String ISSUE = """
 		local ready, campaign, members, returned = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
@@ -145,6 +190,10 @@ final class CouponIssuanceScripts {
 
 	static String createIssueScript(String readTime) {
 		return "#!lua\n" + readTime + ISSUE;
+	}
+
+	static String createCloseScript(String readTime) {
+		return "#!lua\n" + readTime + CLOSE;
 	}
 
 	static String createReadPublishDueScript(String readTime) {

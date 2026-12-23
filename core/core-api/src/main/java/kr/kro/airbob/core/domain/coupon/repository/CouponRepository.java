@@ -25,6 +25,12 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRep
 		@Param("id")
 		Long id);
 
+	/** 다른 트랜잭션이 잡은 행은 없는 행처럼 빈 값 */
+	@Query(value = "select * from coupon where id = :id for update skip locked", nativeQuery = true)
+	Optional<Coupon> findByIdForUpdateSkipLocked(
+		@Param("id")
+		Long id);
+
 	@Lock(LockModeType.PESSIMISTIC_READ)
 	@Query("select c from Coupon c where c.id = :id")
 	Optional<Coupon> findByIdForShare(
