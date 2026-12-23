@@ -96,13 +96,18 @@ class CouponCampaignReopenIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("새 수량을 저장한 뒤 실패하면 새 수량으로 다시 연다")
-	void reopensWithTheSavedQuantity() {
+	@DisplayName("새 수량과 기간을 저장한 뒤 실패하면 그 값으로 다시 연다")
+	void reopensWithTheSavedTerms() {
+		Instant newStart = start.plus(Duration.ofDays(1));
+		Instant newEnd = end.plus(Duration.ofDays(1));
 		store.close(terms(10));
-		jdbc.update("UPDATE coupon SET total_quantity = 5 WHERE id = ?", COUPON);
+		jdbc.update("UPDATE coupon SET total_quantity = 5, issue_start_at = ?, issue_end_at = ? WHERE id = ?",
+			utc(newStart), utc(newEnd), COUPON);
 
 		reopenService.reopenClosed();
 
+		assertThat(REDIS.campaign(COUPON)).containsEntry("start", CouponRedisFixture.micros(newStart))
+			.containsEntry("end", CouponRedisFixture.micros(newEnd));
 		assertIssuesExactly(5);
 	}
 

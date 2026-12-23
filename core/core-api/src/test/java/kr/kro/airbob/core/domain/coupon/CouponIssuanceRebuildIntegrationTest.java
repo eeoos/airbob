@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -200,12 +201,16 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 		@Test
 		@DisplayName("시작 전 캠페인은 재고 준비를 다시 하지 않아도 제시간에 총수량만큼 확정한다")
 		void opensUpcomingCampaignOnTime() {
+			Instant start = REDIS.time().plus(Duration.ofHours(1));
+			Instant end = start.plus(Duration.ofHours(1));
 			openCampaign(COUPON, 10);
-			changePeriod(COUPON, Duration.ofHours(1), Duration.ofHours(2));
+			changePeriod(COUPON, start, end);
 			loseEveryRecord();
 
 			rebuildService.rebuild();
 
+			assertThat(REDIS.campaign(COUPON)).containsEntry("start", CouponRedisFixture.micros(start))
+				.containsEntry("end", CouponRedisFixture.micros(end));
 			assertThat(store.issue(COUPON, 1).result()).isEqualTo(Result.NOT_STARTED);
 			REDIS.changeStart(COUPON, REDIS.time().minusSeconds(1));
 			issueMembers(COUPON, 1, 10);
@@ -279,12 +284,14 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 			assertThat(store.issue(COUPON, 3).result()).isEqualTo(Result.SOLD_OUT);
 		}
 
-		@Test
-		@DisplayName("총수량을 넘는 번호로 격리된 발급이 있어도 총수량까지만 확정한다")
-		void neverExceedsTotalQuantity() {
+		@ParameterizedTest
+		@ValueSource(ints = {9, 3})
+		@DisplayName("총수량을 넘거나 저장된 발급과 겹친 번호로 격리된 발급은 재고를 차지하지 않는다")
+		void ignoresNumberWithoutStock(int issueNumber) {
 			openCampaign(COUPON, 5);
 			saveIssues(COUPON, 1, 3);
-			quarantine(new CouponIssueId(COUPON, 4, 9, REDIS.time()), CouponIssueQuarantineStatus.QUARANTINED);
+			quarantine(new CouponIssueId(COUPON, 4, issueNumber, REDIS.time()),
+				CouponIssueQuarantineStatus.QUARANTINED);
 			loseEveryRecord();
 
 			rebuildService.rebuild();
@@ -530,6 +537,27 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
+		@DisplayName("캠페인 두 개만 되살리다 실패하면 기록을 다 올린 캠페인만 열리고, 다시 부르면 나머지도 되살린다")
+		void opensOnlyFullyLoadedCampaign() {
+			for (long couponId : new long[] {COUPON, OTHER_COUPON}) {
+				openCampaign(couponId, 5);
+				saveIssues(couponId, 1, 1);
+				loseCampaign(couponId);
+			}
+			willThrow(new IllegalStateException("stopped")).willCallRealMethod().given(rebuildStore)
+				.loadIssues(eq(OTHER_COUPON), anyList(), eq(true));
+
+			assertThatThrownBy(rebuildService::rebuild).isInstanceOf(IllegalStateException.class);
+
+			assertThat(store.issue(COUPON, 1).result()).isEqualTo(Result.ALREADY_ISSUED);
+			issueMembers(COUPON, 2, 2);
+			assertThat(store.issue(OTHER_COUPON, 2).result()).isEqualTo(Result.DATABASE_REQUIRED);
+			rebuildService.rebuild();
+			assertThat(store.issue(OTHER_COUPON, 1).result()).isEqualTo(Result.ALREADY_ISSUED);
+			issueMembers(OTHER_COUPON, 2, 2);
+		}
+
+		@Test
 		@DisplayName("앞선 재건이 올리다 만 기록은 지우고, 그 뒤 취소된 발급의 번호를 다시 준다")
 		void clearsRecordsLeftByFailedRebuild() {
 			openCampaign(COUPON, 5);
@@ -708,9 +736,12 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 
 	private void changePeriod(long couponId, Duration untilStart, Duration untilEnd) {
 		Instant now = REDIS.time();
+		changePeriod(couponId, now.plus(untilStart), now.plus(untilEnd));
+	}
+
+	private void changePeriod(long couponId, Instant start, Instant end) {
 		jdbc.update("UPDATE coupon SET issue_start_at = ?, issue_end_at = ? WHERE id = ?",
-			LocalDateTime.ofInstant(now.plus(untilStart), ZoneOffset.UTC),
-			LocalDateTime.ofInstant(now.plus(untilEnd), ZoneOffset.UTC), couponId);
+			LocalDateTime.ofInstant(start, ZoneOffset.UTC), LocalDateTime.ofInstant(end, ZoneOffset.UTC), couponId);
 	}
 
 	private List<CouponIssueId> issueMembers(long couponId, long firstMember, long lastMember) {

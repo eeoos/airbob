@@ -1,6 +1,10 @@
 package kr.kro.airbob.core.domain.coupon.messaging.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.Mockito.spy;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -8,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.kafka.clients.admin.Admin;
@@ -92,10 +97,20 @@ class CouponIssueSavingProgressIntegrationTest {
 	void waitsOnlyForMessagesPublishedBeforeTheCall() throws Exception {
 		createPartitions();
 		send(0);
+		CountDownLatch endsRead = new CountDownLatch(1);
+		DefaultKafkaConsumerFactory<String, String> consumers = consumers(broker.getBrokersAsString());
+		consumers.addPostProcessor(consumer -> {
+			Consumer<String, String> observed = spy(consumer);
+			willAnswer(invocation -> {
+				Object ends = invocation.callRealMethod();
+				endsRead.countDown();
+				return ends;
+			}).given(observed).endOffsets(anyCollection(), any());
+			return observed;
+		});
 		CompletableFuture<Boolean> saved = CompletableFuture.supplyAsync(
-			() -> progress(broker.getBrokersAsString()).awaitSaved());
-		// 끝 위치를 읽고 기다리기 시작한 뒤
-		TimeUnit.MILLISECONDS.sleep(1_500);
+			() -> new CouponIssueSavingProgress(consumers, group).awaitSaved());
+		assertThat(endsRead.await(10, TimeUnit.SECONDS)).isTrue();
 		send(0);
 		commit(group, FIRST, 1);
 

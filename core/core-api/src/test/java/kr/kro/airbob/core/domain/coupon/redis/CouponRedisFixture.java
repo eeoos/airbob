@@ -170,7 +170,7 @@ public final class CouponRedisFixture implements AutoCloseable {
 		return scores;
 	}
 
-	static String micros(Instant instant) {
+	public static String micros(Instant instant) {
 		return String.valueOf(ChronoUnit.MICROS.between(Instant.EPOCH, instant));
 	}
 
