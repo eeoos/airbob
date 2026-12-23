@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -122,15 +123,16 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 		assertThat(alerts()).hasSize(1);
 	}
 
-	@Test
-	@DisplayName("다시 저장하다 또 실패하면 같은 행을 새 원인으로 다시 격리하고 알림을 새로 남긴다")
-	void quarantinesRetryingIssueAgainInTheSameRow() {
+	@ParameterizedTest
+	@ValueSource(longs = {0, 1})
+	@DisplayName("다시 저장하다 또 실패하면 처음과 같은 메시지로 실패했어도 같은 행을 새 원인으로 다시 격리하고 알림을 새로 남긴다")
+	void quarantinesRetryingIssueAgainInTheSameRow(long offset) {
 		CouponIssueId issueId = confirm();
 		quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0);
 		Object id = quarantines().getFirst().get("id");
 		jdbc.update("UPDATE coupon_issue_quarantine SET status = 'RETRYING', quarantined_at = '2026-01-01'");
 
-		quarantine(issueId, CouponIssueQuarantineCause.NUMBER_CONFLICT, 1);
+		quarantine(issueId, CouponIssueQuarantineCause.NUMBER_CONFLICT, offset);
 
 		assertThat(quarantines()).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("id", id).containsEntry("status", "QUARANTINED")
@@ -207,8 +209,9 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("어느 발급인지 모르는 메시지는 기록 없이 알림만 남긴다")
+	@DisplayName("어느 발급인지 모르는 메시지는 기록 없이 알림만 남기고, 같은 메시지가 다시 와도 알림은 하나다")
 	void onlyAlertsForUnidentifiedMessage() {
+		quarantineService.alertUnidentified(source(3));
 		quarantineService.alertUnidentified(source(3));
 
 		assertThat(quarantines()).isEmpty();

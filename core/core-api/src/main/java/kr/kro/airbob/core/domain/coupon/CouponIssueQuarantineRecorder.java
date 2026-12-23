@@ -46,13 +46,13 @@ public class CouponIssueQuarantineRecorder {
 		if (existing.isEmpty()) {
 			quarantineRepository.save(CouponIssueQuarantine.of(issueId, cause, now));
 		}
-		alertPublisher.append(OperatorAlertRequest.couponIssueQuarantined(sourcePosition));
+		alertPublisher.append(OperatorAlertRequest.couponIssueQuarantined(sourcePosition, now));
 		return true;
 	}
 
 	/** 어느 발급인지 몰라 기록할 수 없는 메시지의 알림 */
 	@Transactional
 	public void recordUnidentified(OperatorAlertSourcePosition sourcePosition) {
-		alertPublisher.append(OperatorAlertRequest.couponIssueQuarantined(sourcePosition));
+		alertPublisher.append(OperatorAlertRequest.couponIssueUnidentified(sourcePosition));
 	}
 }

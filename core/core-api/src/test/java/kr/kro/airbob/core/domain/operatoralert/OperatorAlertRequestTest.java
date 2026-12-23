@@ -3,6 +3,7 @@ package kr.kro.airbob.core.domain.operatoralert;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -87,17 +88,25 @@ class OperatorAlertRequestTest {
 	}
 
 	@Test
-	@DisplayName("쿠폰 발급 격리 알림은 어느 발급인지 싣지 않고 출처 좌표로만 구분한다")
-	void identifiesCouponIssueQuarantineOnlyByCoordinate() {
+	@DisplayName("쿠폰 발급 격리 알림은 어느 발급인지 싣지 않고 출처 좌표와 격리한 시각으로 구분한다")
+	void identifiesCouponIssueQuarantineByCoordinateAndTime() {
 		OperatorAlertSourcePosition source = OperatorAlertSourcePosition.from(
 			CouponIssueConfirmedV1.DESCRIPTOR, CouponIssueConfirmedV1.TOPIC, 1, 23L);
 
-		OperatorAlertRequest request = OperatorAlertRequest.couponIssueQuarantined(source);
+		Instant quarantinedAt = Instant.parse("2026-12-23T01:00:00Z");
+
+		OperatorAlertRequest request = OperatorAlertRequest.couponIssueQuarantined(source, quarantinedAt);
+		OperatorAlertRequest quarantinedAgain = OperatorAlertRequest.couponIssueQuarantined(source,
+			quarantinedAt.plusSeconds(1));
+		OperatorAlertRequest unidentified = OperatorAlertRequest.couponIssueUnidentified(source);
 
 		assertThat(request.kind()).isEqualTo(OperatorAlertKind.COUPON_ISSUE_QUARANTINED);
 		assertThat(request.summaryCode()).isEqualTo(OperatorAlertSummaryCode.COUPON_ISSUE_SAVE_FAILED);
-		assertThat(request.subjectUid()).isEqualTo(request.occurrenceUid());
 		assertThat(request.sourcePosition()).isEqualTo(source);
+		assertThat(request).isEqualTo(OperatorAlertRequest.couponIssueQuarantined(source, quarantinedAt));
+		assertThat(quarantinedAgain.subjectUid()).isEqualTo(request.subjectUid());
+		assertThat(quarantinedAgain.occurrenceUid()).isNotEqualTo(request.occurrenceUid());
+		assertThat(unidentified).isEqualTo(OperatorAlertRequest.couponIssueUnidentified(source));
 	}
 
 	@Test
