@@ -104,8 +104,8 @@ Kafka topic 자동 생성은 끈 채로 둔다. listener를 켜기 전에 main·
    않으므로, 결제는 [결제 작업 런북](payment-operation-runbook.md)의 stale `QUEUED` 절차로 확인한다.
 6. `COUPON_ISSUANCE.events`의 consumer lag가 줄지 않고 `Coupon issue batch was not processed` 경고가 되풀이되면 쿠폰
    발급의 저장이나 격리가 실패하는 중이다. 경고의 `failure`가 `UnsavableCouponIssueException`이면 격리(DLT 전송, 격리
-   기록·알림 저장, Redis의 저장 대기 제거)가 실패한 것이므로 바로 앞의 오류 로그에서 원인을 본다. 원인을 고치면 5초
-   안에 다시 시도한다.
+   기록·알림 저장, Redis의 저장 대기 제거)가 실패한 것이므로 바로 앞의 오류 로그에서 원인을 본다. 원인을 고치면
+   하던 시도가 끝나고 최대 5초를 쉰 뒤 다시 시도한다. DLT 전송은 실패로 끝나기까지 10초가 걸릴 수 있다.
 
 ## 재처리
 
