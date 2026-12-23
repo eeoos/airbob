@@ -39,6 +39,7 @@ public class CouponIssuanceStore {
 	private final RedisScript<Void> postponePublishScript;
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> closeScript;
+	private final RedisScript<Void> removeEndedScript;
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> readOverduePendingScript;
 	private final RedisScript<Void> recordCampaignMissingScript;
@@ -57,6 +58,7 @@ public class CouponIssuanceStore {
 			CouponIssuanceScripts.createReadPublishDueScript(readTime), List.class);
 		this.postponePublishScript = RedisScript.of(CouponIssuanceScripts.createPostponePublishScript(readTime));
 		this.closeScript = RedisScript.of(CouponIssuanceScripts.createCloseScript(readTime), List.class);
+		this.removeEndedScript = RedisScript.of(CouponIssuanceScripts.createRemoveEndedScript(readTime));
 		this.readOverduePendingScript = RedisScript.of(
 			CouponIssuanceScripts.createReadOverduePendingScript(readTime), List.class);
 		this.recordCampaignMissingScript = RedisScript.of(
@@ -194,6 +196,11 @@ public class CouponIssuanceStore {
 			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
 				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
 			Long.toString(couponId));
+	}
+
+	/** 발급이 끝났고 저장도 모두 끝난 캠페인의 발급 정보 제거 */
+	public void removeEnded() {
+		client.execute(removeEndedScript, List.of(CouponRedisKeys.ENDS));
 	}
 
 	/** 설정을 바꾸는 중이거나 바꾸다 실패해 닫혀 있는 캠페인 */

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import kr.kro.airbob.core.domain.coupon.CouponIssueId;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment.Result;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 
@@ -182,6 +184,79 @@ class CouponCampaignScriptIntegrationTest {
 			assertThat(redis.contents()).containsEntry("closed", Set.of("8")).containsEntry("ends",
 				Map.of("8", micros(END)));
 			assertThat(redis.waiting("pending")).hasSize(2);
+		}
+	}
+
+	@Nested
+	@DisplayName("종료 뒤 정리")
+	class RemoveEndedTest {
+
+		@BeforeEach
+		void openCampaign() {
+			storeAt(BEFORE_START).close(TERMS);
+			storeAt(BEFORE_START).open(TERMS);
+		}
+
+		@Test
+		@DisplayName("종료 시각 정각부터 지우고, 발급 중인 캠페인과 다른 기록은 그대로 둔다")
+		void removesOnlyEndedCampaign() {
+			CouponIssuanceTerms other = new CouponIssuanceTerms(OTHER_COUPON, 10, START, END.plusSeconds(1));
+			storeAt(BEFORE_START).close(other);
+			storeAt(BEFORE_START).open(other);
+			storeAt(START).issue(OTHER_COUPON, MEMBER);
+			Map<String, Object> withoutEndedCampaign = redis.contents();
+			withoutEndedCampaign.remove("campaign:7");
+			withoutEndedCampaign.put("ends", Map.of("8", micros(END.plusSeconds(1))));
+			storeAt(START).markSaved(List.of(storeAt(START).issue(COUPON, MEMBER).issueId().orElseThrow()));
+			redis.addReturned(COUPON, 1);
+
+			storeAt(END.minusNanos(1_000)).removeEnded();
+			assertThat(redis.campaign(COUPON)).isNotEmpty();
+			storeAt(END).removeEnded();
+
+			assertThat(redis.contents()).isEqualTo(withoutEndedCampaign);
+		}
+
+		@Test
+		@DisplayName("저장을 기다리는 발급이 있으면 남기고, 저장되면 지운다")
+		void keepsCampaignUntilIssueIsSaved() {
+			CouponIssueId issueId = storeAt(START).issue(COUPON, MEMBER).issueId().orElseThrow();
+
+			storeAt(END).removeEnded();
+			assertThat(storeAt(END).find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.SAVING);
+			storeAt(END).markSaved(List.of(issueId));
+			storeAt(END).removeEnded();
+
+			assertThat(redis.contents()).isEqualTo(Map.of("ready", "1"));
+		}
+
+		@Test
+		@DisplayName("격리된 발급이 있으면 남기고, 취소하면 지운다")
+		void keepsCampaignUntilQuarantineIsSettled() {
+			CouponIssueId issueId = storeAt(START).issue(COUPON, MEMBER).issueId().orElseThrow();
+			storeAt(START).quarantine(issueId);
+
+			storeAt(END).removeEnded();
+			assertThat(storeAt(END).find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.SAVING);
+			storeAt(END).cancel(issueId, true);
+			storeAt(END).removeEnded();
+
+			assertThat(redis.contents()).isEqualTo(Map.of("ready", "1"));
+		}
+
+		@Test
+		@DisplayName("남겨 둔 캠페인이 있어도 다른 종료된 캠페인은 지운다")
+		void removesOthersBesideKeptCampaign() {
+			CouponIssuanceTerms other = new CouponIssuanceTerms(OTHER_COUPON, 10, START, END.plusSeconds(1));
+			storeAt(BEFORE_START).close(other);
+			storeAt(BEFORE_START).open(other);
+			storeAt(START).issue(COUPON, MEMBER);
+
+			storeAt(END.plusSeconds(1)).removeEnded();
+
+			assertThat(redis.campaign(COUPON)).isNotEmpty();
+			assertThat(redis.campaign(OTHER_COUPON)).isEmpty();
+			assertThat(redis.ends()).containsOnlyKeys("7");
 		}
 	}
 
