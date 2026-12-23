@@ -258,6 +258,23 @@ class CouponCampaignScriptIntegrationTest {
 			assertThat(redis.campaign(OTHER_COUPON)).isEmpty();
 			assertThat(redis.ends()).containsOnlyKeys("7");
 		}
+
+		@Test
+		@DisplayName("기간을 늦추다 닫힌 채 옛 종료 시각이 지나도 남겨, 다시 열리면 새 기간에 발급하고 새 종료 시각에 지운다")
+		void keepsClosedCampaignUntilReopened() {
+			Instant newStart = END.plus(Duration.ofHours(1));
+			Instant newEnd = newStart.plus(Duration.ofHours(1));
+			storeAt(BEFORE_START).close(TERMS);
+
+			storeAt(END).removeEnded();
+			storeAt(END).open(new CouponIssuanceTerms(COUPON, 10, newStart, newEnd));
+
+			CouponIssueJudgment judgment = storeAt(newStart).issue(COUPON, MEMBER);
+			assertThat(judgment.result()).isEqualTo(Result.CONFIRMED);
+			storeAt(newStart).markSaved(List.of(judgment.issueId().orElseThrow()));
+			storeAt(newEnd).removeEnded();
+			assertThat(redis.contents()).isEqualTo(Map.of("ready", "1"));
+		}
 	}
 
 	private CouponIssuanceStore storeAt(Instant now) {

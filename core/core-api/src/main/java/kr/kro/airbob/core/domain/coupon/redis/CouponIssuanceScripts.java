@@ -147,12 +147,16 @@ final class CouponIssuanceScripts {
 		redis.call('ZREM', KEYS[5], ARGV[1])
 		""";
 
-	/** 저장 안 된 발급이 있으면 다음 정리로 미룸, 격리된 발급도 저장이나 취소로 끝날 때까지 여기에 듦 */
+	/**
+	 * 저장 안 된 발급이 있으면 다음 정리로 미룸, 격리된 발급도 저장이나 취소로 끝날 때까지 여기에 듦
+	 * 닫힌 캠페인은 DB의 종료 시각이 이미 늦춰졌을 수 있어 다시 열린 뒤에 판단
+	 */
 	private static final String REMOVE_ENDED = """
 		local ends = KEYS[1]
 		for _, coupon_id in ipairs(redis.call('ZRANGE', ends, '-inf', string.format('%.0f', now), 'BYSCORE')) do
 			local campaign = 'campaign:' .. coupon_id
-			if tonumber(redis.call('HGET', campaign, 'unsaved') or 0) == 0 then
+			local fields = redis.call('HMGET', campaign, 'unsaved', 'closed')
+			if tonumber(fields[1] or 0) == 0 and not fields[2] then
 				redis.call('UNLINK', campaign, campaign .. ':members', campaign .. ':returned')
 				redis.call('ZREM', ends, coupon_id)
 			end
