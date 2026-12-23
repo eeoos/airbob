@@ -120,14 +120,6 @@ public class Coupon extends BaseEntity {
 			this.totalQuantity = dto.totalQuantity();
 	}
 
-	public void deactivate() {
-		this.isActive = false;
-	}
-
-	public void activate() {
-		this.isActive = true;
-	}
-
 	// 발급이 시작된 뒤에도 받는 수정인지 판정
 	// 발급 설정은 발급 종료를 앞당기는 것만, 할인 조건과 사용 기간은 회원에게 유리한 쪽만 허용
 	// 보내지 않은 값과 기존과 같은 값은 변경이 아님

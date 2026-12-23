@@ -225,6 +225,15 @@ accommodation:
         attempts: ${ACCOMMODATION_DETAIL_CACHE_INVALIDATION_ATTEMPTS:4}
         backoff-ms: ${ACCOMMODATION_DETAIL_CACHE_INVALIDATION_BACKOFF_MS:30000}
 
+coupon:
+  redis:
+    # 쿠폰 발급 전용 Redis, 일반 Redis나 상세 캐시 Redis로 대신하지 않음
+    host: ${COUPON_REDIS_HOST:localhost}
+    port: ${COUPON_REDIS_PORT:6381}
+    # 명령 제한 시간을 넘기면 실행됐는지 모르는 상태로 처리
+    connect-timeout: ${COUPON_REDIS_CONNECT_TIMEOUT:1s}
+    command-timeout: ${COUPON_REDIS_COMMAND_TIMEOUT:2s}
+
 management:
   endpoint:
     health:

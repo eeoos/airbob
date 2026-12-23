@@ -150,23 +150,24 @@ stop_admission_before_migration() {
 
 cd "$DEPLOY_DIR"
 
-# These checks do not mutate live services. A failure leaves the admitted application untouched.
+# 실행 중인 서비스를 바꾸지 않는 검사
+# 실패하면 요청을 받고 있는 앱을 그대로 유지
 compose config --quiet
-# Reuse the selected immutable SHA image when an earlier authenticated CD run
-# already downloaded it. A new SHA still requires a successful registry pull.
+# 앞선 인증된 CD 실행이 이미 받은 이미지면 재사용
+# 새 SHA는 레지스트리에서 받아야 진행
 if ! "$DOCKER_BIN" image inspect "$APP_IMAGE" >/dev/null 2>&1; then
   "$DOCKER_BIN" pull "$APP_IMAGE"
 fi
 compose build --pull elasticsearch debezium
 
-# Close public admission and the old event producer before applying the schema and
-# connector contract. From here every failure requires a compatible roll-forward.
+# 스키마와 커넥터 계약을 적용하기 전에 공개 요청과 이전 이벤트 발행 중단
+# 여기부터의 실패는 모두 호환되는 버전으로 앞으로 고쳐 배포
 if ! compose stop nginx app; then
   echo "Unable to close public admission before migration; deployment was not started." >&2
   exit 1
 fi
 
-if ! compose up -d --wait --wait-timeout 240 mysql redis redis-cache elasticsearch kafka; then
+if ! compose up -d --wait --wait-timeout 240 mysql redis redis-cache redis-coupon elasticsearch kafka; then
   stop_admission_before_migration "Infrastructure startup"
 fi
 if ! compose run --rm --no-deps reservation-inventory-cutover-preflight; then

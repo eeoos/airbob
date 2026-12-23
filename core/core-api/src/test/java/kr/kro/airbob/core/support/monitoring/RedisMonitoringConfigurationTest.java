@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
@@ -36,7 +37,7 @@ class RedisMonitoringConfigurationTest {
 	}
 
 	@Test
-	void prometheusScrapesBothRedisExportersWithDashboardLabels() throws IOException {
+	void prometheusScrapesEveryRedisExporterWithDashboardLabels() throws IOException {
 		for (String fileName : new String[] {"prometheus.local.yml", "prometheus.oci.yml"}) {
 			Map<String, Object> prometheus = yaml(
 				Path.of("monitoring", "prometheus", fileName));
@@ -44,7 +45,55 @@ class RedisMonitoringConfigurationTest {
 
 			assertRedisJob(jobs, "redis-general", "redis-exporter-general:9121", "general");
 			assertRedisJob(jobs, "redis-cache", "redis-exporter-cache:9121", "cache");
+			assertRedisJob(jobs, "redis-coupon", "redis-exporter-coupon:9121", "coupon");
 		}
+	}
+
+	@Test
+	@DisplayName("로컬과 OCI compose는 쿠폰 전용 Redis를 응답 전에 디스크에 쓰고 키를 버리지 않는 설정으로 띄운다")
+	void composeRunsTheCouponRedisWithDurableSettings() throws IOException {
+		for (String fileName : new String[] {"docker-compose.yml", "docker-compose.oci.yml"}) {
+			Map<String, Object> compose = yaml(Path.of(fileName));
+			Map<String, Object> services = map(compose.get("services"));
+			Map<String, Object> coupon = map(services.get("redis-coupon"));
+			Map<String, Object> exporter = map(services.get("redis-exporter-coupon"));
+
+			assertThat(coupon).as(fileName).isNotNull();
+			assertThat(coupon.get("image")).isEqualTo("redis:7.2-alpine");
+			assertThat(coupon.get("command").toString())
+				.contains("--appendonly yes", "--appendfsync always", "--save \"\"", "--maxmemory 256mb",
+					"--maxmemory-policy noeviction");
+			// -e가 없으면 디스크의 기록을 읽느라 오류로 답하는 동안에도 정상으로 판정
+			assertThat(list(map(coupon.get("healthcheck")).get("test"))).containsExactly("CMD", "redis-cli", "-e",
+				"ping");
+			assertThat(list(coupon.get("volumes"))).containsExactly("redis-coupon-data:/data");
+			assertThat(map(compose.get("volumes"))).containsKey("redis-coupon-data");
+			assertExporter(exporter, "redis://redis-coupon:6379");
+			assertThat(exporter).doesNotContainKey("depends_on");
+			assertThat(map(map(map(services.get("prometheus")).get("depends_on")).get("redis-exporter-coupon")))
+				.containsEntry("condition", "service_started");
+		}
+	}
+
+	@Test
+	@DisplayName("로컬의 쿠폰 전용 Redis는 다른 Redis와 겹치지 않는 포트로 이 컴퓨터에만 열고, OCI와 같은 컨테이너 한도를 둔다")
+	void localComposePublishesTheCouponRedisOnItsOwnPort() throws IOException {
+		Map<String, Object> coupon = map(services("docker-compose.yml").get("redis-coupon"));
+
+		assertThat(list(coupon.get("ports"))).containsExactly("127.0.0.1:6381:6379");
+		assertThat(coupon).containsEntry("mem_limit", "512m");
+	}
+
+	@Test
+	@DisplayName("OCI 앱은 쿠폰 전용 Redis를 쓰되 그 Redis가 없어도 뜨고, 컨테이너 한도는 AOF 재작성의 복사분까지 담는다")
+	void ociComposeConnectsTheApplicationToTheCouponRedis() throws IOException {
+		Map<String, Object> services = services("docker-compose.oci.yml");
+		Map<String, Object> app = map(services.get("app"));
+		Map<String, Object> resources = map(map(map(services.get("redis-coupon")).get("deploy")).get("resources"));
+
+		assertThat(list(app.get("environment"))).contains("COUPON_REDIS_HOST=redis-coupon");
+		assertThat(map(app.get("depends_on"))).doesNotContainKey("redis-coupon");
+		assertThat(map(resources.get("limits"))).containsEntry("memory", "512M");
 	}
 
 	private void assertRedisServices(Map<String, Object> services, boolean local) {
@@ -116,22 +165,29 @@ class RedisMonitoringConfigurationTest {
 
 	@Test
 	void applicationProfilesPointTheCacheClientAtTheDedicatedRedis() throws IOException {
-		assertProfileCacheEndpoint("application-oci.yaml",
+		assertProfileEndpoint("application-oci.yaml", "accommodation.detail-cache.redis",
 			"${ACCOMMODATION_DETAIL_CACHE_REDIS_HOST:${REDIS_HOST}}",
 			"${ACCOMMODATION_DETAIL_CACHE_REDIS_PORT:6379}");
 	}
 
-	private void assertProfileCacheEndpoint(String resourceName, Object host, Object port)
+	@Test
+	@DisplayName("OCI 프로필은 쿠폰 전용 Redis 주소가 없을 때 다른 Redis로 대신하지 않는다")
+	void ociProfileRequiresTheCouponRedisHost() throws IOException {
+		assertProfileEndpoint("application-oci.yaml", "coupon.redis",
+			"${COUPON_REDIS_HOST}", "${COUPON_REDIS_PORT:6379}");
+	}
+
+	private void assertProfileEndpoint(String resourceName, String prefix, Object host, Object port)
 		throws IOException {
 		List<PropertySource<?>> sources = new YamlPropertySourceLoader().load(
 			resourceName,
 			new ClassPathResource(resourceName));
 
 		assertThat(sources)
-			.extracting(source -> source.getProperty("accommodation.detail-cache.redis.host"))
+			.extracting(source -> source.getProperty(prefix + ".host"))
 			.contains(host);
 		assertThat(sources)
-			.extracting(source -> source.getProperty("accommodation.detail-cache.redis.port"))
+			.extracting(source -> source.getProperty(prefix + ".port"))
 			.contains(port);
 	}
 }
