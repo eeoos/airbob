@@ -70,7 +70,7 @@ public final class CouponRedisFixture implements AutoCloseable {
 			"total", String.valueOf(total), "start", micros(start), "end", micros(end), "last", "0", "unsaved", "0")));
 	}
 
-	void deleteCampaign(long couponId) {
+	public void deleteCampaign(long couponId) {
 		redis.delete("campaign:" + couponId);
 	}
 
@@ -92,7 +92,8 @@ public final class CouponRedisFixture implements AutoCloseable {
 		}
 	}
 
-	void addPending(String issueId, Instant waitingSince) {
+	/** 저장을 기다리기 시작한 시각, 이미 기다리는 발급이면 그 시각을 바꿈 */
+	public void addPending(String issueId, Instant waitingSince) {
 		redis.opsForZSet().add("pending", issueId, Double.parseDouble(micros(waitingSince)));
 	}
 
@@ -131,6 +132,11 @@ public final class CouponRedisFixture implements AutoCloseable {
 
 	public Set<String> waiting(String key) {
 		return redis.opsForZSet().range(key, 0, -1);
+	}
+
+	/** 기록된 멈춘 원인 */
+	public Map<String, String> stops() {
+		return redis.<String, String>opsForHash().entries("stops");
 	}
 
 	List<String> members(long couponId) {

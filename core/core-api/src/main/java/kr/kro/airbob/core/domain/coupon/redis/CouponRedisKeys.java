@@ -18,6 +18,8 @@ final class CouponRedisKeys {
 	static final String CLOSED = "closed";
 	/** 발급 종료, 값은 캠페인 ID */
 	static final String ENDS = "ends";
+	/** 발급이 멈춘 원인 */
+	static final String STOPS = "stops";
 
 	private CouponRedisKeys() {}
 

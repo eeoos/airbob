@@ -119,6 +119,36 @@ public record OperatorAlertRequest(
 			sourcePosition);
 	}
 
+	public static OperatorAlertRequest couponIssueSaveDelayed(Instant startedAt) {
+		return couponIssuanceStopped(OperatorAlertSummaryCode.COUPON_ISSUE_SAVE_DELAYED, "", startedAt);
+	}
+
+	public static OperatorAlertRequest couponIssueRecordsLost(Instant startedAt) {
+		return couponIssuanceStopped(OperatorAlertSummaryCode.COUPON_ISSUE_RECORDS_LOST, "", startedAt);
+	}
+
+	public static OperatorAlertRequest couponCampaignRecordsMissing(long couponId, Instant startedAt) {
+		return couponIssuanceStopped(
+			OperatorAlertSummaryCode.COUPON_CAMPAIGN_RECORDS_MISSING, ":" + couponId, startedAt);
+	}
+
+	public static OperatorAlertRequest couponIssueStoreUnavailable(Instant startedAt) {
+		return couponIssuanceStopped(OperatorAlertSummaryCode.COUPON_ISSUE_STORE_UNAVAILABLE, "", startedAt);
+	}
+
+	/** 풀렸다가 다시 생긴 원인은 새 알림이어야 하므로 시작 시각까지 넣어 구분 */
+	private static OperatorAlertRequest couponIssuanceStopped(OperatorAlertSummaryCode summaryCode,
+		String campaign, Instant startedAt) {
+		Objects.requireNonNull(startedAt, "startedAt must not be null");
+		String cause = OperatorAlertKind.COUPON_ISSUANCE_STOPPED + ":" + summaryCode + campaign;
+		return new OperatorAlertRequest(
+			OperatorAlertKind.COUPON_ISSUANCE_STOPPED,
+			deterministicUid(cause),
+			summaryCode,
+			OperatorAlertSourcePosition.none(),
+			deterministicUid(cause + ":" + startedAt));
+	}
+
 	private static OperatorAlertRequest quarantined(
 		OperatorAlertKind kind,
 		UUID decodedSubjectUid,

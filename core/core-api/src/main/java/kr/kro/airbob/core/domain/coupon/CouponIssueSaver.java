@@ -47,9 +47,7 @@ public class CouponIssueSaver {
 		List<CouponIssueId> distinctIssueIds = issueIds.stream().distinct().toList();
 		Set<Long> memberIds = distinctIssueIds.stream().map(CouponIssueId::memberId).collect(toSet());
 		Set<Long> couponIds = distinctIssueIds.stream().map(CouponIssueId::couponId).collect(toSet());
-		Set<Holder> holders = memberCouponRepository.findHolders(memberIds, couponIds).stream()
-			.map(holder -> new Holder(holder.getMemberId(), holder.getCouponId()))
-			.collect(toSet());
+		Set<Holder> holders = findHolders(memberIds, couponIds);
 		Map<CouponIssueId, CouponIssueQuarantine> quarantines = quarantineRepository
 			.findAllByMemberIdInAndCouponIdIn(memberIds, couponIds).stream()
 			.collect(toMap(CouponIssueQuarantine::toIssueId, Function.identity()));
@@ -83,6 +81,17 @@ public class CouponIssueSaver {
 		return new CouponIssueSaveResult(saved, closed, unsavable);
 	}
 
+	/** 이미 저장된 발급만 고름, 저장할 때처럼 그 회원이 그 캠페인의 쿠폰을 가졌으면 저장된 것 */
+	@Transactional(readOnly = true)
+	public List<CouponIssueId> findSaved(List<CouponIssueId> issueIds) {
+		Set<Holder> holders = findHolders(
+			issueIds.stream().map(CouponIssueId::memberId).collect(toSet()),
+			issueIds.stream().map(CouponIssueId::couponId).collect(toSet()));
+		return issueIds.stream()
+			.filter(issueId -> holders.contains(new Holder(issueId.memberId(), issueId.couponId())))
+			.toList();
+	}
+
 	/**
 	 * 한 건만 저장해도 무결성 예외가 난 발급의 원인
 	 * 그사이 같은 발급이 저장됐거나 원인이 사라졌으면 빈 값, 다시 시도하면 저장되거나 건너뜀
@@ -102,6 +111,12 @@ public class CouponIssueSaver {
 			return Optional.of(CouponIssueQuarantineCause.NUMBER_CONFLICT);
 		}
 		return Optional.empty();
+	}
+
+	private Set<Holder> findHolders(Set<Long> memberIds, Set<Long> couponIds) {
+		return memberCouponRepository.findHolders(memberIds, couponIds).stream()
+			.map(holder -> new Holder(holder.getMemberId(), holder.getCouponId()))
+			.collect(toSet());
 	}
 
 	private void insert(List<CouponIssueId> issueIds) {

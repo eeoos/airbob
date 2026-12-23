@@ -110,6 +110,33 @@ class OperatorAlertRequestTest {
 	}
 
 	@Test
+	@DisplayName("쿠폰 발급 중단 알림은 원인마다 요약 코드가 다르고 시작 시각이 다르면 새 알림이다")
+	void identifiesCouponIssuanceStopByCauseAndStartTime() {
+		Instant startedAt = Instant.parse("2026-12-23T01:00:00Z");
+		List<OperatorAlertRequest> causes = List.of(
+			OperatorAlertRequest.couponIssueSaveDelayed(startedAt),
+			OperatorAlertRequest.couponIssueRecordsLost(startedAt),
+			OperatorAlertRequest.couponCampaignRecordsMissing(1, startedAt),
+			OperatorAlertRequest.couponCampaignRecordsMissing(2, startedAt),
+			OperatorAlertRequest.couponIssueStoreUnavailable(startedAt));
+		OperatorAlertRequest delayedAgain = OperatorAlertRequest.couponIssueSaveDelayed(startedAt.plusNanos(1_000));
+
+		assertThat(causes).extracting(OperatorAlertRequest::kind)
+			.containsOnly(OperatorAlertKind.COUPON_ISSUANCE_STOPPED);
+		assertThat(causes).extracting(OperatorAlertRequest::summaryCode).containsExactly(
+			OperatorAlertSummaryCode.COUPON_ISSUE_SAVE_DELAYED,
+			OperatorAlertSummaryCode.COUPON_ISSUE_RECORDS_LOST,
+			OperatorAlertSummaryCode.COUPON_CAMPAIGN_RECORDS_MISSING,
+			OperatorAlertSummaryCode.COUPON_CAMPAIGN_RECORDS_MISSING,
+			OperatorAlertSummaryCode.COUPON_ISSUE_STORE_UNAVAILABLE);
+		assertThat(causes).extracting(OperatorAlertRequest::subjectUid).doesNotHaveDuplicates();
+		assertThat(causes).extracting(OperatorAlertRequest::occurrenceUid).doesNotHaveDuplicates();
+		assertThat(causes.getFirst()).isEqualTo(OperatorAlertRequest.couponIssueSaveDelayed(startedAt));
+		assertThat(delayedAgain.subjectUid()).isEqualTo(causes.getFirst().subjectUid());
+		assertThat(delayedAgain.occurrenceUid()).isNotEqualTo(causes.getFirst().occurrenceUid());
+	}
+
+	@Test
 	void manualResolutionAlertsAreIdentifierOnlyAndStablePerGenerationAndAction() {
 		OperatorAlertRequest requested = OperatorAlertRequest.paymentReconciliationRequested(OPERATION_UID, 7);
 		OperatorAlertRequest duplicate = OperatorAlertRequest.paymentReconciliationRequested(OPERATION_UID, 7);

@@ -14,6 +14,25 @@ final class CouponIssuanceScripts {
 		local now = tonumber(time[1]) * 1000000 + tonumber(time[2])
 		""";
 
+	/** 저장이 밀렸는지 보는 조각, 이 시각보다 먼저 저장을 기다리기 시작했으면 30초를 넘긴 것 */
+	private static final String CHECK_SAVE_DELAY = """
+		local overdue_before = now - 30000000
+		local function is_save_delayed(pending)
+			local oldest = redis.call('ZRANGE', pending, 0, 0, 'WITHSCORES')
+			return oldest[2] and tonumber(oldest[2]) < overdue_before
+		end
+		""";
+
+	/**
+	 * 멈춘 원인을 적는 조각, 이미 적혀 있으면 처음 시각 유지
+	 * 값은 시작 시각, 알림을 남겼는지(N, A), 저절로 풀리는 시각(캠페인의 발급 종료)
+	 */
+	private static final String RECORD_STOP = """
+		local function record_stop(stops, cause, ends_at)
+			redis.call('HSETNX', stops, cause, string.format('%.0f:N:%s', now, ends_at or ''))
+		end
+		""";
+
 	/** 여러 발급의 회원 기록을 저장됨으로 바꾸고 저장 대기에서 제거, 식별자가 다른 기록은 유지 */
 	static final String MARK_SAVED = """
 		#!lua flags=allow-oom
@@ -133,13 +152,75 @@ final class CouponIssuanceScripts {
 		return redis.call('SMEMBERS', KEYS[1])
 		""";
 
+	/** 30초를 넘긴 저장 대기를 오래된 순서로 조회 */
+	private static final String READ_OVERDUE_PENDING = """
+		return redis.call('ZRANGE', KEYS[1], '-inf', string.format('(%.0f', overdue_before), 'BYSCORE', 'LIMIT', 0, ARGV[1])
+		""";
+
+	/** 요청이 DB를 확인하는 사이 되살아난 캠페인은 적지 않음 */
+	private static final String RECORD_CAMPAIGN_MISSING = """
+		local ready, campaign, stops = KEYS[1], KEYS[2], KEYS[3]
+		if redis.call('EXISTS', ready) == 1 and redis.call('EXISTS', campaign) == 0 then
+			record_stop(stops, 'CAMPAIGN_RECORDS_MISSING:' .. ARGV[1], ARGV[2])
+		end
+		""";
+
+	/**
+	 * 기록 유실과 저장 지연을 찾아 적고, 알림을 남기지 않은 원인을 반환
+	 * 풀린 원인은 알림을 남긴 뒤에만 제거
+	 * 머리줄이 기본값이라 메모리가 차면 거절됨, 새 발급도 거절되는 상태이므로 Redis 장애로 알리게 함
+	 */
+	private static final String OBSERVE_STOPS = """
+		local ready, pending, stops = KEYS[1], KEYS[2], KEYS[3]
+		local continuing = {
+			RECORDS_LOST = redis.call('EXISTS', ready) == 0,
+			SAVE_DELAYED = is_save_delayed(pending)
+		}
+		for cause, stopped in pairs(continuing) do
+			if stopped then
+				record_stop(stops, cause)
+			end
+		end
+		local unalerted = {}
+		local entries = redis.call('HGETALL', stops)
+		for index = 1, #entries, 2 do
+			local cause = entries[index]
+			local started_at, alerted, ends_at = string.match(entries[index + 1], '^(%d+):([NA]):(%d*)$')
+			local coupon_id = string.match(cause, '^CAMPAIGN_RECORDS_MISSING:(%d+)$')
+			if alerted == 'N' then
+				table.insert(unalerted, cause)
+				table.insert(unalerted, started_at)
+			elseif coupon_id then
+				if redis.call('EXISTS', 'campaign:' .. coupon_id) == 1 or now >= tonumber(ends_at) then
+					redis.call('HDEL', stops, cause)
+				end
+			elseif not continuing[cause] then
+				redis.call('HDEL', stops, cause)
+			end
+		end
+		return unalerted
+		""";
+
+	/** 시작 시각이 같은 원인만 표시, 그사이 풀렸다가 다시 생긴 원인은 알림을 새로 남기게 유지 */
+	static final String MARK_STOPS_ALERTED = """
+		#!lua
+		for index = 1, #ARGV, 2 do
+			local cause, started_at = ARGV[index], ARGV[index + 1]
+			local ends_at = string.match(redis.call('HGET', KEYS[1], cause) or '', '^' .. started_at .. ':N:(%d*)$')
+			if ends_at then
+				redis.call('HSET', KEYS[1], cause, started_at .. ':A:' .. ends_at)
+			end
+		end
+		""";
+
 	/** 판정 순서가 곧 응답의 우선순위 */
 	private static final String ISSUE = """
 		local ready, campaign, members, returned = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
-		local pending, publish_due = KEYS[5], KEYS[6]
+		local pending, publish_due, stops = KEYS[5], KEYS[6], KEYS[7]
 		local coupon_id, member_id = ARGV[1], ARGV[2]
 
 		if redis.call('EXISTS', ready) == 0 then
+			record_stop(stops, 'RECORDS_LOST')
 			return {'NOT_READY', now}
 		end
 		local fields = redis.call('HMGET', campaign, 'start', 'end', 'total', 'last', 'closed')
@@ -167,8 +248,8 @@ final class CouponIssuanceScripts {
 		if closed then
 			return {'CLOSED', now}
 		end
-		local oldest = redis.call('ZRANGE', pending, 0, 0, 'WITHSCORES')
-		if oldest[2] and now - tonumber(oldest[2]) > 30000000 then
+		if is_save_delayed(pending) then
+			record_stop(stops, 'SAVE_DELAYED')
 			return {'SAVE_DELAYED', now}
 		end
 
@@ -189,11 +270,23 @@ final class CouponIssuanceScripts {
 	private CouponIssuanceScripts() {}
 
 	static String createIssueScript(String readTime) {
-		return "#!lua\n" + readTime + ISSUE;
+		return "#!lua\n" + readTime + CHECK_SAVE_DELAY + RECORD_STOP + ISSUE;
 	}
 
 	static String createCloseScript(String readTime) {
 		return "#!lua\n" + readTime + CLOSE;
+	}
+
+	static String createReadOverduePendingScript(String readTime) {
+		return "#!lua flags=no-writes\n" + readTime + CHECK_SAVE_DELAY + READ_OVERDUE_PENDING;
+	}
+
+	static String createRecordCampaignMissingScript(String readTime) {
+		return "#!lua\n" + readTime + RECORD_STOP + RECORD_CAMPAIGN_MISSING;
+	}
+
+	static String createObserveStopsScript(String readTime) {
+		return "#!lua\n" + readTime + CHECK_SAVE_DELAY + RECORD_STOP + OBSERVE_STOPS;
 	}
 
 	static String createReadPublishDueScript(String readTime) {
