@@ -1,8 +1,10 @@
 package kr.kro.airbob.core.domain.coupon.messaging.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -60,6 +62,7 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueSavingService;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
+import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 
@@ -72,8 +75,7 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 	// 로컬 compose의 일반 Redis에 붙지 않도록 닫힌 포트
 	"spring.data.redis.port=1",
 	// 멈춘 DB에 대한 한 번의 시도를 짧게 끝내 재시도 간격만 관찰
-	"spring.datasource.hikari.connection-timeout=1000",
-	"messaging.kafka.dlt-incident-retry-interval-ms=500"
+	"spring.datasource.hikari.connection-timeout=1000"
 })
 @ActiveProfiles("test")
 @MockElasticsearchAndS3
@@ -111,6 +113,8 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 	private JdbcTemplate jdbc;
 	@MockitoSpyBean
 	private CouponIssueSavingService savingService;
+	@MockitoSpyBean
+	private OperatorAlertOutboxPublisher alertPublisher;
 	private Map<TopicPartition, Long> dltOffsetsBefore;
 
 	@DynamicPropertySource
@@ -227,6 +231,51 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 	}
 
 	@Test
+	@DisplayName("같은 발급의 읽을 수 없는 사본과 정상 사본이 함께 와도 먼저 온 쪽으로 저장과 격리 가운데 하나만 된다")
+	void eitherSavesOrQuarantinesSameIssue() throws Exception {
+		CouponIssueId quarantinedFirst = confirm(COUPON, 1);
+		CouponIssueId savedFirst = confirm(COUPON, 2);
+		startListeners();
+		pauseSaving();
+		sendToPartitionZero(quarantinedFirst, "{\"broken\":");
+		sendToPartitionZero(quarantinedFirst, message(quarantinedFirst));
+		sendToPartitionZero(savedFirst, message(savedFirst));
+		long lastOffset = sendToPartitionZero(savedFirst, "{\"broken\":");
+
+		savingContainer().resume();
+
+		awaitCommitted(0, lastOffset + 1);
+		assertThat(savedMembers(COUPON)).containsExactly(2L);
+		assertThat(quarantines()).containsExactly("1|UNREADABLE_MESSAGE|QUARANTINED");
+		assertThat(alerts()).hasSize(1);
+		assertThat(REDIS.waiting("pending")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("격리 기록에 실패하면 쉬었다 다시 시도해 한 번만 격리하고, 뒤의 발급은 그 뒤에 저장한다")
+	void retriesQuarantineBeforeSavingNextIssues() throws Exception {
+		CouponIssueId missingMember = confirm(COUPON, MISSING_MEMBER);
+		CouponIssueId next = confirm(COUPON, 1);
+		willThrow(new IllegalStateException("outbox failed")).willThrow(new IllegalStateException("outbox failed"))
+			.willCallRealMethod().given(alertPublisher).append(any());
+		startListeners();
+		pauseSaving();
+		sendToPartitionZero(missingMember, message(missingMember));
+		long lastOffset = sendToPartitionZero(next, message(next));
+
+		long startedAt = System.nanoTime();
+		savingContainer().resume();
+
+		awaitCommitted(0, lastOffset + 1);
+		// 1초와 2초를 쉰 뒤 성공
+		assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isGreaterThan(Duration.ofMillis(2_800));
+		assertThat(quarantines()).containsExactly(MISSING_MEMBER + "|MEMBER_NOT_FOUND|QUARANTINED");
+		assertThat(alerts()).hasSize(1);
+		assertThat(savedMembers(COUPON)).containsExactly(1L);
+		assertThat(REDIS.waiting("pending")).isEmpty();
+	}
+
+	@Test
 	@DisplayName("헤더까지 읽을 수 없는 메시지는 격리 기록 없이 알림만 남기고 뒤 발급은 저장한다")
 	void onlyAlertsForUnidentifiedMessage() throws Exception {
 		CouponIssueId next = confirm(COUPON, 1);
@@ -310,14 +359,9 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 
 	/** 저장 소비자 셋이 파티션을 하나씩 나눠 맡을 때까지 기다림, 그 전에는 한 소비자가 여러 파티션을 함께 받기도 함 */
 	private void startListeners() {
-		MessageListenerContainer dltContainer = listeners.getListenerContainer(CouponIssueListener.DLT_LISTENER_ID);
 		savingContainer().start();
-		dltContainer.start();
-		Awaitility.await().atMost(WAIT).untilAsserted(() -> {
-			assertThat(savingContainer().getContainers()).hasSize(3)
-				.allSatisfy(consumer -> assertThat(consumer.getAssignedPartitions()).hasSize(1));
-			assertThat(dltContainer.getAssignedPartitions()).hasSize(3);
-		});
+		Awaitility.await().atMost(WAIT).untilAsserted(() -> assertThat(savingContainer().getContainers()).hasSize(3)
+			.allSatisfy(consumer -> assertThat(consumer.getAssignedPartitions()).hasSize(1)));
 	}
 
 	private void pauseSaving() {
@@ -353,6 +397,11 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 		record.headers().add(CouponIssueConfirmedV1.ISSUE_ID_HEADER,
 			issueId.toValue().getBytes(StandardCharsets.UTF_8));
 		return kafkaTemplate.send(record).get(10, TimeUnit.SECONDS).getRecordMetadata().offset();
+	}
+
+	private void awaitCommitted(int partition, long offset) {
+		Awaitility.await().atMost(WAIT).untilAsserted(() -> assertThat(readCommittedOffsets())
+			.containsEntry(new TopicPartition(CouponIssueConfirmedV1.TOPIC, partition), offset));
 	}
 
 	private long countNewDltRecords() {

@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -39,6 +40,7 @@ import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueLookup;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
@@ -246,6 +248,26 @@ class CouponIssueSavingIntegrationTest extends ContainerContextTest {
 		assertThat(quarantineStatus(closed)).isEqualTo(status);
 		assertThat(REDIS.waiting("pending")).isEmpty();
 		assertThat(REDIS.waiting("publish-due")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("이미 격리된 발급을 저장 대기에서 지우지 못하면 실패로 알리고, 다시 부르면 지운다")
+	void failsUntilQuarantinedIssueStopsWaiting() {
+		CouponIssueId quarantined = confirm(COUPON, 1);
+		insertQuarantine(quarantined, CouponIssueQuarantineStatus.QUARANTINED);
+		REDIS_CONTAINER.killRedis();
+		try {
+			assertThatThrownBy(() -> savingService.save(List.of(quarantined)))
+				.isInstanceOf(CouponRedisRejectedException.class);
+		} finally {
+			REDIS_CONTAINER.startRedis();
+		}
+
+		Awaitility.await().atMost(Duration.ofSeconds(10)).ignoreExceptions().untilAsserted(() -> {
+			assertThat(savingService.save(List.of(quarantined))).isEmpty();
+			assertThat(REDIS.waiting("pending")).isEmpty();
+		});
+		assertThat(savedIssues()).isEmpty();
 	}
 
 	@Test

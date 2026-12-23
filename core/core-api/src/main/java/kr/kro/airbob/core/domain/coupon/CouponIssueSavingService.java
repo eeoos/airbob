@@ -34,7 +34,9 @@ public class CouponIssueSavingService {
 			return Optional.empty();
 		}
 		CouponIssueSaveResult result = saveToDatabase(issueIds);
-		reflectToRedis(result);
+		markSaved(result.saved());
+		// 저장 대기에 남으면 저장이 밀린 것으로 보여 모든 캠페인의 발급이 멈추므로, 지우지 못하면 예외로 알려 다시 부르게 함
+		result.closed().forEach(store::quarantine);
 		return result.unsavable().stream().findFirst();
 	}
 
@@ -73,15 +75,15 @@ public class CouponIssueSavingService {
 	/**
 	 * 실패해도 저장은 끝난 상태, 남은 저장 대기는 다시 발행되고 그때 이미 저장된 발급으로 다시 표시
 	 */
-	private void reflectToRedis(CouponIssueSaveResult result) {
+	private void markSaved(List<CouponIssueId> saved) {
+		if (saved.isEmpty()) {
+			return;
+		}
 		try {
-			if (!result.saved().isEmpty()) {
-				store.markSaved(result.saved());
-			}
-			result.closed().forEach(store::quarantine);
+			store.markSaved(saved);
 		} catch (CouponRedisRejectedException | CouponRedisOutcomeUnknownException failure) {
-			log.warn("Saved coupon issues were not marked in the coupon Redis. saved={}, closed={}, failure={}",
-				result.saved().size(), result.closed().size(), failure.getClass().getName());
+			log.warn("Saved coupon issues were not marked in the coupon Redis. saved={}, failure={}", saved.size(),
+				failure.getClass().getName());
 		}
 	}
 }

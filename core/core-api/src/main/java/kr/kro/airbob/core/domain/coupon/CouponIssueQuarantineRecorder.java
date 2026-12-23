@@ -29,22 +29,22 @@ public class CouponIssueQuarantineRecorder {
 	/**
 	 * 격리 기록, 새로 격리했을 때만 알림
 	 * 이미 격리됐거나 취소한 발급이 다시 오면 아무것도 바꾸지 않음
-	 * @return 저장을 기다리지 않는 발급인지, 다른 사본으로 이미 저장됐거나 다시 저장을 기다리는 중이면 false
+	 * @return 저장되지 않은 발급인지, 다른 사본으로 이미 저장됐으면 격리하지 않고 false
 	 */
 	@Transactional
-	public boolean record(CouponIssueId issueId, CouponIssueQuarantineCause cause, Instant failedAt,
+	public boolean record(CouponIssueId issueId, CouponIssueQuarantineCause cause,
 		OperatorAlertSourcePosition sourcePosition) {
-		Optional<CouponIssueQuarantine> existing = quarantineRepository.findByIssueForUpdate(
-			issueId.memberId(), issueId.couponId(), issueId.issuedAt());
 		if (memberCouponRepository.existsByMemberIdAndCouponId(issueId.memberId(), issueId.couponId())) {
 			return false;
 		}
-		if (existing.isEmpty()) {
-			quarantineRepository.save(CouponIssueQuarantine.of(issueId, cause, clock.instant()));
-		} else if (!existing.get().isAwaitingSave()) {
+		Instant now = clock.instant();
+		Optional<CouponIssueQuarantine> existing = quarantineRepository.findByIssueForUpdate(
+			issueId.memberId(), issueId.couponId(), issueId.issuedAt());
+		if (existing.isPresent() && !existing.get().quarantineAgain(cause, now)) {
 			return true;
-		} else if (!existing.get().quarantineAgain(cause, failedAt, clock.instant())) {
-			return false;
+		}
+		if (existing.isEmpty()) {
+			quarantineRepository.save(CouponIssueQuarantine.of(issueId, cause, now));
 		}
 		alertPublisher.append(OperatorAlertRequest.couponIssueQuarantined(sourcePosition));
 		return true;

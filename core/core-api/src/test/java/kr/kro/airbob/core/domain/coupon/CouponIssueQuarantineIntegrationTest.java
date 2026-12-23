@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willThrow;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -208,25 +207,6 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("다시 저장을 기다리는 동안 앞선 실패가 늦게 다시 와도 격리로 되돌리지 않아 그 뒤에 저장된다")
-	void ignoresEarlierFailureWhileRetrying() {
-		insertMemberAndCoupon();
-		CouponIssueId issueId = confirm();
-		Instant failedAt = Instant.now();
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, failedAt, source(0));
-		jdbc.update("UPDATE coupon_issue_quarantine SET status = 'RETRYING'");
-		REDIS.addPending(issueId.toValue(), REDIS.time());
-
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, failedAt, source(0));
-
-		assertThat(REDIS.waiting("pending")).containsExactly(issueId.toValue());
-		assertThat(savingService.save(List.of(issueId))).isEmpty();
-		assertThat(quarantines()).singleElement().satisfies(row -> assertThat(row).containsEntry("status", "SAVED"));
-		assertThat(alerts()).hasSize(1);
-		assertThat(store.find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.SAVED);
-	}
-
-	@Test
 	@DisplayName("어느 발급인지 모르는 메시지는 기록 없이 알림만 남긴다")
 	void onlyAlertsForUnidentifiedMessage() {
 		quarantineService.alertUnidentified(source(3));
@@ -239,9 +219,8 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 		return store.issue(COUPON, MEMBER).issueId().orElseThrow();
 	}
 
-	/** 방금 저장에 실패한 발급의 격리 */
 	private void quarantine(CouponIssueId issueId, CouponIssueQuarantineCause cause, long offset) {
-		quarantineService.quarantine(issueId, cause, Instant.now(), source(offset));
+		quarantineService.quarantine(issueId, cause, source(offset));
 	}
 
 	private void insertMemberAndCoupon() {

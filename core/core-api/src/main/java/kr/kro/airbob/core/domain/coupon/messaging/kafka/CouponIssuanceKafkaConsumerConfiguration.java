@@ -17,6 +17,7 @@ import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer.HeaderNames.HeadersToAdd;
 import org.springframework.kafka.support.KafkaHeaders;
 
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineService;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventDestination;
 import kr.kro.airbob.core.support.messaging.kafka.IntegrationEventKafkaListenerContainerFactoryBuilder;
@@ -29,7 +30,6 @@ import kr.kro.airbob.core.support.messaging.kafka.IntegrationEventKafkaListenerC
 public class CouponIssuanceKafkaConsumerConfiguration {
 
 	public static final String CONTAINER_FACTORY = "couponIssuanceKafkaListenerContainerFactory";
-	public static final String DLT_CONTAINER_FACTORY = "couponIssuanceDltKafkaListenerContainerFactory";
 	/** DLT 레코드에 싣는 격리 원인 */
 	static final String QUARANTINE_CAUSE_HEADER = "couponIssueQuarantineCause";
 
@@ -37,19 +37,16 @@ public class CouponIssuanceKafkaConsumerConfiguration {
 	public ConcurrentKafkaListenerContainerFactory<Object, Object> couponIssuanceKafkaListenerContainerFactory(
 		IntegrationEventKafkaListenerContainerFactoryBuilder factoryBuilder,
 		@Qualifier(CouponIssuanceKafkaPublisherConfiguration.KAFKA_TEMPLATE)
-		KafkaTemplate<String, String> kafkaTemplate) {
+		KafkaTemplate<String, String> kafkaTemplate,
+		CouponIssueMessageReader messageReader,
+		CouponIssueQuarantineService quarantineService) {
 		ConcurrentKafkaListenerContainerFactory<Object, Object> factory = factoryBuilder.build(
 			CouponIssueConfirmedV1.TOPIC);
 		// 리스너가 정상으로 끝나야 묶음의 오프셋을 커밋
 		factory.getContainerProperties().setAckMode(AckMode.BATCH);
-		factory.setCommonErrorHandler(new CouponIssueBatchErrorHandler(createDeadLetterRecoverer(kafkaTemplate)));
+		factory.setCommonErrorHandler(new CouponIssueBatchErrorHandler(new CouponIssueQuarantineRecoverer(
+			createDeadLetterRecoverer(kafkaTemplate), messageReader, quarantineService)));
 		return factory;
-	}
-
-	@Bean(name = DLT_CONTAINER_FACTORY)
-	public ConcurrentKafkaListenerContainerFactory<Object, Object> couponIssuanceDltKafkaListenerContainerFactory(
-		IntegrationEventKafkaListenerContainerFactoryBuilder factoryBuilder) {
-		return factoryBuilder.build(CouponIssueConfirmedV1.TOPIC);
 	}
 
 	private DeadLetterPublishingRecoverer createDeadLetterRecoverer(KafkaTemplate<String, String> kafkaTemplate) {
@@ -68,12 +65,8 @@ public class CouponIssuanceKafkaConsumerConfiguration {
 		headers.add(KafkaHeaders.ORIGINAL_PARTITION,
 			ByteBuffer.allocate(Integer.BYTES).putInt(record.partition()).array());
 		headers.add(KafkaHeaders.ORIGINAL_OFFSET, ByteBuffer.allocate(Long.BYTES).putLong(record.offset()).array());
-		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-			if (cause instanceof UnsavableCouponIssueException unsavable) {
-				headers.add(QUARANTINE_CAUSE_HEADER,
-					unsavable.getQuarantineCause().name().getBytes(StandardCharsets.UTF_8));
-			}
-		}
+		headers.add(QUARANTINE_CAUSE_HEADER,
+			UnsavableCouponIssueException.findQuarantineCause(failure).name().getBytes(StandardCharsets.UTF_8));
 		return headers;
 	}
 }

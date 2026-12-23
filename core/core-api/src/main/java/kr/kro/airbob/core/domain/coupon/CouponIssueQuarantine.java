@@ -78,10 +78,10 @@ public class CouponIssueQuarantine {
 
 	/**
 	 * 다시 저장하다 또 실패한 발급을 같은 행으로 다시 격리
-	 * @return 다시 격리했는지, 저장을 기다리지 않거나 마지막 격리보다 앞선 실패가 늦게 다시 온 것이면 바꾸지 않고 false
+	 * @return 다시 격리했는지, 저장을 기다리던 기록이 아니면 바꾸지 않고 false
 	 */
-	public boolean quarantineAgain(CouponIssueQuarantineCause newCause, Instant failedAt, Instant newQuarantinedAt) {
-		if (!isAwaitingSave() || !failedAt.isAfter(quarantinedAt)) {
+	public boolean quarantineAgain(CouponIssueQuarantineCause newCause, Instant newQuarantinedAt) {
+		if (!isAwaitingSave()) {
 			return false;
 		}
 		quarantine(newCause, newQuarantinedAt);

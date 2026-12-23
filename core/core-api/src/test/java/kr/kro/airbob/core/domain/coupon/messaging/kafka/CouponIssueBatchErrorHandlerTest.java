@@ -3,9 +3,12 @@ package kr.kro.airbob.core.domain.coupon.messaging.kafka;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 import java.time.Duration;
 import java.util.List;
@@ -24,9 +27,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.kafka.KafkaException;
+import org.springframework.kafka.listener.BatchListenerFailedException;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.listener.MessageListenerContainer;
 import org.springframework.util.backoff.BackOffExecution;
+
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
 
 @ExtendWith(MockitoExtension.class)
 class CouponIssueBatchErrorHandlerTest {
@@ -37,7 +43,7 @@ class CouponIssueBatchErrorHandlerTest {
 		FIRST, List.of(record(FIRST, 10), record(FIRST, 11)), SECOND, List.of(record(SECOND, 5))), Map.of());
 
 	@Mock
-	private ConsumerRecordRecoverer deadLetterRecoverer;
+	private ConsumerRecordRecoverer quarantineRecoverer;
 	@Mock
 	private Consumer<String, String> consumer;
 	@Mock
@@ -48,7 +54,7 @@ class CouponIssueBatchErrorHandlerTest {
 
 	@BeforeEach
 	void setUp() {
-		errorHandler = new CouponIssueBatchErrorHandler(deadLetterRecoverer);
+		errorHandler = new CouponIssueBatchErrorHandler(quarantineRecoverer);
 	}
 
 	@Test
@@ -61,7 +67,7 @@ class CouponIssueBatchErrorHandlerTest {
 		// 쉬는 동안 poll하면 그 실패나 재할당 때문에 되돌린 위치를 잃을 수 있음
 		then(consumer).should(never()).poll(any(Duration.class));
 		then(listener).shouldHaveNoInteractions();
-		then(deadLetterRecoverer).shouldHaveNoInteractions();
+		then(quarantineRecoverer).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -83,11 +89,34 @@ class CouponIssueBatchErrorHandlerTest {
 		assertThatThrownBy(this::failTransiently).isInstanceOf(KafkaException.class);
 
 		errorHandler.clearThreadState();
-		long startedAt = System.nanoTime();
-		assertThatThrownBy(this::failTransiently).isInstanceOf(KafkaException.class);
 
-		assertThat(Duration.ofNanos(System.nanoTime() - startedAt))
-			.isBetween(Duration.ofMillis(900), Duration.ofMillis(1_800));
+		assertThat(measure(this::failTransiently)).isBetween(Duration.ofMillis(900), Duration.ofMillis(1_800));
+	}
+
+	@Test
+	@DisplayName("격리하지 못하면 1초, 2초로 늘려 쉰 뒤 같은 레코드부터 다시 읽는다")
+	void waitsWhenRecordIsNotQuarantined() {
+		given(container.isRunning()).willReturn(true);
+		willThrow(new IllegalStateException("broker name is unknown")).given(quarantineRecoverer).accept(any(), any());
+
+		assertThat(measure(this::failToQuarantine)).isBetween(Duration.ofMillis(900), Duration.ofMillis(1_800));
+		assertThat(measure(this::failToQuarantine)).isBetween(Duration.ofMillis(1_900), Duration.ofMillis(2_800));
+
+		then(consumer).should(times(2)).seek(FIRST, 10L);
+		then(consumer).should(never()).commitSync(anyMap(), any(Duration.class));
+	}
+
+	private void failToQuarantine() {
+		ConsumerRecords<String, String> batch = new ConsumerRecords<>(Map.of(FIRST, BATCH.records(FIRST)), Map.of());
+		errorHandler.handleBatch(new BatchListenerFailedException("Coupon issue cannot be saved",
+			new UnsavableCouponIssueException(CouponIssueQuarantineCause.MEMBER_NOT_FOUND),
+			batch.records(FIRST).getFirst()), batch, consumer, container, listener);
+	}
+
+	private Duration measure(Runnable failing) {
+		long startedAt = System.nanoTime();
+		assertThatThrownBy(failing::run).isInstanceOf(RuntimeException.class);
+		return Duration.ofNanos(System.nanoTime() - startedAt);
 	}
 
 	private void failTransiently() {
