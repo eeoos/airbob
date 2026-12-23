@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import kr.kro.airbob.core.domain.coupon.CouponIssueId;
 import kr.kro.airbob.core.domain.coupon.MemberCoupon;
 import kr.kro.airbob.core.domain.coupon.repository.projection.CouponHolderProjection;
 import kr.kro.airbob.core.domain.coupon.repository.querydsl.MemberCouponRepositoryCustom;
@@ -51,6 +52,17 @@ public interface MemberCouponRepository extends JpaRepository<MemberCoupon, Long
 		Collection<Long> memberIds,
 		@Param("couponIds")
 		Collection<Long> couponIds);
+
+	/** 한 캠페인의 저장된 발급 전체 */
+	@Query("""
+		select new kr.kro.airbob.core.domain.coupon.CouponIssueId(
+			mc.coupon.id, mc.member.id, mc.issueNumber, mc.issuedAt)
+		from MemberCoupon mc
+		where mc.coupon.id = :couponId
+		""")
+	List<CouponIssueId> findIssueIdsByCouponId(
+		@Param("couponId")
+		Long couponId);
 
 	/**
 	 * 미사용 상태일 때만 사용 처리한다. 영향 행이 0이면 이미 사용된 것 → 중복 사용 방지.

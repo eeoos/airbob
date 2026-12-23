@@ -76,6 +76,11 @@ public class CouponIssueQuarantine {
 		return status == CouponIssueQuarantineStatus.RETRYING;
 	}
 
+	/** 저장도 취소도 정해지지 않아 회원 기록과 번호를 차지하는 발급인지 */
+	public boolean isUnsettled() {
+		return status == CouponIssueQuarantineStatus.QUARANTINED || isAwaitingSave();
+	}
+
 	/**
 	 * 다시 저장하다 또 실패한 발급을 같은 행으로 다시 격리
 	 * @return 다시 격리했는지, 저장을 기다리던 기록이 아니면 바꾸지 않고 false

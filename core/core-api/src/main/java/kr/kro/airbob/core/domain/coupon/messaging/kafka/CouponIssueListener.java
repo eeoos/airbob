@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 public class CouponIssueListener {
 
 	static final String SAVING_LISTENER_ID = "coupon-issue-saving";
+	static final String SAVING_GROUP = "${coupon.issuance.kafka.saving-group:coupon-issue-saving-group}";
 	private static final String READ_FROM_EARLIEST = "auto.offset.reset=earliest";
 
 	private final CouponIssueMessageReader messageReader;
@@ -32,7 +33,7 @@ public class CouponIssueListener {
 	/**
 	 * 저장할 수 없는 레코드를 지정해 던지면 그 앞까지 커밋하고 그 레코드만 격리한 뒤 나머지를 다시 받음
 	 */
-	@KafkaListener(id = SAVING_LISTENER_ID, topics = CouponIssueConfirmedV1.TOPIC, groupId = "${coupon.issuance.kafka.saving-group:coupon-issue-saving-group}", containerFactory = CouponIssuanceKafkaConsumerConfiguration.CONTAINER_FACTORY, batch = "true", concurrency = "3", properties = {
+	@KafkaListener(id = SAVING_LISTENER_ID, topics = CouponIssueConfirmedV1.TOPIC, groupId = SAVING_GROUP, containerFactory = CouponIssuanceKafkaConsumerConfiguration.CONTAINER_FACTORY, batch = "true", concurrency = "3", properties = {
 		"max.poll.records=500", READ_FROM_EARLIEST})
 	public void handle(List<ConsumerRecord<String, String>> records) {
 		List<CouponIssueId> issueIds = readUntilUnreadable(records);

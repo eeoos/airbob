@@ -6,8 +6,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
 
-import java.io.IOException;
-import java.net.ServerSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -52,7 +50,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.testcontainers.mysql.MySQLContainer;
 
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.coupon.CouponIssueId;
@@ -65,6 +62,7 @@ import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.StoppableMySqlContainer;
 
 /**
  * 발행한 발급이 소비자를 거쳐 저장되거나 격리되기까지의 전체 경로
@@ -89,7 +87,8 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 	private static final long OTHER_COUPON = 2L;
 	private static final long MISSING_MEMBER = 999_999L;
 	private static final Duration WAIT = Duration.ofSeconds(30);
-	private static final StoppableMySql MYSQL = new StoppableMySql();
+	private static final StoppableMySqlContainer MYSQL = new StoppableMySqlContainer(
+		"airbobdb_coupon_listener");
 	private static final CouponRedisFixture REDIS = new CouponRedisFixture(CouponRedisContainer.shared());
 
 	static {
@@ -486,35 +485,5 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 	}
 
 	private record Attempt(int issues, long startedNanos, long endedNanos) {
-	}
-
-	/**
-	 * 같은 호스트 포트와 데이터로 멈췄다 다시 띄울 수 있는 MySQL
-	 * Docker가 다시 띄울 때 임의 포트를 새로 매기므로 빈 포트를 골라 고정
-	 */
-	private static final class StoppableMySql extends MySQLContainer {
-
-		private StoppableMySql() {
-			super("mysql:8.4.11");
-			withDatabaseName("airbobdb_coupon_listener");
-			withCommand("--log-bin-trust-function-creators=1");
-			setPortBindings(List.of(findFreePort() + ":3306"));
-		}
-
-		private void halt() {
-			getDockerClient().stopContainerCmd(getContainerId()).withTimeout(20).exec();
-		}
-
-		private void resume() {
-			getDockerClient().startContainerCmd(getContainerId()).exec();
-		}
-
-		private static int findFreePort() {
-			try (ServerSocket socket = new ServerSocket(0)) {
-				return socket.getLocalPort();
-			} catch (IOException exception) {
-				throw new IllegalStateException("Failed to find a free port", exception);
-			}
-		}
 	}
 }

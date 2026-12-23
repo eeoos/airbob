@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantine;
+import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineStatus;
 
 @Repository
 public interface CouponIssueQuarantineRepository extends JpaRepository<CouponIssueQuarantine, Long> {
@@ -32,6 +33,15 @@ public interface CouponIssueQuarantineRepository extends JpaRepository<CouponIss
 		Long couponId,
 		@Param("issuedAt")
 		Instant issuedAt);
+
+	/** 캠페인 열의 색인이 없어 표 전체가 잠김, 격리는 드문 일이라 행이 적고 발급과 저장은 이 잠금을 기다리지 않음 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select q from CouponIssueQuarantine q where q.couponId = :couponId order by q.id")
+	List<CouponIssueQuarantine> findAllByCouponIdForUpdate(
+		@Param("couponId")
+		Long couponId);
+
+	boolean existsByCouponIdInAndStatus(Collection<Long> couponIds, CouponIssueQuarantineStatus status);
 
 	List<CouponIssueQuarantine> findAllByMemberIdInAndCouponIdIn(Collection<Long> memberIds,
 		Collection<Long> couponIds);

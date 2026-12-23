@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -22,6 +23,12 @@ public class CouponIssuanceStore {
 	private static final RedisScript<Void> MARK_SAVED = RedisScript.of(CouponIssuanceScripts.MARK_SAVED);
 	private static final RedisScript<Void> QUARANTINE = RedisScript.of(CouponIssuanceScripts.QUARANTINE);
 	private static final RedisScript<Void> CANCEL = RedisScript.of(CouponIssuanceScripts.CANCEL);
+	private static final RedisScript<Void> OPEN = RedisScript.of(CouponIssuanceScripts.OPEN);
+	private static final RedisScript<Void> REMOVE = RedisScript.of(CouponIssuanceScripts.REMOVE);
+	@SuppressWarnings("rawtypes")
+	private static final RedisScript<List> READ_CLOSED = RedisScript.of(CouponIssuanceScripts.READ_CLOSED, List.class);
+	private static final RedisScript<Void> MARK_STOPS_ALERTED = RedisScript.of(
+		CouponIssuanceScripts.MARK_STOPS_ALERTED);
 	private static final RedisScript<String> FIND = RedisScript.of(CouponIssuanceScripts.FIND, String.class);
 
 	private final CouponRedisClient client;
@@ -30,6 +37,14 @@ public class CouponIssuanceStore {
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> readPublishDueScript;
 	private final RedisScript<Void> postponePublishScript;
+	@SuppressWarnings("rawtypes")
+	private final RedisScript<List> closeScript;
+	private final RedisScript<Void> removeEndedScript;
+	@SuppressWarnings("rawtypes")
+	private final RedisScript<List> readOverduePendingScript;
+	private final RedisScript<Void> recordCampaignMissingScript;
+	@SuppressWarnings("rawtypes")
+	private final RedisScript<List> observeStopsScript;
 
 	@Autowired
 	public CouponIssuanceStore(CouponRedisClient client) {
@@ -42,9 +57,17 @@ public class CouponIssuanceStore {
 		this.readPublishDueScript = RedisScript.of(
 			CouponIssuanceScripts.createReadPublishDueScript(readTime), List.class);
 		this.postponePublishScript = RedisScript.of(CouponIssuanceScripts.createPostponePublishScript(readTime));
+		this.closeScript = RedisScript.of(CouponIssuanceScripts.createCloseScript(readTime), List.class);
+		this.removeEndedScript = RedisScript.of(CouponIssuanceScripts.createRemoveEndedScript(readTime));
+		this.readOverduePendingScript = RedisScript.of(
+			CouponIssuanceScripts.createReadOverduePendingScript(readTime), List.class);
+		this.recordCampaignMissingScript = RedisScript.of(
+			CouponIssuanceScripts.createRecordCampaignMissingScript(readTime));
+		this.observeStopsScript = RedisScript.of(CouponIssuanceScripts.createObserveStopsScript(readTime), List.class);
 	}
 
 	/**
+	 * 발급 판정과 확정, 기록 유실이나 저장 지연으로 거절하면 멈춘 원인도 기록
 	 * @throws CouponRedisRejectedException 발급되지 않은 것이 분명한 실패
 	 * @throws CouponRedisOutcomeUnknownException 발급됐는지 모르는 실패
 	 */
@@ -52,7 +75,8 @@ public class CouponIssuanceStore {
 		List<?> reply = client.execute(issueScript,
 			List.of(CouponRedisKeys.READY, CouponRedisKeys.toCampaignKey(couponId),
 				CouponRedisKeys.toMembersKey(couponId),
-				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE),
+				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.PENDING, CouponRedisKeys.PUBLISH_DUE,
+				CouponRedisKeys.STOPS),
 			Long.toString(couponId), Long.toString(memberId));
 		Result result = Result.valueOf((String)reply.get(0));
 		Instant judgedAt = Instant.EPOCH.plus((Long)reply.get(1), ChronoUnit.MICROS);
@@ -110,10 +134,94 @@ public class CouponIssuanceStore {
 			issueId.toValue(), Boolean.toString(numberReusable));
 	}
 
+	/** 저장을 기다린 지 30초를 넘긴 발급, 오래된 순서 */
+	public List<CouponIssueId> readOverduePending(int limit) {
+		List<?> issueIds = client.execute(readOverduePendingScript, List.of(CouponRedisKeys.PENDING),
+			Integer.toString(limit));
+		return issueIds.stream().map(issueId -> CouponIssueId.from((String)issueId)).toList();
+	}
+
+	/**
+	 * 발급할 수 있어야 하는데 발급 정보가 없는 캠페인의 기록, 처음 만난 시각만 남음
+	 * @param issueEndAt 이 시각이 되면 풀린 원인으로 봄
+	 */
+	public void recordCampaignMissing(long couponId, Instant issueEndAt) {
+		client.execute(recordCampaignMissingScript,
+			List.of(CouponRedisKeys.READY, CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.STOPS),
+			Long.toString(couponId), toMicros(issueEndAt));
+	}
+
+	/**
+	 * 발급 요청이 없어도 기록 유실과 저장 지연을 찾아 기록, 풀렸고 알림도 남긴 원인은 제거
+	 * @return 아직 알림을 남기지 않은 원인, 그사이 풀린 원인 포함
+	 */
+	public List<CouponIssuanceStop> observeStops() {
+		List<?> reply = client.execute(observeStopsScript,
+			List.of(CouponRedisKeys.READY, CouponRedisKeys.PENDING, CouponRedisKeys.STOPS));
+		List<CouponIssuanceStop> stops = new ArrayList<>();
+		for (int index = 0; index < reply.size(); index += 2) {
+			stops.add(CouponIssuanceStop.of((String)reply.get(index), (String)reply.get(index + 1)));
+		}
+		return stops;
+	}
+
+	public void markStopsAlerted(List<CouponIssuanceStop> stops) {
+		client.execute(MARK_STOPS_ALERTED, List.of(CouponRedisKeys.STOPS), stops.stream()
+			.flatMap(stop -> Stream.of(stop.toField(), toMicros(stop.startedAt()))).toArray(String[]::new));
+	}
+
+	/**
+	 * 새 발급을 멈추고 그 순간의 상태를 확인, open이나 remove를 부를 때까지 닫힘
+	 * 발급 정보가 없는 시작 전 캠페인은 닫힌 채 생성(재고 준비, 비활성에서 다시 활성으로 바꿀 때)
+	 */
+	public CouponCampaignClosing close(CouponIssuanceTerms terms) {
+		long couponId = terms.couponId();
+		List<?> reply = client.execute(closeScript,
+			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
+				CouponRedisKeys.CLOSED),
+			toArguments(terms));
+		return new CouponCampaignClosing((Long)reply.get(0) == 1, (Long)reply.get(1) == 1);
+	}
+
+	/** 넘겨받은 설정으로 바꾸고 발급을 다시 엶, 발급 정보가 없으면 만들지 않음 */
+	public void open(CouponIssuanceTerms terms) {
+		client.execute(OPEN,
+			List.of(CouponRedisKeys.toCampaignKey(terms.couponId()), CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
+			toArguments(terms));
+	}
+
+	/** 캠페인의 발급 정보 제거, 저장 대기는 그대로라 확정된 발급은 끝까지 저장됨 */
+	public void remove(long couponId) {
+		client.execute(REMOVE,
+			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
+				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
+			Long.toString(couponId));
+	}
+
+	/** 발급이 끝났고 저장도 모두 끝난 캠페인의 발급 정보 제거 */
+	public void removeEnded() {
+		client.execute(removeEndedScript, List.of(CouponRedisKeys.ENDS));
+	}
+
+	/** 설정을 바꾸는 중이거나 바꾸다 실패해 닫혀 있는 캠페인 */
+	public List<Long> readClosed() {
+		List<?> couponIds = client.execute(READ_CLOSED, List.of(CouponRedisKeys.CLOSED));
+		return couponIds.stream().map(couponId -> Long.valueOf((String)couponId)).toList();
+	}
+
 	public CouponIssueLookup find(long couponId, long memberId) {
 		return CouponIssueLookup.valueOf(client.execute(FIND,
 			List.of(CouponRedisKeys.READY, CouponRedisKeys.toCampaignKey(couponId),
 				CouponRedisKeys.toMembersKey(couponId)),
 			Long.toString(memberId)));
+	}
+
+	private static String[] toArguments(CouponIssuanceTerms terms) {
+		return new String[] {Long.toString(terms.couponId()), Integer.toString(terms.totalQuantity()),
+			toMicros(terms.issueStartAt()), toMicros(terms.issueEndAt())};
+	}
+
+	private static String toMicros(Instant instant) {
+		return Long.toString(ChronoUnit.MICROS.between(Instant.EPOCH, instant));
 	}
 }

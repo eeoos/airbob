@@ -64,6 +64,9 @@ Operations: `docs/operations/outbox-operations.md` and
   partition, so one consumer handles them in order, and a separate consumer could quarantine an issue that was saved or
   retried in between. The coupon DLT has no consumer; it only keeps originals (cause and source coordinates in headers,
   no exception text).
+- The saving group's committed offset means "saved or quarantined". `CouponIssueSavingProgress` compares it with the end
+  offsets to decide whether lost Redis records may be rebuilt. Never commit an offset before the save or the quarantine
+  finishes, and keep both on the same `SAVING_GROUP`.
 - The alert is appended only when the row becomes `QUARANTINED`. An issue already saved from another copy is not
   quarantined. If even the issue ID header is unreadable, it only alerts.
 

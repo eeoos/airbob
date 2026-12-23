@@ -181,7 +181,12 @@ public class Coupon extends BaseEntity {
 	// 캠페인 목록과 같은 조건(활성, 재고 준비됨, 종료 전)
 	// 목록에 없는 캠페인은 발급에서도 없는 캠페인과 같게 다룸
 	public boolean isListedAt(LocalDateTime now) {
-		return Boolean.TRUE.equals(isActive) && isStockPrepared() && now.isBefore(issueEndAt);
+		return isIssuancePrepared() && now.isBefore(issueEndAt);
+	}
+
+	// 쿠폰 전용 Redis에 발급 정보를 두는 캠페인(활성, 재고 준비됨)
+	public boolean isIssuancePrepared() {
+		return Boolean.TRUE.equals(isActive) && isStockPrepared();
 	}
 
 	public boolean isIssueOpen(LocalDateTime now) {

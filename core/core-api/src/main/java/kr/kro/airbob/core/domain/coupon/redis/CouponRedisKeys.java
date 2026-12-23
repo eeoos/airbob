@@ -14,6 +14,12 @@ final class CouponRedisKeys {
 	static final String PENDING = "pending";
 	/** 다시 발행할 시각, 값은 발급 식별자 */
 	static final String PUBLISH_DUE = "publish-due";
+	/** 닫힌 캠페인 ID */
+	static final String CLOSED = "closed";
+	/** 발급 종료, 값은 캠페인 ID */
+	static final String ENDS = "ends";
+	/** 발급이 멈춘 원인 */
+	static final String STOPS = "stops";
 
 	private CouponRedisKeys() {}
 

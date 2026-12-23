@@ -304,11 +304,18 @@ class CouponIssueScriptIntegrationTest {
 	}
 
 	private void assertRejected(Instant now, long memberId, Result expected) {
-		Map<String, Object> before = redis.contents();
+		Map<String, Object> before = contentsWithoutStops();
 
 		assertThat(issueAt(now, memberId))
 			.isEqualTo(new CouponIssueJudgment(expected, now, Optional.empty()));
 
-		assertThat(redis.contents()).as("a rejected request must not change anything").isEqualTo(before);
+		assertThat(contentsWithoutStops()).as("a rejected request must not change anything").isEqualTo(before);
+	}
+
+	// 멈춘 원인은 거절하면서 남기는 유일한 값, 규칙은 CouponIssuanceStopScriptIntegrationTest에서 확인
+	private Map<String, Object> contentsWithoutStops() {
+		Map<String, Object> contents = redis.contents();
+		contents.remove("stops");
+		return contents;
 	}
 }

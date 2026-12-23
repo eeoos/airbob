@@ -142,6 +142,7 @@ public enum ErrorType {
 	COUPON_INVALID_CONFIGURATION(HttpStatus.BAD_REQUEST, ErrorCode.CP013, "쿠폰 수량이나 설정이 올바르지 않습니다.", LogLevel.INFO),
 	COUPON_CONFIGURATION_LOCKED(HttpStatus.CONFLICT, ErrorCode.CP014, "발급이 시작된 쿠폰에는 할 수 없는 변경입니다.",
 		LogLevel.INFO),
+	COUPON_REBUILD_REJECTED(HttpStatus.CONFLICT, ErrorCode.CP016, "지금은 쿠폰 발급 기록을 재건할 수 없습니다.", LogLevel.INFO),
 
 	// 이미지
 	INVALID_IMAGE_FORMAT(HttpStatus.BAD_REQUEST, ErrorCode.I003, "지원하지 않는 이미지 형식입니다. (JPG, PNG만 가능합니다)", LogLevel.INFO),

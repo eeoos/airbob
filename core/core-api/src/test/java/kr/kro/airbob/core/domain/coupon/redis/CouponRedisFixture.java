@@ -61,7 +61,7 @@ public final class CouponRedisFixture implements AutoCloseable {
 		redis.opsForValue().set("ready", "1");
 	}
 
-	void deleteReady() {
+	public void deleteReady() {
 		redis.delete("ready");
 	}
 
@@ -70,12 +70,16 @@ public final class CouponRedisFixture implements AutoCloseable {
 			"total", String.valueOf(total), "start", micros(start), "end", micros(end), "last", "0", "unsaved", "0")));
 	}
 
-	void deleteCampaign(long couponId) {
+	public void deleteCampaign(long couponId) {
 		redis.delete("campaign:" + couponId);
 	}
 
 	void changeCampaign(long couponId, String field, String value) {
 		redis.opsForHash().put("campaign:" + couponId, field, value);
+	}
+
+	public void changeStart(long couponId, Instant start) {
+		changeCampaign(couponId, "start", micros(start));
 	}
 
 	void addMember(long couponId, long memberId, String record) {
@@ -88,7 +92,8 @@ public final class CouponRedisFixture implements AutoCloseable {
 		}
 	}
 
-	void addPending(String issueId, Instant waitingSince) {
+	/** 저장을 기다리기 시작한 시각, 이미 기다리는 발급이면 그 시각을 바꿈 */
+	public void addPending(String issueId, Instant waitingSince) {
 		redis.opsForZSet().add("pending", issueId, Double.parseDouble(micros(waitingSince)));
 	}
 
@@ -109,6 +114,7 @@ public final class CouponRedisFixture implements AutoCloseable {
 			contents.put(key, switch (redis.type(key)) {
 				case STRING -> redis.opsForValue().get(key);
 				case HASH -> new TreeMap<>(redis.<String, String>opsForHash().entries(key));
+				case SET -> redis.opsForSet().members(key);
 				case ZSET -> scores(key);
 				default -> throw new IllegalStateException("Unexpected key type: " + key);
 			});
@@ -120,12 +126,31 @@ public final class CouponRedisFixture implements AutoCloseable {
 		return redis.<String, String>opsForHash().entries("campaign:" + couponId);
 	}
 
-	Set<String> returned(long couponId) {
+	public Set<String> returned(long couponId) {
 		return redis.opsForZSet().range("campaign:" + couponId + ":returned", 0, -1);
 	}
 
 	public Set<String> waiting(String key) {
 		return redis.opsForZSet().range(key, 0, -1);
+	}
+
+	/** 기록된 멈춘 원인 */
+	public Map<String, String> stops() {
+		return redis.<String, String>opsForHash().entries("stops");
+	}
+
+	/** 멈춘 원인의 시작 시각만 바꿈 */
+	public void changeStopStart(String cause, Instant startedAt) {
+		String stop = redis.<String, String>opsForHash().get("stops", cause);
+		redis.opsForHash().put("stops", cause, micros(startedAt) + stop.substring(stop.indexOf(':')));
+	}
+
+	public Map<String, String> ends() {
+		return scores("ends");
+	}
+
+	public long memberCount(long couponId) {
+		return redis.opsForHash().size("campaign:" + couponId + ":members");
 	}
 
 	List<String> members(long couponId) {
@@ -145,7 +170,7 @@ public final class CouponRedisFixture implements AutoCloseable {
 		return scores;
 	}
 
-	static String micros(Instant instant) {
+	public static String micros(Instant instant) {
 		return String.valueOf(ChronoUnit.MICROS.between(Instant.EPOCH, instant));
 	}
 
