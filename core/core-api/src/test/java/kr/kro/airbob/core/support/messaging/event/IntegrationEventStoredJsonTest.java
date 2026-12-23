@@ -16,6 +16,7 @@ import org.springframework.boot.test.autoconfigure.json.JsonTest;
 
 import kr.kro.airbob.core.domain.accommodation.cache.AccommodationDetailCacheInvalidationReason;
 import kr.kro.airbob.core.domain.accommodation.cache.messaging.event.AccommodationDetailCacheInvalidationRequestedV1;
+import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertKind;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertRequestedV1;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSummaryCode;
@@ -98,6 +99,13 @@ class IntegrationEventStoredJsonTest {
 					"PAYMENT_OPERATION.events",
 					2,
 					15L,
-					OperatorAlertSummaryCode.PROVIDER_RESULT_UNKNOWN)));
+					OperatorAlertSummaryCode.PROVIDER_RESULT_UNKNOWN)),
+			// 2026-12-23에 더한 메시지, 토픽에 남은 메시지를 다음 배포가 읽음
+			Arguments.of(
+				"COUPON_ISSUE_CONFIRMED",
+				"{\"coupon_id\":7,\"member_id\":42,\"issue_number\":3,\"issued_at\":\"2026-12-23T01:00:00.123456Z\"}",
+				CouponIssueConfirmedV1.DESCRIPTOR,
+				CouponIssueConfirmedV1.class,
+				new CouponIssueConfirmedV1(7L, 42L, 3, Instant.parse("2026-12-23T01:00:00.123456Z"))));
 	}
 }
