@@ -70,6 +70,9 @@ Kafka topic 자동 생성은 끈 채로 둔다. listener를 켜기 전에 main·
 `CouponIssueQuarantineRecorder`로 격리 기록과 알림을 한 트랜잭션에서 저장하고, 쿠폰 전용 Redis의 저장 대기에서 그
 발급을 지운다. 같은 발급이 이미 격리됐거나 저장·취소가 끝났으면 알림을 새로 남기지 않는다.
 
+쿠폰 발급이 멈춘 원인도 알림으로 남긴다. DLT가 아니라 감시 작업이 원인마다 하나씩 저장하며, 요약 코드의 뜻과 할 일은
+[쿠폰 발급 운영](coupon-issuance-operations.md#발급-중단-알림)에 있다.
+
 아래는 DLT handler가 있는 세 흐름의 동작이다.
 
 기록이 실패하면 ack하지 않고 `MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초)가 지난 뒤 같은
