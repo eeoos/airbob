@@ -105,7 +105,7 @@ class CouponIssueBatchErrorHandlerTest {
 	@DisplayName("격리하지 못하면 1초, 2초로 늘려 쉰 뒤 같은 레코드부터 다시 읽는다")
 	void waitsWhenRecordIsNotQuarantined() {
 		given(container.isRunning()).willReturn(true);
-		willThrow(new IllegalStateException("broker name is unknown")).given(quarantineRecoverer).accept(any(), any());
+		willThrow(new KafkaException("DLT is not available")).given(quarantineRecoverer).accept(any(), any());
 
 		assertThat(measure(this::failToQuarantine)).isBetween(Duration.ofMillis(900), Duration.ofMillis(1_800));
 		assertThat(measure(this::failToQuarantine)).isBetween(Duration.ofMillis(1_900), Duration.ofMillis(2_800));
@@ -123,7 +123,7 @@ class CouponIssueBatchErrorHandlerTest {
 		properties.setSyncCommitTimeout(COMMIT_TIMEOUT);
 		given(container.getContainerProperties()).willReturn(properties);
 		given(container.isRunning()).willReturn(true);
-		RuntimeException dltFailure = new IllegalStateException("DLT is not available");
+		RuntimeException dltFailure = new KafkaException("DLT is not available");
 		willThrow(dltFailure).willDoNothing().willThrow(dltFailure).given(quarantineRecoverer).accept(any(), any());
 
 		assertThat(measure(() -> quarantine(failedIndex))).isBetween(FIRST_INTERVAL_MIN, FIRST_INTERVAL_MAX);
