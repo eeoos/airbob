@@ -66,7 +66,7 @@ Kafka topic 자동 생성은 끈 채로 둔다. listener를 켜기 전에 main·
 `PaymentOperationDltIncidentService`가 작업 잠금, 격리된 세대의 재배차, 실행 이벤트 저장, 알림 저장을 한
 트랜잭션에서 한다. 쿠폰 발급은 `CouponIssueQuarantineRecorder`가 격리 기록과 알림 저장을 한 트랜잭션에서 하고,
 이어서 쿠폰 전용 Redis의 저장 대기에서 그 발급을 지워야 ack한다. 같은 발급이 이미 격리됐거나 저장·취소가 끝났으면
-알림을 새로 남기지 않는다.
+알림을 새로 남기지 않는다. 다시 저장을 기다리는 동안 그 전의 실패가 다시 와도 마찬가지다.
 
 기록이 실패하면 ack하지 않고 `MESSAGING_KAFKA_DLT_INCIDENT_RETRY_INTERVAL_MS`(기본 30초)가 지난 뒤 같은
 레코드를 다시 처리하며, 기록될 때까지 되풀이한다.

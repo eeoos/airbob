@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon.messaging.kafka;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -65,7 +66,8 @@ public class CouponIssueListener {
 	private void quarantine(ConsumerRecord<String, String> record) {
 		OperatorAlertSourcePosition sourcePosition = sourcePosition(record);
 		readMessage(record).or(() -> readIssueIdHeader(record)).ifPresentOrElse(
-			issueId -> quarantineService.quarantine(issueId, readQuarantineCause(record), sourcePosition),
+			issueId -> quarantineService.quarantine(issueId, readQuarantineCause(record),
+				Instant.ofEpochMilli(record.timestamp()), sourcePosition),
 			() -> quarantineService.alertUnidentified(sourcePosition));
 	}
 

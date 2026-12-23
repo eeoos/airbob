@@ -2,8 +2,11 @@ package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willThrow;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
@@ -27,6 +31,7 @@ import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueLookup;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
+import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
@@ -53,7 +58,11 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 	@Autowired
 	private CouponIssueQuarantineService quarantineService;
 	@Autowired
+	private CouponIssueSavingService savingService;
+	@Autowired
 	private CouponIssuanceStore store;
+	@MockitoSpyBean
+	private OperatorAlertOutboxPublisher alertPublisher;
 	@Autowired
 	private JdbcTemplate jdbc;
 
@@ -71,8 +80,10 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 
 	@BeforeEach
 	void setUp() {
-		jdbc.update("DELETE FROM coupon_issue_quarantine");
-		jdbc.update("DELETE FROM outbox");
+		for (String table : List.of("coupon_issue_quarantine", "outbox", "coupon_saved_count", "member_coupon",
+			"coupon", "member")) {
+			jdbc.update("DELETE FROM " + table);
+		}
 		REDIS.clear();
 		REDIS.markReady();
 		REDIS.createCampaign(COUPON, 100, REDIS.time().minus(Duration.ofHours(1)),
@@ -84,7 +95,7 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 	void recordsQuarantineAndAlertThenStopsWaiting() {
 		CouponIssueId issueId = confirm();
 
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(0));
+		quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0);
 
 		assertThat(quarantines()).singleElement().satisfies(row -> assertThat(row)
 			.containsEntry("coupon_id", COUPON).containsEntry("member_id", MEMBER)
@@ -104,9 +115,9 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 	void recordsOnceForTheSameIssue() {
 		CouponIssueId issueId = confirm();
 
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(0));
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(0));
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(7));
+		quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0);
+		quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0);
+		quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 7);
 
 		assertThat(quarantines()).hasSize(1);
 		assertThat(alerts()).hasSize(1);
@@ -116,11 +127,11 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 	@DisplayName("다시 저장하다 또 실패하면 같은 행을 새 원인으로 다시 격리하고 알림을 새로 남긴다")
 	void quarantinesRetryingIssueAgainInTheSameRow() {
 		CouponIssueId issueId = confirm();
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(0));
+		quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0);
 		Object id = quarantines().getFirst().get("id");
 		jdbc.update("UPDATE coupon_issue_quarantine SET status = 'RETRYING', quarantined_at = '2026-01-01'");
 
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.NUMBER_CONFLICT, source(1));
+		quarantine(issueId, CouponIssueQuarantineCause.NUMBER_CONFLICT, 1);
 
 		assertThat(quarantines()).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("id", id).containsEntry("status", "QUARANTINED")
@@ -135,10 +146,10 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 	@DisplayName("이미 저장됐거나 취소한 발급의 뒤늦은 격리는 상태를 되돌리지 않고 알리지도 않는다")
 	void keepsClosedQuarantine(CouponIssueQuarantineStatus status) {
 		CouponIssueId issueId = confirm();
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(0));
+		quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0);
 		jdbc.update("UPDATE coupon_issue_quarantine SET status = ?", status.name());
 
-		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(1));
+		quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 1);
 
 		assertThat(quarantines()).singleElement()
 			.satisfies(row -> assertThat(row).containsEntry("status", status.name()));
@@ -151,19 +162,68 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 		CouponIssueId issueId = confirm();
 		REDIS_CONTAINER.killRedis();
 		try {
-			assertThatThrownBy(() -> quarantineService.quarantine(
-				issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(0)))
+			assertThatThrownBy(() -> quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0))
 				.isInstanceOf(CouponRedisRejectedException.class);
+			// Redis보다 먼저 커밋해야 저장 대기에서 사라진 발급이 기록 없이 남지 않음
+			assertThat(quarantines()).hasSize(1);
+			assertThat(alerts()).hasSize(1);
 		} finally {
 			REDIS_CONTAINER.startRedis();
 		}
 
 		Awaitility.await().atMost(Duration.ofSeconds(10)).ignoreExceptions().untilAsserted(() -> {
-			quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, source(0));
+			quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0);
 			assertThat(REDIS.waiting("pending")).isEmpty();
 		});
 		assertThat(quarantines()).hasSize(1);
 		assertThat(alerts()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("알림을 남기지 못하면 격리 기록도 남기지 않고 저장 대기에 그대로 둔다")
+	void rollsBackQuarantineWithoutAlert() {
+		CouponIssueId issueId = confirm();
+		willThrow(new IllegalStateException("outbox failed")).given(alertPublisher).append(any());
+
+		assertThatThrownBy(() -> quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, 0))
+			.isInstanceOf(IllegalStateException.class);
+
+		assertThat(quarantines()).isEmpty();
+		assertThat(alerts()).isEmpty();
+		assertThat(REDIS.waiting("pending")).containsExactly(issueId.toValue());
+	}
+
+	@Test
+	@DisplayName("다시 발행한 사본으로 이미 저장된 발급은 뒤늦게 격리하지도 알리지도 않는다")
+	void doesNotQuarantineSavedIssue() {
+		insertMemberAndCoupon();
+		CouponIssueId issueId = confirm();
+		savingService.save(List.of(issueId));
+
+		quarantine(issueId, CouponIssueQuarantineCause.UNREADABLE_MESSAGE, 0);
+
+		assertThat(quarantines()).isEmpty();
+		assertThat(alerts()).isEmpty();
+		assertThat(store.find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.SAVED);
+	}
+
+	@Test
+	@DisplayName("다시 저장을 기다리는 동안 앞선 실패가 늦게 다시 와도 격리로 되돌리지 않아 그 뒤에 저장된다")
+	void ignoresEarlierFailureWhileRetrying() {
+		insertMemberAndCoupon();
+		CouponIssueId issueId = confirm();
+		Instant failedAt = Instant.now();
+		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, failedAt, source(0));
+		jdbc.update("UPDATE coupon_issue_quarantine SET status = 'RETRYING'");
+		REDIS.addPending(issueId.toValue(), REDIS.time());
+
+		quarantineService.quarantine(issueId, CouponIssueQuarantineCause.MEMBER_NOT_FOUND, failedAt, source(0));
+
+		assertThat(REDIS.waiting("pending")).containsExactly(issueId.toValue());
+		assertThat(savingService.save(List.of(issueId))).isEmpty();
+		assertThat(quarantines()).singleElement().satisfies(row -> assertThat(row).containsEntry("status", "SAVED"));
+		assertThat(alerts()).hasSize(1);
+		assertThat(store.find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.SAVED);
 	}
 
 	@Test
@@ -177,6 +237,24 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 
 	private CouponIssueId confirm() {
 		return store.issue(COUPON, MEMBER).issueId().orElseThrow();
+	}
+
+	/** 방금 저장에 실패한 발급의 격리 */
+	private void quarantine(CouponIssueId issueId, CouponIssueQuarantineCause cause, long offset) {
+		quarantineService.quarantine(issueId, cause, Instant.now(), source(offset));
+	}
+
+	private void insertMemberAndCoupon() {
+		jdbc.update("""
+			INSERT INTO member (id, nickname, status, role, updated_at, email, password, created_at)
+			VALUES (?, '회원', 'ACTIVE', 'MEMBER', NOW(6), 'member@test.invalid', 'synthetic', NOW(6))
+			""", MEMBER);
+		jdbc.update("""
+			INSERT INTO coupon (id, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
+			issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
+			VALUES (?, '쿠폰', 'FIXED_AMOUNT', 1000, 1, 100, NOW(6), NOW(6) + INTERVAL 1 DAY, NOW(6),
+			NOW(6) + INTERVAL 30 DAY, NOW(6), NOW(6), NOW(6))
+			""", COUPON);
 	}
 
 	private OperatorAlertSourcePosition source(long offset) {

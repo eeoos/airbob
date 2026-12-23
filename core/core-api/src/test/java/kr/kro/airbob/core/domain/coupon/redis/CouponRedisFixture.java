@@ -88,7 +88,7 @@ public final class CouponRedisFixture implements AutoCloseable {
 		}
 	}
 
-	void addPending(String issueId, Instant waitingSince) {
+	public void addPending(String issueId, Instant waitingSince) {
 		redis.opsForZSet().add("pending", issueId, Double.parseDouble(micros(waitingSince)));
 	}
 
