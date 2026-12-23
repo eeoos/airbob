@@ -54,14 +54,15 @@ Operations: `docs/operations/outbox-operations.md` and
   A transient failure (MySQL down, deadlock) never reaches the DLT.
 - Only an issue that no retry can save goes to the DLT, that record alone: unreadable message, missing member,
   missing campaign, number owned by another member, number over the total. The listener names the record with
-  `BatchListenerFailedException` and `UnsavableCouponIssueException`, which must stay without a cause because the
-  error handler classifies by the innermost cause. Any other exception is treated as transient.
-- The error handler overrides `handleBatch` because the framework treats every failure inside its batch retry
-  loop as transient: a bad record first seen after MySQL recovers would block the partition forever.
+  `BatchListenerFailedException` and `UnsavableCouponIssueException`. Any other exception is treated as transient.
+- For a transient failure the error handler seeks back to the start of the batch, sleeps, and lets the next poll read
+  it again. Do not switch to the framework's batch retry loop: it re-invokes the listener with the batch in memory,
+  skips the batch when a poll inside the loop fails, and keeps processing partitions that were already revoked.
 - The DLT record carries the cause and the source coordinates in headers and no exception text. Its consumer writes
   the quarantine row and the alert in one transaction, then removes the issue from Redis `pending`, and acks
-  only after both. The alert is appended only when the row becomes `QUARANTINED`. If even the issue ID header is
-  unreadable, it only alerts.
+  only after both. The alert is appended only when the row becomes `QUARANTINED`. An issue already saved from another
+  copy is not quarantined, and a DLT record older than the row's last quarantine does not undo `RETRYING`; both
+  leave Redis untouched. If even the issue ID header is unreadable, it only alerts.
 
 ## Durable operator alerts
 
