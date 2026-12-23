@@ -39,8 +39,8 @@ public class CouponIssuePublisher {
 	public CompletableFuture<Void> publish(CouponIssueId issueId) {
 		try {
 			return kafkaTemplate.send(createRecord(issueId)).thenAccept(ignored -> {});
-		} catch (KafkaException failure) {
-			// 브로커 정보를 얻지 못하는 등 보내기 전에 실패
+		} catch (KafkaException | org.apache.kafka.common.KafkaException failure) {
+			// 브로커 정보를 얻지 못하거나 브로커 이름을 찾지 못하는 등 보내기 전에 실패
 			return CompletableFuture.failedFuture(failure);
 		}
 	}

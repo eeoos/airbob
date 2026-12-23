@@ -26,7 +26,10 @@ public class CouponIssuanceKafkaPublisherConfiguration {
 	/** 한 레코드가 재시도까지 합쳐 성공이나 실패로 끝나는 시간 */
 	private static final int DELIVERY_TIMEOUT_MS = 10_000;
 	private static final int REQUEST_TIMEOUT_MS = 5_000;
-	/** 앱이 뜬 뒤 Kafka에 한 번도 붙지 못했을 때 호출 스레드가 묶이는 시간 */
+	/**
+	 * 토픽 정보가 없을 때 호출 스레드가 묶이는 시간
+	 * 앱이 뜬 뒤 한 번도 붙지 못했거나, 연결된 브로커가 모두 사라져 클라이언트가 토픽 정보를 버린 때
+	 */
 	private static final int MAX_BLOCK_MS = 500;
 
 	@Bean(name = PRODUCER_FACTORY)

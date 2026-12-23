@@ -109,6 +109,21 @@ class CouponIssueRepublishServiceTest {
 	}
 
 	@Test
+	@DisplayName("여러 건을 보내다 브로커에서 떨어지면 앞서 받은 발급만 미루고 뒤는 다음 실행에 맡긴다")
+	void postponesOnlyIssuesAcknowledgedBeforeFailure() {
+		CouponIssueId acknowledged = confirmDue(1);
+		CouponIssueId failed = confirmDue(2);
+		CouponIssueId notTried = confirmDue(3);
+		given(publisher.publish(acknowledged)).willReturn(CompletableFuture.completedFuture(null));
+		given(publisher.publish(failed)).willReturn(CompletableFuture.failedFuture(new KafkaException("no metadata")));
+
+		service.republishDue();
+
+		then(publisher).should(never()).publish(notTried);
+		assertThat(store.readPublishDue(10)).containsExactlyInAnyOrder(failed, notTried);
+	}
+
+	@Test
 	@DisplayName("밀린 발급이 한 번에 읽는 수보다 많아도 한 실행에서 모두 한 번씩 발행한다")
 	void republishesAllDueIssuesInOneRun() {
 		for (long member = 1; member <= 2_001; member++) {
