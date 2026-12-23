@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.coupon;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
+import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -25,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 public class CouponIssueQuarantineProcessor {
 
 	private final CouponIssueQuarantineRepository quarantineRepository;
+	private final CouponRepository couponRepository;
 	private final MemberCouponRepository memberCouponRepository;
 	private final CouponIssuanceStore store;
 
@@ -93,11 +96,14 @@ public class CouponIssueQuarantineProcessor {
 			.filter(CouponIssueQuarantine::isUnsettled)
 			.map(CouponIssueQuarantine::getIssueNumber)
 			.collect(Collectors.toSet());
+		// 총수량을 넘는 번호는 Redis의 총수량이 DB보다 클 때 생기므로 DB의 총수량으로 판단
+		Optional<Integer> totalQuantity = couponRepository.findById(couponId).map(Coupon::getTotalQuantity);
 		quarantines.stream()
 			.filter(CouponIssueQuarantine::isCanceling)
 			.collect(Collectors.groupingBy(CouponIssueQuarantine::getIssueNumber))
 			.forEach((issueNumber, canceling) -> {
 				boolean numberReusable = !heldNumbers.contains(issueNumber)
+					&& totalQuantity.filter(total -> issueNumber > total).isEmpty()
 					&& !memberCouponRepository.existsByCouponIdAndIssueNumber(couponId, issueNumber);
 				store.cancel(canceling.stream().map(CouponIssueQuarantine::toIssueId).toList(), numberReusable);
 				canceling.forEach(CouponIssueQuarantine::finishCanceling);

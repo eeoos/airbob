@@ -79,6 +79,10 @@ public final class CouponRedisFixture implements AutoCloseable {
 		redis.opsForHash().put("campaign:" + couponId, field, value);
 	}
 
+	public void changeTotal(long couponId, int total) {
+		changeCampaign(couponId, "total", String.valueOf(total));
+	}
+
 	public void changeStart(long couponId, Instant start) {
 		changeCampaign(couponId, "start", micros(start));
 	}

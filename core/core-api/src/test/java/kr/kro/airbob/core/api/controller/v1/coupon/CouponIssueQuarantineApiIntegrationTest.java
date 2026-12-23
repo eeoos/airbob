@@ -407,11 +407,13 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		}
 
 		@Test
-		@DisplayName("총수량을 넘는 번호를 취소하면 재고가 늘지 않는다")
+		@DisplayName("Redis의 총수량이 DB보다 커서 총수량을 넘은 번호를 취소하면 재고가 늘지 않는다")
 		void doesNotReturnNumberOverTotal() {
 			openCampaign(1);
 			saveIssues(1);
-			CouponIssueId issueId = quarantineWithNumber(MEMBER, 2, CouponIssueQuarantineCause.OVER_TOTAL_QUANTITY);
+			REDIS.changeTotal(COUPON, 2);
+			CouponIssueId issueId = quarantine(confirm(MEMBER), CouponIssueQuarantineCause.OVER_TOTAL_QUANTITY);
+			assertThat(issueId.issueNumber()).isEqualTo(2);
 
 			assertThat(cancel(quarantineId(issueId), "총수량 초과").outcome()).isEqualTo("200/");
 
@@ -858,7 +860,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		assertThat(savingService.save(issueIds)).isEmpty();
 	}
 
-	/** 번호가 이미 쓰였거나 총수량을 넘는 격리 발급, 정상 발급으로는 생기지 않아 직접 만듦 */
+	/** 번호가 이미 쓰인 격리 발급, 정상 발급으로는 생기지 않아 직접 만듦 */
 	private CouponIssueId quarantineWithNumber(long memberId, int issueNumber, CouponIssueQuarantineCause cause) {
 		CouponIssueId issueId = new CouponIssueId(COUPON, memberId, issueNumber, REDIS.time());
 		REDIS.addIssue(issueId);

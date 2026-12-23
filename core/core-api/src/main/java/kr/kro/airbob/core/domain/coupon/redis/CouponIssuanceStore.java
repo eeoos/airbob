@@ -136,7 +136,7 @@ public class CouponIssuanceStore {
 	/**
 	 * 저장되지 않은 발급을 없던 것으로 되돌림, 여러 번 불러도 번호는 한 번만 반환
 	 * @param issueIds 같은 캠페인에서 같은 번호를 쓰는 발급, 보통 한 건
-	 * @param numberReusable 같은 번호를 쓰는 다른 발급이 저장됐거나 격리돼 있으면 false, 총수량을 넘는 번호는 true여도 반환하지 않음
+	 * @param numberReusable 같은 번호를 쓰는 다른 발급이 저장됐거나 격리돼 있거나 DB의 총수량을 넘으면 false, Redis의 총수량을 넘는 번호는 true여도 반환하지 않음
 	 */
 	public void cancel(List<CouponIssueId> issueIds, boolean numberReusable) {
 		long couponId = issueIds.getFirst().couponId();
