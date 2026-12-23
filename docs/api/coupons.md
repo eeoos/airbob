@@ -1,6 +1,6 @@
 # 쿠폰 조회와 발급
 
-캠페인 조회·내 쿠폰 조회·발급은 모두 로그인 후 호출한다. 사용자용 발급 경로는 `POST /api/v1/coupons/{couponId}/issue` 하나다. 관리자 생성·수정·준비·삭제에는 활성 ADMIN 권한이 필요하다.
+캠페인 조회·내 쿠폰 조회·발급은 모두 로그인 후 호출한다. 사용자용 발급 경로는 `POST /api/v1/coupons/{couponId}/issue` 하나다. 관리자 생성·수정·준비·삭제와 격리된 발급의 처리에는 활성 ADMIN 권한이 필요하다.
 
 ## 캠페인 목록
 
@@ -122,5 +122,36 @@ CP012에는 `Retry-After` 헤더가 없으며 품절로 표시하면 안 된다.
 수량 전용 경로는 `PATCH /api/v1/admin/coupons/{couponId}/quantity`, 본문은 `{"total_quantity":200}`이다. 증가분이 아닌 **목표 전체 수량**이다. 미준비 상태는 전체 수량만 변경하며, 준비 상태는 재고도 함께 조정한다. 발급 시작 전이며 발급 내역이 없을 때만 바꿀 수 있고 아니면 409/CP014다. 지금과 같은 수량은 변경으로 보지 않아 언제 보내도 200이며 아무것도 바뀌지 않는다. 이 경로의 누락·null·0·음수는 400/C001이다.
 
 `DELETE /api/v1/admin/coupons/{couponId}`는 시작 전이며 발급 내역이 없는 캠페인과 미발급 재고를 삭제한다. 본문은 없고 조건 위반은 409/CP014, 삭제 후 재요청은 404/CP001이다. 수정·수량 변경·준비·삭제 성공은 모두 **200**과 `{"result":"SUCCESS","data":null,"error":null}`다.
+
+## 격리된 발급의 처리
+
+확정됐지만 저장할 수 없는 발급은 격리된다. 그 회원에게는 아직 저장 중인 발급이고, 다시 요청하면 이미 받은 것으로 답한다. 관리자가 원인을 보고 다시 저장하거나 취소한다. 원인별 조치는 [격리된 발급의 처리](../operations/coupon-issuance-operations.md#격리된-발급의-처리)를 따른다.
+
+| API | 하는 일 |
+|---|---|
+| `GET /api/v1/admin/coupon-issuance/quarantines` | 격리된 적이 있는 발급을 최근에 격리된 순서로 조회. `status`로 거르고 `cursor`·`size`는 다른 목록과 같다 |
+| `POST /api/v1/admin/coupon-issuance/quarantines/{quarantineId}/retry` | 격리를 풀고 다시 저장. 본문 없음 |
+| `POST /api/v1/admin/coupon-issuance/quarantines/{quarantineId}/cancel` | 발급을 취소. 본문은 `{"reason":"..."}`, 공백만은 안 되고 200자까지 |
+
+`quarantineId`는 목록의 `id`다. 다시 저장과 취소는 `status`가 `QUARANTINED`인 발급에만 된다.
+
+| status | 의미 |
+|---|---|
+| QUARANTINED | 격리됨. 다시 저장하거나 취소할 수 있다 |
+| RETRYING | 격리가 풀려 저장을 기다린다. 저장되면 SAVED, 원인이 남았으면 다시 QUARANTINED가 된다 |
+| SAVED | 저장됨. 회원의 쿠폰함에 나온다 |
+| CANCELING | 취소를 받아들였고 재고와 회원 기록을 되돌리는 중이다. 앱이 이어서 끝낸다 |
+| CANCELED | 취소됨. `cancel_reason`에 사유가 있다 |
+
+다시 저장의 200은 격리를 풀었다는 뜻이지 저장이 끝났다는 뜻이 아니다. 목록에서 SAVED를 확인한다. 취소하면 그 회원은 받지 않은 상태가 되고, 그 발급이 차지하던 재고만 돌아온다.
+
+| HTTP / 코드 | 의미와 대응 |
+|---|---|
+| 400 / C001 | 취소 사유가 없거나 공백뿐이거나 200자를 넘는다. `error.data`에 `reason`이 담긴다. |
+| 404 / CP017 | 격리 목록에 없는 식별자다. |
+| 409 / CP018 | 지금 격리된 발급이 아니다. 다른 관리자가 먼저 처리했을 수 있으니 목록을 다시 조회한다. |
+| 503 / CP012 | 취소할 때 발급 저장소가 응답하지 않는다. 격리된 채 남으므로 잠시 뒤 다시 요청한다. |
+
+## 관리자 권한
 
 로그인하지 않았거나 탈퇴·휴면 회원이면 401/M004, 활성 회원이지만 ADMIN이 아니면 403/M006이다. 운영 점검은 [쿠폰 운영 안내](../operations/coupon-issuance-operations.md), 시간 계약은 [쿠폰 UTC 계약](../operations/coupon-time-contract.md)을 따른다.

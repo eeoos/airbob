@@ -6,6 +6,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Component;
 
+import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
@@ -22,6 +23,7 @@ public class CouponReader {
 	private final CouponRepository couponRepository;
 	private final MemberCouponRepository memberCouponRepository;
 	private final CouponIssueUnitStore units;
+	private final CouponIssueQuarantineRepository quarantineRepository;
 
 	public LocalDateTime readDatabaseNow() {
 		return units.databaseNow();
@@ -46,5 +48,11 @@ public class CouponReader {
 	public Slice<MemberCouponProjection> readMemberCoupons(Long memberId, CursorRequest.CursorPageRequest request) {
 		return memberCouponRepository.findByMemberIdWithCursor(
 			memberId, request.lastId(), request.lastCreatedAt(), PageRequest.of(0, request.size()));
+	}
+
+	public Slice<CouponIssueQuarantineProjection> readIssueQuarantines(
+		CouponIssueQuarantineStatus status, CursorRequest.CursorPageRequest request) {
+		return quarantineRepository.findAllWithCursor(status, request.lastId(),
+			CouponTime.toInstant(request.lastCreatedAt()), PageRequest.of(0, request.size()));
 	}
 }

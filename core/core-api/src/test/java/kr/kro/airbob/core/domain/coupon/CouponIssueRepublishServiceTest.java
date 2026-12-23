@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
@@ -41,6 +42,8 @@ class CouponIssueRepublishServiceTest {
 	private final CouponRedisFixture redis = new CouponRedisFixture(CouponRedisContainer.shared());
 	@Mock
 	private CouponIssuePublisher publisher;
+	@Mock
+	private CouponIssueQuarantineProcessor quarantineProcessor;
 	private CouponIssuanceStore store;
 	private CouponIssueRepublishService service;
 
@@ -51,7 +54,7 @@ class CouponIssueRepublishServiceTest {
 		redis.createCampaign(COUPON, 5_000, redis.time().minus(Duration.ofHours(1)),
 			redis.time().plus(Duration.ofHours(1)));
 		store = redis.openStore();
-		service = new CouponIssueRepublishService(store, publisher);
+		service = new CouponIssueRepublishService(store, publisher, quarantineProcessor, Clock.systemUTC());
 	}
 
 	@AfterEach

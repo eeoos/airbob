@@ -87,7 +87,8 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	@BeforeEach
 	void setUpScenario() {
-		for (String table : List.of("coupon_issue_unit", "member_coupon", "coupon", "member")) {
+		for (String table : List.of("coupon_issue_quarantine", "coupon_saved_count", "coupon_issue_unit",
+			"member_coupon", "coupon", "member")) {
 			jdbc.update("DELETE FROM " + table);
 		}
 		insertMember(MEMBER, "MEMBER");

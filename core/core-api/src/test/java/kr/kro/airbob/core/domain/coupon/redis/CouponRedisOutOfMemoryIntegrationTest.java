@@ -105,7 +105,7 @@ class CouponRedisOutOfMemoryIntegrationTest {
 		store.quarantine(held);
 		assertThat(redis.waiting("pending")).isEmpty();
 
-		store.cancel(held, true);
+		store.cancel(List.of(held), true);
 		assertThat(redis.members(COUPON)).isEmpty();
 		assertThat(redis.returned(COUPON)).containsExactly("1");
 	}

@@ -264,7 +264,7 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 			assertThat(REDIS.campaign(COUPON)).containsEntry("unsaved", "1");
 			assertThat(REDIS.waiting("pending")).isEmpty();
 			// 되살린 기록으로 취소하면 재고가 돌아옴
-			store.cancel(quarantined, true);
+			store.cancel(List.of(quarantined), true);
 			assertThat(issueMembers(COUPON, 5, 5)).extracting(CouponIssueId::issueNumber).containsExactly(2);
 		}
 
@@ -313,7 +313,7 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 			rebuildService.rebuild();
 
 			assertThat(REDIS.campaign(COUPON)).containsEntry("unsaved", "0").containsEntry("last", "1");
-			store.cancel(saved, false);
+			store.cancel(List.of(saved), false);
 			assertThat(store.issue(COUPON, 1).result()).isEqualTo(Result.ALREADY_ISSUED);
 		}
 	}
