@@ -461,6 +461,8 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 
 			assertThat(cancel(quarantineId(issueId), "총수량 초과").outcome()).isEqualTo("200/");
 
+			assertThat(status(issueId)).isEqualTo("CANCELED");
+			assertThat(store.find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.NOT_ISSUED);
 			assertThat(store.issue(COUPON, OTHER).result()).isEqualTo(Result.SOLD_OUT);
 		}
 
