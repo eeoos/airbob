@@ -132,7 +132,14 @@ class CouponIssueBatchErrorHandlerTest {
 		then(consumer).should(never()).commitSync(Map.of(FIRST, new OffsetAndMetadata(failedOffset + 1)),
 			COMMIT_TIMEOUT);
 
-		catchThrowable(() -> quarantine(failedIndex));
+		Throwable afterQuarantine = catchThrowable(() -> quarantine(failedIndex));
+		if (failedIndex == 2) {
+			assertThat(afterQuarantine).isNull();
+		} else {
+			// 정상으로 끝나면 컨테이너가 묶음 전체를 커밋해 뒤 발급을 건너뜀
+			assertThat(afterQuarantine).isInstanceOf(KafkaException.class);
+			then(consumer).should().seek(FIRST, failedOffset + 1);
+		}
 		then(consumer).should().commitSync(Map.of(FIRST, new OffsetAndMetadata(failedOffset + 1)), COMMIT_TIMEOUT);
 
 		assertThat(measure(() -> quarantine(failedIndex))).isBetween(FIRST_INTERVAL_MIN, FIRST_INTERVAL_MAX);
