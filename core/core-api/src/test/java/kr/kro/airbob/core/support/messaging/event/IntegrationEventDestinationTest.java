@@ -40,6 +40,8 @@ class IntegrationEventDestinationTest {
 		assertThat(IntegrationEventDestination.isOperatorAlertDltSource(
 			IntegrationEventDestination.ACCOMMODATION_CACHE.topic())).isTrue();
 		assertThat(IntegrationEventDestination.isOperatorAlertDltSource(
+			IntegrationEventDestination.COUPON_ISSUANCE.topic())).isTrue();
+		assertThat(IntegrationEventDestination.isOperatorAlertDltSource(
 			IntegrationEventDestination.OPERATOR_ALERT.topic())).isFalse();
 		assertThat(IntegrationEventDestination.isOperatorAlertDltSource(
 			"EVIL.events")).isFalse();

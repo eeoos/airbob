@@ -29,7 +29,7 @@
 
 ## 4. 발행, 묶음 저장, 격리 기록
 
-- [ ] 4.1 토픽 `COUPON_ISSUANCE.events`와 DLT를 `init-topics.sh`, `IntegrationEventDestination`과 계약 테스트에 더한다. 검증: `MessagingDeploymentContractTest` 통과, 로컬에서 파티션 3으로 만들어짐
+- [x] 4.1 토픽 `COUPON_ISSUANCE.events`와 DLT를 `init-topics.sh`, `IntegrationEventDestination`과 계약 테스트에 더한다. 검증: `MessagingDeploymentContractTest` 통과, 로컬에서 파티션 3으로 만들어짐
 - [ ] 4.2 V52로 `member_coupon`의 두 열(NULL 허용)과 유니크 키, 격리 표, 저장 수 표, Redis 연결 장애 표를 만든다. 검증: 마이그레이션 테스트, 옛 발급 경로의 기존 테스트가 그대로 통과
 - [ ] 4.3 쿠폰 전용 producer와 메시지를 만든다(design 4). 검증: Embedded Kafka에서 키, 본문, 식별자 헤더 확인. 브로커가 없으면 발행이 약 10초 안에 실패로 끝남
 - [ ] 4.4 묶음 소비자를 실패 테스트부터 구현한다(design 6). 검증: "같은 발급이 두 번 전달돼도 쿠폰은 한 장이다"의 시나리오, 한 묶음에 같은 발급이 두 번 들어와도 한 장이 저장되고 격리와 알림이 없음, 500건 묶음의 INSERT가 한 번에 나감, 커밋 뒤 Redis 표시가 실패해도 재전달로 회복, 소비자 셋이 같은 캠페인을 저장해도 저장 수가 맞음

@@ -5,7 +5,8 @@ public enum IntegrationEventDestination {
 	PAYMENT_OPERATION(Topic.PAYMENT_OPERATION, true),
 	ACCOMMODATION_INDEX(Topic.ACCOMMODATION_INDEX, true),
 	ACCOMMODATION_CACHE(Topic.ACCOMMODATION_CACHE, true),
-	OPERATOR_ALERT(Topic.OPERATOR_ALERT, false);
+	OPERATOR_ALERT(Topic.OPERATOR_ALERT, false),
+	COUPON_ISSUANCE(Topic.COUPON_ISSUANCE, true);
 
 	private final String topic;
 	private final boolean operatorAlertDltSource;
@@ -42,6 +43,7 @@ public enum IntegrationEventDestination {
 		public static final String ACCOMMODATION_INDEX = "ACCOMMODATION_INDEX.events";
 		public static final String ACCOMMODATION_CACHE = "ACCOMMODATION_CACHE.events";
 		public static final String OPERATOR_ALERT = "OPERATOR_ALERT.events";
+		public static final String COUPON_ISSUANCE = "COUPON_ISSUANCE.events";
 		public static final String DLT_SUFFIX = ".DLT";
 
 		private Topic() {}

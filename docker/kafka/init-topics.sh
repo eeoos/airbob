@@ -48,7 +48,7 @@ assert_partition_count() {
   fi
 }
 
-# Kafka Connect owns these topics but broker-side automatic creation is disabled.
+# Kafka Connect가 쓰는 토픽, 브로커의 자동 생성이 꺼져 있어 여기서 생성
 create_topic "DEBEZIUM_CONNECT_CONFIGS" 1 "cleanup.policy=compact"
 assert_partition_count "DEBEZIUM_CONNECT_CONFIGS" 1
 create_topic "DEBEZIUM_CONNECT_OFFSETS" 25 "cleanup.policy=compact"
@@ -76,6 +76,9 @@ BUSINESS_TOPICS=(
   "OPERATOR_ALERT.events"
   "OPERATOR_ALERT.events.RETRY"
   "OPERATOR_ALERT.events.DLT"
+  # 쿠폰 발급은 소비자가 그 자리에서 재시도하므로 RETRY 토픽 없음
+  "COUPON_ISSUANCE.events"
+  "COUPON_ISSUANCE.events.DLT"
 )
 
 for topic in "${BUSINESS_TOPICS[@]}"; do
