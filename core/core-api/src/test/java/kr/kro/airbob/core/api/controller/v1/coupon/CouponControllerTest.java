@@ -37,6 +37,8 @@ import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
 import kr.kro.airbob.core.domain.coupon.CouponIssuanceStatus;
 import kr.kro.airbob.core.domain.coupon.CouponIssueService;
+import kr.kro.airbob.core.domain.coupon.CouponIssueStatus;
+import kr.kro.airbob.core.domain.coupon.CouponIssueStatusService;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
@@ -63,6 +65,8 @@ class CouponControllerTest extends ControllerDocsTest {
 	private CouponQueryService couponQueryService;
 	@Autowired
 	private CouponIssueService couponIssueService;
+	@Autowired
+	private CouponIssueStatusService couponIssueStatusService;
 	@Autowired
 	private ObjectMapper objectMapper;
 
@@ -281,7 +285,7 @@ class CouponControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.COUPON_SOLD_OUT), ErrorType.COUPON_SOLD_OUT,
 					"남은 재고가 없음. 품절로 표시"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_ISSUED), ErrorType.COUPON_ALREADY_ISSUED,
-					"이미 발급받음(사용·복원 뒤에도). 응답 유실 뒤 재요청이면 내 쿠폰 목록에서 첫 요청 결과 확인"),
+					"이미 발급받음(사용·복원 뒤에도). 아직 저장 중일 수 있으므로 발급 결과 확인 API로 확인"),
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_ISSUABLE), ErrorType.COUPON_NOT_ISSUABLE,
 					"목록에 나오는 캠페인이 아직 발급 시작 전"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
@@ -289,7 +293,7 @@ class CouponControllerTest extends ControllerDocsTest {
 					"발급이 잠시 멈춤(발급 저장소나 데이터베이스 장애, 30초 넘게 밀린 저장, 발급 기록 유실, 발급 종료를 앞당기는 중). 이 요청으로는 발급되지 않음. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN),
 					ErrorType.COUPON_ISSUE_RESULT_UNKNOWN,
-					"2초 안에 발급 결과를 알 수 없음. 발급됐을 수 있으므로 실패로 표시하지 않음, 다시 요청해 409(CP003)면 발급된 것"));
+					"2초 안에 발급 결과를 알 수 없음. 발급됐을 수 있으므로 실패로 표시하지 않고 발급 결과 확인 API로 확인"));
 		}
 
 		@Test
@@ -335,6 +339,52 @@ class CouponControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(path).cookie(SESSION)).andExpect(status().isNotFound());
 
 			then(couponIssueService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("쿠폰 발급 결과 확인")
+	class GetIssueStatusTest {
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(ErrorType.COUPON_NOT_FOUND, "캠페인이 없거나 회원에게 보이지 않는 상태(비활성, 재고 미준비). 발급이 끝난 캠페인은 해당하지 않음"),
+				Arguments.of(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN,
+					"발급됐는지 알 수 없음(발급 저장소나 데이터베이스 장애, 발급 기록 유실). 발급 안 됨으로 표시하지 않음. Retry-After 없음"));
+		}
+
+		@Test
+		@DisplayName("세션 회원의 발급 상태를 응답한다")
+		void returnsIssueStatus() throws Exception {
+			given(couponIssueStatusService.getIssueStatus(101L, MEMBER_ID)).willReturn(CouponIssueStatus.SAVING);
+
+			mockMvc.perform(get(ISSUE, 101).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(
+					content().json("{\"result\":\"SUCCESS\",\"data\":{\"status\":\"SAVING\"},\"error\":null}", true))
+				.andDo(documentHandler(sessionCookie(),
+					pathParameters(parameterWithName("couponId").description("확인할 캠페인 ID. 캠페인 목록의 id")),
+					successResponse(fieldWithPath("status").description(
+						"발급 상태. SAVED(저장됨, 쿠폰함에 나옴), SAVING(발급이 확정됐고 저장을 기다림), NOT_ISSUED(발급되지 않음)"))));
+		}
+
+		@ParameterizedTest(name = "{1}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 Retry-After 없이 상태와 코드로 응답한다")
+		void writesServiceErrors(ErrorType expected, String situation) throws Exception {
+			willThrow(new CoreException(expected)).given(couponIssueStatusService).getIssueStatus(101L, MEMBER_ID);
+
+			documentError(mockMvc.perform(get(ISSUE, 101).cookie(SESSION))
+				.andExpect(header().doesNotExist("Retry-After")), expected, situation);
+		}
+
+		@Test
+		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(get(ISSUE, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
+				"경로의 캠페인 ID가 숫자가 아님");
+
+			then(couponIssueStatusService).shouldHaveNoInteractions();
 		}
 	}
 }

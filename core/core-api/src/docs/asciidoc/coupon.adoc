@@ -1,7 +1,7 @@
 [[coupon]]
 == 쿠폰
 
-캠페인 조회·내 쿠폰 조회·발급은 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다.
+캠페인 조회·내 쿠폰 조회·발급·발급 결과 확인은 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다.
 관리 API(``/api/v1/admin/coupons/**``)와 발급 복구 API(``/api/v1/admin/coupon-issuance/**``)는 활성 ADMIN 회원만 호출할 수 있다.
 쿠폰의 시각은 모두 UTC로 저장·비교하며, 요청에는 ``YYYY-MM-DDTHH:mm:ss``(소수 초 1~9자리 선택)에 ``Z``나 ``+09:00`` 같은 오프셋을 붙인 문자열을 보내고 응답은 UTC(``Z``)로 받는다.
 관리 API는 문서의 형식으로 보낸다. 정수 필드의 소수·지수, 할인 종류의 숫자·소문자, 오프셋 없는 시각은 바꿔 받지 않고 400(``C004``)이다(<<overview-json-body>>).
@@ -71,10 +71,10 @@ include::{snippets}/coupon/get-my-coupons/error-codes.adoc[]
 
 `POST /api/v1/coupons/{couponId}/issue`
 
-세션 회원에게 캠페인 쿠폰을 한 번 발급한다. 요청 본문과 회원 ID 입력은 없다. 발급이 확정되면 저장을 기다리지 않고 201로 답하며 ``Location`` 헤더는 없다. 쿠폰은 곧이어 저장된 뒤 내 쿠폰 목록에 나온다.
+세션 회원에게 캠페인 쿠폰을 한 번 발급한다. 요청 본문과 회원 ID 입력은 없다. 발급이 확정되면 저장을 기다리지 않고 201로 답하며 ``Location`` 헤더는 없다. 쿠폰은 곧이어 저장된 뒤 내 쿠폰 목록에 나온다. 저장됐는지는 <<coupon-get-issue-status,발급 결과 확인 API>>로 본다.
 캠페인 목록에 나오지 않는 캠페인(비활성, 발급 종료, 재고 미준비)은 없는 캠페인과 같은 404(`CP001`)다. 이미 발급받은 캠페인도 목록에서 빠지면 같다. 목록에 나오는 캠페인은 발급 기간(시작 포함, 종료 제외)을 다시 확인해, 시작 전이면 409(`CP005`)다. 쿠폰을 사용하거나 복원해도 같은 캠페인을 다시 발급받을 수 없다.
 503(`CP012`)은 발급이 잠시 멈춘 것이다. 이 요청으로는 발급되지 않았으며, 품절로 표시하지 않는다. ``Retry-After`` 헤더가 없으니 지연을 두고 제한적으로 재시도한다.
-503(`CP015`)은 2초 안에 결과를 알 수 없었던 것이다. 이미 발급이 확정됐을 수 있으므로 실패로 표시하지 않는다. 확정됐다면 저장된 뒤 내 쿠폰 목록에 나오고, 다시 요청하면 409(`CP003`)다.
+503(`CP015`)은 2초 안에 결과를 알 수 없었던 것이다. 이미 발급이 확정됐을 수 있으므로 실패로 표시하지 않고 <<coupon-get-issue-status,발급 결과 확인 API>>로 확인한다. 확정됐다면 다시 요청해도 409(`CP003`)이고 두 번 발급되지 않는다.
 
 .요청
 include::{snippets}/coupon/issue-coupon/http-request.adoc[]
@@ -96,6 +96,37 @@ include::{snippets}/coupon/issue-coupon/common-errors.adoc[]
 
 .오류
 include::{snippets}/coupon/issue-coupon/error-codes.adoc[]
+
+[[coupon-get-issue-status]]
+=== 쿠폰 발급 결과 확인
+
+`GET /api/v1/coupons/{couponId}/issue`
+
+세션 회원이 이 캠페인을 발급받았는지와 저장이 끝났는지를 확인한다. 다른 회원의 발급은 결과에 영향을 주지 않는다.
+``SAVED``이면 내 쿠폰 목록에 나오고, 쿠폰을 사용한 뒤에도 ``SAVED``다. ``SAVING``은 발급이 확정됐고 저장을 기다리는 상태다. 저장할 수 없어 관리자의 처리를 기다리는 발급도 ``SAVING``이고, 관리자가 취소하면 ``NOT_ISSUED``가 된다. 저장이 끝난 직후에도 잠깐 ``SAVING``일 수 있다.
+발급 기간이 끝나 캠페인 목록에서 빠진 뒤에도 확인할 수 있다. 없는 캠페인, 비활성 캠페인, 재고를 준비하지 않은 캠페인은 모두 같은 404(`CP001`)다.
+503(`CP015`)은 발급됐는지 알 수 없는 것이므로 ``NOT_ISSUED``로 다루지 않는다.
+
+.요청
+include::{snippets}/coupon/get-issue-status/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon/get-issue-status/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/coupon/get-issue-status/path-parameters.adoc[]
+
+.응답
+include::{snippets}/coupon/get-issue-status/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon/get-issue-status/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon/get-issue-status/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon/get-issue-status/error-codes.adoc[]
 
 [[coupon-admin-create-coupon]]
 === 쿠폰 생성

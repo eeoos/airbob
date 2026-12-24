@@ -1,0 +1,11 @@
+{
+  "SAVED": {
+    "status": "SAVED"
+  },
+  "SAVING": {
+    "status": "SAVING"
+  },
+  "NOT_ISSUED": {
+    "status": "NOT_ISSUED"
+  }
+}

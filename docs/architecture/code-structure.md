@@ -161,7 +161,8 @@ review는 `ReviewService`(작성·수정·삭제·목록)와 `ReviewImageService
 Controller가 `ReviewResponseDto.ReviewInfos.from`으로 응답을 만든다. `ReviewReader`는 reservation이 소유한 포트 `ReservationReviewReader`도 구현한다.
 coupon의 발급은 `CouponIssueService`가 맡는다. 판정과 확정은 쿠폰 전용 Redis를 쓰는 `CouponIssuanceStore`(`core.domain.coupon.redis`)가,
 발행은 `CouponIssuePublisher`(`core.domain.coupon.messaging.kafka`)가 한다. 저장은 같은 패키지의 리스너가 부르는 `CouponIssueSavingService`가
-`CouponIssueSaver`(묶음 하나의 트랜잭션)로 한다. 주기 작업은 `CouponIssuanceScheduler`가 정해진 순서로 Business를 부른다.
+`CouponIssueSaver`(묶음 하나의 트랜잭션)로 한다. 발급 결과 확인은 `CouponIssueStatusService`가 `CouponIssuanceStore`로 답하고,
+Redis에 발급 정보가 없거나 닫힌 캠페인만 `CouponReader`로 MySQL을 본다. 주기 작업은 `CouponIssuanceScheduler`가 정해진 순서로 Business를 부른다.
 관리 `CouponService`·`CouponStockPreparationService`는 `CouponCampaignChanger`(쿠폰 행을 잠근 채 Redis를 닫고 DB를 바꾸는 트랜잭션)와
 `CouponCampaignSynchronizer`(커밋된 값으로 Redis를 다시 여는 트랜잭션)를 차례로 부르고 자기는 트랜잭션을 열지 않는다. 조회 `CouponQueryService`와
 관리 흐름은 `CouponReader`(MySQL UTC 시각, 정책 `FOR UPDATE` 잠금, 발급 건수, 목록)와 `CouponWriter`(정책 저장·삭제)를 쓴다.

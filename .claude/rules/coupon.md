@@ -34,6 +34,10 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - Answer 503 `CP012` only when the issue certainly did not happen (rejected before sending, an error reply, or MySQL down
   while reading a rejection reason). Anything unclear, unexpected exceptions included, is 503 `CP015`: a member told
   `CP012` must not receive a coupon.
+- `GET /api/v1/coupons/{couponId}/issue` (`CouponIssueStatusService`) answers from the Redis member record. It reads MySQL only
+  when the campaign has no issuance information, or is closed and the member has no record. When it cannot tell, answer
+  503 `CP015`, never `NOT_ISSUED`: no `ready`, any Redis failure, MySQL down, or missing information before the campaign's
+  end. It never records a stop cause and has no time limit of its own beyond the Redis client's.
 - Without `ready` in Redis every campaign is stopped. The app never rebuilds by itself, because it cannot tell lost records
   from a wrong address; an admin calls `POST /api/v1/admin/coupon-issuance/rebuild`.
 - MySQL is the last guard: `UNIQUE(member_id, coupon_id)`, `UNIQUE(coupon_id, issue_number)`, and the check of the number
