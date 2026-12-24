@@ -1,6 +1,6 @@
 // 실행: k6 run load-test/k6/test/coupon-benchmark-fixture-test.js
 import { check } from 'k6';
-import { classifyCouponIssueResponse, summarizeSegments } from '../coupon/coupon-benchmark-fixture.js';
+import { classifyCouponIssueResponse, classifyIssueCheck, summarizeSegments } from '../coupon/coupon-benchmark-fixture.js';
 
 export const options = { vus: 1, iterations: 1, thresholds: { checks: ['rate==1'] } };
 
@@ -16,7 +16,8 @@ export default function () {
       classify(409, error('CP002')) === 'sold_out'
       && classify(409, error('CP003')) === 'duplicate'
       && classify(409, error('CP005')) === 'not_issuable'
-      && classify(503, error('CP012')) === 'contended'
+      && classify(503, error('CP012')) === 'unavailable'
+      && classify(503, error('CP015')) === 'unknown'
       && classify(500, error('CP002')) === 'unexpected'),
     '응답 없음, 인증 실패, 읽을 수 없는 본문을 구분': (classify) => (
       classify(0, null) === 'no_response'
@@ -25,7 +26,17 @@ export default function () {
     '표에 없는 4xx는 부하가 아니라 시험 조건의 오류': (classify) => (
       classify(404, error('CP001')) === 'not_issuable'
       && classify(400, '<html>') === 'not_issuable'
-      && classify(503, error('CP015')) === 'unexpected'),
+      && classify(503, error('CP014')) === 'unexpected'),
+  });
+  check(classifyIssueCheck, {
+    '확인은 200의 상태만 답으로 인정': (classify) => (
+      classify(200, '{"result":"SUCCESS","data":{"status":"SAVED"}}') === 'SAVED'
+      && classify(200, '{"result":"SUCCESS","data":{"status":"SAVING"}}') === 'SAVING'
+      && classify(200, '{"result":"SUCCESS","data":{"status":"NOT_ISSUED"}}') === 'NOT_ISSUED'
+      && classify(200, '{"result":"SUCCESS","data":null}') === 'failed'
+      && classify(200, '<html>') === 'failed'
+      && classify(503, error('CP015')) === 'failed'
+      && classify(0, null) === 'failed'),
   });
 
   const metrics = {
@@ -37,9 +48,14 @@ export default function () {
     'http_reqs{scenario:quote-peak}': { values: { count: 9 } },
     'reservation_quote_failed{scenario:quote-peak}': { values: { count: 1 } },
     'reservation_quote_elapsed{scenario:quote-peak}': { values: { 'p(95)': 10.05 } },
+    'http_reqs{scenario:check-peak}': { values: { count: 97 } },
+    'coupon_check_SAVED{scenario:check-peak}': { values: { count: 90 } },
+    'coupon_check_SAVING{scenario:check-peak}': { values: { count: 7 } },
+    'coupon_check_elapsed{scenario:check-peak}': { values: { 'p(95)': 6 } },
   };
   const segments = [{ name: 'peak', seconds: 5, planned: 100 }];
   const [withQuotes] = summarizeSegments(metrics, segments, 2);
+  const [withChecks] = summarizeSegments(metrics, [{ ...segments[0], checkVus: 10 }], 0);
   const [withoutQuotes] = summarizeSegments(metrics, segments, 0);
   check(withQuotes, {
     '못 보낸 요청은 예정에서 보낸 수를 뺀 값': (s) => s.sent === 90 && s.unsent === 10,
@@ -49,6 +65,11 @@ export default function () {
     '발급 응답 시간': (s) => s.durationMs.p95 === 2 && s.durationMs.max === 4,
     '견적의 못 보낸 수, 실패, 반올림하지 않은 응답 시간': (s) => (
       s.quotes.planned === 10 && s.quotes.unsent === 1 && s.quotes.failed === 1 && s.quotes.durationMs.p95 === 10.05),
-    '견적을 보내지 않으면 견적 결과 없음': () => withoutQuotes.quotes === undefined,
+    '견적과 확인을 보내지 않으면 그 결과 없음': () => (
+      withoutQuotes.quotes === undefined && withoutQuotes.checks === undefined),
+    '확인의 못 보낸 수, 상태별 건수, 응답 시간': () => (
+      withChecks.checks.unsent === 3 && withChecks.checks.statuses.SAVED === 90
+      && withChecks.checks.statuses.SAVING === 7 && withChecks.checks.statuses.failed === 0
+      && withChecks.checks.durationMs.p95 === 6),
   });
 }

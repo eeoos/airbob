@@ -101,6 +101,13 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
+server:
+  tomcat:
+    # 앱이 아직 받지 못한 연결의 대기열, 넘친 연결은 커널이 버리고 보낸 쪽이 약 1초 뒤에야 다시 시도
+    # 기본값 100은 초당 2,000건 급증에서 넘침(docs/performance/history/coupon-local-redis-kafka-2026-12-24.md)
+    # 리눅스의 기본 상한(net.core.somaxconn)과 같은 값이라 더 키워도 효과 없음
+    accept-count: 4096
+
 google:
   api:
     enabled: ${GOOGLE_API_ENABLED:true}

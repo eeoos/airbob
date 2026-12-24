@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'coupon'))
-from local_diagnostics import parse_host, summarize_connections, summarize_host
+from local_diagnostics import parse_dropped_connections, parse_host, summarize_connections, summarize_host
 
 TOP = """CPU usage: 50.0% user, 20.0% sys, 30.0% idle
 CPU usage: 10.5% user, 9.5% sys, 80.0% idle
@@ -30,6 +30,10 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertEqual(set(unreadable.values()), {None})
         summary = summarize_host([unreadable, parse_host(TOP, 'System-wide memory free percentage: 41%')])
         self.assertEqual((summary['minMemoryFreePercent'], summary['maxCpuPercent']), (41, 20.0))
+
+    def test_dropped_connections_are_read_by_column_name(self):
+        netstat = 'TcpExt: SyncookiesSent ListenOverflows ListenDrops\nTcpExt: 0 151 160\nIpExt: InOctets\nIpExt: 7\n'
+        self.assertEqual(parse_dropped_connections(netstat), 151)
 
 
 if __name__ == '__main__':

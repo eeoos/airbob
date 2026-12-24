@@ -1,11 +1,11 @@
 # 쿠폰 발급 AWS 성능 비교 결과
 
-[현재 발급 구조와 전환 절차](../operations/coupon-issuance-operations.md) · [로컬 후보 검증](history/coupon-local-results.md) · [로컬 기준선](history/coupon-local-baseline-2026-12-22.md) · [측정 스크립트](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/coupon/MEASUREMENT.md)
+[현재 발급 구조와 전환 절차](../operations/coupon-issuance-operations.md) · [로컬 후보 검증](history/coupon-local-results.md) · [로컬 기준선](history/coupon-local-baseline-2026-12-22.md) · [새 구조의 로컬 측정](history/coupon-local-redis-kafka-2026-12-24.md) · [측정 스크립트](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/k6/coupon/MEASUREMENT.md)
 
 원본 계측 파일·설정·검증 기록: [측정 당시 보관본](https://github.com/eeoos/airbob/tree/a10b89a1bfdc173f3f327ed4657a1df2db14d2cd/docs/performance/results/coupon-aws-2026-10-11).
 
 > 이 문서는 MySQL 재고 행으로 발급하던 구조의 결과다. 지금은 쿠폰 전용 Redis가 발급을 확정한다([전환 이유](../adr/0001-coupon-issuance-redis-kafka.md)).
-> 새 구조의 측정값은 아직 없다.
+> 새 구조는 로컬에서만 쟀다([새 구조의 로컬 측정](#새-구조의-로컬-측정)).
 
 측정 당시의 결론은 **대리 키와 REPEATABLE_READ 유지**였다. 공용 카운터를 갱신하는 조건부
 UPDATE의 행 잠금 병목은 SKIP LOCKED로 해소됐지만, 복합 키나 READ_COMMITTED로 바꿀 만큼
@@ -135,6 +135,30 @@ API를 측정했으므로 다른 업무가 함께 실행되는 전체 서비스 
 발급이 커넥션 풀 10개를 모두 써서 예약 견적까지 함께 느려졌다. 매진 거절은 요청당 SQL 8개와
 트랜잭션 2개, 중복 거절은 SQL 3개와 트랜잭션 1개를 썼다. 초과·중복 발급과 유실은 없었다.
 환경, 회차별 수치, 초당 3,000건·5,000건 시험과 한계는 [로컬 기준선 기록](history/coupon-local-baseline-2026-12-22.md)에 있다.
+
+## 새 구조의 로컬 측정
+
+2026년 12월 24일 쿠폰 전용 Redis가 확정하고 Kafka를 거쳐 저장하는 구조를 기준선과 같은 부하로 7회 쟀다.
+
+| 항목 | 목표 | 기준선(3회) | 새 구조 | 로컬 결론 |
+|---|---:|---:|---:|---|
+| 발급이 쓰는 DB 커넥션 최대 | 3 | 10 | 3 | 통과 |
+| 매진 · 중복 거절의 요청당 SQL | 0 | 8 · 3 | 0 · 0(쿠폰 테이블만 셈) | 통과 |
+| 급증 때 확정부터 저장 직전까지 p95 / 최대 ms | 3,000 / 10,000 | - | 950 / 1,276 이하 | 통과 |
+| 초과 · 중복 · 답한 발급의 유실 | 0 | 0 | 0 | 통과 |
+| 급증 p95 ms | 200 | 3,184~4,240 | 129~2,574 | 판정 불가 |
+| 못 보낸 요청(예정 10,000) | 0 | 752~2,881 | 0~4,210 | 판정 불가 |
+| 견적 p95, 급증 전 대비 | 1.5배 | 177~401배 | 2.6~194배 | 판정 불가 |
+
+같은 코드의 급증 p95가 잴 때마다 크게 달라, 응답 시간의 목표는 이 컴퓨터에서 판정하지 못했다. 발생기와 앱이 CPU를
+나눠 쓰는 환경이라, 느린 값이 앱의 탓인지 가를 수 없다. 목표는 그대로 두고 발생기를 나눈 AWS 환경에서 다시 잰다. 같은 이유로 새 구조가 몇 배 빠르다고
+말하지 않는다.
+
+급증 중에 앱, 쿠폰 Redis, Kafka를 강제 종료하고 MySQL을 20초 멈춘 시험을 세 번씩 했고, 쿠폰 Redis는
+세 번 더 했다. 유실·초과·중복이 없었고, 복구 뒤 밀린 저장은 늦어도 약 17초에 끝났다(목표 60초). 더 한 세 번에서는
+발급되지 않았다는 답(`CP012`)을 받은 회원을 하나씩 대조했고, 저장된 쿠폰이 없었다. MySQL이 멈추면 예약 견적이 요청 스레드를 모두 차지해 발급도 21~26초 끊긴다.
+운영체제 정지와 브로커의 디스크 유실은 시험하지 않았다. `appendfsync` 비교, 회차별 수치, 무효 회차와 한계는
+[새 구조의 측정 기록](history/coupon-local-redis-kafka-2026-12-24.md)에 있다.
 
 ## 원본과 재계산
 

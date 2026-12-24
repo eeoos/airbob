@@ -30,7 +30,8 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - A confirmed, sold-out, duplicate, not-started, or ended answer runs no MySQL query. MySQL is read only when the campaign
   has no issuance information in Redis, or is closed before its start.
 - `CouponIssueService` runs the judgment, the MySQL read for a rejection reason, and the publish on one virtual thread per
-  request; the request thread waits until 2 seconds after its start. An issue confirmed after the answer is still published.
+  request, and answers 201 only after the broker's ack, or `CP015` 2 seconds after the start. The controller returns the
+  `CompletableFuture`, so no request thread waits; do not block on it. An issue confirmed after the answer is still published.
 - Answer 503 `CP012` only when the issue certainly did not happen (rejected before sending, an error reply, or MySQL down
   while reading a rejection reason). Anything unclear, unexpected exceptions included, is 503 `CP015`: a member told
   `CP012` must not receive a coupon.

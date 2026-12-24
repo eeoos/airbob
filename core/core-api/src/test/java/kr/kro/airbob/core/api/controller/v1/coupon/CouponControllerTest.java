@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
@@ -12,13 +13,16 @@ import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWit
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
 import static org.springframework.restdocs.request.RequestDocumentation.queryParameters;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.restdocs.payload.FieldDescriptor;
 import org.springframework.restdocs.payload.JsonFieldType;
+import org.springframework.test.web.servlet.MvcResult;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
@@ -299,7 +304,9 @@ class CouponControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("세션 회원에게 쿠폰을 발급하고 201과 data가 null인 응답을 Location 헤더 없이 응답한다")
 		void issuesCoupon() throws Exception {
-			mockMvc.perform(post(ISSUE, 101).cookie(SESSION))
+			given(couponIssueService.issue(101L, MEMBER_ID)).willReturn(CompletableFuture.completedFuture(null));
+
+			mockMvc.perform(asyncDispatch(startIssue()))
 				.andExpect(status().isCreated())
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andExpect(header().doesNotExist("Location"))
@@ -310,13 +317,29 @@ class CouponControllerTest extends ControllerDocsTest {
 			then(couponIssueService).should().issue(101L, MEMBER_ID);
 		}
 
+		@Test
+		@DisplayName("발급 결과가 나오기 전에는 요청 스레드만 돌려주고, 결과가 나온 뒤에 201을 응답한다")
+		void answersAfterIssueCompletes() throws Exception {
+			CompletableFuture<Void> issuing = new CompletableFuture<>();
+			given(couponIssueService.issue(101L, MEMBER_ID)).willReturn(issuing);
+
+			MvcResult waiting = startIssue();
+
+			assertThat(waiting.getResponse().getContentAsString()).isEmpty();
+			assertThat(waiting.getRequest().getAsyncContext()).isNotNull();
+			issuing.complete(null);
+			mockMvc.perform(asyncDispatch(waiting))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")));
+		}
+
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 Retry-After 없이 상태와 코드로 응답한다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(couponIssueService).issue(101L, MEMBER_ID);
+			given(couponIssueService.issue(101L, MEMBER_ID)).willReturn(CompletableFuture.failedFuture(exception));
 
-			documentError(mockMvc.perform(post(ISSUE, 101).cookie(SESSION))
+			documentError(mockMvc.perform(asyncDispatch(startIssue()))
 				.andExpect(header().doesNotExist("Retry-After")), expected, situation);
 		}
 
@@ -339,6 +362,11 @@ class CouponControllerTest extends ControllerDocsTest {
 			mockMvc.perform(post(path).cookie(SESSION)).andExpect(status().isNotFound());
 
 			then(couponIssueService).shouldHaveNoInteractions();
+		}
+
+		/** 요청 스레드를 돌려준 발급 요청, 응답은 asyncDispatch로 이어서 확인 */
+		private MvcResult startIssue() throws Exception {
+			return mockMvc.perform(post(ISSUE, 101).cookie(SESSION)).andExpect(request().asyncStarted()).andReturn();
 		}
 	}
 

@@ -32,6 +32,16 @@ TRANSACTIONS_SQL = """
 SELECT COALESCE(SUM(COUNT_STAR), 0) FROM performance_schema.events_transactions_summary_by_user_by_event_name
 WHERE USER = '%s';
 """
+# 발급 경로가 DB로 판정하거나 저장할 때 쓰는 두 테이블의 문장 수와, 그 가운데 저장 INSERT의 수와 걸린 시간(마이크로초)
+# 발급은 요청 스레드가 아닌 가상 스레드에서 돌아 앱의 요청당 SQL 지표에 잡히지 않으므로 MySQL에서 셈
+# 주기 작업만 쓰는 격리·장애 기록 테이블은 뺌
+STATEMENTS_SQL = """
+SELECT COALESCE(SUM(COUNT_STAR), 0),
+       COALESCE(SUM(IF(DIGEST_TEXT LIKE 'INSERT INTO `member_coupon`%', COUNT_STAR, 0)), 0),
+       COALESCE(SUM(IF(DIGEST_TEXT LIKE 'INSERT INTO `member_coupon`%', SUM_TIMER_WAIT, 0)) DIV 1000000, 0)
+FROM performance_schema.events_statements_summary_by_digest
+WHERE SCHEMA_NAME = 'airbobdb' AND DIGEST_TEXT REGEXP '(FROM|INTO|JOIN|UPDATE) `(member_)?coupon` ';
+"""
 
 
 class MysqlSession:
@@ -77,6 +87,18 @@ def container_cpu_seconds(path, container):
         connection.close()
 
 
+def parse_dropped_connections(netstat):
+    """앱의 연결 대기열이 넘쳐 커널이 버린 연결 요청의 누적 수, 버려진 쪽은 1초 넘게 지나 다시 보냄"""
+    names, values = (line.split()[1:] for line in netstat.splitlines() if line.startswith('TcpExt:'))
+    return int(dict(zip(names, values))['ListenOverflows'])
+
+
+def dropped_connections(container):
+    return parse_dropped_connections(subprocess.run(
+        ['docker', 'exec', container, 'cat', '/proc/net/netstat'], capture_output=True, text=True, timeout=10,
+        check=True).stdout)
+
+
 def parse_host(top, pressure):
     cpus = re.findall(r'CPU usage: [\d.]+% user, [\d.]+% sys, ([\d.]+)% idle', top)
     free = re.search(r'System-wide memory free percentage: (\d+)%', pressure)
@@ -113,15 +135,19 @@ def summarize_connections(samples, started_ms, seconds):
 
 
 class Diagnostics:
-    """with 블록 동안 DB 커넥션, 호스트 자원, 컨테이너 CPU를 관측"""
+    """with 블록 동안 DB 커넥션, 호스트 자원, 컨테이너 CPU를 관측, 컨테이너를 멈추는 시험에서는 호스트만 관측"""
 
-    def __init__(self, stack):
-        self.stack = stack
+    def __init__(self, stack, host_only=False):
+        self.stack, self.host_only = stack, host_only
         self.connections, self.hosts, self.errors = [], [], []
         self.stop = threading.Event()
 
-    def transactions(self):
-        return self.session.row(TRANSACTIONS_SQL % self.stack.db_user)[0]
+    def totals(self):
+        """MySQL과 앱 컨테이너가 뜬 뒤의 누적값"""
+        statements, saves, save_micros = self.session.row(' '.join(STATEMENTS_SQL.split()))
+        return {'transactions': self.session.row(TRANSACTIONS_SQL % self.stack.db_user)[0],
+                'couponStatements': statements, 'saveStatements': saves, 'saveMicros': save_micros,
+                'droppedConnections': dropped_connections(self.stack.containers['app'])}
 
     def cpu_seconds(self):
         return {name: container_cpu_seconds(self.stack.docker_socket, container)
@@ -142,13 +168,14 @@ class Diagnostics:
         return {'atMs': at, 'openConnections': opened, 'couponConnections': coupon}
 
     def __enter__(self):
-        self.session = MysqlSession(self.stack.containers['mysql'], self.stack.db_password)
-        self.sampling = MysqlSession(self.stack.containers['mysql'], self.stack.db_password)
-        self.started = time.monotonic()
-        self.before = {'transactions': self.transactions(), 'cpu': self.cpu_seconds()}
-        self.threads = [
-            threading.Thread(target=self.repeat, args=(SAMPLE_SECONDS, self.connection_sample, self.connections)),
-            threading.Thread(target=self.repeat, args=(HOST_SAMPLE_SECONDS, host_sample, self.hosts))]
+        samplers = [(HOST_SAMPLE_SECONDS, host_sample, self.hosts)]
+        if not self.host_only:
+            self.session = MysqlSession(self.stack.containers['mysql'], self.stack.db_password)
+            self.sampling = MysqlSession(self.stack.containers['mysql'], self.stack.db_password)
+            self.started = time.monotonic()
+            self.before = {'totals': self.totals(), 'cpu': self.cpu_seconds()}
+            samplers.append((SAMPLE_SECONDS, self.connection_sample, self.connections))
+        self.threads = [threading.Thread(target=self.repeat, args=sampler) for sampler in samplers]
         for thread in self.threads:
             thread.start()
         return self
@@ -157,10 +184,15 @@ class Diagnostics:
         self.stop.set()
         for thread in self.threads:
             thread.join(timeout=30)
-        after = {'transactions': self.transactions(), 'cpu': self.cpu_seconds()}
+        self.server = {}
+        if self.host_only:
+            return
+        after = {'totals': self.totals(), 'cpu': self.cpu_seconds()}
         elapsed = time.monotonic() - self.started
-        self.transaction_count = after['transactions'] - self.before['transactions']
-        self.cpu_cores = {name: round((after['cpu'][name] - self.before['cpu'][name]) / elapsed, 2)
-                          for name in after['cpu']}
+        self.server = {name: after['totals'][name] - self.before['totals'][name] for name in after['totals']}
+        # 급증 앞뒤와 밀린 저장이 끝날 때까지의 표본 모두에서 고른 값
+        self.server['couponConnectionsMax'] = extreme(self.connections, 'couponConnections', max)
+        self.server['cpuCores'] = {name: round((after['cpu'][name] - self.before['cpu'][name]) / elapsed, 2)
+                                   for name in after['cpu']}
         self.session.close()
         self.sampling.close()

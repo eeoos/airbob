@@ -29,6 +29,7 @@
 | [쿠폰 풀 격리 수준 일치](history/coupon-matched-isolation-2026-10-10.md) | 후보별 RR/RC 기본 풀을 맞춘 반복 검증 |
 | [쿠폰 AWS 실행 조건](history/coupon-aws-method-2026-10-11.md) | 워밍업 변경·판정 기준·제외 실행 |
 | [쿠폰 발급 로컬 기준선 · 12월 22일](history/coupon-local-baseline-2026-12-22.md) | Redis·Kafka 전환 전 구조의 급증·거절·예약 견적 영향 |
+| [쿠폰 발급 새 구조의 로컬 측정 · 12월 24일](history/coupon-local-redis-kafka-2026-12-24.md) | Redis 확정·Kafka 저장 구조의 급증·fsync 비교·장애 시험 |
 | [리뷰 요약 로컬 비교](history/review-summary-local.md) | AWS와 구분한 로컬 데이터·회차 결과 |
 | [조회 API 실행계획 분석](history/read-api-local-2026-10-12.md) | 조기 종료·집계·쿠폰 조회의 DB 비용 |
 | [최근 본 숙소 AWS 근거 발췌](history/recently-viewed-evidence.json) | 주소 JOIN과 리뷰 요약 단계를 구분한 원본 수치·해시 |

@@ -2,7 +2,9 @@ package kr.kro.airbob.core.domain.coupon.messaging.kafka;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Headers;
@@ -34,6 +36,11 @@ public class CouponIssuanceKafkaConsumerConfiguration {
 	public static final String CONTAINER_FACTORY = "couponIssuanceKafkaListenerContainerFactory";
 	/** DLT 레코드에 싣는 격리 원인 */
 	static final String QUARANTINE_CAUSE_HEADER = "couponIssueQuarantineCause";
+	/**
+	 * 강제 종료된 앱의 소비자를 브로커가 그룹에서 빼기까지의 시간
+	 * 기본값 45초면 다시 뜬 앱이 그동안 저장을 이어받지 못해, 저장이 30초 넘게 밀려 발급이 한 번 더 멈춤
+	 */
+	private static final int SESSION_TIMEOUT_MS = 10_000;
 
 	@Bean(name = CONTAINER_FACTORY)
 	public ConcurrentKafkaListenerContainerFactory<Object, Object> couponIssuanceKafkaListenerContainerFactory(
@@ -45,6 +52,8 @@ public class CouponIssuanceKafkaConsumerConfiguration {
 		MeterRegistry meterRegistry) {
 		ConcurrentKafkaListenerContainerFactory<Object, Object> factory = factoryBuilder.build(
 			CouponIssueConfirmedV1.TOPIC);
+		factory.getConsumerFactory()
+			.updateConfigs(Map.of(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, SESSION_TIMEOUT_MS));
 		// 밀린 메시지 수를 포함한 Kafka 소비자 지표
 		factory.getConsumerFactory().addListener(new MicrometerConsumerListener<>(meterRegistry));
 		// 리스너가 정상으로 끝나야 묶음의 오프셋을 커밋

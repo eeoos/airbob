@@ -9,6 +9,30 @@
       ]}
     ]
   },
+  "faults": {
+    "app": {"target": "app", "afterIssued": 5000, "graceful": false, "downSeconds": 0},
+    "redis": {"target": "redis-coupon", "afterIssued": 5000, "graceful": false, "downSeconds": 0},
+    "kafka": {"target": "kafka", "afterIssued": 5000, "graceful": false, "downSeconds": 0},
+    "mysql": {"target": "mysql", "afterIssued": 5000, "graceful": true, "downSeconds": 20}
+  },
+  "faultCase": {
+    "stock": 16000,
+    "warmup": true,
+    "k6Environment": {"GOGC": "400"},
+    "steps": [
+      {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
+        {"name": "before", "rate": 100, "seconds": 10, "vus": 100, "checkVus": 50},
+        {"name": "peak", "rate": 2000, "seconds": 5, "vus": 1500, "checkVus": 300},
+        {"name": "after", "rate": 100, "seconds": 45, "vus": 100, "checkVus": 50}
+      ]},
+      {"name": "sell-out", "expect": ["success", "sold_out"], "segments": [
+        {"name": "steady", "rate": 1000, "seconds": 12, "vus": 2000}
+      ]},
+      {"name": "retry", "members": "issued", "expect": ["duplicate"], "segments": [
+        {"name": "steady", "rate": 1000, "seconds": 16, "vus": 2000}
+      ]}
+    ]
+  },
   "cases": {
     "smoke": {
       "stock": 50,
@@ -24,6 +48,18 @@
           {"name": "before", "rate": 100, "seconds": 10, "vus": 500},
           {"name": "peak", "rate": 2000, "seconds": 5, "vus": 4000},
           {"name": "after", "rate": 100, "seconds": 25, "vus": 500}
+        ]}
+      ]
+    },
+    "spike-2000-checks": {
+      "stock": 13500,
+      "warmup": true,
+      "k6Environment": {"GOGC": "400"},
+      "steps": [
+        {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
+          {"name": "before", "rate": 100, "seconds": 10, "vus": 100, "checkVus": 50},
+          {"name": "peak", "rate": 2000, "seconds": 5, "vus": 1500, "checkVus": 300},
+          {"name": "after", "rate": 100, "seconds": 25, "vus": 100, "checkVus": 50}
         ]}
       ]
     },
