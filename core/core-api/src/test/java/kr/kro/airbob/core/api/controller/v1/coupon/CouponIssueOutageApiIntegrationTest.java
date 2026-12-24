@@ -276,6 +276,8 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		// 새 브로커에서 처음 읽는 커밋 위치는 재건의 확인 제한 3초를 넘길 수 있음
 		await().atMost(Duration.ofSeconds(30)).until(() -> rebuild().status() == 200);
 
+		// 기록을 비울 때 고정한 시각도 지워짐
+		moveTo(DURING_ISSUE);
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("409/CP003");
 		assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 		assertThat(issue(ADMIN, couponId).outcome()).isEqualTo("409/CP002");
