@@ -130,47 +130,36 @@ permit 비교와 저장을 별도 요청으로 나누면 그 사이에 무효화
 
 ### 쿠폰 동시 발급
 
-조건부 UPDATE는 수량을 안전하게 증가시킬 수 있지만, 같은 쿠폰의 모든 요청이 하나의 카운터 행을 수정합니다. 해당 행의 잠금이 커밋까지 유지되므로 동시 요청이 늘수록 같은 지점에 대기가 쌓입니다.
+발급 요청이 한꺼번에 몰릴 때 응답이 MySQL 커밋을 기다리지 않도록, 쿠폰 전용 Redis가 발급을 확정하고 Kafka와 MySQL은 확정된 결과를 저장만 합니다.
 
-수량만큼 미사용 재고 행을 미리 준비하고, 각 요청이 잠기지 않은 행 하나를 가져가도록 변경했습니다. `SKIP LOCKED`로 이미 잠긴 행을 건너뛰며, 발급 경로에서 공유 카운터를 갱신하지 않습니다.
+처음에는 조건부 UPDATE로 쿠폰 행 하나의 카운터를 늘렸습니다. 같은 쿠폰의 모든 요청이 그 행의 잠금을 커밋까지 기다렸습니다. 다음에는 수량만큼 재고 행을 미리 만들고 `SKIP LOCKED`로 잠기지 않은 행을 가져가게 했습니다. 카운터 경합은 사라졌고, 같은 AWS 환경의 앱 1대에서 통과한 지속 부하가 125 RPS에서 500 RPS로 늘었습니다. 하지만 초당 1,000건을 5초 동안 보낸 시험은 통과하지 못했습니다. 예정한 요청을 다 보내지 못했고, 도달한 요청의 p95도 2.1초였습니다. 응답이 여전히 커밋을 기다리고, 커넥션 풀도 예약·결제와 함께 쓰는 구조였습니다.
 
 ```mermaid
 flowchart LR
-    subgraph Before["변경 전 · 카운터 행 공유"]
-        direction TB
-        BA["요청 A"] -->|"UPDATE"| Counter[("쿠폰 카운터 행")]
-        BB["요청 B"] -->|"같은 행 잠금 대기"| Counter
-        BC["요청 C"] -->|"같은 행 잠금 대기"| Counter
-    end
-    subgraph After["변경 후 · 개별 재고 행 확보"]
-        direction TB
-        AA["요청 A"] -->|"잠금 획득"| U1[("재고 1")]
-        AB["요청 B"] -.->|"잠긴 행 건너뜀"| U1
-        AB -->|"다음 재고 잠금"| U2[("재고 2")]
-        AC["요청 C"] -->|"잠기지 않은 재고"| U3[("재고 3")]
-    end
-    Before -->|"재고 단위 변경"| After
-    classDef hot fill:#fff1f2,stroke:#e11d48,color:#881337
-    classDef unit fill:#ecfdf5,stroke:#059669,color:#064e3b
-    class Counter hot
-    class U1,U2,U3 unit
+    Client["회원"] -->|"발급 요청"| App["앱"]
+    App -->|"1. 판정과 확정"| Redis[("쿠폰 전용 Redis")]
+    App -->|"2. 확정된 발급 발행"| Kafka[["Kafka"]]
+    App -->|"3. 201"| Client
+    Kafka -->|"최대 500건씩"| Consumer["저장 소비자"]
+    Consumer -->|"한 트랜잭션"| MySQL[("MySQL")]
+    Consumer -->|"저장됨 표시"| Redis
 ```
 
-[발급 트랜잭션](core/core-api/src/main/java/kr/kro/airbob/core/domain/coupon/CouponSkipLockedIssueService.java)에서는 쿠폰 정책을 공유 잠금으로 확인한 뒤, 선택한 재고 행의 DELETE와 `member_coupon` INSERT를 함께 커밋합니다. 회원·쿠폰 유니크 제약을 위반하거나 저장이 실패하면 재고 삭제도 롤백됩니다.
+- [Lua 스크립트](core/core-api/src/main/java/kr/kro/airbob/core/domain/coupon/redis/CouponIssuanceScripts.java) 하나가 발급 기간, 중복, 매진을 판정하고 발급 번호, 회원 기록, 저장 대기를 함께 씁니다. 매진과 중복은 MySQL에 닿지 않습니다.
+- [발급 서비스](core/core-api/src/main/java/kr/kro/airbob/core/domain/coupon/CouponIssueService.java)는 Kafka가 메시지를 받은 뒤에 201로 답합니다. 저장되기 전에 앱이나 Redis, Kafka 하나가 죽어도 저장 대기나 메시지가 남아 이어서 저장합니다.
+- MySQL은 회원·쿠폰 유니크 제약과 캠페인별 발급 번호 유니크 제약으로 중복과 초과를 마지막으로 막습니다. 저장할 수 없는 발급은 버리지 않고 격리해 관리자가 처리합니다.
 
-#### 빈 조회와 품절을 구분하기
+#### 실패와 "모름"을 구분하기
 
-마지막 재고를 다른 트랜잭션이 잠그고 있다면, `SKIP LOCKED` 조회에는 아무것도 나오지 않을 수 있습니다. 그 트랜잭션이 롤백할 가능성이 있으므로 이 결과만으로 품절을 확정할 수 없습니다.
+Redis에 요청을 보낸 뒤 연결이 끊기면 발급됐는지 알 수 없습니다. 이를 실패로 답하면, 실패했다고 들은 회원에게 쿠폰이 들어옵니다.
 
-1. 재고를 확보하지 못한 발급 시도를 롤백합니다.
-2. 새 트랜잭션의 스냅샷에서 중복 발급 여부·정책·잔여 재고를 다시 확인합니다.
-3. 재고가 없으면 품절(`CP002`), 재고가 남아 있으면 횟수와 시간 예산 안에서 재시도합니다. 한도를 넘기면 재시도 가능한 경합(`CP012`)으로 응답합니다.
+1. 보내기 전에 끊겼거나 Redis가 오류로 답했으면 발급되지 않은 것이 분명하므로 `CP012`로 답합니다.
+2. 2초 안에 결과를 알 수 없으면 `CP015`로 답합니다. 늦게 확정된 발급도 이어서 발행합니다.
+3. 저장이 30초 넘게 밀리면 새 발급을 멈춥니다. 결과를 모르는 발급이 쌓이는 것을 막기 위해서입니다.
 
-마지막 재고를 다른 요청이 잠근 상태, 중복 발급, 저장 실패 시 재고 복구는 [MySQL 동시성 테스트](core/core-api/src/test/java/kr/kro/airbob/core/domain/coupon/CouponConcurrencyTest.java)에서 확인합니다.
+총수량을 넘는 동시 요청과 같은 회원의 동시 요청은 [발급 API 테스트](core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/coupon/CouponIssueApiIntegrationTest.java)에서, Redis와 Kafka가 멈추거나 늦게 답하는 경우는 [장애 테스트](core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/coupon/CouponIssueOutageApiIntegrationTest.java)에서 실제 컨테이너로 확인합니다.
 
-현재 기본값은 대리 키와 `REPEATABLE_READ`입니다. 복합 키 및 `READ_COMMITTED`도 비교했지만 기존 선택을 바꿀 만큼 일관된 이점을 확인하지 못했습니다. 재고 수량에 비례하는 저장 공간과 사전 준비 비용이 필요하며, 발급 시작 후에는 수량 변경이나 재입고를 허용하지 않습니다.
-
-같은 AWS 환경의 앱 1대에서 조건부 UPDATE 125 RPS, 대리 키 RR 500 RPS가 각각 120초씩 3회 기준을 통과했습니다. 성공 p95 중앙값은 각각 57.6ms와 56.9ms였습니다.
+Redis 한 대와 확정된 뒤 저장까지의 지연을 운영해야 하고, Redis가 기록을 통째로 잃으면 관리자가 재건할 때까지 발급이 멈춥니다. 위 수치는 이전 두 구조의 [측정 결과](docs/performance/coupon.md)이며, 새 구조는 아직 측정하지 않았습니다. 선택 이유는 [ADR 0001](docs/adr/0001-coupon-issuance-redis-kafka.md)에 있습니다.
 
 ### 쿼리 관측과 리뷰 집계
 

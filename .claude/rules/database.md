@@ -21,7 +21,7 @@ paths:
   `readActiveCodesForShare`, a shared-lock read of the group and code rows after the accommodation row lock; keep it
   that way and do not add those foreign keys.
 - Earlier cutovers required stopping older readers/writers and passing guards before specific
-  versions (V25, V28, V29, V30, V31, V32). Their procedures live in
+  versions (V25, V28, V29, V30, V31, V32, V53). Their procedures live in
   `docs/operations/reservation-inventory-cutover.md`, `docs/operations/coupon-issuance-operations.md`,
   and `docs/operations/coupon-time-contract.md`; read them before touching data those migrations
   guard.
@@ -161,3 +161,13 @@ paths:
   a shared lock and two consumers updating the same row would deadlock), and `coupon_issue_outage` (one row, `id` 1).
   Each statement commits on its own, so after a failure drop the columns, key, and tables that the earlier statements
   created, then run `flyway repair` and the migration again. Older binaries ignore the new columns and tables.
+- V53: switches issuance to the coupon Redis. It numbers existing `member_coupon` rows per campaign from 1 in
+  `created_at, id` order, sets `issued_at` to `created_at`, makes both columns NOT NULL, fills `coupon_saved_count`, clears
+  `stock_prepared_at` of campaigns whose `total_quantity` is NULL (they leave the list and issuance; owned coupons stay
+  usable), drops `idx_member_coupon_coupon_id` (the foreign key uses `uk_member_coupon_issue_number`), and drops
+  `coupon_issue_unit`. The UPDATE and the NOT NULL change grow with the row count (1,000,000 rows took about 22 seconds in
+  a disposable `mysql:8.4.11` container, 2026-12-24). It cannot be rolled back: an older binary has no stock rows. Stop
+  every older app first, and call the rebuild API after the new app starts, because issuance stays stopped until then; the
+  order is in `docs/operations/coupon-issuance-operations.md`. Each statement commits on its own, and every statement but
+  the last gives the same result when run again, so after a failure run `flyway repair` and the migration again. If only
+  recording the history after the last statement (the index drop) failed, compare the schema with the history first.

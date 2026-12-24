@@ -16,25 +16,30 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - Coupon business timestamps are stored/compared as UTC. API dates are `Instant` values with `Z`;
   the frontend formats them in `Asia/Seoul`.
 - A sent `max_discount_amount` is at least 1 for either discount type; 0 is `C001`.
-- Issuance reads "now" from the database (`select utc_timestamp(6)`), not from the application clock.
+- Issuance reads "now" from Redis `TIME` inside the issue script, so the period and the stock are judged at one moment. The
+  campaign list and admin changes read it from the database (`select utc_timestamp(6)`). None of them uses the
+  application clock.
 
 ## Issuance
 
-- The only issuance endpoint is `/api/v1/coupons/{couponId}/issue`. There is no strategy lookup,
-  conditional-UPDATE issuance, RC issuance, composite unit table, or experiment endpoint; do not
-  reintroduce them.
-- Issuance uses only surrogate-key `coupon_issue_unit` rows and `REPEATABLE_READ`. A unit DELETE and
-  `member_coupon` INSERT commit in one transaction. Never update the shared coupon counter on a
-  `SKIP LOCKED` path.
-- Each attempt reads the coupon policy with `FOR SHARE NOWAIT`; admin changes lock it with
-  `FOR UPDATE`.
-- Empty `SKIP LOCKED` results require a fresh-snapshot check: `CP002` is sold out, `CP012` is
-  retryable contention.
-- MySQL errors 3572 (NOWAIT), 1213 (deadlock), and 1205 (lock wait timeout) are retried. By default
-  issuance makes up to 3 attempts within 250 ms (`coupon.issue.max-attempts`,
-  `coupon.issue.retry-budget-ms`), each in a new transaction with a 1-second timeout, then returns
-  `CP012`.
-- `UNIQUE(member_id, coupon_id)` and whole-transaction rollback prevent duplicates.
+- The only issuance endpoint is `/api/v1/coupons/{couponId}/issue`. There is no strategy lookup, stock-row table,
+  `SKIP LOCKED` or conditional-UPDATE issuance, or experiment endpoint; do not reintroduce them.
+- The dedicated coupon Redis judges and confirms an issue in one Lua script (`CouponIssuanceScripts`): it gives the
+  number (the smallest returned one, else `last + 1`), writes the member record, and adds the issue to `pending` and
+  `publish-due` together. Do not split the judgment into several commands or fall back to another Redis.
+- A confirmed, sold-out, duplicate, not-started, or ended answer runs no MySQL query. MySQL is read only when the campaign
+  has no issuance information in Redis, or is closed before its start.
+- `CouponIssueService` runs the judgment and the publish on one virtual thread per request; the request thread waits until
+  2 seconds after its start. An issue confirmed after the answer is still published.
+- Answer 503 `CP012` only when the issue certainly did not happen (rejected before sending, or an error reply). Anything
+  unclear, unexpected exceptions included, is 503 `CP015`: a member told `CP012` must not receive a coupon.
+- Without `ready` in Redis every campaign is stopped. The app never rebuilds by itself, because it cannot tell lost records
+  from a wrong address; an admin calls `POST /api/v1/admin/coupon-issuance/rebuild`.
+- MySQL is the last guard: `UNIQUE(member_id, coupon_id)`, `UNIQUE(coupon_id, issue_number)`, and the check of the number
+  against the total before saving. A number that conflicts or is over the total quarantines that issue; an issue of a
+  member who already holds the campaign's coupon is a duplicate delivery and is skipped as saved.
+- `CouponIssuanceScheduler` runs republishing, reopening, stop monitoring, and cleanup on its own two-thread scheduler. A
+  republish can wait 10 seconds for the broker, so do not merge the tasks into one or move them to a shared scheduler.
 
 ## Quarantined issues
 
@@ -55,21 +60,26 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - A value equal to the stored one is not a change, also for a past `issue_start_at` and for the quantity
   endpoint, which returns 200 before checking the start.
 
-## Stock preparation
+## Stock preparation and changes
 
-- Before `issue_start_at` only, preparation, quantity changes, and discard lock the coupon first.
-  After start, there are no quantity changes or restocking.
-- Never regenerate consumed stock or auto-reseed an issued campaign. Never treat Redis timestamps as
-  proof of MySQL stock.
+- Preparation, every change to a prepared campaign before its start, discard, and an earlier `issue_end_at` after the start
+  follow one order (`CouponCampaignChanger`): lock the coupon row, close the campaign in Redis, judge "started" and "issued"
+  from what the close returned, change and commit MySQL, then lock the row again and reopen from the stored values
+  (`CouponCampaignSynchronizer`). Do not change MySQL first: an unfavorable change could commit after issuance started.
+- If the close fails, answer 503 `CP012` and change nothing. If the reopen fails, the change already succeeded: answer 200
+  and leave the campaign in Redis `closed`; the 5-second task reopens it.
+- Preparation, quantity changes, and discard are allowed only before `issue_start_at` and without an issued coupon, one not
+  saved yet included. After the start there are no quantity changes or restocking.
+- Call Redis while holding the coupon row lock, so the last committed values are what Redis keeps.
 
 ## Lists and status
 
 - `member_coupon.created_at` is nonnull (V32). When repairing data, reconcile it from trusted
   issuance evidence; never invent dates.
-- Campaign availability uses a correlated QueryDSL `EXISTS` on remaining `coupon_issue_unit` rows,
-  without counting issued member coupons or locking stock. The issuance transaction revalidates
-  availability.
+- The list shows a campaign as sold out from `coupon_saved_count`, which the saving transaction increases. Do not count
+  `member_coupon` rows per request, and do not read Redis: both lists answer while the coupon Redis is down. The count lags
+  behind issuance, so the issue script decides the real availability.
 - Owned coupon status comes only from use and the usable period (`USED`, `EXPIRED`, `UPCOMING`,
   `AVAILABLE`), not from the campaign's `is_active`.
-- Issuance status keeps `UPCOMING` precedence, then `SOLD_OUT` only when `totalQuantity != null` and
-  no stock remains, otherwise `OPEN`. Historical nullable quantity is a read compatibility rule.
+- Issuance status keeps `UPCOMING` precedence, then `SOLD_OUT` only when `totalQuantity != null` and the saved count has
+  reached it, otherwise `OPEN`. V53 made campaigns with a null quantity unprepared, so the list no longer shows them.

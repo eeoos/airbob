@@ -48,7 +48,7 @@ Operations: `docs/operations/outbox-operations.md` and
 - No outbox: the coupon Redis confirms an issue before MySQL knows about it, so there is no business transaction
   to append in. `CouponIssuePublisher` sends directly with its own producer, and the record carries the confirmed
   issue itself, not a wake-up signal. An issue whose publish failed stays in Redis `publish-due` and
-  `CouponIssueRepublishService` publishes it again, so duplicates are normal and the consumer skips them.
+  `CouponIssueRepublishService` publishes it again every 5 seconds, so duplicates are normal and the consumer skips them.
 - No retry topic: `CouponIssueListener` saves up to 500 records in one transaction and
   `CouponIssueBatchErrorHandler` retries the whole batch in place after 1, 2, 4, then every 5 seconds, without end.
   A transient failure (MySQL down, deadlock) never reaches the DLT.
