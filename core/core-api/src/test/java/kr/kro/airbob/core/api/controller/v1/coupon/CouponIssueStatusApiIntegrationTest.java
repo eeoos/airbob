@@ -174,6 +174,8 @@ class CouponIssueStatusApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 			assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 			assertThat(issue(MEMBER, closed).status()).isEqualTo(201);
 			redis().closeCampaign(closed);
+			// 고정한 시각은 연결 없이도 답하므로, 확인 API가 데이터베이스 시각을 읽으면 드러나게 함
+			willCallRealMethod().given(couponReader).readDatabaseNow();
 			List<Connection> borrowed = new ArrayList<>();
 			try {
 				for (int count = 0; count < poolSize; count++) {
@@ -242,15 +244,18 @@ class CouponIssueStatusApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 	class UnknownTest {
 
 		@Test
-		@DisplayName("발급 기록을 통째로 잃으면 201을 받은 회원에게도 받지 않은 회원에게도 503(CP015)이다")
+		@DisplayName("발급 기록을 통째로 잃으면 저장된 회원, 저장을 기다리는 회원, 받지 않은 회원 모두 503(CP015)이다")
 		void answersUnknownAfterLosingRecords() {
 			long couponId = createOpen(campaign());
 			assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+			saveWaiting();
+			assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 			redis().clear();
 			moveTo(DURING_ISSUE);
 
 			assertThat(issueStatus(MEMBER, couponId)).isEqualTo("503/CP015");
 			assertThat(issueStatus(OTHER, couponId)).isEqualTo("503/CP015");
+			assertThat(issueStatus(ADMIN, couponId)).isEqualTo("503/CP015");
 		}
 
 		@Test
