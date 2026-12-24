@@ -349,7 +349,8 @@ Grafana의 `Airbob - Coupon Issuance`에서 본다.
 저장 대기와 격리 지표는 5초마다 갱신하고, Redis나 MySQL을 읽지 못하면 값이 비어 그래프가 끊긴다. 전환하면서
 `coupon.issue.duration`의 `strategy` 라벨과 DB 발급 시도·재시도 지표를 없앴으므로, 그 전의 시계열과는 이어지지 않는다.
 
-아래 AWS 결과는 MySQL 재고 행으로 발급하던 때의 것이다. 새 구조의 측정값은 아직 없다.
+아래 AWS 결과는 MySQL 재고 행으로 발급하던 때의 것이다. 새 구조는 로컬에서만 쟀고,
+결과와 장애 시험은 [새 구조의 로컬 측정](../performance/history/coupon-local-redis-kafka-2026-12-24.md)에 있다.
 
 [AWS 결과 요약](../performance/coupon.md)을 유지하며,
 원본 자료와 당시 실행 기록은 결과 문서의 보관본 링크에서 확인한다.
