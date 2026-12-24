@@ -285,7 +285,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					"발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"준비된 캠페인의 시작 전 수정이나 발급 종료 앞당기기인데 발급 저장소가 응답하지 않아 발급을 멈출 수 없음. 바뀐 것이 없으므로 잠시 뒤 다시 요청"));
+					"준비된 캠페인의 시작 전 수정이나 발급 종료 앞당기기인데 발급 저장소가 응답하지 않음. 설정은 바뀌지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 원래 설정으로 저절로 다시 열릴 수 있음"));
 		}
 
 		@Test
@@ -431,7 +431,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					"발급 시작 뒤이거나 발급 내역이 있는데 다른 수량으로 바꿈"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"준비된 캠페인인데 발급 저장소가 응답하지 않아 발급을 멈출 수 없음. 바뀐 것이 없으므로 잠시 뒤 다시 요청"));
+					"준비된 캠페인인데 발급 저장소가 응답하지 않음. 수량은 바뀌지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 원래 수량으로 저절로 다시 열릴 수 있음"));
 		}
 
 		@Test
@@ -505,7 +505,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					"발급 시작 뒤이거나 발급 내역이 있음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"준비된 캠페인인데 발급 저장소가 응답하지 않아 발급을 멈출 수 없음. 지워지지 않았으므로 잠시 뒤 다시 요청"));
+					"준비된 캠페인인데 발급 저장소가 응답하지 않음. 지워지지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 저절로 다시 열릴 수 있음"));
 		}
 
 		@Test

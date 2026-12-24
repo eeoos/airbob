@@ -38,7 +38,7 @@ public class MicrometerCouponIssueMetricRecorder implements CouponIssueMetricRec
 
 	@Override
 	public void recordSaveDelay(Duration delay) {
-		Timer.builder(SAVE_DELAY).description("Time from issue confirmation to commit in MySQL")
+		Timer.builder(SAVE_DELAY).description("Time from issue confirmation to the insert into MySQL")
 			.publishPercentileHistogram().maximumExpectedValue(MAX_SAVE_DELAY).register(meterRegistry)
 			.record(delay);
 	}
