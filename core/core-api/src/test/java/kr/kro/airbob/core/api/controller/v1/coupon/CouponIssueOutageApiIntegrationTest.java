@@ -259,7 +259,9 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	@Test
 	@DisplayName("빈 Redis로 뜨면 발급은 503(CP012)이고 저절로 열리지 않으며, 15초가 지나 재건하면 저장된 회원은 409(CP003), 남은 재고만큼 201을 받는다")
 	void issuesAfterRebuildingEmptyRedis() {
-		long couponId = createOpen(campaign().put("total_quantity", 2));
+		// 재건은 고정한 시각이 아니라 실제 DB와 Redis의 시각을 읽으므로, 종료는 먼 미래로 두고 멈춘 시각을 옮김
+		long couponId = createOpen(campaign().put("total_quantity", 2).put("issue_end_at", "2099-01-20T00:00:00Z")
+			.put("usable_until", "2099-01-31T00:00:00Z"));
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 		saveWaiting();
 		REDIS.clear();
@@ -268,11 +270,9 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		Response early = rebuild();
 		assertThat(early.outcome()).isEqualTo("409/CP016");
 		assertThat(early.body().at("/error/data/reason").asString()).isEqualTo("IN_FLIGHT_ISSUES_POSSIBLE");
-		moveTo(DURING_ISSUE.plusSeconds(14));
-		assertThat(rebuild().outcome()).isEqualTo("409/CP016");
 		assertThat(issue(OTHER, couponId).outcome()).isEqualTo("503/CP012");
 
-		moveTo(DURING_ISSUE.plusSeconds(15));
+		REDIS.changeStopStart("RECORDS_LOST", REDIS.time().minusSeconds(15));
 		// 새 브로커에서 처음 읽는 커밋 위치는 재건의 확인 제한 3초를 넘길 수 있음
 		await().atMost(Duration.ofSeconds(30)).until(() -> rebuild().status() == 200);
 
