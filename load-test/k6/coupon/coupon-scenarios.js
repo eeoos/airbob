@@ -88,6 +88,8 @@ export function issue() {
   outcomes[outcome].add(1);
   // 답한 발급이 모두 저장됐는지 회원별로 대조할 기록, run_local_e2e.py가 읽음
   if (outcome === 'success') console.log(`issued ${position} ${Date.now()}`);
+  // 발급되지 않았다고 답한(CP012) 회원에게 저장된 쿠폰이 없는지 대조할 기록
+  if (outcome === 'unavailable') console.log(`unavailable ${position} ${Date.now()}`);
   if (['unexpected', 'no_response', 'not_issuable'].includes(outcome)) {
     console.warn(`issue ${outcome}: status=${response.status} error=${response.error} body=${response.body}`);
   }

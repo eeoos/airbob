@@ -106,6 +106,13 @@ def goal(name, value, limit):
 REJUDGED_OUTCOMES = ('success', 'sold_out')
 
 
+def requested_during_peak(step, segments, at):
+    """정상 종료는 끝날 때까지 몇 초가 걸리므로 멈추라고 명령한 시각으로 판단"""
+    started = next(segment['startedAtEpochMs'] for segment in segments if segment['name'] == 'peak')
+    seconds = next(segment['seconds'] for segment in step['segments'] if segment['name'] == 'peak')
+    return started is not None and started <= at < started + seconds * 1000
+
+
 def invalid_reasons(step, row):
     reasons = []
     generator = row['client']['generator']
@@ -125,9 +132,14 @@ def invalid_reasons(step, row):
         reasons.append('커넥션 표본 없음: ' + ', '.join(unobserved))
     if 'fault' in row and not row['fault']['acknowledgedUnsaved']:
         reasons.append('장애 순간에 저장을 기다리던 발급이 없음')
+    if 'fault' in row and not requested_during_peak(step, segments, row['fault']['stopRequestedAtEpochMs']):
+        reasons.append('급증 구간 밖에서 낸 장애')
     answered = sum(segment['outcomes']['success'] for segment in segments)
     if row['acknowledged'] != answered:
         reasons.append(f"받은 회원 기록 누락: 성공 응답 {answered}, 기록 {row['acknowledged']}")
+    unavailable = sum(segment['outcomes']['unavailable'] for segment in segments)
+    if row['unavailable'] not in (None, unavailable):
+        reasons.append(f"CP012를 받은 회원 기록 누락: 응답 {unavailable}, 기록 {row['unavailable']}")
     judged = REJUDGED_OUTCOMES if step.get('members') == 'issued' else ()
     strange = {name: count for segment in segments for name, count in segment['outcomes'].items()
                if count and name not in (*step['expect'], *OVERLOAD_OUTCOMES, *judged)}
@@ -148,6 +160,8 @@ def evaluate(step, row):
         goal('저장되지 않고 남은 발급', inventory['pending'] + inventory['quarantined'], 0),
         goal('받은 회원에게 발급 안 됨으로 답함', row['wrongNotIssued'], 0),
     ]
+    if row['savedAfterUnavailable'] is not None:
+        goals.append(goal('CP012를 받은 회원에게 저장', row['savedAfterUnavailable'], 0))
     if outcomes['sold_out'] and step.get('members') != 'issued':
         goals.append(goal('매진인데 남은 재고', inventory['stock'] - inventory['issued'], 0))
     if step.get('members') == 'issued':
@@ -155,7 +169,7 @@ def evaluate(step, row):
     if 'fault' in row:
         goals.append(goal('복구 뒤 저장 완료(초)', row['fault']['savedAfterRecoverySeconds'], GOAL_RECOVERY_SECONDS))
     else:
-        goals += load_goals(step, segments, outcomes)
+        goals += load_goals(step, segments, outcomes, row['server'])
     per_request = {key: round(row['server'][key] / sent, 2) if sent and row['server'].get(key) is not None else None
                    for key in ('couponStatements', 'transactions')}
     if any('quotes' in s for s in segments):
@@ -168,7 +182,7 @@ def evaluate(step, row):
             'perRequest': per_request}
 
 
-def load_goals(step, segments, outcomes):
+def load_goals(step, segments, outcomes, server):
     """장애가 없을 때만 지켜야 하는 응답, 저장 시간, DB 사용 목표"""
     checks = [s['checks'] for s in segments if 'checks' in s]
     goals = [
@@ -189,7 +203,7 @@ def load_goals(step, segments, outcomes):
                   goal('급증 구간 p99', peak['durationMs']['p99'], GOAL_PEAK_P99_MS),
                   goal('급증 저장 지연 p95', peak['saveDelayMs']['p95'], GOAL_PEAK_SAVE_P95_MS),
                   goal('급증 저장 지연 최대', peak['saveDelayMs']['max'], GOAL_PEAK_SAVE_MAX_MS),
-                  goal('발급이 쓰는 DB 커넥션', peak['database']['couponConnectionsMax'], GOAL_COUPON_CONNECTIONS)]
+                  goal('발급이 쓰는 DB 커넥션', server['couponConnectionsMax'], GOAL_COUPON_CONNECTIONS)]
         before = by_name.get('before')
         if before and 'quotes' in before:
             quiet, busy = before['quotes']['durationMs']['p95'], peak['quotes']['durationMs']['p95']

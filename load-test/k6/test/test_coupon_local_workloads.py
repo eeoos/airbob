@@ -37,9 +37,11 @@ def segment(name, p95=20, unsent=0, quote_p95=10, save_p95=50, save_max=80, **ou
 
 def observed(segments, **overrides):
     issued = sum(s['outcomes']['success'] for s in segments)
+    unavailable = sum(s['outcomes']['unavailable'] for s in segments)
     row = {
         'client': {'segments': segments, 'generator': {'pulses': 300, 'plannedPulses': 300, 'droppedPulses': 0, 'latenessP99Ms': 2}},
-        'server': {'couponStatements': 0, 'transactions': 0}, 'acknowledged': issued, 'wrongNotIssued': 0,
+        'server': {'couponStatements': 0, 'transactions': 0, 'couponConnectionsMax': 3}, 'acknowledged': issued,
+        'wrongNotIssued': 0, 'unavailable': unavailable, 'savedAfterUnavailable': 0,
         'inventory': {'stock': 20, 'issued': issued, 'overIssued': 0, 'duplicated': 0, 'issuedBeforeStep': 0,
                       'lost': 0, 'pending': 0, 'quarantined': 0},
         'host': {'minMemoryFreePercent': 40}, 'diagnosticErrors': []}
@@ -157,8 +159,9 @@ class EvaluationTest(unittest.TestCase):
     def test_slow_spike_misses_goals_but_stays_valid(self):
         segments = [segment('before', success=10), segment('peak', p95=9000, unsent=5, success=20, quote_p95=16),
                     segment('after', success=10)]
-        segments[1]['database']['couponConnectionsMax'] = 10
-        result = evaluate(self.step(), observed(segments))
+        row = observed(segments)
+        row['server']['couponConnectionsMax'] = 10
+        result = evaluate(self.step(), row)
         self.assertEqual(result['invalidReasons'], [])
         goals = self.goals(result)
         self.assertFalse(goals['보내지 못한 요청'])
@@ -194,6 +197,19 @@ class EvaluationTest(unittest.TestCase):
         # 받은 회원을 모르면 유실을 셀 수 없음
         row = observed([segment('peak', success=20)], acknowledged=19)
         self.assertEqual(evaluate(self.step(), row)['invalidReasons'], ['받은 회원 기록 누락: 성공 응답 20, 기록 19'])
+
+    def test_unavailable_without_a_member_record_invalidates_the_run(self):
+        row = observed([segment('peak', success=18, unavailable=2)], unavailable=1)
+        self.assertEqual(evaluate(self.step(), row)['invalidReasons'], ['CP012를 받은 회원 기록 누락: 응답 2, 기록 1'])
+        # 이미 받은 회원은 CP012를 받아도 쿠폰이 있으므로 대조하지 않음
+        row = observed([segment('steady', duplicate=18, unavailable=2)], unavailable=None, savedAfterUnavailable=None)
+        result = evaluate(self.step(['duplicate']) | {'members': 'issued'}, row)
+        self.assertEqual(result['invalidReasons'], [])
+        self.assertNotIn('CP012를 받은 회원에게 저장', self.goals(result))
+
+    def test_saving_for_a_member_told_unavailable_misses_a_goal(self):
+        row = observed([segment('peak', success=19, unavailable=1)], savedAfterUnavailable=1)
+        self.assertFalse(self.goals(evaluate(self.step(), row))['CP012를 받은 회원에게 저장'])
 
     def test_unavailable_unknown_and_timeout_count_as_failed_responses(self):
         for outcome in ('unavailable', 'unknown', 'no_response'):
@@ -282,11 +298,14 @@ class EvaluationTest(unittest.TestCase):
 
 
 class FaultTest(unittest.TestCase):
-    def evaluate(self, recovery_seconds=5, waiting=3):
+    def evaluate(self, recovery_seconds=5, waiting=3, stop_requested=12_000, peak_started=10_000):
         segments = [segment('peak', p95=9000, unsent=50, success=10, unknown=5, no_response=5)]
+        segments[0]['startedAtEpochMs'] = peak_started
         segments[0]['database'].update(samples=0, couponConnectionsMax=None)
-        return evaluate({'expect': ['success']}, observed(segments, server={}, fault={
-            'acknowledgedUnsaved': waiting, 'savedAfterRecoverySeconds': recovery_seconds}))
+        step = {'expect': ['success'], 'segments': [{'name': 'peak', 'seconds': 5}]}
+        return evaluate(step, observed(segments, server={}, fault={
+            'acknowledgedUnsaved': waiting, 'savedAfterRecoverySeconds': recovery_seconds,
+            'stopRequestedAtEpochMs': stop_requested}))
 
     def test_slow_or_failed_responses_during_a_fault_are_not_judged(self):
         result = self.evaluate()
@@ -294,20 +313,37 @@ class FaultTest(unittest.TestCase):
         self.assertEqual([goal['name'] for goal in result['goals'] if not goal['passed']], [])
 
     def test_saving_later_than_a_minute_after_recovery_misses_the_goal(self):
-        for seconds in (60.1, None):
+        for seconds in (60.049, None):
             missed = [goal['name'] for goal in self.evaluate(seconds)['goals'] if not goal['passed']]
             self.assertEqual(missed, ['복구 뒤 저장 완료(초)'])
 
     def test_fault_without_a_waiting_issue_proves_nothing(self):
         self.assertEqual(self.evaluate(waiting=0)['invalidReasons'], ['장애 순간에 저장을 기다리던 발급이 없음'])
 
+    def test_fault_outside_the_spike_invalidates_the_run(self):
+        for at in (10_000, 14_999):
+            self.assertEqual(self.evaluate(stop_requested=at)['invalidReasons'], [])
+        for at, started in ((9_999, 10_000), (15_000, 10_000), (12_000, None)):
+            self.assertEqual(self.evaluate(stop_requested=at, peak_started=started)['invalidReasons'],
+                             ['급증 구간 밖에서 낸 장애'])
+
     def test_fault_summary_counts_answered_but_unsaved_issues_and_the_last_overdue_save(self):
         fault = {'stoppedAtEpochMs': 1000, 'startedAtEpochMs': 2000, 'recoveredAtEpochMs': 5000}
         # 회원 → (확정, 저장), 4번은 답을 받았지만 저장되지 않음, 5번은 복구 뒤 확정
         saves = {1: (900, 950), 2: (980, 9000), 3: (4000, 12500), 5: (6000, 90000)}
-        summary = summarize_fault(fault, saves, {1: 920, 2: 990, 4: 995, 5: 6100})
+        summary = summarize_fault(fault, saves, {1: 920, 2: 990, 4: 995, 5: 6100}, 7000)
         self.assertEqual(summary, {'acknowledgedUnsaved': 2, 'savedAfterRecoverySeconds': 7.5,
                                    'savedAfterStartSeconds': 10.5, 'longestSecondsWithoutSuccess': 5.105})
+
+    def test_time_without_success_runs_to_the_end_when_it_never_resumes(self):
+        fault = {'stoppedAtEpochMs': 1000, 'startedAtEpochMs': 2000, 'recoveredAtEpochMs': 5000}
+        summary = summarize_fault(fault, {}, {1: 980, 2: 990}, 60_990)
+        self.assertEqual(summary['longestSecondsWithoutSuccess'], 60)
+
+    def test_recovery_time_keeps_its_exact_value(self):
+        fault = {'stoppedAtEpochMs': 1000, 'startedAtEpochMs': 2000, 'recoveredAtEpochMs': 5000}
+        summary = summarize_fault(fault, {1: (900, 65_049)}, {1: 920}, 70_000)
+        self.assertEqual(summary['savedAfterRecoverySeconds'], 60.049)
 
     def test_member_answers_are_read_from_the_k6_log(self):
         log = ('time="2026-12-24T05:00:00Z" level=info msg="issued 0 1000" source=console\n'

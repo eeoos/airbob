@@ -190,6 +190,8 @@ class Diagnostics:
         after = {'totals': self.totals(), 'cpu': self.cpu_seconds()}
         elapsed = time.monotonic() - self.started
         self.server = {name: after['totals'][name] - self.before['totals'][name] for name in after['totals']}
+        # 급증 앞뒤와 밀린 저장이 끝날 때까지의 표본 모두에서 고른 값
+        self.server['couponConnectionsMax'] = extreme(self.connections, 'couponConnections', max)
         self.server['cpuCores'] = {name: round((after['cpu'][name] - self.before['cpu'][name]) / elapsed, 2)
                                    for name in after['cpu']}
         self.session.close()

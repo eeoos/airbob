@@ -244,14 +244,15 @@ class Stack:
         role, container = fault['target'], self.containers[fault['target']]
         answers = {'app': self.app_answers, 'redis-coupon': lambda: self.coupon_redis('PING') == 'PONG',
                    'kafka': self.kafka_answers, 'mysql': self.mysql_answers}[role]
+        requested_at = self.clock_ms()
         run(['docker', 'stop' if fault['graceful'] else 'kill', container])
         finished = run(['docker', 'inspect', '--format', '{{.State.FinishedAt}}', container])
         time.sleep(fault['downSeconds'])
         run(['docker', 'start', container])
         started_at = self.clock_ms()
         wait_until(answers, 180, f'{role}가 다시 뜨지 않음', interval=0.2)
-        return {**fault, 'stoppedAtEpochMs': epoch_ms(finished), 'startedAtEpochMs': started_at,
-                'recoveredAtEpochMs': self.clock_ms()}
+        return {**fault, 'stopRequestedAtEpochMs': requested_at, 'stoppedAtEpochMs': epoch_ms(finished),
+                'startedAtEpochMs': started_at, 'recoveredAtEpochMs': self.clock_ms()}
 
     def stop(self):
         subprocess.run(['docker', 'rm', '--force', '--volumes', self.k6_name, *self.containers.values()],
@@ -373,6 +374,8 @@ class Measurement:
         log = (directory / 'k6.log').read_text()
         acknowledged = answers(log, 'issued', members)
         denied = answers(log, 'not-issued', members)
+        # 이미 받은 회원은 CP012를 받아도 쿠폰이 있으므로, 한 번만 요청하는 새 회원만 대조
+        unavailable = answers(log, 'unavailable', members) if step['members'] == 'new' else None
         for segment, planned in zip(client['segments'], step['segments']):
             segment['database'] = summarize_connections(diagnostics.connections, segment['startedAtEpochMs'] or 0,
                                                         planned['seconds'])
@@ -382,6 +385,8 @@ class Measurement:
         row = {
             'client': client, 'server': diagnostics.server, 'acknowledged': len(acknowledged),
             'wrongNotIssued': sum(1 for member, at in denied.items() if acknowledged.get(member, at) < at),
+            'unavailable': None if unavailable is None else len(unavailable),
+            'savedAfterUnavailable': None if unavailable is None else len(unavailable.keys() & saves.keys()),
             'inventory': {'stock': case['stock'], 'issuedBeforeStep': issued_before, 'issued': issued,
                           'overIssued': max(0, issued - case['stock']), 'duplicated': issued - len(saves),
                           'lost': len(acknowledged.keys() - saves.keys()), 'pending': pending,
@@ -391,7 +396,8 @@ class Measurement:
             'host': summarize_host(diagnostics.hosts) | {'cpuPercentBefore': idle['cpuPercent']},
             'diagnosticErrors': diagnostics.errors}
         if fault:
-            row['fault'] = fault | summarize_fault(fault, saves, acknowledged)
+            finished_at = client['segments'][0]['startedAtEpochMs'] + step['durationSeconds'] * 1000
+            row['fault'] = fault | summarize_fault(fault, saves, acknowledged, finished_at)
         save(directory / 'samples.json', {'connections': diagnostics.connections, 'hosts': diagnostics.hosts})
         return row | evaluate(step, row)
 
@@ -427,15 +433,18 @@ def answers(log, kind, members):
     return {members[int(position)]: int(at) for position, at in re.findall(rf'msg="{kind} (\d+) (\d+)"', log)}
 
 
-def summarize_fault(fault, saves, acknowledged):
-    """장애 순간에 저장 전이던 발급과 복구 뒤 밀린 저장이 끝난 시각, 복구는 다시 뜬 구성 요소가 응답하기 시작한 때"""
+def summarize_fault(fault, saves, acknowledged, finished_at):
+    """
+    장애 순간에 저장 전이던 발급과 복구 뒤 밀린 저장이 끝난 시각, 복구는 다시 뜬 구성 요소가 응답하기 시작한 때
+    201이 끊긴 시간은 부하가 끝난 시각까지 세어, 다시 나오지 않아도 짧게 보이지 않음
+    """
     stopped, recovered = fault['stoppedAtEpochMs'], fault['recoveredAtEpochMs']
     waiting = [saved for issued, saved in saves.values() if issued <= recovered]
-    times = sorted(acknowledged.values())
+    times = sorted([*acknowledged.values(), finished_at])
     return {'acknowledgedUnsaved': sum(1 for member, at in acknowledged.items()
                                        if at <= stopped and (member not in saves or saves[member][1] > stopped)),
-            'savedAfterRecoverySeconds': max(0, round((max(waiting) - recovered) / 1000, 1)) if waiting else None,
-            'savedAfterStartSeconds': max(0, round((max(waiting) - fault['startedAtEpochMs']) / 1000, 1)) if waiting else None,
+            'savedAfterRecoverySeconds': max(0, max(waiting) - recovered) / 1000 if waiting else None,
+            'savedAfterStartSeconds': max(0, max(waiting) - fault['startedAtEpochMs']) / 1000 if waiting else None,
             'longestSecondsWithoutSuccess': max((after - before for before, after in zip(times, times[1:])), default=0) / 1000}
 
 
