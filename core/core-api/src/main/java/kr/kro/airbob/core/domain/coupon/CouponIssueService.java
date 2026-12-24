@@ -2,10 +2,8 @@ package kr.kro.airbob.core.domain.coupon;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -36,7 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CouponIssueService {
 
 	/** 요청 시작부터 답할 때까지의 제한, 첫 연결과 스크립트 재전송, 발행 시작에 묶인 시간까지 포함 */
-	private static final long RESPONSE_LIMIT_NANOS = TimeUnit.SECONDS.toNanos(2);
+	private static final long RESPONSE_LIMIT_SECONDS = 2;
 
 	private final CouponIssuanceStore store;
 	private final CouponIssuePublisher publisher;
@@ -44,46 +42,39 @@ public class CouponIssueService {
 	private final CouponIssueMetricRecorder metrics;
 
 	/**
-	 * 확정됐고 브로커가 발행을 받았으면 정상 반환
-	 * @throws CoreException 발급되지 않았으면 그 이유, 제한 시간 안에 알 수 없으면 COUPON_ISSUE_RESULT_UNKNOWN
+	 * 확정됐고 브로커가 발행을 받은 뒤에만 정상으로 끝나는 결과, 부른 스레드는 기다리지 않음
+	 * 발급되지 않았으면 그 이유의 CoreException, 제한 시간 안에 알 수 없으면 COUPON_ISSUE_RESULT_UNKNOWN으로 끝남
 	 */
-	public void issue(Long couponId, Long memberId) {
+	public CompletableFuture<Void> issue(Long couponId, Long memberId) {
 		long startedAt = System.nanoTime();
-		IssueResult result = IssueResult.ERROR;
-		try {
-			awaitPublished(startIssuing(couponId, memberId), startedAt);
-			result = IssueResult.SUCCESS;
-		} catch (RuntimeException failure) {
-			result = CouponIssueMetricResultResolver.issueResult(failure);
-			throw failure;
-		} finally {
-			metrics.recordIssue(result, System.nanoTime() - startedAt);
-		}
+		return startIssuing(couponId, memberId)
+			.orTimeout(RESPONSE_LIMIT_SECONDS, TimeUnit.SECONDS)
+			.handle((published, failure) -> {
+				CoreException rejection = failure == null ? null : toCoreException(failure);
+				metrics.recordIssue(
+					rejection == null ? IssueResult.SUCCESS : CouponIssueMetricResultResolver.issueResult(rejection),
+					System.nanoTime() - startedAt);
+				if (rejection != null) {
+					throw rejection;
+				}
+				return null;
+			});
 	}
 
-	// 요청 스레드가 묶이지 않도록 따로 실행, 답한 뒤에 확정되더라도 발행까지 이어서 함
-	private Future<Void> startIssuing(long couponId, long memberId) {
-		FutureTask<Void> issuing = new FutureTask<>(() -> {
-			CouponIssueJudgment judgment = store.issue(couponId, memberId);
-			requireConfirmed(couponId, judgment);
-			judgment.issueId().ifPresent(issueId -> publisher.publish(issueId).join());
-			return null;
+	// 요청마다 가상 스레드 하나, 제한 시간이 지나 답한 뒤에 확정되더라도 발행까지 이어서 함
+	private CompletableFuture<Void> startIssuing(long couponId, long memberId) {
+		CompletableFuture<Void> issuing = new CompletableFuture<>();
+		Thread.ofVirtual().name("coupon-issue").start(() -> {
+			try {
+				CouponIssueJudgment judgment = store.issue(couponId, memberId);
+				requireConfirmed(couponId, judgment);
+				judgment.issueId().ifPresent(issueId -> publisher.publish(issueId).join());
+				issuing.complete(null);
+			} catch (Throwable failure) {
+				issuing.completeExceptionally(failure);
+			}
 		});
-		Thread.ofVirtual().name("coupon-issue").start(issuing);
 		return issuing;
-	}
-
-	private void awaitPublished(Future<Void> issuing, long startedAt) {
-		try {
-			issuing.get(RESPONSE_LIMIT_NANOS - (System.nanoTime() - startedAt), TimeUnit.NANOSECONDS);
-		} catch (ExecutionException failure) {
-			throw toCoreException(failure.getCause());
-		} catch (TimeoutException slow) {
-			throw new CoreException(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN);
-		} catch (InterruptedException interruption) {
-			Thread.currentThread().interrupt();
-			throw new CoreException(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN, interruption);
-		}
 	}
 
 	// 실행되지 않은 것이 분명한 실패만 발급되지 않았다고 답함
@@ -96,7 +87,8 @@ public class CouponIssueService {
 			return new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE);
 		}
 		boolean publishFailed = failure instanceof CompletionException;
-		return failure instanceof CouponRedisOutcomeUnknownException || publishFailed
+		boolean timedOut = failure instanceof TimeoutException;
+		return failure instanceof CouponRedisOutcomeUnknownException || publishFailed || timedOut
 			? new CoreException(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN)
 			: new CoreException(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN, failure);
 	}

@@ -15,7 +15,7 @@ import org.springframework.kafka.core.ProducerFactory;
 
 /**
  * 쿠폰 발급 전용 producer
- * 발급 요청 스레드가 ack를 기다리므로 제한 시간이 짧고, 공유 producer의 값을 줄이면 다른 흐름이 바뀌어 따로 둠
+ * 발급 요청이 ack를 받아야 답하므로 제한 시간이 짧고, 공유 producer의 값을 줄이면 다른 흐름이 바뀌어 따로 둠
  */
 @Configuration(proxyBeanMethods = false)
 public class CouponIssuanceKafkaPublisherConfiguration {

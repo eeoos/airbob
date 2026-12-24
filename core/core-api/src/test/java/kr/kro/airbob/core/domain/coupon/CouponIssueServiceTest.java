@@ -1,7 +1,6 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -75,6 +74,23 @@ class CouponIssueServiceTest {
 	}
 
 	@Test
+	@DisplayName("부른 스레드를 붙잡지 않고, 브로커의 ack가 온 뒤에만 성공으로 끝난다")
+	void succeedsOnlyAfterAcknowledgement() {
+		CompletableFuture<Void> acknowledgement = new CompletableFuture<>();
+		given(store.issue(COUPON, MEMBER)).willReturn(CONFIRMED);
+		given(publisher.publish(ISSUE_ID)).willReturn(acknowledgement);
+
+		CompletableFuture<Void> issuing = service.issue(COUPON, MEMBER);
+
+		then(publisher).should(timeout(1_000)).publish(ISSUE_ID);
+		assertThat(issuing).isNotDone();
+		then(metrics).shouldHaveNoInteractions();
+		acknowledgement.complete(null);
+		assertThat(issuing).succeedsWithin(Duration.ofSeconds(1));
+		then(metrics).should().recordIssue(eq(IssueResult.SUCCESS), anyLong());
+	}
+
+	@Test
 	@DisplayName("판정이 늦으면 2초에 결과를 모른다고 답하고, 그 뒤에 확정된 발급도 발행한다")
 	void answersUnknownAtTwoSecondsAndPublishesLateConfirmation() {
 		CountDownLatch judged = new CountDownLatch(1);
@@ -121,7 +137,7 @@ class CouponIssueServiceTest {
 		IllegalStateException failure = new IllegalStateException("broken reply");
 		given(store.issue(COUPON, MEMBER)).willThrow(failure);
 
-		assertThatThrownBy(() -> service.issue(COUPON, MEMBER)).hasCause(failure)
+		assertThat(awaitFailure()).hasCause(failure)
 			.isInstanceOfSatisfying(CoreException.class,
 				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN));
 	}
@@ -145,7 +161,7 @@ class CouponIssueServiceTest {
 		given(store.issue(COUPON, MEMBER)).willReturn(DATABASE_REQUIRED);
 		willThrow(failure).given(couponReader).readListed(eq(COUPON), any());
 
-		assertThatThrownBy(() -> service.issue(COUPON, MEMBER)).isInstanceOfSatisfying(CoreException.class,
+		assertThat(awaitFailure()).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUANCE_UNAVAILABLE));
 	}
 
@@ -164,14 +180,21 @@ class CouponIssueServiceTest {
 		willThrow(new CouponRedisOutcomeUnknownException(null)).given(store)
 			.recordCampaignMissing(eq(COUPON), eq(NOW.plus(Duration.ofHours(1))));
 
-		assertThatThrownBy(() -> service.issue(COUPON, MEMBER)).isInstanceOfSatisfying(CoreException.class,
+		assertThat(awaitFailure()).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUANCE_UNAVAILABLE));
+	}
+
+	/** 발급이 실패로 끝나기를 기다린 뒤의 이유 */
+	private Throwable awaitFailure() {
+		CompletableFuture<Void> issuing = service.issue(COUPON, MEMBER);
+		catchThrowable(issuing::join);
+		return issuing.exceptionNow();
 	}
 
 	private void assertUnknownAtTwoSeconds() {
 		long startedAt = System.nanoTime();
 
-		Throwable failure = catchThrowable(() -> service.issue(COUPON, MEMBER));
+		Throwable failure = awaitFailure();
 
 		assertThat(Duration.ofNanos(System.nanoTime() - startedAt))
 			.isBetween(Duration.ofMillis(1_950), Duration.ofMillis(2_400));

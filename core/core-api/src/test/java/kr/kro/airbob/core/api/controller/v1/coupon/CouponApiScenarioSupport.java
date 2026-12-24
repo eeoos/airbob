@@ -32,6 +32,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
@@ -297,7 +298,12 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 			request.cookie(session(memberId));
 		}
 		try {
-			MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
+			MvcResult result = mvc.perform(request).andReturn();
+			if (result.getRequest().isAsyncStarted()) {
+				// 발급 API는 요청 스레드를 돌려준 뒤 답하므로 결과를 기다려 이어서 응답
+				result = mvc.perform(MockMvcRequestBuilders.asyncDispatch(result)).andReturn();
+			}
+			MockHttpServletResponse response = result.getResponse();
 			return new Response(response.getStatus(), mapper.readTree(response.getContentAsString()));
 		} catch (Exception exception) {
 			throw new IllegalStateException(exception);

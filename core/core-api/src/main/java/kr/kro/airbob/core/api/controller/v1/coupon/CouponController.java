@@ -1,5 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
+import java.util.concurrent.CompletableFuture;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,13 +54,12 @@ public class CouponController {
 
 	@PostMapping("/v1/coupons/{couponId}/issue")
 	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<Void> issueCoupon(
+	public CompletableFuture<ApiResponse<Void>> issueCoupon(
 		@PathVariable
 		Long couponId,
 		@CurrentMemberId
 		Long memberId) {
-		issueService.issue(couponId, memberId);
-		return ApiResponse.success();
+		return issueService.issue(couponId, memberId).thenApply(published -> ApiResponse.success());
 	}
 
 	@GetMapping("/v1/coupons/{couponId}/issue")
