@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -161,11 +162,9 @@ class CouponIssueSavingIntegrationTest extends ContainerContextTest {
 
 		ArgumentCaptor<Duration> delays = ArgumentCaptor.forClass(Duration.class);
 		then(metricRecorder).should(times(2)).recordSaveDelay(delays.capture());
-		assertThat(delays.getAllValues()).containsExactlyElementsOf(List.of(1L, 2L).stream()
-			.map(memberId -> jdbc.queryForObject(
-				"SELECT TIMESTAMPDIFF(MICROSECOND, issued_at, created_at) FROM member_coupon WHERE member_id = ?",
-				Long.class, memberId))
-			.map(micros -> Duration.of(micros, ChronoUnit.MICROS)).toList());
+		// 시계가 나노초까지 주는 환경에서는 DB가 마이크로초로 반올림한 만큼 다름
+		assertThat(delays.getAllValues()).zipSatisfy(savedDelays(1, 2),
+			(recorded, saved) -> assertThat(recorded).isCloseTo(saved, Duration.of(1, ChronoUnit.MICROS)));
 		then(metricRecorder).should().recordDuplicateDeliveries(2);
 	}
 
@@ -393,6 +392,15 @@ class CouponIssueSavingIntegrationTest extends ContainerContextTest {
 		assertThat(savingService.save(List.of(missingCampaign, last)))
 			.contains(new UnsavableCouponIssue(missingCampaign, CouponIssueQuarantineCause.COUPON_NOT_FOUND));
 		assertThat(savedCount(COUPON)).isEqualTo(2);
+	}
+
+	/** DB에 저장된 값으로 계산한 확정부터 저장까지의 시간 */
+	private List<Duration> savedDelays(long... memberIds) {
+		return Arrays.stream(memberIds)
+			.mapToObj(memberId -> jdbc.queryForObject(
+				"SELECT TIMESTAMPDIFF(MICROSECOND, issued_at, created_at) FROM member_coupon WHERE member_id = ?",
+				Long.class, memberId))
+			.map(micros -> Duration.of(micros, ChronoUnit.MICROS)).toList();
 	}
 
 	private CouponIssueId confirm(long couponId, long memberId) {
