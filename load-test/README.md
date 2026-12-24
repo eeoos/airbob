@@ -1,6 +1,6 @@
 # 쿠폰 발급 로컬 부하 측정
 
-운영용 jar와 일회용 MySQL·Redis·쿠폰 전용 Redis·Kafka 컨테이너를 띄우고, 실제 발급 API(`POST /api/v1/coupons/{couponId}/issue`)에 k6로 부하를 보낸다. 쿠폰 발급 구조를 바꾸기 전과 뒤를 같은 도구와 환경으로 비교하려고 만들었다(`openspec/changes/coupon-redis-kafka-issuance`). 결과는 [쿠폰 발급 성능](../docs/performance/coupon.md)에 있다.
+운영용 jar와 일회용 MySQL·Redis·쿠폰 전용 Redis·Kafka 컨테이너를 띄우고, 실제 발급 API(`POST /api/v1/coupons/{couponId}/issue`)에 k6로 부하를 보낸다. 쿠폰 발급 구조를 바꾸기 전과 뒤를 같은 도구와 환경으로 비교하려고 만들었다(`openspec/changes/archive/2026-12-25-coupon-redis-kafka-issuance`). 결과는 [쿠폰 발급 성능](../docs/performance/coupon.md)에 있다.
 
 AWS 실험 도구와 발급 방식 다섯 개를 비교하던 도구는 은퇴했고 보관 태그 `archive/aws-lab-20261209`에만 있다. 여기 있는 것은 그 가운데 로컬 측정에 필요한 부분만 되살려 지금 API에 맞춘 것이다.
 
