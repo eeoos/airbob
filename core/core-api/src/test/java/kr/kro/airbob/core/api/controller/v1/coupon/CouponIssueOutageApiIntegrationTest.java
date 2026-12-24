@@ -3,6 +3,7 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willCallRealMethod;
 import static org.mockito.BDDMockito.willReturn;
 
@@ -27,6 +28,7 @@ import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.ContainerTestUtils;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import kr.kro.airbob.core.domain.coupon.CouponIssueId;
@@ -53,7 +55,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		REDIS = new CouponRedisFixture(REDIS_CONTAINER);
 	}
 
-	@Autowired
+	@MockitoSpyBean
 	private CouponIssuanceStore store;
 	@Autowired
 	private CouponIssueRepublishService republishService;
@@ -128,7 +130,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 			assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(3));
 			assertThat(responses).extracting(Response::outcome).containsOnly("503/CP015");
 			assertThat(responses.getFirst().body().at("/error/message").asString())
-				.isEqualTo("발급 결과를 확인하고 있습니다. 쿠폰함에서 확인해 주세요");
+				.isEqualTo("발급 결과를 확인하고 있습니다. 쿠폰함에서 확인해 주세요.");
 		} finally {
 			REDIS_CONTAINER.resumeRedis();
 		}
@@ -147,8 +149,8 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		REDIS_CONTAINER.freezeRedis();
 		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
 			Future<Response> request = executor.submit(() -> issue(MEMBER, couponId));
-			// 요청이 Redis에 전달된 뒤, 2초 제한이 되기 전에 죽임
-			await().pollDelay(Duration.ofMillis(700)).until(() -> true);
+			// 판정을 보내기 시작한 뒤, 2초 제한이 되기 전에 죽임
+			await().atMost(Duration.ofSeconds(1)).untilAsserted(() -> then(store).should().issue(couponId, MEMBER));
 			REDIS_CONTAINER.killRedis();
 
 			assertThat(request.get(5, TimeUnit.SECONDS).outcome()).isEqualTo("503/CP015");

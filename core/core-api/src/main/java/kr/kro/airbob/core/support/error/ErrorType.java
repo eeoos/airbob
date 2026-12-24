@@ -142,7 +142,7 @@ public enum ErrorType {
 	COUPON_CONFIGURATION_LOCKED(HttpStatus.CONFLICT, ErrorCode.CP014, "발급이 시작된 쿠폰에는 할 수 없는 변경입니다.",
 		LogLevel.INFO),
 	COUPON_ISSUE_RESULT_UNKNOWN(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.CP015,
-		"발급 결과를 확인하고 있습니다. 쿠폰함에서 확인해 주세요", LogLevel.WARN),
+		"발급 결과를 확인하고 있습니다. 쿠폰함에서 확인해 주세요.", LogLevel.WARN),
 	COUPON_REBUILD_REJECTED(HttpStatus.CONFLICT, ErrorCode.CP016, "지금은 쿠폰 발급 기록을 재건할 수 없습니다.", LogLevel.INFO),
 	COUPON_ISSUE_QUARANTINE_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.CP017, "존재하지 않는 격리 발급입니다.", LogLevel.INFO),
 	COUPON_ISSUE_NOT_QUARANTINED(HttpStatus.CONFLICT, ErrorCode.CP018, "지금 격리된 발급이 아닙니다.", LogLevel.INFO),
