@@ -1,5 +1,7 @@
 package kr.kro.airbob.core.domain.coupon.monitoring;
 
+import java.time.Duration;
+
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
@@ -19,13 +21,13 @@ public class FailSafeCouponIssueMetricRecorder implements CouponIssueMetricRecor
 	}
 
 	@Override
-	public void recordDatabase(DatabaseResult result, long durationNanos) {
-		record("database", () -> delegate.recordDatabase(result, durationNanos));
+	public void recordSaveDelay(Duration delay) {
+		record("save-delay", () -> delegate.recordSaveDelay(delay));
 	}
 
 	@Override
-	public void recordRetry(RetryReason reason) {
-		record("retryable", () -> delegate.recordRetry(reason));
+	public void recordDuplicateDeliveries(int count) {
+		record("duplicate-deliveries", () -> delegate.recordDuplicateDeliveries(count));
 	}
 
 	private void record(String metric, Runnable operation) {

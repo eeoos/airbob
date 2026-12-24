@@ -42,8 +42,7 @@ public class Coupon extends BaseEntity {
 	@Column(nullable = false)
 	private DiscountType discountType;
 
-	// PERCENTAGE 면 할인율(%),
-	// FIXED_AMOUNT 면 할인 금액(원)
+	// PERCENTAGE면 할인율(%), FIXED_AMOUNT면 할인 금액(원)
 	@Column(nullable = false)
 	private Integer discountValue;
 
@@ -70,7 +69,7 @@ public class Coupon extends BaseEntity {
 	@Column(nullable = false)
 	private Boolean isActive;
 
-	// 신규 생성은 양수만 허용한다. 과거 NULL 데이터의 이관 전까지 DB nullable은 유지한다.
+	// 신규 생성은 양수만 허용, 과거 NULL 데이터를 이관하기 전까지 DB는 NULL 허용
 	private Integer totalQuantity;
 
 	private LocalDateTime stockPreparedAt;
@@ -129,6 +128,10 @@ public class Coupon extends BaseEntity {
 
 	public boolean changesIssueStart(CouponPatch dto) {
 		return differs(CouponTime.toUtc(dto.issueStartAt()), issueStartAt);
+	}
+
+	public boolean movesIssueEndEarlier(CouponPatch dto) {
+		return isEarlier(dto.issueEndAt(), issueEndAt);
 	}
 
 	public void markStockPrepared(LocalDateTime preparedAt) {
@@ -201,11 +204,10 @@ public class Coupon extends BaseEntity {
 	}
 
 	/**
-	 * 결제(원가) 금액에 대한 할인액을 계산한다.
+	 * 결제(원가) 금액에 대한 할인액, 원가를 넘지 않음
 	 *  - 최소 결제 금액 미달 시 0
 	 *  - PERCENTAGE: 비율 적용 후 maxDiscountAmount 상한
 	 *  - FIXED_AMOUNT: 정액
-	 * 할인액이 원가를 넘지 않도록 보정한다.
 	 */
 	public long calculateDiscount(long amount) {
 		if (minPaymentPrice != null && amount < minPaymentPrice) {

@@ -51,9 +51,4 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRep
 		@Param("id")
 		Long id);
 
-	@Query(value = "select * from coupon where id = :id for share nowait", nativeQuery = true)
-	Optional<Coupon> findByIdForShareNowait(
-		@Param("id")
-		Long id);
-
 }

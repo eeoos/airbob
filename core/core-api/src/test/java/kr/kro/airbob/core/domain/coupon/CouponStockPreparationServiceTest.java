@@ -1,47 +1,33 @@
 package kr.kro.airbob.core.domain.coupon;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.BDDMockito.given;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.*;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.mock;
 
-import java.time.LocalDateTime;
-import java.util.Optional;
-
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 
-import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
-import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
-import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
-import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
+@DisplayName("쿠폰 재고 준비")
 class CouponStockPreparationServiceTest {
-	@Test
-	void rejectsInactiveAndPreviouslyIssuedCampaigns() {
-		var coupons = mock(CouponRepository.class);
-		var members = mock(MemberCouponRepository.class);
-		var units = mock(CouponIssueUnitStore.class);
-		var service = new CouponStockPreparationService(
-			new CouponReader(coupons, members, units, mock(CouponIssueQuarantineRepository.class)),
-			new CouponWriter(coupons, units));
-		var now = LocalDateTime.of(2026, 10, 9, 10, 0);
-		given(units.databaseNow()).willReturn(now);
-		given(coupons.findByIdForUpdate(1L)).willReturn(Optional.of(coupon(false, now)));
-		assertThatThrownBy(() -> service.prepare(1L)).isInstanceOfSatisfying(CoreException.class,
-			exception -> assertThat(exception.getErrorType())
-				.isEqualTo(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED));
-		given(coupons.findByIdForUpdate(1L)).willReturn(Optional.of(coupon(true, now)));
-		given(members.countByCouponId(1L)).willReturn(1L);
-		assertThatThrownBy(() -> service.prepare(1L)).isInstanceOfSatisfying(CoreException.class,
-			exception -> assertThat(exception.getErrorType())
-				.isEqualTo(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED));
-		then(units).should(never()).insertRange(anyLong(), anyInt(), anyInt());
-	}
 
-	private Coupon coupon(boolean active, LocalDateTime now) {
-		return Coupon.builder().id(1L).name("coupon").totalQuantity(10)
-			.isActive(active).issueStartAt(now.plusHours(1)).issueEndAt(now.plusHours(2)).build();
+	@Test
+	@DisplayName("DB 장애로 끝내지 못해도 503(CP012)으로 답해 다시 준비할 수 있음을 알린다")
+	void answersUnavailableWhenDatabaseFails() {
+		CouponCampaignChanger changer = mock(CouponCampaignChanger.class);
+		CouponCampaignSynchronizer synchronizer = mock(CouponCampaignSynchronizer.class);
+		DataAccessResourceFailureException failure = new DataAccessResourceFailureException("stopped");
+		willThrow(failure).given(changer).prepareStock(1L);
+
+		assertThatThrownBy(() -> new CouponStockPreparationService(changer, synchronizer).prepare(1L))
+			.hasCause(failure).isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUANCE_UNAVAILABLE));
+
+		then(synchronizer).shouldHaveNoInteractions();
 	}
 }

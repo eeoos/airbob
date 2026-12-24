@@ -827,8 +827,8 @@ class PaymentOperationFinalizerIntegrationTest {
 
 		jdbc.update("""
 			INSERT INTO member_coupon (
-			  member_id, coupon_id, used, used_at, reservation_id, created_at, updated_at
-			) VALUES (?, ?, true, NOW(6), ?, NOW(6), NOW(6))
+			  member_id, coupon_id, issue_number, issued_at, used, used_at, reservation_id, created_at, updated_at
+			) VALUES (?, ?, 1, NOW(6), true, NOW(6), ?, NOW(6), NOW(6))
 			""", memberId, couponId, reservationId);
 		memberCouponId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 

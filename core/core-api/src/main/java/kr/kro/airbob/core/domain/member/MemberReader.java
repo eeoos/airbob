@@ -37,11 +37,6 @@ public class MemberReader {
 		return memberRepository.existsById(memberId);
 	}
 
-	/** 조회 없이 회원 참조(프록시)를 만든다. 존재 확인이 필요 없는 연관관계 저장용이다. */
-	public Member readReference(Long memberId) {
-		return memberRepository.getReferenceById(memberId);
-	}
-
 	/**
 	 * 로그인용 이메일의 활성 회원
 	 * 없으면 호출자가 비밀번호 불일치와 같게 거절
@@ -74,8 +69,8 @@ public class MemberReader {
 	}
 
 	/**
-	 * 회원 행들을 ID 오름차순으로 잠그고, 잠금 이후의 현재 행으로 다시 읽는다(역할 변경용).
-	 * 없는 ID는 결과에 빠진다.
+	 * 회원 행들을 ID 오름차순으로 잠그고 잠금 이후의 현재 행으로 다시 읽음(역할 변경용)
+	 * 없는 ID는 결과에서 빠짐
 	 */
 	public Map<Long, Member> readAllForUpdate(Collection<Long> memberIds) {
 		List<Long> ids = memberIds.stream().distinct().sorted().toList();

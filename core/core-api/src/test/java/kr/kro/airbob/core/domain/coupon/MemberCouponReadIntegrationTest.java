@@ -2,7 +2,6 @@ package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -77,8 +76,6 @@ class MemberCouponReadIntegrationTest {
 	private SqlCapture sqlCapture;
 	@MockitoBean
 	private CouponTimeProvider timeProvider;
-	@MockitoBean
-	private kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore stockManager;
 
 	@BeforeEach
 	void fixture() {
@@ -316,9 +313,9 @@ class MemberCouponReadIntegrationTest {
 
 	private void insertOwned(long id, long memberId, long couponId, boolean used, LocalDateTime createdAt) {
 		jdbc.update("""
-			INSERT INTO member_coupon (id, member_id, coupon_id, used, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)
-			""", id, memberId, couponId, used, createdAt, createdAt);
+			INSERT INTO member_coupon (id, member_id, coupon_id, issue_number, issued_at, used, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			""", id, memberId, couponId, memberId, createdAt, used, createdAt, createdAt);
 	}
 
 	private Statistics prepareMeasurement() {
@@ -341,7 +338,6 @@ class MemberCouponReadIntegrationTest {
 			".updated_at", ".created_by", ".updated_by");
 		assertThat(sql).contains(" join coupon ", "limit ?").doesNotContain(" join member ", " for update",
 			" for share");
-		then(stockManager).shouldHaveNoInteractions();
 	}
 
 	private int selectedColumnCount() {

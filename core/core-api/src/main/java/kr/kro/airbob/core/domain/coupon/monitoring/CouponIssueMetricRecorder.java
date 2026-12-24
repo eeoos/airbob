@@ -1,13 +1,16 @@
 package kr.kro.airbob.core.domain.coupon.monitoring;
 
+import java.time.Duration;
 import java.util.Locale;
 
 public interface CouponIssueMetricRecorder {
 	void recordIssue(IssueResult result, long durationNanos);
 
-	void recordDatabase(DatabaseResult result, long durationNanos);
+	/** 확정부터 저장까지 걸린 시간 */
+	default void recordSaveDelay(Duration delay) {}
 
-	void recordRetry(RetryReason reason);
+	/** 이미 저장된 발급이 다시 와서 건너뛴 수 */
+	default void recordDuplicateDeliveries(int count) {}
 
 	interface TaggedValue {
 		default String tagValue() {
@@ -15,12 +18,6 @@ public interface CouponIssueMetricRecorder {
 		}
 	}
 	enum IssueResult implements TaggedValue {
-		SUCCESS, SOLD_OUT, DUPLICATE, NOT_ISSUABLE, UNPREPARED, CONTENDED, ERROR
-	}
-	enum DatabaseResult implements TaggedValue {
-		SUCCESS, REJECTED, RETRY, ERROR
-	}
-	enum RetryReason implements TaggedValue {
-		EMPTY_UNIT, DEADLOCK, LOCK_TIMEOUT, POLICY_LOCK_BUSY
+		SUCCESS, SOLD_OUT, DUPLICATE, NOT_ISSUABLE, UNAVAILABLE, UNKNOWN, ERROR
 	}
 }

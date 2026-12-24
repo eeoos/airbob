@@ -307,6 +307,12 @@ final class CouponIssuanceScripts {
 		return {'CONFIRMED', now, tonumber(number)}
 		""";
 
+	/** 저장 대기 수와 가장 오래 기다린 시간(마이크로초) */
+	private static final String READ_PENDING = """
+		local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+		return {redis.call('ZCARD', KEYS[1]), oldest[2] and now - tonumber(oldest[2]) or 0}
+		""";
+
 	private CouponIssuanceScripts() {}
 
 	static String createIssueScript(String readTime) {
@@ -323,6 +329,10 @@ final class CouponIssuanceScripts {
 
 	static String createReadOverduePendingScript(String readTime) {
 		return "#!lua flags=no-writes\n" + readTime + CHECK_SAVE_DELAY + READ_OVERDUE_PENDING;
+	}
+
+	static String createReadPendingScript(String readTime) {
+		return "#!lua flags=no-writes\n" + readTime + READ_PENDING;
 	}
 
 	static String createRecordCampaignMissingScript(String readTime) {

@@ -69,7 +69,7 @@ import kr.kro.airbob.core.domain.accommodation.location.TimeZoneResolver;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.coupon.Coupon;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
-import kr.kro.airbob.core.domain.coupon.MemberCoupon;
+import kr.kro.airbob.core.domain.coupon.MemberCouponFixture;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
@@ -354,7 +354,7 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 			.usableUntil(LocalDateTime.of(2100, 1, 1, 0, 0))
 			.isActive(true)
 			.build());
-		memberCouponRepository.save(MemberCoupon.issue(guest, coupon));
+		memberCouponRepository.save(MemberCouponFixture.issued(guest, coupon));
 		return coupon.getId();
 	}
 

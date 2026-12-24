@@ -159,10 +159,12 @@ review는 `ReviewService`(작성·수정·삭제·목록)와 `ReviewImageService
 `ReviewImageReader`·`ReviewImageWriter`를 쓴다. 이미지 업로드는 파일 전송 동안 DB 연결을 잡지 않도록 트랜잭션 밖에서 보내고,
 저장할 때 리뷰를 잠그고 다시 확인한다. 목록은 도메인 레코드 `ReviewItem`(QueryDSL `@QueryProjection`)의 커서 페이지 `ReviewPage`로 돌려주고,
 Controller가 `ReviewResponseDto.ReviewInfos.from`으로 응답을 만든다. `ReviewReader`는 reservation이 소유한 포트 `ReservationReviewReader`도 구현한다.
-coupon은 관리 `CouponService`·`CouponStockPreparationService`, 조회 `CouponQueryService`, 발급 `CouponSkipLockedIssueService`가
-`CouponReader`(MySQL UTC 시각, 정책 `FOR UPDATE` 잠금, 발급 건수, 목록)와 `CouponWriter`(정책 저장·삭제, 재고 번호 추가·회수)를 쓴다.
-발급 서비스는 재시도 예산과 시도별 트랜잭션(REQUIRES_NEW, REPEATABLE_READ, 1초 제한)만 갖고, 시도 한 번의 데이터 작업
-(정책 `FOR SHARE NOWAIT`, `SKIP LOCKED` 재고 소비, 회원 쿠폰 저장, 실패 뒤 매진·경합 판별)은 `CouponIssuer`가 맡는다.
+coupon의 발급은 `CouponIssueService`가 맡는다. 판정과 확정은 쿠폰 전용 Redis를 쓰는 `CouponIssuanceStore`(`core.domain.coupon.redis`)가,
+발행은 `CouponIssuePublisher`(`core.domain.coupon.messaging.kafka`)가 한다. 저장은 같은 패키지의 리스너가 부르는 `CouponIssueSavingService`가
+`CouponIssueSaver`(묶음 하나의 트랜잭션)로 한다. 주기 작업은 `CouponIssuanceScheduler`가 정해진 순서로 Business를 부른다.
+관리 `CouponService`·`CouponStockPreparationService`는 `CouponCampaignChanger`(쿠폰 행을 잠근 채 Redis를 닫고 DB를 바꾸는 트랜잭션)와
+`CouponCampaignSynchronizer`(커밋된 값으로 Redis를 다시 여는 트랜잭션)를 차례로 부르고 자기는 트랜잭션을 열지 않는다. 조회 `CouponQueryService`와
+관리 흐름은 `CouponReader`(MySQL UTC 시각, 정책 `FOR UPDATE` 잠금, 발급 건수, 목록)와 `CouponWriter`(정책 저장·삭제)를 쓴다.
 reservation·payment는 자기 트랜잭션 안에서 `CouponUsageManager`(사용·미리보기·복원·재사용)를 쓴다. 목록은 `CouponCampaignPage`·`MemberCouponPage`로 돌려주고
 발급·보유 상태는 도메인 레코드가 계산한다. 발급 지표 기록기는 `core.domain.coupon.monitoring`에 둔다.
 reservation은 Business(`ReservationQuoteService`, `ReservationCheckoutService`, `ReservationHoldCommandService`, `ReservationQueryService`, 만료·견적 정리 서비스)와 Implement가 `core.domain.reservation`에 있다.
@@ -265,7 +267,7 @@ Business의 입력과 출력, 도메인 레코드를 두는 기준이다. wishli
   UTC `LocalDateTime` → `Instant` 변환이나 요청에 따라 필드를 null로 비우는 일처럼 응답 모양만 바꾸는 규칙은 `from`에 둔다.
   엔티티 전체 값이 필요한 응답은 `XxxDetail.from(엔티티)` 레코드를 쓴다(예: `CommonCodeDetail`).
 - **기준 시각에 따른 값**: 조회 결과의 상태처럼 기준 시각으로 정해지는 값은 Business가 계산해 도메인 레코드에 담는다(예: `CouponCampaignPage.Item.of(projection, now)`). 응답 DTO는 담긴 값을 옮기기만 한다.
-- **시도마다 새 트랜잭션을 여는 흐름**: 재시도 횟수·시간 예산과 시도별 트랜잭션 설정(`TransactionTemplate`의 전파·격리 수준·제한 시간)은 Business에 둔다. 시도 한 번의 데이터 작업은 Implement에 둔다(예: `CouponSkipLockedIssueService`와 `CouponIssuer`). 잠금과 트랜잭션 계약을 한 곳에서 볼 수 있게 하기 위해서다.
+- **시도마다 새 트랜잭션을 여는 흐름**: 재시도 횟수·시간 예산과 시도별 트랜잭션 설정(`TransactionTemplate`의 전파·격리 수준·제한 시간)은 Business에 둔다. 시도 한 번의 데이터 작업은 Implement에 둔다. 잠금과 트랜잭션 계약을 한 곳에서 볼 수 있게 하기 위해서다.
 - **다른 도메인이 쓰는 기능**: Service가 아니라 Reader/Writer에 둔다. Service는 Controller용 흐름만 갖는다.
   예: 숙소의 코드 검증은 `CommonCodeService`가 아니라 `CommonCodeReader.isValidCode`를 쓴다.
 - **값 정규화 규칙**: 코드 대문자화처럼 저장 값의 규칙은 엔티티 정적 메서드에 둔다(예: `CommonCode.normalizeCode`). 공백을 지워야 하는 입력은 검증 전에 필요하므로 요청 DTO에서 지운다(예: 역할 변경 사유, `MemberAdminRequestDto`). 공통 코드 식별자는 지우지 않고 앞뒤 공백이 붙으면 400으로 거절한다.
@@ -324,6 +326,6 @@ Business의 입력과 출력, 도메인 레코드를 두는 기준이다. wishli
   템플릿과 다른 점은 세 가지다.
   - `CoreException`에 원인 예외를 받는 생성자를 하나 더 둔다. 로그가 스택 트레이스를 찍을 때 바꿔 던진 예외의 원인이 함께 보이게 하기 위해서다.
   - `LogLevel`은 HTTP 상태로 정한다. 500은 ERROR(서버 결함, 사람이 바로 봄), 503은 WARN(일시적인 의존성 장애·경합), 4xx는 INFO(클라이언트 오류는 정상 흐름)다. `ErrorCodeContractTest`가 확인한다.
-  - INFO는 스택 트레이스 없이 코드와 메시지 한 줄만 남긴다. 템플릿은 모든 레벨에서 남기지만, 예상된 4xx의 스택 트레이스는 원인을 알려 주지 않고 운영 로그만 키운다. WARN은 원인 예외가 있을 때만(ES 장애처럼) 원인까지 스택 트레이스를 남기고, 원인 없는 경합·준비 중 거절(CP011·CP012·R025·R026·P007)은 한 줄만 남긴다. ERROR는 템플릿처럼 언제나 남긴다.
+  - INFO는 스택 트레이스 없이 코드와 메시지 한 줄만 남긴다. 템플릿은 모든 레벨에서 남기지만, 예상된 4xx의 스택 트레이스는 원인을 알려 주지 않고 운영 로그만 키운다. WARN은 원인 예외가 있을 때만(ES 장애처럼) 원인까지 스택 트레이스를 남기고, 원인 없는 경합·중단·준비 중 거절(CP012·CP015·R025·R026·P007)은 한 줄만 남긴다. ERROR는 템플릿처럼 언제나 남긴다.
   - 이 로그 정책은 `ApiControllerAdvice`의 공통 `CoreException` 처리기의 것이다. 재고 잠금 경합(R025)은 분류기가 NOWAIT 경합을 확인한 뒤 원인 없이 던져 WARN 한 줄로 남고, 처리기가 `Retry-After: 1`을 붙인다. 숙소 행 경합은 JPA 조회라서 처리기보다 먼저 Hibernate `SqlExceptionHelper`가 같은 경합을 WARN(`3572/HY000`)과 ERROR(DB 메시지)로 남긴다. 예외 통합 전부터 있던 동작이고, 확인된 NOWAIT만 거르는 방법은 로직 검증 트랙에서 다룬다.
   - 필드 오류(A009)는 템플릿의 `CoreException(ErrorType, Object data)`로 `ErrorField(field, reason)` 목록을 넘긴다. 처리기는 템플릿처럼 data를 그대로 응답의 `error.data`에 싣고, 로그 한 줄에도 data를 붙인다.

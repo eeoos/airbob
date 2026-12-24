@@ -16,7 +16,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.listener.MessageListenerContainer;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -35,7 +39,7 @@ import kr.kro.airbob.testsupport.StoppableMySqlContainer;
 /**
  * 발급이 멈춘 원인마다 운영자 알림이 한 번 남는지 확인
  * MySQL과 쿠폰 전용 Redis를 멈췄다 살리므로 둘 다 자기 컨테이너 사용
- * 주기 작업은 아직 등록하지 않아 감시를 직접 부름
+ * test 프로필에서는 주기 작업이 돌지 않아 감시를 직접 부름
  */
 @SpringBootTest(properties = {
 	"spring.cloud.aws.s3.enabled=false",
@@ -73,6 +77,10 @@ class CouponIssuanceStopMonitorIntegrationTest extends ContextTest {
 	private Clock clock;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@Autowired
+	private ApplicationContext context;
+	@Autowired
+	private KafkaListenerEndpointRegistry listeners;
 	private CouponIssuanceStopMonitorService monitor;
 
 	@DynamicPropertySource
@@ -113,6 +121,16 @@ class CouponIssuanceStopMonitorIntegrationTest extends ContextTest {
 			REDIS.createCampaign(couponId, 1000, REDIS.time().minus(Duration.ofHours(1)), endOfIssuance());
 		}
 		restartApplication();
+	}
+
+	@Test
+	@DisplayName("test 프로필에서는 쿠폰 발급의 주기 작업과 저장 소비자가 돌지 않는다")
+	void keepsBackgroundWorkStoppedInTestProfile() {
+		assertThat(context.getBeanNamesForType(CouponIssuanceScheduler.class)).as("the scheduler exists").hasSize(1);
+		assertThat(context.getBeanNamesForType(ScheduledAnnotationBeanPostProcessor.class))
+			.as("but nothing runs its @Scheduled methods").isEmpty();
+		assertThat(listeners.getListenerContainer("coupon-issue-saving")).as("the saving consumer")
+			.isNotNull().returns(false, MessageListenerContainer::isRunning);
 	}
 
 	@Test

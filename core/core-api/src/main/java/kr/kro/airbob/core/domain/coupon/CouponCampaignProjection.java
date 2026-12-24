@@ -17,7 +17,7 @@ public record CouponCampaignProjection(
 	LocalDateTime usableFrom,
 	LocalDateTime usableUntil,
 	Integer totalQuantity,
-	boolean hasRemainingStock) {
+	Integer savedCount) {
 	@QueryProjection
 	public CouponCampaignProjection {
 	}

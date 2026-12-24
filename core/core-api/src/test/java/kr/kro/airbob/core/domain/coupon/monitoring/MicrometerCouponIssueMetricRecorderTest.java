@@ -1,35 +1,52 @@
 package kr.kro.airbob.core.domain.coupon.monitoring;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Set;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder.DatabaseResult;
 import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder.IssueResult;
-import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder.RetryReason;
 
 class MicrometerCouponIssueMetricRecorderTest {
+
+	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+	private final MicrometerCouponIssueMetricRecorder recorder = new MicrometerCouponIssueMetricRecorder(registry);
+
 	@Test
-	void recordsClosedStrategyOutcomesAndRetryReasonsWithoutIdentifiers() {
-		var registry = new SimpleMeterRegistry();
-		var recorder = new MicrometerCouponIssueMetricRecorder(registry);
+	@DisplayName("발급 시간은 결과만 태그로 나눠 기록한다")
+	void recordsIssueDurationByResult() {
 		recorder.recordIssue(IssueResult.SUCCESS, 120_000_000);
-		recorder.recordDatabase(DatabaseResult.RETRY, 80_000_000);
-		recorder.recordRetry(RetryReason.DEADLOCK);
-		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.ISSUE_DURATION)
-			.tags("strategy", "skip_surrogate_rr", "result", "success").timer().totalTime(TimeUnit.MILLISECONDS))
-			.isEqualTo(120);
-		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.DATABASE_DURATION)
-			.tags("strategy", "skip_surrogate_rr", "result", "retry").timer().count()).isEqualTo(1);
-		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.RETRY_TOTAL)
-			.tags("strategy", "skip_surrogate_rr", "reason", "deadlock").counter().count()).isEqualTo(1);
-		assertThat(
-			registry.getMeters().stream().flatMap(m -> m.getId().getTags().stream()).map(t -> t.getKey()).toList())
-			.doesNotContainAnyElementsOf(Set.of("coupon_id", "couponId", "member_id", "memberId"));
-		assertThat(registry.find("coupon.lua.duration").timer()).isNull();
+		recorder.recordIssue(IssueResult.UNKNOWN, 2_000_000_000);
+
+		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.ISSUE_DURATION).tag("result", "success").timer()
+			.totalTime(TimeUnit.MILLISECONDS)).isEqualTo(120);
+		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.ISSUE_DURATION).timers()).hasSize(2)
+			.allSatisfy(timer -> assertThat(timer.getId().getTags()).extracting(Tag::getKey)
+				.containsExactly("result"));
+	}
+
+	@Test
+	@DisplayName("저장 지연과 건너뛴 중복 수를 태그 없이 기록한다")
+	void recordsSaving() {
+		recorder.recordSaveDelay(Duration.ofMillis(300));
+		recorder.recordSaveDelay(Duration.ofMinutes(3));
+		recorder.recordDuplicateDeliveries(2);
+
+		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.SAVE_DELAY).timer().count()).isEqualTo(2);
+		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.SAVE_DELAY).timer().max(TimeUnit.SECONDS))
+			.isEqualTo(180);
+		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.DUPLICATE_DELIVERIES).counter().count())
+			.isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("중복 전달이 한 번도 없어도 0으로 내보낸다")
+	void exposesZeroDuplicateDeliveries() {
+		assertThat(registry.get(MicrometerCouponIssueMetricRecorder.DUPLICATE_DELIVERIES).counter().count()).isZero();
 	}
 }

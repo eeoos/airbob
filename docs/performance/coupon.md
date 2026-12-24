@@ -4,7 +4,10 @@
 
 원본 계측 파일·설정·검증 기록: [측정 당시 보관본](https://github.com/eeoos/airbob/tree/a10b89a1bfdc173f3f327ed4657a1df2db14d2cd/docs/performance/results/coupon-aws-2026-10-11).
 
-현재 요구사항에서는 **대리 키와 REPEATABLE_READ를 유지한다.** 공용 카운터를 갱신하는 조건부
+> 이 문서는 MySQL 재고 행으로 발급하던 구조의 결과다. 지금은 쿠폰 전용 Redis가 발급을 확정한다([전환 이유](../adr/0001-coupon-issuance-redis-kafka.md)).
+> 새 구조의 측정값은 아직 없다.
+
+측정 당시의 결론은 **대리 키와 REPEATABLE_READ 유지**였다. 공용 카운터를 갱신하는 조건부
 UPDATE의 행 잠금 병목은 SKIP LOCKED로 해소됐지만, 복합 키나 READ_COMMITTED로 바꿀 만큼
 일관된 성능 이점은 관측되지 않았다. 소진·중복·다른 캠페인 준비에서도 대리 키 RR과 RC는 모두
 정합성과 지연 기준을 통과했다.

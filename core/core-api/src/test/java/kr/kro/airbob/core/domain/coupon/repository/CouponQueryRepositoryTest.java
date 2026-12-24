@@ -3,6 +3,7 @@ package kr.kro.airbob.core.domain.coupon.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +37,20 @@ class CouponQueryRepositoryTest {
 
 	@Autowired
 	private JdbcTemplate jdbc;
+
+	@Test
+	@DisplayName("DB 시각은 세션 시간대와 관계없이 UTC다")
+	void readsDatabaseTimeInUtc() {
+		LocalDateTime before = LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1);
+		jdbc.execute("SET time_zone = '+09:00'");
+		try {
+			LocalDateTime now = couponRepository.findDatabaseUtcNow();
+
+			assertThat(now).isBetween(before, LocalDateTime.now(ZoneOffset.UTC).plusSeconds(1));
+		} finally {
+			jdbc.execute("SET time_zone = DEFAULT");
+		}
+	}
 
 	@Test
 	@DisplayName("재고가 준비된 활성·미종료 캠페인만 발급 시작 최신순으로 조회한다")
@@ -142,8 +157,8 @@ class CouponQueryRepositoryTest {
 
 	private void insertMemberCoupon(Long memberId, Long couponId, LocalDateTime createdAt) {
 		jdbc.update("""
-			INSERT INTO member_coupon (member_id, coupon_id, used, created_at, updated_at)
-			VALUES (?, ?, false, ?, ?)
-			""", memberId, couponId, createdAt, createdAt);
+			INSERT INTO member_coupon (member_id, coupon_id, issue_number, issued_at, used, created_at, updated_at)
+			VALUES (?, ?, ?, ?, false, ?, ?)
+			""", memberId, couponId, memberId, createdAt, createdAt, createdAt);
 	}
 }

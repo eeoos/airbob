@@ -1,12 +1,12 @@
-// Airbob ERD, Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제, V51의 공통 코드 식별자 정렬 규칙·생성 시각 NOT NULL만 반영, V31~V33 변경은 미반영)
-// history, failed_indexing_events, coupon_issue_unit_composite 제외
-// 테이블 25개, 열 314개, DB 외래 키 32개, 논리 참조 3개
+// Airbob ERD, Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제, V51의 공통 코드 식별자 정렬 규칙·생성 시각 NOT NULL, V31·V32·V52·V53의 쿠폰 변경만 반영, V33 변경은 미반영)
+// history, failed_indexing_events 제외
+// 테이블 27개, 열 325개, DB 외래 키 32개, 논리 참조 5개
 // 실선은 DB 외래 키, 점선(inactive)은 코드에서만 쓰고 DB 제약이 없는 논리 참조
 // 시각화용 논리 참조가 들어 있어 운영 DB 생성 SQL로는 쓸 수 없음
 
 Project Airbob {
   database_type: 'MySQL'
-  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제, V51의 공통 코드 식별자 정렬 규칙·생성 시각 NOT NULL만 반영, V31~V33 변경은 미반영). history, failed_indexing_events, coupon_issue_unit_composite 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
+  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제, V51의 공통 코드 식별자 정렬 규칙·생성 시각 NOT NULL, V31·V32·V52·V53의 쿠폰 변경만 반영, V33 변경은 미반영). history, failed_indexing_events 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
 }
 
 // 회원
@@ -236,25 +236,48 @@ Table coupon {
   created_by bigint
   updated_by bigint
   total_quantity int
-  issued_quantity int [not null, default: 0]
   issue_start_at datetime(6) [not null]
   issue_end_at datetime(6) [not null]
   stock_prepared_at datetime(6)
-  issue_strategy varchar(32) [not null, default: 'SKIP_SURROGATE_RR', note: '기본값 SKIP_SURROGATE_RR. 캠페인에 고정된 발급 전략.']
-
-  Note: '쿠폰 정책·발급 기간·사용 기간·발급 전략. 업무 시각은 UTC.'
-}
-
-Table coupon_issue_unit {
-  id bigint [pk, increment, not null]
-  coupon_id bigint [not null]
-  unit_no int [not null]
 
   indexes {
-    (coupon_id, unit_no) [unique, name: 'uk_coupon_issue_unit_coupon_unit']
+    (is_active, issue_start_at, id) [name: 'idx_coupon_active_issue_start_id', note: 'issue_start_at, id는 내림차순']
   }
 
-  Note: '기본 발급 전략의 미사용 쿠폰 재고. 대리 키를 사용한다.'
+  Note: '쿠폰 정책·발급 기간·사용 기간. 업무 시각은 UTC. 발급할 재고는 쿠폰 전용 Redis가 판정한다.'
+}
+
+Table coupon_saved_count {
+  coupon_id bigint [pk, not null]
+  saved_count int [not null]
+
+  Note: '캠페인별로 저장된 발급 수. 캠페인 목록의 매진 표시에 쓴다. 발급한 적 없는 캠페인에는 행이 없다.'
+}
+
+Table coupon_issue_quarantine {
+  id bigint [pk, increment, not null]
+  coupon_id bigint [not null, note: 'coupon.id 논리 참조. 없는 캠페인의 발급도 담아 DB 외래키 없음.']
+  member_id bigint [not null, note: 'member.id 논리 참조. 없는 회원의 발급도 담아 DB 외래키 없음.']
+  issue_number int [not null]
+  issued_at datetime(6) [not null]
+  cause varchar(30) [not null]
+  status varchar(30) [not null]
+  cancel_reason varchar(200)
+  quarantined_at datetime(6) [not null]
+  next_publish_at datetime(6)
+
+  indexes {
+    (member_id, coupon_id, issued_at) [unique, name: 'uk_coupon_issue_quarantine_issue']
+  }
+
+  Note: '확정됐지만 저장할 수 없어 관리자를 기다리는 발급과 처리 상태'
+}
+
+Table coupon_issue_outage {
+  id tinyint [pk, not null]
+  started_at datetime(6) [not null]
+
+  Note: '쿠폰 전용 Redis의 연결 장애. 이어지는 동안에만 한 행이 있다.'
 }
 
 Table member_coupon {
@@ -263,19 +286,22 @@ Table member_coupon {
   coupon_id bigint [not null]
   reservation_id bigint [note: 'reservation.id 논리 참조. DB 외래키 없음.']
   used tinyint(1) [not null, default: 0]
-  created_at datetime(6)
+  created_at datetime(6) [not null]
   updated_at datetime(6) [not null]
   created_by bigint
   updated_by bigint
   used_at datetime(6)
+  issue_number int [not null, note: '캠페인 안에서 1부터 총수량까지의 발급 번호']
+  issued_at datetime(6) [not null, note: '발급이 확정된 시각. created_at은 저장한 시각.']
 
   indexes {
-    coupon_id [name: 'idx_member_coupon_coupon_id']
+    (coupon_id, issue_number) [unique, name: 'uk_member_coupon_issue_number']
+    (member_id, created_at, id) [name: 'idx_member_coupon_member_created_id', note: 'created_at, id는 내림차순']
     (member_id, coupon_id) [unique, name: 'uk_member_coupon']
     reservation_id [unique, name: 'uk_member_coupon_reservation_id']
   }
 
-  Note: '회원에게 발급한 쿠폰. 회원·쿠폰 중복을 방지하며 사용한 예약을 기록한다.'
+  Note: '회원에게 발급한 쿠폰. 회원·쿠폰 중복과 발급 번호 중복을 방지하며 사용한 예약을 기록한다.'
 }
 
 // 예약
@@ -625,7 +651,7 @@ Ref fk_inventory_day_accommodation: accommodation_inventory_day.accommodation_id
 Ref fk_inventory_day_reservation_owner: accommodation_inventory_day.(reservation_id, accommodation_id) >? reservation.(id, accommodation_id) [delete: no action, update: no action]
 Ref fk_accommodation_review_summary_accommodation: accommodation.id - accommodation_review_summary.accommodation_id [delete: cascade, update: no action]
 Ref fk_common_code_group: common_code.group_code > common_code_group.group_code [delete: no action, update: no action]
-Ref fk_coupon_issue_unit_coupon: coupon_issue_unit.coupon_id > coupon.id [delete: no action, update: no action]
+Ref fk_coupon_saved_count_coupon: coupon.id - coupon_saved_count.coupon_id [delete: no action, update: no action]
 Ref fk_member_coupon_coupon: member_coupon.coupon_id > coupon.id [delete: no action, update: no action]
 Ref fk_member_coupon_member: member_coupon.member_id > member.id [delete: no action, update: no action]
 Ref fk_payment_to_reservation: reservation.id - payment.reservation_id [delete: no action, update: no action]
@@ -654,3 +680,5 @@ Ref FK_wishlist_accommodation_wishlist_id: wishlist_accommodation.wishlist_id > 
 Ref logical_payment_transaction_reservation_id: payment_transaction.reservation_id > reservation.id [inactive]
 Ref logical_payment_transaction_payment_id: payment_transaction.payment_id >? payment.id [inactive]
 Ref logical_member_coupon_reservation_id: reservation.id ?- member_coupon.reservation_id [inactive]
+Ref logical_coupon_issue_quarantine_coupon_id: coupon_issue_quarantine.coupon_id > coupon.id [inactive]
+Ref logical_coupon_issue_quarantine_member_id: coupon_issue_quarantine.member_id > member.id [inactive]

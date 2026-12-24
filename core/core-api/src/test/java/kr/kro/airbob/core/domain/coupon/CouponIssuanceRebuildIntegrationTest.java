@@ -504,7 +504,7 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("Redis가 도중에 죽으면 실패하고 멈춰 있다가, 다시 부르면 처음부터 되살린다")
+		@DisplayName("Redis가 도중에 죽으면 COUPON_ISSUANCE_UNAVAILABLE로 실패하고 멈춰 있다가, 다시 부르면 처음부터 되살린다")
 		void restartsAfterRedisDies() {
 			openCampaign(COUPON, 2_000);
 			saveIssues(COUPON, 1, 600);
@@ -519,7 +519,8 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 				return result;
 			}).given(rebuildStore).loadIssues(eq(COUPON), anyList(), eq(true));
 			try {
-				assertThatThrownBy(rebuildService::rebuild).isInstanceOf(RuntimeException.class);
+				assertThatThrownBy(rebuildService::rebuild).isInstanceOfSatisfying(CoreException.class,
+					exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUANCE_UNAVAILABLE));
 			} finally {
 				REDIS_CONTAINER.startRedis();
 			}

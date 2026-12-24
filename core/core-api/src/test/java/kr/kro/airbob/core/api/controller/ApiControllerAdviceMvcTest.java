@@ -164,7 +164,7 @@ class ApiControllerAdviceMvcTest {
 			assertThat(event.getLevel()).isEqualTo(Level.WARN);
 			assertThat(event.getFormattedMessage())
 				.contains("CP012")
-				.contains(ErrorType.COUPON_ISSUE_CONTENDED.getMessage());
+				.contains(ErrorType.COUPON_ISSUANCE_UNAVAILABLE.getMessage());
 			assertThat(event.getThrowableProxy()).isNull();
 		});
 	}
@@ -526,7 +526,7 @@ class ApiControllerAdviceMvcTest {
 
 		@GetMapping("/test/errors/core-contended")
 		void throwContended() {
-			throw new CoreException(ErrorType.COUPON_ISSUE_CONTENDED);
+			throw new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE);
 		}
 
 		@GetMapping("/test/errors/core-server")

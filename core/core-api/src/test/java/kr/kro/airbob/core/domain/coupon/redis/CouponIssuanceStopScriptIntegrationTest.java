@@ -196,6 +196,18 @@ class CouponIssuanceStopScriptIntegrationTest {
 		assertThat(storeAt(NOW).readOverduePending(1)).extracting(CouponIssueId::memberId).containsExactly(1L);
 	}
 
+	@Test
+	@DisplayName("저장 대기 수와 가장 오래 기다린 시간을 읽고, 기다리는 발급이 없으면 둘 다 0이다")
+	void readsPendingState() {
+		assertThat(storeAt(NOW).readPending()).isEqualTo(new CouponPendingIssues(0, Duration.ZERO));
+
+		redis.addPending("7:2:2:2", NOW.minusSeconds(3));
+		redis.addPending("7:1:1:1", NOW.minusSeconds(40).minus(ONE_MICRO));
+
+		assertThat(storeAt(NOW).readPending())
+			.isEqualTo(new CouponPendingIssues(2, Duration.ofSeconds(40).plus(ONE_MICRO)));
+	}
+
 	private CouponIssuanceStore storeAt(Instant now) {
 		return new CouponIssuanceStore(client, "local now = " + micros(now) + "\n");
 	}

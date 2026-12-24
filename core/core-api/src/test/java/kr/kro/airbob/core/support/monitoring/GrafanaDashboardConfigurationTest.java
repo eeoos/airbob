@@ -41,6 +41,7 @@ class GrafanaDashboardConfigurationTest {
 	}
 
 	@Test
+	@DisplayName("쿠폰 대시보드는 발급 시간과 저장 경로의 지표를 쓰고, 지운 지표와 strategy 태그를 쓰지 않는다")
 	void couponIssuanceDashboardContainsTheProductionMetrics() throws IOException {
 		JsonNode dashboard = readDashboard("airbob-coupon-issuance.json");
 
@@ -52,15 +53,16 @@ class GrafanaDashboardConfigurationTest {
 		assertThat(expressions)
 			.contains("coupon_issue_duration_seconds_count")
 			.contains("coupon_issue_duration_seconds_bucket")
-			.contains("coupon_database_issue_duration_seconds_count")
-			.contains("coupon_database_issue_duration_seconds_bucket")
-			.contains("coupon_issue_retryable_total")
+			.contains("coupon_issue_save_delay_seconds_bucket")
+			.contains("coupon_issue_duplicate_deliveries_total")
+			.contains("coupon_issue_pending_count")
+			.contains("coupon_issue_pending_oldest_age_seconds")
+			.contains("coupon_issue_quarantined_count")
+			.contains("kafka_consumer_fetch_manager_records_lag_max")
 			.contains("result=\\\"success\\\"");
 
-		assertThat(expressions).doesNotContain("coupon_lock_", "coupon_lua_", "coupon_compensation_");
-		assertThat(stringValues(dashboard.path("templating").path("list"), "name"))
-			.doesNotContain("strategy");
-		assertThat(expressions).doesNotContain("skip_composite", "skip_surrogate_rc");
+		assertThat(dashboard.toString()).doesNotContain("coupon_database_issue", "coupon_issue_retryable",
+			"strategy", "skip_surrogate", "SKIP LOCKED", "skip-locked", "unprepared", "contended");
 
 		List<String> links = stringValues(dashboard.path("links"), "url");
 		assertThat(links)
@@ -68,31 +70,27 @@ class GrafanaDashboardConfigurationTest {
 	}
 
 	@Test
-	void couponDashboardSeparatesFinalIssuancesFromAttemptsAndSharedPoolPressure() throws IOException {
+	@DisplayName("쿠폰 대시보드의 식은 환경과 인스턴스로 거르고, 성공한 발급과 전체 발급을 나눈다")
+	void couponDashboardSeparatesSuccessfulIssuancesAndSharedPoolPressure() throws IOException {
 		JsonNode dashboard = readDashboard("airbob-coupon-issuance.json");
 		assertThat(panel(dashboard, "Successful issuance RPS").path("targets").get(0).path("expr").asString())
 			.contains("coupon_issue_duration_seconds_count", "result=\"success\"");
 		assertThat(panel(dashboard, "All-outcome issuance service RPS").path("targets").get(0)
 			.path("expr").asString()).contains("coupon_issue_duration_seconds_count").doesNotContain("result=");
-		assertThat(panel(dashboard, "DB attempt outcomes per second").path("targets").get(0)
-			.path("expr").asString()).contains("coupon_database_issue_duration_seconds_count", "strategy, result");
-		assertThat(panel(dashboard, "Retryable conditions per second").path("targets").get(0)
-			.path("expr").asString()).contains("coupon_issue_retryable_total", "strategy, reason");
 
 		for (JsonNode panel : dashboard.path("panels")) {
 			for (JsonNode target : panel.path("targets")) {
 				String expression = target.path("expr").asString();
 				assertThat(expression).contains("environment=~\"$environment\"", "instance=~\"$instance\"");
 				if (expression.contains("hikaricp_")) {
-					assertThat(expression).contains("pool=~\"$pool\"").doesNotContain("strategy=");
-				} else if (expression.contains("coupon_")) {
-					assertThat(expression).contains("strategy=\"skip_surrogate_rr\"");
+					assertThat(expression).contains("pool=~\"$pool\"");
 				}
 			}
 		}
 	}
 
 	@Test
+	@DisplayName("쿠폰 대시보드의 패널은 서로 겹치지 않는다")
 	void couponDashboardPanelsDoNotOverlap() throws IOException {
 		JsonNode panels = readDashboard("airbob-coupon-issuance.json").path("panels");
 		for (int i = 0; i < panels.size(); i++) {

@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Surrogate-key MySQL SKIP LOCKED issuance under REPEATABLE_READ. Separate completed issuances, transaction attempts, retryable conditions and shared pool pressure. k6 records client-side throughput and latency.",
+  "description": "Coupon issuance confirmed in the dedicated Redis, published to Kafka and saved in MySQL by consumers. Issuance responses, the save path and shared pool pressure are separate. k6 records client-side throughput and latency.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -44,11 +44,11 @@
       },
       "id": 1,
       "options": {
-        "content": "### 5개 전략 비교\n`db` = 조건부 UPDATE / RR · `skip_surrogate_rr` / `skip_surrogate_rc` = 대리 키 / RR·RC · `skip_composite_rr` / `skip_composite_rc` = 복합 키 / RR·RC\n\n- **성공 RPS·성공 지연**으로 발급 성능을 비교하고, **전체 처리 RPS·최종 결과**로 품절·중복·경합 응답을 함께 확인한다. 최종 `contended`는 **503/CP012**, `sold_out`은 **409/CP002**, `duplicate`는 **409/CP003**이다.\n- 위 지표는 **발급 서비스 호출** 범위다. 인증·컨트롤러·네트워크를 포함하는 전체 요청 RPS와 지연은 **k6** 결과로 확인한다. DB 지연은 커넥션 획득과 커밋/롤백을 포함한 **발급 시도 1회**이며, 별도의 재고 재확인 트랜잭션은 포함하지 않는다.\n- **환경·인스턴스·시간 범위**를 고정하고 한 캠페인씩 측정한다. 동일 전략의 여러 캠페인은 합산된다. 여러 전략을 선택하면 같은 차트에서 비교할 수 있다. 아래 풀·CPU 패널은 **인스턴스 공용 지표**로 Strategy 필터를 적용하지 않는다.\n- 기본 수집 주기는 15초다. 지속 비교에는 충분한 관측 구간을 확보하고, 짧은 burst는 k6 원본을 함께 본다. `rate`·`increase`·백분위수는 추정치이며, 재고 정합성은 **남은 unit + 회원 쿠폰 = 총수량**(조건부 UPDATE는 카운터 = 회원 쿠폰)으로 별도 검증한다. 표본 없음은 0으로 채우지 않는다.",
+        "content": "### 발급 응답과 저장을 나눠서 본다\n쿠폰 전용 Redis가 재고·중복·기간을 확인해 발급을 확정하고, Kafka가 받으면 **201**로 답한다. 소비자가 그 뒤에 묶음으로 MySQL에 저장한다.\n\n- **발급 응답**: 성공 RPS·지연과 최종 결과. `sold_out`은 **409/CP002**, `duplicate`는 **409/CP003**, `unavailable`은 발급되지 않은 **503/CP012**, `unknown`은 결과를 모르는 **503/CP015**다. 인증·컨트롤러·네트워크를 포함한 전체 요청은 **k6** 결과로 본다.\n- **저장**: 저장 지연, 저장을 기다리는 발급 수와 가장 오래 기다린 시간. 가장 오래 기다린 시간이 **30초**를 넘으면 모든 캠페인의 새 발급이 멈춘다. 격리된 발급은 운영자가 다시 저장하거나 취소해야 끝난다.\n- 여러 캠페인은 합산된다. 아래 풀·CPU 패널은 **인스턴스 공용 지표**다.\n- 기본 수집 주기는 15초다. `rate`·`increase`·백분위수는 추정치이므로 정확한 수는 DB의 보유 쿠폰 수와 `coupon_saved_count`로 확인한다. 표본 없음은 0으로 채우지 않는다.",
         "mode": "markdown"
       },
       "pluginVersion": "13.1.0",
-      "title": "MySQL SKIP LOCKED - Surrogate / RR",
+      "title": "Redis 확정 → Kafka → MySQL 저장",
       "transparent": true,
       "type": "text"
     },
@@ -57,7 +57,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Completed service calls with final result=success. One committed issuance per sample; excludes sold-out, duplicate and contended results. This is not offered traffic or all HTTP requests.",
+      "description": "Completed service calls with final result=success: confirmed in Redis and acknowledged by Kafka. The issue may still wait for its MySQL save. This is not offered traffic or all HTTP requests.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -139,9 +139,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (strategy) (\n  rate(coupon_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\", result=\"success\"}[$__rate_interval])\n)",
+          "expr": "sum(\n  rate(coupon_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", result=\"success\"}[$__rate_interval])\n)",
           "instant": false,
-          "legendFormat": "{{strategy}}",
+          "legendFormat": "success",
           "range": true,
           "refId": "A"
         }
@@ -154,7 +154,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "All completed issuance service calls, including success, sold_out, duplicate, contended, not_issuable and error (unprepared is no longer emitted; unprepared campaigns are unlisted and count as not_issuable). Authentication failures before service entry are excluded. Compare with k6 offered/completed request counts.",
+      "description": "All completed issuance service calls, including success, sold_out, duplicate, not_issuable, unavailable, unknown and error. Authentication failures before service entry are excluded. Compare with k6 offered/completed request counts.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -236,9 +236,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (strategy) (rate(coupon_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\"}[$__rate_interval]))",
+          "expr": "sum(rate(coupon_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"}[$__rate_interval]))",
           "instant": false,
-          "legendFormat": "{{strategy}}",
+          "legendFormat": "all results",
           "range": true,
           "refId": "A"
         }
@@ -251,7 +251,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Successful service-call latency, including issuance attempts, retry backoff and any fresh-snapshot classification. Excludes authentication, controller/network overhead. Use k6 for client latency; do not subtract histogram quantiles from DB-attempt quantiles.",
+      "description": "Successful service-call latency: the Redis decision and the Kafka acknowledgement. The MySQL save is not included. Excludes authentication, controller/network overhead. Use k6 for client latency.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -333,9 +333,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(\n  0.50,\n  sum by (le, strategy) (\n    rate(coupon_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\", result=\"success\"}[$__rate_interval])\n  )\n)",
+          "expr": "histogram_quantile(\n  0.50,\n  sum by (le) (\n    rate(coupon_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", result=\"success\"}[$__rate_interval])\n  )\n)",
           "instant": false,
-          "legendFormat": "p50 · {{strategy}}",
+          "legendFormat": "p50",
           "range": true,
           "refId": "A"
         },
@@ -345,9 +345,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(\n  0.95,\n  sum by (le, strategy) (\n    rate(coupon_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\", result=\"success\"}[$__rate_interval])\n  )\n)",
+          "expr": "histogram_quantile(\n  0.95,\n  sum by (le) (\n    rate(coupon_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", result=\"success\"}[$__rate_interval])\n  )\n)",
           "instant": false,
-          "legendFormat": "p95 · {{strategy}}",
+          "legendFormat": "p95",
           "range": true,
           "refId": "B"
         },
@@ -357,9 +357,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(\n  0.99,\n  sum by (le, strategy) (\n    rate(coupon_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\", result=\"success\"}[$__rate_interval])\n  )\n)",
+          "expr": "histogram_quantile(\n  0.99,\n  sum by (le) (\n    rate(coupon_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", result=\"success\"}[$__rate_interval])\n  )\n)",
           "instant": false,
-          "legendFormat": "p99 · {{strategy}}",
+          "legendFormat": "p99",
           "range": true,
           "refId": "C"
         }
@@ -372,7 +372,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Exactly one final result per service call: success; sold_out (409/CP002); duplicate (409/CP003); contended (503/CP012); not_issuable (404/CP001 missing or unlisted campaign, 409/CP005 listed but not started); unprepared (no longer emitted: unprepared campaigns are unlisted and return CP001); error. Final contention is distinct from a failed attempt that later succeeds or becomes sold out.",
+      "description": "Exactly one final result per service call: success; sold_out (409/CP002); duplicate (409/CP003); not_issuable (404/CP001 missing or unlisted campaign, 409/CP005 listed but not started); unavailable (503/CP012, nothing was issued); unknown (503/CP015, the issue may have been confirmed); error.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -454,9 +454,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (strategy, result) (\n  rate(coupon_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\"}[$__rate_interval])\n)",
+          "expr": "sum by (result) (\n  rate(coupon_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"}[$__rate_interval])\n)",
           "instant": false,
-          "legendFormat": "{{strategy}} · {{result}}",
+          "legendFormat": "{{result}}",
           "range": true,
           "refId": "A"
         }
@@ -524,9 +524,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (strategy, result) (\n  increase(coupon_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\"}[$__range])\n)",
+          "expr": "sum by (result) (\n  increase(coupon_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"}[$__range])\n)",
           "instant": true,
-          "legendFormat": "{{strategy}} · {{result}}",
+          "legendFormat": "{{result}}",
           "range": false,
           "refId": "A"
         }
@@ -539,7 +539,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Successful issuance transaction attempt, including connection acquisition and commit. A retried service call can have multiple DB attempts. The separate fresh-snapshot classification transaction is not recorded here. These quantiles are not additive with service-call quantiles.",
+      "description": "Time from confirmation in the coupon Redis (issued_at) to the MySQL insert (created_at) for newly saved issues. Issues still waiting are not included, so read it together with the pending panels. Buckets cover delays up to 10 minutes.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -597,7 +597,7 @@
         "x": 0,
         "y": 26
       },
-      "id": 6,
+      "id": 30,
       "options": {
         "legend": {
           "calcs": [
@@ -621,9 +621,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(\n  0.50,\n  sum by (le, strategy) (\n    rate(coupon_database_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\", result=\"success\"}[$__rate_interval])\n  )\n)",
+          "expr": "histogram_quantile(\n  0.50,\n  sum by (le) (\n    rate(coupon_issue_save_delay_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"}[$__rate_interval])\n  )\n)",
           "instant": false,
-          "legendFormat": "p50 · {{strategy}}",
+          "legendFormat": "p50",
           "range": true,
           "refId": "A"
         },
@@ -633,9 +633,9 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(\n  0.95,\n  sum by (le, strategy) (\n    rate(coupon_database_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\", result=\"success\"}[$__rate_interval])\n  )\n)",
+          "expr": "histogram_quantile(\n  0.95,\n  sum by (le) (\n    rate(coupon_issue_save_delay_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"}[$__rate_interval])\n  )\n)",
           "instant": false,
-          "legendFormat": "p95 · {{strategy}}",
+          "legendFormat": "p95",
           "range": true,
           "refId": "B"
         },
@@ -645,14 +645,14 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(\n  0.99,\n  sum by (le, strategy) (\n    rate(coupon_database_issue_duration_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\", result=\"success\"}[$__rate_interval])\n  )\n)",
+          "expr": "histogram_quantile(\n  0.99,\n  sum by (le) (\n    rate(coupon_issue_save_delay_seconds_bucket{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"}[$__rate_interval])\n  )\n)",
           "instant": false,
-          "legendFormat": "p99 · {{strategy}}",
+          "legendFormat": "p99",
           "range": true,
           "refId": "C"
         }
       ],
-      "title": "Successful DB attempt latency p50 / p95 / p99",
+      "title": "Save delay p50 / p95 / p99",
       "type": "timeseries"
     },
     {
@@ -660,7 +660,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Each issuance transaction attempt records success, rejected, retry or error. Multiple attempts can belong to one service call. The fresh-snapshot classification query is not an issuance attempt; DB result=retry is not the final CP012 response.",
+      "description": "Issues confirmed in the coupon Redis but not yet saved in MySQL. Every instance reads the same Redis every 5 seconds, so the maximum is shown, not the sum. No value means that Redis could not be read.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -695,170 +695,6 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          },
-          "decimals": 2,
-          "mappings": [],
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "reqps"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 26
-      },
-      "id": 13,
-      "options": {
-        "legend": {
-          "calcs": [
-            "mean",
-            "lastNotNull"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "sum by (strategy, result) (rate(coupon_database_issue_duration_seconds_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\"}[$__rate_interval]))",
-          "instant": false,
-          "legendFormat": "{{strategy}} / {{result}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "DB attempt outcomes per second",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Rolled-back attempts before fresh-snapshot classification: empty_unit, deadlock, lock_timeout, policy_lock_busy. An empty unit may become sold_out, duplicate or contention. These are conditions, not the number of extra attempts, final errors or proof of a deadlock. Missing series are not filled with zero.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "decimals": 2,
-          "mappings": [],
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "reqps"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 0,
-        "y": 35
-      },
-      "id": 14,
-      "options": {
-        "legend": {
-          "calcs": [
-            "mean",
-            "lastNotNull"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "sum by (strategy, reason) (rate(coupon_issue_retryable_total{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\"}[$__rate_interval]))",
-          "instant": false,
-          "legendFormat": "{{strategy}} / {{reason}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Retryable conditions per second",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Rolled-back attempts before fresh-snapshot classification: empty_unit, deadlock, lock_timeout, policy_lock_busy. An empty unit may become sold_out, duplicate or contention. These are conditions, not the number of extra attempts, final errors or proof of a deadlock. Missing series are not filled with zero. Counts are Prometheus increase() estimates.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
           },
           "decimals": 0,
           "mappings": [],
@@ -867,7 +703,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "green",
                 "value": null
               }
             ]
@@ -878,29 +714,26 @@
       },
       "gridPos": {
         "h": 9,
-        "w": 12,
+        "w": 6,
         "x": 12,
-        "y": 35
+        "y": 26
       },
-      "id": 10,
+      "id": 31,
       "options": {
-        "displayMode": "gradient",
-        "maxVizHeight": 300,
-        "minVizHeight": 16,
-        "minVizWidth": 8,
-        "namePlacement": "auto",
-        "orientation": "horizontal",
-        "reduceOptions": {
+        "legend": {
           "calcs": [
+            "mean",
             "lastNotNull"
           ],
-          "fields": "",
-          "values": false
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
         },
-        "showUnfilled": true,
-        "sizing": "auto",
-        "text": {},
-        "valueMode": "color"
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
@@ -909,15 +742,403 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (strategy, reason) (increase(coupon_issue_retryable_total{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", strategy=\"skip_surrogate_rr\"}[$__range]))",
-          "instant": true,
-          "legendFormat": "{{strategy}} / {{reason}}",
-          "range": false,
+          "expr": "max by (environment) (coupon_issue_pending_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"})",
+          "instant": false,
+          "legendFormat": "{{environment}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "title": "Retryable condition counts in selected range",
-      "type": "bargauge"
+      "title": "Confirmed issues waiting for save",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "How long the oldest unsaved issue has waited. Above 30 seconds every campaign rejects new issues with 503/CP012 and an operator alert is recorded once. No value means that Redis could not be read.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 1,
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 6,
+        "x": 18,
+        "y": 26
+      },
+      "id": 32,
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (environment) (coupon_issue_pending_oldest_age_seconds{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"})",
+          "instant": false,
+          "legendFormat": "{{environment}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest waiting issue age",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Issues that cannot be saved and wait for an operator to retry or cancel (status QUARANTINED). Read from MySQL every 5 seconds. No value means that MySQL could not be read.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 0,
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 35
+      },
+      "id": 33,
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (environment) (coupon_issue_quarantined_count{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"})",
+          "instant": false,
+          "legendFormat": "{{environment}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Quarantined issues",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Largest number of messages a partition is behind, reported by the Kafka client of the saving consumers. It does not move while a consumer retries a failed batch or is stopped; use the waiting panels then.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 0,
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 35
+      },
+      "id": 34,
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (client_id) (kafka_consumer_fetch_manager_records_lag_max{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\", client_id=~\".*coupon-issue-saving.*\"})",
+          "instant": false,
+          "legendFormat": "{{client_id}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Saving consumer lag",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Messages skipped because the issue was already saved, caused by republishing or redelivery. They do not create a second coupon.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 2,
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 35
+      },
+      "id": 35,
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(coupon_issue_duplicate_deliveries_total{job=\"airbob\", application=\"airbob-api\", environment=~\"$environment\", instance=~\"$instance\"}[$__rate_interval]))",
+          "instant": false,
+          "legendFormat": "duplicates",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Duplicate deliveries per second",
+      "type": "timeseries"
     },
     {
       "id": 20,
@@ -1436,8 +1657,9 @@
   "tags": [
     "airbob",
     "coupon",
+    "redis",
+    "kafka",
     "mysql",
-    "skip-locked",
     "prometheus"
   ],
   "templating": {

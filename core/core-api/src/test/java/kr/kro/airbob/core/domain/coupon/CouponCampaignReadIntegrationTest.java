@@ -1,8 +1,8 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 
@@ -29,7 +29,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import jakarta.persistence.EntityManager;
@@ -79,8 +78,8 @@ class CouponCampaignReadIntegrationTest {
 	private SqlCapture sqlCapture;
 	@MockitoSpyBean
 	private CouponTimeProvider timeProvider;
-	@MockitoBean
-	private kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore units;
+	@MockitoSpyBean
+	private CouponReader couponReader;
 
 	@BeforeEach
 	void setUp() {
@@ -101,7 +100,7 @@ class CouponCampaignReadIntegrationTest {
 		try (var fixture = new ClassPathResource("contracts/coupon-campaigns.json").getInputStream()) {
 			ObjectNode expected = (ObjectNode)objectMapper.readTree(fixture);
 			var infos = expected.get("infos");
-			// 기존 공유 fixture의 필드는 유지하고, 같은 시작시각의 두 행은 실제 ID 역순으로 비교한다.
+			// 공유 JSON의 필드는 그대로 두고, 시작 시각이 같은 두 행만 ID 역순으로 바꿔 비교
 			expected.set("infos", objectMapper.createArrayNode().add(infos.get(0)).add(infos.get(2)).add(infos.get(1)));
 			assertThat(objectMapper.readTree(objectMapper.writeValueAsString(result))).isEqualTo(expected);
 		}
@@ -120,9 +119,9 @@ class CouponCampaignReadIntegrationTest {
 		"-1, NULL, 0, UPCOMING"
 	}, nullValues = "NULL")
 	@DisplayName("MySQL 시각의 시작 경계와 매진·발급 예정 우선순위를 유지한다")
-	void preservesIssuanceStatus(long offsetMillis, Integer totalQuantity, int issuedQuantity,
+	void preservesIssuanceStatus(long offsetMillis, Integer totalQuantity, int savedCount,
 		CouponIssuanceStatus expected) {
-		insertCoupon(10, "발급 경계", NOW, NOW.plusHours(1), totalQuantity, issuedQuantity);
+		insertCoupon(10, "발급 경계", NOW, NOW.plusHours(1), totalQuantity, savedCount);
 		setDatabaseNow(NOW.plusNanos(offsetMillis * 1_000_000));
 		Statistics statistics = prepareMeasurement();
 
@@ -146,7 +145,7 @@ class CouponCampaignReadIntegrationTest {
 		jdbc.update("UPDATE coupon SET stock_prepared_at = NULL WHERE id = 11");
 		jdbc.update("UPDATE coupon SET issue_end_at = ? WHERE id = 12", NOW);
 		jdbc.update("UPDATE coupon SET usable_until = ? WHERE id = 13", NOW);
-		issueCoupons(13, 10);
+		saveIssues(13, 10);
 		jdbc.update("UPDATE coupon SET issue_start_at = ?, usable_from = ? WHERE id = 14",
 			NOW.plusMinutes(30), NOW.plusDays(2));
 		Statistics statistics = prepareMeasurement();
@@ -192,7 +191,7 @@ class CouponCampaignReadIntegrationTest {
 			.satisfies(info -> assertThat(info.issuanceStatus()).isEqualTo(CouponIssuanceStatus.OPEN));
 		assertRead(statistics);
 
-		issueCoupons(10, 1);
+		saveIssues(10, 1);
 		jdbc.update("""
 			UPDATE coupon SET name = '정률 쿠폰', description = '최대 만오천 원', discount_type = 'PERCENTAGE',
 				discount_value = 15, min_payment_price = NULL, max_discount_amount = 15000 WHERE id = 10
@@ -211,12 +210,10 @@ class CouponCampaignReadIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("발급 내역 수와 무관하게 해당 캠페인의 남은 재고로 매진을 판정한다")
-	void derivesAvailabilityFromRemainingUnitsInsteadOfIssuedHistory() {
-		insertCoupon(10, "재고 있음", NOW, NOW.plusHours(1), 10, 9);
-		insertCoupon(11, "재고 없음", NOW, NOW.plusHours(1), 10, 10);
-		// 발급 이력을 제거해도 소비된 재고가 복원되지는 않는다.
-		jdbc.update("DELETE FROM member_coupon WHERE coupon_id IN (10, 11)");
+	@DisplayName("보유 쿠폰을 세지 않고 해당 캠페인의 저장 수로 매진을 판정한다")
+	void derivesAvailabilityFromSavedCountInsteadOfMemberCoupons() {
+		insertCoupon(10, "저장 전 발급이 남음", NOW, NOW.plusHours(1), 10, 9);
+		insertCoupon(11, "모두 저장됨", NOW, NOW.plusHours(1), 10, 10);
 		Statistics statistics = prepareMeasurement();
 
 		var result = CouponResponseDto.CouponInfos.from(service.getCouponCampaigns(firstPage(20)));
@@ -282,7 +279,6 @@ class CouponCampaignReadIntegrationTest {
 		assertRead(statistics);
 
 		insertCoupon(13, "새 캠페인", NOW.plusSeconds(1), NOW.plusDays(1), 10, 0);
-		jdbc.update("DELETE FROM coupon_issue_unit WHERE coupon_id = 11");
 		jdbc.update("DELETE FROM coupon WHERE id = 11");
 		statistics = prepareMeasurement();
 
@@ -316,7 +312,7 @@ class CouponCampaignReadIntegrationTest {
 	}
 
 	private void insertCoupon(long id, String name, LocalDateTime issueStart, LocalDateTime issueEnd,
-		Integer totalQuantity, int issuedQuantity) {
+		Integer totalQuantity, int savedCount) {
 		jdbc.update("""
 			INSERT INTO coupon (id, name, discount_type, discount_value, min_payment_price,
 				issue_start_at, issue_end_at, usable_from, usable_until, is_active, total_quantity,
@@ -324,29 +320,18 @@ class CouponCampaignReadIntegrationTest {
 			VALUES (?, ?, 'FIXED_AMOUNT', 10000, 50000, ?, ?, ?, ?, true, ?, ?, ?, ?)
 			""", id, name, issueStart, issueEnd, NOW.minusDays(1), NOW.plusMonths(1),
 			totalQuantity, NOW.minusDays(2), NOW, NOW);
-		if (totalQuantity != null) {
-			for (int unitNo = 1; unitNo <= totalQuantity; unitNo++) {
-				jdbc.update("INSERT INTO coupon_issue_unit (coupon_id, unit_no) VALUES (?, ?)", id, unitNo);
-			}
-		}
-		issueCoupons(id, issuedQuantity);
+		saveIssues(id, savedCount);
 	}
 
-	private void issueCoupons(long couponId, int count) {
-		for (int i = 0; i < count; i++) {
-			jdbc.update("DELETE FROM coupon_issue_unit WHERE coupon_id = ? AND unit_no = ?", couponId, i + 1);
-			long memberId = couponId * 1000 + i + 1;
-			jdbc.update(
-				"INSERT INTO member (id,email,nickname,role,status,created_at,updated_at, password) VALUES (?,?,'member','MEMBER','ACTIVE',?,?, 'synthetic-password-hash')",
-				memberId, "issued-" + memberId + "@test.com", NOW, NOW);
-			jdbc.update(
-				"INSERT INTO member_coupon (coupon_id,member_id,used,created_at,updated_at) VALUES (?,?,false,?,?)",
-				couponId, memberId, NOW, NOW);
+	/** 저장 수만 바꿈, 보유 쿠폰 행이 없어도 목록은 저장 수로 판정 */
+	private void saveIssues(long couponId, int count) {
+		if (count > 0) {
+			jdbc.update("INSERT INTO coupon_saved_count (coupon_id, saved_count) VALUES (?, ?)", couponId, count);
 		}
 	}
 
 	private void setDatabaseNow(LocalDateTime now) {
-		given(units.databaseNow()).willReturn(now);
+		willReturn(now).given(couponReader).readDatabaseNow();
 	}
 
 	private Statistics prepareMeasurement() {
@@ -355,7 +340,7 @@ class CouponCampaignReadIntegrationTest {
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 		statistics.clear();
 		sqlCapture.statements.clear();
-		clearInvocations(units, timeProvider);
+		clearInvocations(couponReader, timeProvider);
 		return statistics;
 	}
 
@@ -367,17 +352,16 @@ class CouponCampaignReadIntegrationTest {
 		String selected = sql.substring("select ".length(), sql.indexOf(" from "));
 		assertThat(selected).doesNotContain(".is_active", ".stock_prepared_at", ".created_at",
 			".updated_at", ".created_by", ".updated_by");
-		assertThat(sql).contains("exists", "from coupon_issue_unit", "limit ?")
-			.doesNotContain("count(", "member_coupon", " join ", " for update", " for share");
-		then(units).should().databaseNow();
-
+		assertThat(sql).contains("left join coupon_saved_count", "limit ?")
+			.doesNotContain("count(", "member_coupon", "exists", " for update", " for share");
+		then(couponReader).should().readDatabaseNow();
 		then(timeProvider).should(never()).now();
-		then(units).shouldHaveNoMoreInteractions();
 	}
 
 	private int selectedColumnCount() {
 		String sql = sqlCapture.statements.getFirst();
-		return sql.substring("select ".length(), sql.indexOf(" from ")).split(",").length;
+		// 함수 인자를 나누는 쉼표는 세지 않음
+		return sql.substring("select ".length(), sql.indexOf(" from ")).replaceAll("\\([^)]*\\)", "").split(",").length;
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)

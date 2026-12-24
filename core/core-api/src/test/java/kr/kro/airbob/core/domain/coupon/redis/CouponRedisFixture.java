@@ -75,6 +75,12 @@ public final class CouponRedisFixture implements AutoCloseable {
 		redis.delete("campaign:" + couponId);
 	}
 
+	/** 관리자가 설정을 바꾸는 중인 상태 */
+	public void closeCampaign(long couponId) {
+		changeCampaign(couponId, "closed", "1");
+		redis.opsForSet().add("closed", String.valueOf(couponId));
+	}
+
 	void changeCampaign(long couponId, String field, String value) {
 		redis.opsForHash().put("campaign:" + couponId, field, value);
 	}
@@ -186,6 +192,12 @@ public final class CouponRedisFixture implements AutoCloseable {
 		return redis.<String, String>opsForHash().values("campaign:" + couponId + ":members");
 	}
 
+	/** FixedCouponRedisTimeConfiguration을 쓰는 테스트의 Redis 시각 고정, clear하면 다시 실제 시각 */
+	public void fixTime(Instant instant) {
+		redis.opsForValue().set(FixedCouponRedisTimeConfiguration.FIXED_TIME_KEY, micros(instant));
+	}
+
+	/** 고정한 시각과 무관한 실제 Redis 시각 */
 	public Instant time() {
 		Long micros = redis.execute((RedisCallback<Long>)connection -> connection
 			.serverCommands().time(TimeUnit.MICROSECONDS));

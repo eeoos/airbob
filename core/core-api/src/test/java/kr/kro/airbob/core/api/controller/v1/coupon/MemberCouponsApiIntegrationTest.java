@@ -11,7 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import kr.kro.airbob.core.domain.coupon.CouponUsageManager;
 
 @DisplayName("쿠폰함 명세의 HTTP·MySQL 계약")
-class MemberCouponsApiIntegrationTest extends CouponApiScenarioSupport {
+class MemberCouponsApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
 
 	private static final long RESERVATION_ID = 100L;
 	private static final long ORIGINAL_AMOUNT = 100_000L;

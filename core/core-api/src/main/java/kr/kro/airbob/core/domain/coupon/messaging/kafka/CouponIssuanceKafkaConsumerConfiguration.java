@@ -12,11 +12,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.MicrometerConsumerListener;
 import org.springframework.kafka.listener.ContainerProperties.AckMode;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer.HeaderNames.HeadersToAdd;
 import org.springframework.kafka.support.KafkaHeaders;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineService;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventDestination;
@@ -39,9 +41,12 @@ public class CouponIssuanceKafkaConsumerConfiguration {
 		@Qualifier(CouponIssuanceKafkaPublisherConfiguration.KAFKA_TEMPLATE)
 		KafkaTemplate<String, String> kafkaTemplate,
 		CouponIssueMessageReader messageReader,
-		CouponIssueQuarantineService quarantineService) {
+		CouponIssueQuarantineService quarantineService,
+		MeterRegistry meterRegistry) {
 		ConcurrentKafkaListenerContainerFactory<Object, Object> factory = factoryBuilder.build(
 			CouponIssueConfirmedV1.TOPIC);
+		// 밀린 메시지 수를 포함한 Kafka 소비자 지표
+		factory.getConsumerFactory().addListener(new MicrometerConsumerListener<>(meterRegistry));
 		// 리스너가 정상으로 끝나야 묶음의 오프셋을 커밋
 		factory.getContainerProperties().setAckMode(AckMode.BATCH);
 		factory.setCommonErrorHandler(new CouponIssueBatchErrorHandler(new CouponIssueQuarantineRecoverer(

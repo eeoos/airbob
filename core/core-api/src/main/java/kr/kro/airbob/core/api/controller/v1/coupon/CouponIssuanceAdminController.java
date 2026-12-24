@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.coupon.request.CouponRequestDto;
 import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponseDto;
+import kr.kro.airbob.core.domain.coupon.CouponIssuanceRebuildService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueCancelService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineStatus;
 import kr.kro.airbob.core.domain.coupon.CouponIssueRepublishService;
@@ -32,6 +33,7 @@ public class CouponIssuanceAdminController {
 	private final CouponQueryService couponQueryService;
 	private final CouponIssueRepublishService republishService;
 	private final CouponIssueCancelService cancelService;
+	private final CouponIssuanceRebuildService rebuildService;
 
 	@GetMapping("/v1/admin/coupon-issuance/quarantines")
 	public ApiResponse<CouponResponseDto.IssueQuarantineInfos> getIssueQuarantines(
@@ -60,6 +62,12 @@ public class CouponIssuanceAdminController {
 		@RequestBody
 		CouponRequestDto.CancelIssue request) {
 		cancelService.cancel(quarantineId, request.reason());
+		return ApiResponse.success();
+	}
+
+	@PostMapping("/v1/admin/coupon-issuance/rebuild")
+	public ApiResponse<Void> rebuild() {
+		rebuildService.rebuild();
 		return ApiResponse.success();
 	}
 }

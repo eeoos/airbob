@@ -53,9 +53,7 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueRepublishService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueSaver;
-import kr.kro.airbob.core.domain.coupon.CouponIssueSavingService;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
-import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssuePublisher;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment.Result;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueLookup;
@@ -77,6 +75,7 @@ import tools.jackson.databind.JsonNode;
 class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 
 	private static final String QUARANTINES = "/api/v1/admin/coupon-issuance/quarantines";
+	private static final String REBUILD = "/api/v1/admin/coupon-issuance/rebuild";
 	private static final long COUPON = 1L;
 	private static final long MISSING_MEMBER = 999_999L;
 	private static final CouponRedisContainer REDIS_CONTAINER = new CouponRedisContainer();
@@ -95,21 +94,21 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 	private CouponIssueCancelService cancelService;
 	@Autowired
 	private CouponIssuanceRebuildService rebuildService;
-	@Autowired
-	private CouponIssueSavingService savingService;
 	@MockitoSpyBean
 	private CouponIssuanceStore store;
 	@MockitoSpyBean
 	private CouponIssueSaver saver;
-	@MockitoSpyBean
-	private CouponIssuePublisher publisher;
 	@Autowired
 	private KafkaListenerEndpointRegistry listeners;
 
 	@DynamicPropertySource
 	static void couponRedis(DynamicPropertyRegistry registry) {
-		registry.add("coupon.redis.host", () -> REDIS_CONTAINER.properties().host());
-		registry.add("coupon.redis.port", () -> REDIS_CONTAINER.properties().port());
+		registerCouponRedis(registry, REDIS_CONTAINER);
+	}
+
+	@Override
+	CouponRedisFixture redis() {
+		return REDIS;
 	}
 
 	@AfterAll
@@ -119,8 +118,10 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@BeforeEach
-	void setUpRedis() {
+	void useKafkaAndRealTime() {
 		jdbc.update("DELETE FROM outbox");
+		willCallRealMethod().given(publisher).publish(any());
+		// 고정한 시각도 지워져 Redis의 실제 시각 사용
 		REDIS.clear();
 		REDIS.markReady();
 	}
@@ -265,7 +266,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		@DisplayName("오래전에 확정된 발급을 다시 저장해도 저장이 밀린 것으로 보지 않아 발급이 멈추지 않는다")
 		void doesNotStopIssuing() {
 			openCampaign(100);
-			acknowledgeWithoutKafka();
+			acknowledgeWithoutSaving();
 			CouponIssueId issueId = quarantineOldIssue(MISSING_MEMBER);
 
 			assertThat(retry(quarantineId(issueId)).outcome()).isEqualTo("200/");
@@ -278,7 +279,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		@DisplayName("브로커가 받으면 5분 동안 다시 발행하지 않고, 5분이 지나도 저장되지 않았으면 다시 발행한다")
 		void postponesNextPublicationAfterAcknowledgement() {
 			openCampaign(100);
-			acknowledgeWithoutKafka();
+			acknowledgeWithoutSaving();
 			CouponIssueId issueId = quarantineOldIssue(MISSING_MEMBER);
 
 			retry(quarantineId(issueId));
@@ -296,7 +297,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		@DisplayName("브로커가 받지 못해도 200이고, 다음 주기에 다시 발행하며 처음 기다리기 시작한 시각을 유지한다")
 		void republishesOnNextRunWhenBrokerRejects() {
 			openCampaign(100);
-			acknowledgeWithoutKafka();
+			acknowledgeWithoutSaving();
 			CouponIssueId issueId = quarantineOldIssue(MISSING_MEMBER);
 			willReturn(CompletableFuture.failedFuture(new KafkaException("no metadata")))
 				.willReturn(CompletableFuture.completedFuture(null)).given(publisher).publish(issueId);
@@ -316,7 +317,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		@DisplayName("쿠폰 Redis가 멈춰 있어도 200이고, 살아난 뒤 다음 주기에 발행한다")
 		void republishesAfterRedisRecovers() {
 			openCampaign(100);
-			acknowledgeWithoutKafka();
+			acknowledgeWithoutSaving();
 			CouponIssueId issueId = quarantineOldIssue(MISSING_MEMBER);
 			REDIS_CONTAINER.killRedis();
 			try {
@@ -336,7 +337,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		@DisplayName("발행을 기다리는 사이 다시 격리됐다가 또 다시 저장을 요청한 발급은 미루지 않는다")
 		void doesNotPostponeNewerRetry() {
 			openCampaign(100);
-			acknowledgeWithoutKafka();
+			acknowledgeWithoutSaving();
 			CouponIssueId issueId = quarantineOldIssue(MISSING_MEMBER);
 			Instant requestedAgainAt = Instant.now().plusSeconds(30).truncatedTo(ChronoUnit.MICROS);
 			willAnswer(invocation -> {
@@ -353,7 +354,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		@DisplayName("앞서 보낸 메시지로 저장되는 순간과 겹쳐도 저장 대기에 남지 않는다")
 		void doesNotLeaveSavedIssueWaiting() throws Exception {
 			openCampaign(100);
-			acknowledgeWithoutKafka();
+			acknowledgeWithoutSaving();
 			insertMember(MISSING_MEMBER, "MEMBER");
 			CouponIssueId issueId = quarantineOldIssue(MISSING_MEMBER);
 			retry(quarantineId(issueId));
@@ -379,7 +380,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		@DisplayName("격리된 발급의 사본을 건너뛰는 사이 다시 저장을 요청했거나 저장까지 됐으면 저장 대기에서 지우지 않는다")
 		void keepsWaitingWhenRetriedBeforeCleanup(String status) {
 			openCampaign(100);
-			acknowledgeWithoutKafka();
+			acknowledgeWithoutSaving();
 			CouponIssueId issueId = quarantine(confirm(MEMBER), CouponIssueQuarantineCause.MEMBER_NOT_FOUND);
 			willAnswer(invocation -> {
 				Object skipped = invocation.callRealMethod();
@@ -401,7 +402,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		@DisplayName("격리하며 저장 대기에서 지우는 순간과 다시 저장이 겹쳐도 저장 대기에 남는다")
 		void keepsWaitingWhenRetriedDuringCleanup() throws Exception {
 			openCampaign(100);
-			acknowledgeWithoutKafka();
+			acknowledgeWithoutSaving();
 			AtomicReference<CompletableFuture<Void>> retrying = new AtomicReference<>();
 			willAnswer(invocation -> {
 				CouponIssueId issueId = invocation.getArgument(0);
@@ -430,15 +431,33 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 			openCampaign(100);
 			saveIssues(99);
 			CouponIssueId issueId = quarantine(confirm(MISSING_MEMBER), CouponIssueQuarantineCause.MEMBER_NOT_FOUND);
-			assertThat(store.issue(COUPON, MEMBER).result()).isEqualTo(Result.SOLD_OUT);
+			acknowledgeWithoutSaving();
+			assertThat(issue(MEMBER, COUPON).outcome()).isEqualTo("409/CP002");
 
 			assertThat(cancel(quarantineId(issueId), "없는 회원").outcome()).isEqualTo("200/");
 
-			assertThat(confirm(MEMBER).issueNumber()).isEqualTo(issueId.issueNumber());
-			assertThat(store.issue(COUPON, OTHER).result()).isEqualTo(Result.SOLD_OUT);
+			assertThat(issue(MEMBER, COUPON).status()).isEqualTo(201);
+			assertThat(issue(OTHER, COUPON).outcome()).isEqualTo("409/CP002");
 			JsonNode canceled = getQuarantines("").data().at("/infos/0");
 			assertThat(canceled.get("status").asString()).isEqualTo("CANCELED");
 			assertThat(canceled.get("cancel_reason").asString()).isEqualTo("없는 회원");
+		}
+
+		@Test
+		@DisplayName("가운데 번호가 격리됐거나 취소돼 비어 있으면 나머지 99건이 저장됐어도 목록에 OPEN으로 나오고, 채워지면 SOLD_OUT이다")
+		void listsCampaignAsOpenUntilEveryNumberIsSaved() {
+			moveTo(REDIS.time());
+			openCampaign(100);
+			saveIssues(49);
+			CouponIssueId issueId = quarantine(confirm(MISSING_MEMBER), CouponIssueQuarantineCause.MEMBER_NOT_FOUND);
+			saveIssues(50);
+			assertThat(listed(COUPON).get("issuance_status").asString()).isEqualTo("OPEN");
+
+			assertThat(cancel(quarantineId(issueId), "없는 회원").outcome()).isEqualTo("200/");
+			assertThat(listed(COUPON).get("issuance_status").asString()).isEqualTo("OPEN");
+
+			saveIssues(1);
+			assertThat(listed(COUPON).get("issuance_status").asString()).isEqualTo("SOLD_OUT");
 		}
 
 		@Test
@@ -450,7 +469,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 
 			assertThat(cancel(quarantineId(issueId), "번호 겹침").outcome()).isEqualTo("200/");
 
-			assertThat(store.issue(COUPON, OTHER).result()).isEqualTo(Result.SOLD_OUT);
+			assertThat(issue(OTHER, COUPON).outcome()).isEqualTo("409/CP002");
 			assertThat(store.find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.NOT_ISSUED);
 		}
 
@@ -535,12 +554,13 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		void letsCanceledMemberIssueAgain() {
 			openCampaign(100);
 			CouponIssueId issueId = quarantine(confirm(MEMBER), CouponIssueQuarantineCause.NUMBER_CONFLICT);
-			assertThat(store.issue(COUPON, MEMBER).result()).isEqualTo(Result.ALREADY_ISSUED);
+			acknowledgeWithoutSaving();
+			assertThat(issue(MEMBER, COUPON).outcome()).isEqualTo("409/CP003");
 
 			cancel(quarantineId(issueId), "번호 겹침");
 
 			assertThat(store.find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.NOT_ISSUED);
-			assertThat(store.issue(COUPON, MEMBER).result()).isEqualTo(Result.CONFIRMED);
+			assertThat(issue(MEMBER, COUPON).status()).isEqualTo(201);
 		}
 
 		@ParameterizedTest
@@ -555,7 +575,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 			assertThat(response.outcome()).isEqualTo("400/C001");
 			assertThat(response.errorFields()).containsOnly("reason");
 			assertThat(status(issueId)).isEqualTo("QUARANTINED");
-			assertThat(store.issue(COUPON, MEMBER).result()).isEqualTo(Result.ALREADY_ISSUED);
+			assertThat(issue(MEMBER, COUPON).outcome()).isEqualTo("409/CP003");
 		}
 
 		@Test
@@ -687,8 +707,9 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 
 			assertBothRejected(quarantineId(issueId), "409/CP018");
 
-			confirm(MEMBER);
-			assertThat(store.issue(COUPON, OTHER).result()).isEqualTo(Result.SOLD_OUT);
+			acknowledgeWithoutSaving();
+			assertThat(issue(MEMBER, COUPON).status()).isEqualTo(201);
+			assertThat(issue(OTHER, COUPON).outcome()).isEqualTo("409/CP002");
 			assertThat(ownedCount(MISSING_MEMBER)).isZero();
 			assertThat(jdbc.queryForObject("SELECT cancel_reason FROM coupon_issue_quarantine", String.class))
 				.isEqualTo("없는 회원");
@@ -793,7 +814,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 	class AuthorizationTest {
 
 		@Test
-		@DisplayName("로그인하지 않으면 격리 목록, 다시 저장, 취소 모두 401(M004)로 거절한다")
+		@DisplayName("로그인하지 않으면 격리 목록, 다시 저장, 취소, 재건 모두 401(M004)로 거절한다")
 		void rejectsAnonymous() {
 			assertThat(outcomes(null, 1L)).containsOnly("401/M004");
 		}
@@ -826,7 +847,8 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		private List<String> outcomes(Long memberId, long quarantineId) {
 			return List.of(call(memberId, MockMvcRequestBuilders.get(QUARANTINES)).outcome(),
 				call(memberId, MockMvcRequestBuilders.post(QUARANTINES + "/{id}/retry", quarantineId)).outcome(),
-				requestCancel(memberId, quarantineId, "{\"reason\":\"사유\"}").outcome());
+				requestCancel(memberId, quarantineId, "{\"reason\":\"사유\"}").outcome(),
+				call(memberId, MockMvcRequestBuilders.post(REBUILD)).outcome());
 		}
 	}
 
@@ -877,11 +899,6 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		Instant end = REDIS.time().minusSeconds(1);
 		jdbc.update("UPDATE coupon SET issue_end_at = ? WHERE id = ?", toUtc(end), COUPON);
 		REDIS.changeEnd(COUPON, end);
-	}
-
-	// 소비자를 켜지 않는 테스트의 메시지가 남으면 소비자를 켜는 다른 테스트가 읽음
-	private void acknowledgeWithoutKafka() {
-		willReturn(CompletableFuture.completedFuture(null)).given(publisher).publish(any());
 	}
 
 	private void restartRedis() {
