@@ -321,7 +321,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
 							.description("활성 여부. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
 						fieldWithPath("total_quantity").optional().type(JsonFieldType.NUMBER)
-							.description("목표 전체 수량. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만, 준비된 재고도 함께 조정. "
+							.description("목표 전체 수량. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. 준비된 캠페인은 바뀐 수량까지만 발급. "
 								+ UNCHANGED)),
 					emptySuccessResponse()));
 
@@ -443,7 +443,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), couponIdParameter(),
 					requestFields(fieldWithPath("total_quantity")
-						.description("목표 전체 수량. 1 이상, 기존 수량에 더할 값이 아님. 준비된 캠페인은 재고도 맞춰 추가·삭제")),
+						.description("목표 전체 수량. 1 이상, 기존 수량에 더할 값이 아님. 준비된 캠페인은 바뀐 수량까지만 발급")),
 					emptySuccessResponse()));
 
 			then(couponService).should().changeQuantity(101L, 100);
@@ -509,7 +509,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("캠페인과 준비된 미발급 재고를 지우고 data를 null로 응답한다")
+		@DisplayName("캠페인을 지우고 data를 null로 응답한다")
 		void deletesCoupon() throws Exception {
 			mockMvc.perform(delete(COUPON, 101).cookie(SESSION))
 				.andExpect(status().isOk())

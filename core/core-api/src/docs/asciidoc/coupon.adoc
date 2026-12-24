@@ -174,7 +174,7 @@ include::{snippets}/coupon-admin/update-coupon/error-codes.adoc[]
 `PATCH /api/v1/admin/coupons/{couponId}/quantity`
 
 전체 수량을 목표값으로 바꾼다. 증가분이 아니다. 발급 시작 전이며 발급 내역이 없는 캠페인만 되고, 아니면 409(`CP014`)다. 지금과 같은 수량은 변경으로 보지 않아 언제 보내도 200이며 아무것도 바꾸지 않는다.
-미준비 캠페인은 전체 수량만 바꾸고, 준비된 캠페인은 발급용 재고도 목표 수량에 맞춰 추가·삭제한다.
+재고를 준비한 캠페인도 바꿀 수 있으며, 다시 준비하지 않아도 바뀐 전체 수량까지만 발급한다. 바꾸는 동안 발급이 시작되면 끝날 때까지 발급 요청은 503(`CP012`)을 받는다.
 
 .요청
 include::{snippets}/coupon-admin/change-quantity/http-request.adoc[]
@@ -205,7 +205,7 @@ include::{snippets}/coupon-admin/change-quantity/error-codes.adoc[]
 
 `DELETE /api/v1/admin/coupons/{couponId}`
 
-발급 시작 전이며 발급 내역이 없는 캠페인을 지우고 준비된 미발급 재고도 정리한다. 요청 본문은 없다. 지운 뒤 다시 요청하면 404(`CP001`)다.
+발급 시작 전이며 발급 내역이 없는 캠페인을 지운다. 재고를 준비한 캠페인도 지울 수 있다. 요청 본문은 없다. 지운 뒤 다시 요청하면 404(`CP001`)다.
 
 .요청
 include::{snippets}/coupon-admin/delete-coupon/http-request.adoc[]
@@ -233,8 +233,8 @@ include::{snippets}/coupon-admin/delete-coupon/error-codes.adoc[]
 
 `POST /api/v1/admin/coupons/{couponId}/stock/prepare`
 
-활성이고 발급 시작 전이며 발급 내역이 없는 캠페인의 전체 수량만큼 발급용 재고를 준비한다. 요청 본문은 없다.
-이미 준비했으면 409(`CP009`)이고, 다시 불러도 소비된 재고를 채우지 않는다.
+활성이고 발급 시작 전이며 발급 내역이 없는 캠페인을 전체 수량만큼 발급할 수 있게 준비한다. 요청 본문은 없다.
+이미 준비했으면 409(`CP009`)이고, 다시 불러도 이미 발급한 수량이 다시 채워지지 않는다.
 
 .요청
 include::{snippets}/coupon-admin/prepare-stock/http-request.adoc[]
