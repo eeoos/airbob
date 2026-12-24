@@ -9,7 +9,9 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 
 import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssuePublisher;
 import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder;
@@ -49,8 +51,7 @@ public class CouponIssueService {
 		long startedAt = System.nanoTime();
 		IssueResult result = IssueResult.ERROR;
 		try {
-			CouponIssueJudgment judgment = awaitPublished(startIssuing(couponId, memberId), startedAt);
-			requireConfirmed(couponId, judgment);
+			awaitPublished(startIssuing(couponId, memberId), startedAt);
 			result = IssueResult.SUCCESS;
 		} catch (RuntimeException failure) {
 			result = CouponIssueMetricResultResolver.issueResult(failure);
@@ -61,19 +62,20 @@ public class CouponIssueService {
 	}
 
 	// 요청 스레드가 묶이지 않도록 따로 실행, 답한 뒤에 확정되더라도 발행까지 이어서 함
-	private Future<CouponIssueJudgment> startIssuing(long couponId, long memberId) {
-		FutureTask<CouponIssueJudgment> issuing = new FutureTask<>(() -> {
+	private Future<Void> startIssuing(long couponId, long memberId) {
+		FutureTask<Void> issuing = new FutureTask<>(() -> {
 			CouponIssueJudgment judgment = store.issue(couponId, memberId);
+			requireConfirmed(couponId, judgment);
 			judgment.issueId().ifPresent(issueId -> publisher.publish(issueId).join());
-			return judgment;
+			return null;
 		});
 		Thread.ofVirtual().name("coupon-issue").start(issuing);
 		return issuing;
 	}
 
-	private CouponIssueJudgment awaitPublished(Future<CouponIssueJudgment> issuing, long startedAt) {
+	private void awaitPublished(Future<Void> issuing, long startedAt) {
 		try {
-			return issuing.get(RESPONSE_LIMIT_NANOS - (System.nanoTime() - startedAt), TimeUnit.NANOSECONDS);
+			issuing.get(RESPONSE_LIMIT_NANOS - (System.nanoTime() - startedAt), TimeUnit.NANOSECONDS);
 		} catch (ExecutionException failure) {
 			throw toCoreException(failure.getCause());
 		} catch (TimeoutException slow) {
@@ -87,6 +89,9 @@ public class CouponIssueService {
 	// 실행되지 않은 것이 분명한 실패만 발급되지 않았다고 답함
 	// 장애 중에는 요청마다 실패하므로, 원인(스택 트레이스)은 예상하지 못한 실패에만 붙임
 	private static CoreException toCoreException(Throwable failure) {
+		if (failure instanceof CoreException rejection) {
+			return rejection;
+		}
 		if (failure instanceof CouponRedisRejectedException) {
 			return new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE);
 		}
@@ -111,7 +116,15 @@ public class CouponIssueService {
 	/** 발급 정보가 없거나 시작 전에 닫힌 캠페인의 거절 이유, 시각은 Redis가 판정한 시각 */
 	private CoreException rejectByDatabase(long couponId, Instant judgedAt) {
 		LocalDateTime now = CouponTime.toUtc(judgedAt);
-		Coupon coupon = couponReader.readListed(couponId, now);
+		Coupon coupon;
+		try {
+			coupon = couponReader.readListed(couponId, now);
+		} catch (DataAccessException | TransactionException failure) {
+			// 이유를 찾지 못해도 발급되지 않은 것은 분명함
+			log.warn("The reason for a rejected issue was not read. couponId={}, failure={}", couponId,
+				failure.getClass().getName());
+			return new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE);
+		}
 		if (now.isBefore(coupon.getIssueStartAt())) {
 			return new CoreException(ErrorType.COUPON_NOT_ISSUABLE);
 		}

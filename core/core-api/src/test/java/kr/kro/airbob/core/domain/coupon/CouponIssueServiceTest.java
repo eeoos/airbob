@@ -3,6 +3,7 @@ package kr.kro.airbob.core.domain.coupon;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -18,13 +19,18 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssuePublisher;
 import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder;
@@ -50,6 +56,8 @@ class CouponIssueServiceTest {
 	private static final CouponIssueId ISSUE_ID = new CouponIssueId(COUPON, MEMBER, 1, NOW);
 	private static final CouponIssueJudgment CONFIRMED = new CouponIssueJudgment(Result.CONFIRMED, NOW,
 		Optional.of(ISSUE_ID));
+	private static final CouponIssueJudgment DATABASE_REQUIRED = new CouponIssueJudgment(Result.DATABASE_REQUIRED, NOW,
+		Optional.empty());
 
 	@Mock
 	private CouponIssuanceStore store;
@@ -119,11 +127,38 @@ class CouponIssueServiceTest {
 	}
 
 	@Test
+	@DisplayName("발급 정보가 없어 DB로 거절 이유를 찾는 시간도 2초에 들어간다")
+	void countsReadingRejectionReason() {
+		given(store.issue(COUPON, MEMBER)).willReturn(DATABASE_REQUIRED);
+		willAnswer(call -> {
+			Thread.sleep(3_000);
+			return null;
+		}).given(couponReader).readListed(eq(COUPON), any());
+
+		assertUnknownAtTwoSeconds();
+	}
+
+	@ParameterizedTest
+	@MethodSource("databaseFailures")
+	@DisplayName("거절 이유를 찾을 DB가 멈췄어도 발급되지 않은 것은 분명하므로 멈췄다고 답한다")
+	void answersStoppedWhenDatabaseIsDown(RuntimeException failure) {
+		given(store.issue(COUPON, MEMBER)).willReturn(DATABASE_REQUIRED);
+		willThrow(failure).given(couponReader).readListed(eq(COUPON), any());
+
+		assertThatThrownBy(() -> service.issue(COUPON, MEMBER)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUANCE_UNAVAILABLE));
+	}
+
+	static Stream<RuntimeException> databaseFailures() {
+		return Stream.of(new DataAccessResourceFailureException("no connection"),
+			new CannotCreateTransactionException("no connection"));
+	}
+
+	@Test
 	@DisplayName("발급 정보가 없는 캠페인을 기록하지 못해도 발급되지 않은 것은 분명하므로 멈췄다고 답한다")
 	void answersStoppedWhenMissingCampaignIsNotRecorded() {
 		LocalDateTime now = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
-		given(store.issue(COUPON, MEMBER))
-			.willReturn(new CouponIssueJudgment(Result.DATABASE_REQUIRED, NOW, Optional.empty()));
+		given(store.issue(COUPON, MEMBER)).willReturn(DATABASE_REQUIRED);
 		given(couponReader.readListed(COUPON, now)).willReturn(
 			Coupon.builder().id(COUPON).issueStartAt(now.minusHours(1)).issueEndAt(now.plusHours(1)).build());
 		willThrow(new CouponRedisOutcomeUnknownException(null)).given(store)

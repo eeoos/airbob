@@ -46,10 +46,11 @@ public class CouponCampaignChanger {
 			return false;
 		}
 		CouponIssuanceTerms terms = CouponIssuanceTerms.from(coupon);
+		boolean issuable = coupon.isIssuancePrepared();
 		apply(coupon, patch, now);
 		CouponCampaignClosing closed = close(terms);
 		if (!allowedAfterStart) {
-			requireNotStarted(closed, terms);
+			requireNotStarted(closed, terms, issuable);
 		}
 		return true;
 	}
@@ -117,7 +118,7 @@ public class CouponCampaignChanger {
 			return false;
 		}
 		CouponIssuanceTerms terms = CouponIssuanceTerms.from(coupon);
-		requireNotStarted(close(terms), terms);
+		requireNotStarted(close(terms), terms, coupon.isIssuancePrepared());
 		return true;
 	}
 
@@ -132,17 +133,24 @@ public class CouponCampaignChanger {
 	/**
 	 * DB로 판정한 뒤 닫는 사이에 시작됐거나, 저장되기 전의 발급이 있으면 거절
 	 * 쿠폰 행을 아직 잠그고 있고 DB는 그대로이므로 원래 설정으로 바로 다시 엶
+	 * @param issuable 저장된 값이 발급하는 캠페인인지, 아니면 닫힌 채 두고 주기 작업이 발급 정보를 제거
 	 */
-	private void requireNotStarted(CouponCampaignClosing closed, CouponIssuanceTerms terms) {
+	private void requireNotStarted(CouponCampaignClosing closed, CouponIssuanceTerms terms, boolean issuable) {
 		if (!closed.started() && !closed.issued()) {
 			return;
 		}
+		if (issuable) {
+			reopen(terms);
+		}
+		throw new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED);
+	}
+
+	private void reopen(CouponIssuanceTerms terms) {
 		try {
 			store.open(terms);
 		} catch (CouponRedisRejectedException | CouponRedisOutcomeUnknownException failure) {
 			log.warn("A campaign is still closed after a rejected change. couponId={}, failure={}", terms.couponId(),
 				failure.getClass().getName());
 		}
-		throw new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED);
 	}
 }

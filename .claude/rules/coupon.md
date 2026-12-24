@@ -29,10 +29,11 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
   `publish-due` together. Do not split the judgment into several commands or fall back to another Redis.
 - A confirmed, sold-out, duplicate, not-started, or ended answer runs no MySQL query. MySQL is read only when the campaign
   has no issuance information in Redis, or is closed before its start.
-- `CouponIssueService` runs the judgment and the publish on one virtual thread per request; the request thread waits until
-  2 seconds after its start. An issue confirmed after the answer is still published.
-- Answer 503 `CP012` only when the issue certainly did not happen (rejected before sending, or an error reply). Anything
-  unclear, unexpected exceptions included, is 503 `CP015`: a member told `CP012` must not receive a coupon.
+- `CouponIssueService` runs the judgment, the MySQL read for a rejection reason, and the publish on one virtual thread per
+  request; the request thread waits until 2 seconds after its start. An issue confirmed after the answer is still published.
+- Answer 503 `CP012` only when the issue certainly did not happen (rejected before sending, an error reply, or MySQL down
+  while reading a rejection reason). Anything unclear, unexpected exceptions included, is 503 `CP015`: a member told
+  `CP012` must not receive a coupon.
 - Without `ready` in Redis every campaign is stopped. The app never rebuilds by itself, because it cannot tell lost records
   from a wrong address; an admin calls `POST /api/v1/admin/coupon-issuance/rebuild`.
 - MySQL is the last guard: `UNIQUE(member_id, coupon_id)`, `UNIQUE(coupon_id, issue_number)`, and the check of the number
@@ -67,7 +68,8 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
   from what the close returned, change and commit MySQL, then lock the row again and reopen from the stored values
   (`CouponCampaignSynchronizer`). Do not change MySQL first: an unfavorable change could commit after issuance started.
 - If the close fails, answer 503 `CP012` and change nothing. If the reopen fails, the change already succeeded: answer 200
-  and leave the campaign in Redis `closed`; the 5-second task reopens it.
+  and leave the campaign in Redis `closed`; the 5-second task reopens it. A change rejected after the close reopens only an
+  active campaign; an inactive one stays closed until that task removes it.
 - Preparation, quantity changes, and discard are allowed only before `issue_start_at` and without an issued coupon, one not
   saved yet included. After the start there are no quantity changes or restocking.
 - Call Redis while holding the coupon row lock, so the last committed values are what Redis keeps.
