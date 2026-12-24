@@ -174,7 +174,7 @@ include::{snippets}/coupon-admin/update-coupon/error-codes.adoc[]
 `PATCH /api/v1/admin/coupons/{couponId}/quantity`
 
 전체 수량을 목표값으로 바꾼다. 증가분이 아니다. 발급 시작 전이며 발급 내역이 없는 캠페인만 되고, 아니면 409(`CP014`)다. 지금과 같은 수량은 변경으로 보지 않아 언제 보내도 200이며 아무것도 바꾸지 않는다.
-재고를 준비한 캠페인도 바꿀 수 있으며, 다시 준비하지 않아도 바뀐 전체 수량까지만 발급한다. 바꾸는 동안 발급이 시작되면 끝날 때까지 발급 요청은 503(`CP012`)을 받는다.
+재고를 준비한 캠페인도 바꿀 수 있으며, 다시 준비하지 않아도 바뀐 전체 수량까지만 발급한다. 수량을 바꾸려고 발급을 닫은 사이에 발급 시작 시각이 지나면, 다시 열릴 때까지 새 발급 요청은 503(`CP012`)을 받는다.
 
 .요청
 include::{snippets}/coupon-admin/change-quantity/http-request.adoc[]
