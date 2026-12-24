@@ -41,7 +41,7 @@ class CouponResponseDtoJsonTest {
 
 		assertContract("coupon-campaigns.json", new CouponResponseDto.CouponInfos(campaigns.stream()
 			.map(coupon -> CouponResponseDto.CouponInfo
-				.from(CouponCampaignPage.Item.of(campaign(coupon, coupon.getId() != 12), NOW)))
+				.from(CouponCampaignPage.Item.of(campaign(coupon, coupon.getId() == 12 ? 10 : 9), NOW)))
 			.toList(),
 			new CursorResponse.PageInfo(false, null, campaigns.size())));
 	}
@@ -84,10 +84,10 @@ class CouponResponseDtoJsonTest {
 			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), used);
 	}
 
-	private CouponCampaignProjection campaign(Coupon coupon, boolean hasRemainingStock) {
+	private CouponCampaignProjection campaign(Coupon coupon, int savedCount) {
 		return new CouponCampaignProjection(coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
 			coupon.getMaxDiscountAmount(), coupon.getIssueStartAt(), coupon.getIssueEndAt(),
-			coupon.getUsableFrom(), coupon.getUsableUntil(), coupon.getTotalQuantity(), hasRemainingStock);
+			coupon.getUsableFrom(), coupon.getUsableUntil(), coupon.getTotalQuantity(), savedCount);
 	}
 }

@@ -1,23 +1,40 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willCallRealMethod;
+import static org.mockito.BDDMockito.willThrow;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import kr.kro.airbob.core.domain.coupon.CouponCampaignReopenService;
+import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRedisOutcomeUnknownException;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
 import tools.jackson.databind.node.ObjectNode;
 
 @DisplayName("쿠폰 캠페인 관리 명세의 HTTP·MySQL 계약")
-class CouponCampaignManagementApiIntegrationTest extends CouponApiScenarioSupport {
+class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
+
+	@MockitoSpyBean
+	private CouponIssuanceStore store;
+	@Autowired
+	private CouponCampaignReopenService reopenService;
 
 	@ParameterizedTest
 	@CsvSource({"PERCENTAGE, 10", "FIXED_AMOUNT, 1000"})
@@ -149,17 +166,21 @@ class CouponCampaignManagementApiIntegrationTest extends CouponApiScenarioSuppor
 	}
 
 	@Test
-	@DisplayName("발급 중에 발급 종료를 방금 지난 시각으로 앞당기면 새 발급은 404(CP001)이고 목록에서 빠지며, 이미 받은 쿠폰은 쓸 수 있는 상태로 남는다")
+	@DisplayName("발급 중에 발급 종료를 방금 지난 시각으로 앞당기면 새 발급은 404(CP001)이고 목록에서 빠지며, 이미 받은 쿠폰은 저장되기 전이었어도 쓸 수 있는 상태로 나온다")
 	void stopsIssuanceByMovingIssueEndEarlier() {
 		long couponId = createOpen(campaign());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+		acknowledgeWithoutSaving();
+		assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 
 		Response response = update(couponId, "{\"issue_end_at\":\"" + DURING_ISSUE.minusSeconds(1) + "\"}");
 
 		assertThat(response.outcome()).isEqualTo("200/");
-		assertThat(issue(OTHER, couponId).outcome()).isEqualTo("404/CP001");
+		assertThat(issue(insertMembers(1).getFirst(), couponId).outcome()).isEqualTo("404/CP001");
 		assertThat(listed(couponId).isMissingNode()).isTrue();
+		saveWaiting();
 		assertThat(owned(MEMBER, couponId).get("status").asString()).isEqualTo("AVAILABLE");
+		assertThat(owned(OTHER, couponId).get("status").asString()).isEqualTo("AVAILABLE");
 	}
 
 	@Test
@@ -511,6 +532,21 @@ class CouponCampaignManagementApiIntegrationTest extends CouponApiScenarioSuppor
 	}
 
 	@Test
+	@DisplayName("두 수량 변경이 겹치면 둘 다 200이고 마지막에 남은 총수량만큼만 발급한다")
+	void issuesLastQuantityWhenChangedTogether() {
+		long couponId = createPrepared(campaign().put("total_quantity", 4));
+
+		assertThat(callTogether(() -> changeQuantity(couponId, "{\"total_quantity\":2}"),
+			() -> changeQuantity(couponId, "{\"total_quantity\":6}")))
+			.extracting(Response::outcome).containsOnly("200/");
+
+		int remaining = listed(couponId).get("total_quantity").asInt();
+		assertThat(remaining).isIn(2, 6);
+		moveTo(DURING_ISSUE);
+		assertIssuesExactly(couponId, remaining);
+	}
+
+	@Test
 	@DisplayName("재고 준비와 삭제가 겹쳐도 삭제가 200이면 캠페인은 목록에 없고 발급은 404(CP001)다")
 	void hidesCampaignDeletedWhilePreparing() {
 		long couponId = create(campaign());
@@ -522,6 +558,130 @@ class CouponCampaignManagementApiIntegrationTest extends CouponApiScenarioSuppor
 		assertThat(listed(couponId).isMissingNode()).isTrue();
 		moveTo(DURING_ISSUE);
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"total_quantity\":5}", "{\"discount_value\":3}"})
+	@DisplayName("시작 전에 받은 수정을 처리하는 동안 시작 시각이 지나면 발급은 503(CP012)이고, 200으로 끝난 뒤 바뀐 설정으로 201이다")
+	void closesIssuanceWhileUpdating(String body) {
+		long couponId = createPrepared(percentageCampaign().put("total_quantity", 10));
+		AtomicReference<Response> issuedWhileUpdating = new AtomicReference<>();
+		willAnswer(invocation -> {
+			Object closing = invocation.callRealMethod();
+			moveTo(ISSUE_START);
+			// 같은 스레드에서 부르면 수정 트랜잭션에 합쳐짐
+			issuedWhileUpdating.set(CompletableFuture.supplyAsync(() -> issue(MEMBER, couponId)).join());
+			return closing;
+		}).given(store).close(any());
+
+		assertThat(update(couponId, body).outcome()).isEqualTo("200/");
+
+		assertThat(issuedWhileUpdating.get().outcome()).isEqualTo("503/CP012");
+		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+		mapper.readTree(body).properties().forEach(changed -> {
+			var shown = "discount_value".equals(changed.getKey()) ? owned(MEMBER, couponId) : listed(couponId);
+			assertThat(shown.get(changed.getKey())).isEqualTo(changed.getValue());
+		});
+	}
+
+	@Test
+	@DisplayName("수량 변경이 새 수량을 저장하기 전에 실패하면 503(CP012)으로 닫힌 채 남고, 저절로 다시 열려 원래 수량만큼 발급한다")
+	void reopensWithOldQuantityWhenChangeFailedBeforeSaving() {
+		long couponId = createPrepared(campaign());
+		failAfterClosing();
+
+		assertThat(changeQuantity(couponId, "{\"total_quantity\":5}").outcome()).isEqualTo("503/CP012");
+
+		moveTo(DURING_ISSUE);
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("503/CP012");
+		reopenService.reopenClosed();
+		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(10);
+		assertIssuesExactly(couponId, 10);
+	}
+
+	@Test
+	@DisplayName("수량 변경이 새 수량을 저장한 뒤 다시 열지 못하면 200이지만 닫힌 채 남고, 저절로 다시 열려 바뀐 수량만큼 발급한다")
+	void reopensWithNewQuantityWhenOpeningFailed() {
+		long couponId = createPrepared(campaign());
+		failToOpen();
+
+		assertThat(changeQuantity(couponId, "{\"total_quantity\":5}").outcome()).isEqualTo("200/");
+
+		moveTo(DURING_ISSUE);
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("503/CP012");
+		willCallRealMethod().given(store).open(any());
+		reopenService.reopenClosed();
+		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(5);
+		assertIssuesExactly(couponId, 5);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	@DisplayName("발급 종료를 앞당기는 수정이 저장 전이나 뒤에 실패해도, 저절로 다시 열려 목록과 발급이 같은 종료를 따른다")
+	void followsSavedIssueEndWhenMovingItFailed(boolean saved) {
+		long couponId = createOpen(campaign());
+		if (saved) {
+			failToOpen();
+		} else {
+			failAfterClosing();
+		}
+
+		assertThat(update(couponId, "{\"issue_end_at\":\"" + DURING_ISSUE.minusSeconds(1) + "\"}").outcome())
+			.isEqualTo(saved ? "200/" : "503/CP012");
+
+		willCallRealMethod().given(store).open(any());
+		reopenService.reopenClosed();
+		assertThat(listed(couponId).isMissingNode()).isEqualTo(saved);
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo(saved ? "404/CP001" : "201/");
+	}
+
+	@Test
+	@DisplayName("시작 직전에 온 삭제와 수량 변경을 처리하는 사이 첫 발급이 확정됐으면, 저장되기 전이어도 409(CP014)이고 발급은 계속된다")
+	void locksCampaignWithUnsavedIssue() {
+		long couponId = createPrepared(campaign());
+		acknowledgeWithoutSaving();
+		Map<String, Object> before = row(couponId);
+		// 관리 요청은 시작 전 시각에 판정을 시작하고, Redis는 이미 시작 시각
+		redis().fixTime(ISSUE_START);
+		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+
+		assertThat(List.of(delete(couponId), changeQuantity(couponId, "{\"total_quantity\":5}"),
+			update(couponId, "{\"discount_value\":999}")))
+			.extracting(Response::outcome).containsOnly("409/CP014");
+
+		assertThat(row(couponId)).isEqualTo(before);
+		assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
+		saveWaiting();
+		assertThat(ids(getMyCoupons(MEMBER, ""), "coupon_id")).containsExactly(couponId);
+	}
+
+	@Test
+	@DisplayName("재고 준비가 저장되기 전에 실패하면 503(CP012)이고 목록에 나오지 않으며, 다시 준비하면 바뀐 수량만큼 발급한다")
+	void preparesAgainAfterFailure() {
+		long couponId = create(campaign());
+		failAfterClosing();
+
+		assertThat(prepare(couponId).outcome()).isEqualTo("503/CP012");
+
+		assertThat(listed(couponId).isMissingNode()).isTrue();
+		willCallRealMethod().given(store).close(any());
+		assertThat(changeQuantity(couponId, "{\"total_quantity\":3}").outcome()).isEqualTo("200/");
+		assertThat(prepare(couponId).outcome()).isEqualTo("200/");
+		moveTo(DURING_ISSUE);
+		assertIssuesExactly(couponId, 3);
+	}
+
+	/** Redis에서는 닫혔지만 답을 받지 못해 DB를 바꾸지 않음 */
+	private void failAfterClosing() {
+		willAnswer(invocation -> {
+			invocation.callRealMethod();
+			throw new CouponRedisOutcomeUnknownException(new IllegalStateException("stopped"));
+		}).given(store).close(any());
+	}
+
+	/** DB는 바꿨지만 Redis에서 다시 열지 못함 */
+	private void failToOpen() {
+		willThrow(new CouponRedisRejectedException("stopped", null)).given(store).open(any());
 	}
 
 	// 새 회원 quantity + 1명이 차례로 요청해 quantity명만 받고 마지막 회원은 매진

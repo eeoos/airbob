@@ -2,6 +2,8 @@ package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.times;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -11,6 +13,7 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -29,14 +32,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import kr.kro.airbob.ContainerContextTest;
+import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueLookup;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
@@ -77,6 +83,8 @@ class CouponIssueSavingIntegrationTest extends ContainerContextTest {
 	private CouponIssuanceStore store;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@MockitoSpyBean
+	private CouponIssueMetricRecorder metricRecorder;
 
 	@DynamicPropertySource
 	static void couponRedis(DynamicPropertyRegistry registry) {
@@ -141,6 +149,24 @@ class CouponIssueSavingIntegrationTest extends ContainerContextTest {
 		assertThat(savedIssues()).containsExactly(issueId);
 		assertThat(savedCount(COUPON)).isEqualTo(1);
 		assertThat(jdbc.queryForObject("SELECT used FROM member_coupon", Boolean.class)).isTrue();
+	}
+
+	@Test
+	@DisplayName("새로 저장한 발급만 확정부터 저장까지의 시간을 기록하고, 다시 온 발급은 중복으로 센다")
+	void recordsSaveDelayOnlyForNewIssues() {
+		CouponIssueId first = store.issue(COUPON, 1).issueId().orElseThrow();
+		CouponIssueId second = store.issue(COUPON, 2).issueId().orElseThrow();
+		savingService.save(List.of(first));
+		savingService.save(List.of(first, second, second));
+
+		ArgumentCaptor<Duration> delays = ArgumentCaptor.forClass(Duration.class);
+		then(metricRecorder).should(times(2)).recordSaveDelay(delays.capture());
+		assertThat(delays.getAllValues()).containsExactlyElementsOf(List.of(1L, 2L).stream()
+			.map(memberId -> jdbc.queryForObject(
+				"SELECT TIMESTAMPDIFF(MICROSECOND, issued_at, created_at) FROM member_coupon WHERE member_id = ?",
+				Long.class, memberId))
+			.map(micros -> Duration.of(micros, ChronoUnit.MICROS)).toList());
+		then(metricRecorder).should().recordDuplicateDeliveries(2);
 	}
 
 	@Test

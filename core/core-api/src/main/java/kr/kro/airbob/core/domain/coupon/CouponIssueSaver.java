@@ -4,6 +4,8 @@ import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +17,7 @@ import java.util.function.Function;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.core.domain.coupon.monitoring.CouponIssueMetricRecorder;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueBatchWriter;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
@@ -34,6 +37,7 @@ public class CouponIssueSaver {
 	private final CouponIssueQuarantineRepository quarantineRepository;
 	private final CouponIssueBatchWriter batchWriter;
 	private final MemberReader memberReader;
+	private final CouponIssueMetricRecorder metricRecorder;
 	private final Clock clock;
 
 	/**
@@ -74,10 +78,12 @@ public class CouponIssueSaver {
 			}
 		}
 
+		int alreadySaved = saved.size();
 		insert(newIssueIds);
 		saved.addAll(newIssueIds);
 		saved.stream().map(quarantines::get).filter(quarantine -> quarantine != null)
 			.forEach(CouponIssueQuarantine::markSaved);
+		metricRecorder.recordDuplicateDeliveries(issueIds.size() - distinctIssueIds.size() + alreadySaved);
 		return new CouponIssueSaveResult(saved, closed, unsavable);
 	}
 
@@ -123,10 +129,13 @@ public class CouponIssueSaver {
 		if (issueIds.isEmpty()) {
 			return;
 		}
-		batchWriter.insertAll(issueIds, clock.instant());
+		Instant savedAt = clock.instant();
+		batchWriter.insertAll(issueIds, savedAt);
 		TreeMap<Long, Integer> increases = new TreeMap<>();
 		issueIds.forEach(issueId -> increases.merge(issueId.couponId(), 1, Integer::sum));
 		batchWriter.increaseSavedCounts(increases);
+		// 무결성 예외로 되돌린 묶음은 여기까지 오지 않아 한 건씩 다시 저장할 때만 기록
+		issueIds.forEach(issueId -> metricRecorder.recordSaveDelay(Duration.between(issueId.issuedAt(), savedAt)));
 	}
 
 	private record Holder(long memberId, long couponId) {

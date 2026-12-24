@@ -50,16 +50,11 @@ public class MemberCoupon extends BaseEntity {
 	// 사용된 예약 (사용 시점에 연결, nullable)
 	private Long reservationId;
 
-	// 발급 번호와 확정 시각, 묶음 저장이 채우고 옛 발급 경로로 저장한 쿠폰은 NULL
+	/** 캠페인 안에서 겹치지 않는 1부터의 번호, 총수량을 넘지 않음 */
+	@Column(nullable = false)
 	private Integer issueNumber;
 
+	/** 발급이 확정된 시각, 저장된 시각은 createdAt */
+	@Column(nullable = false)
 	private Instant issuedAt;
-
-	public static MemberCoupon issue(Member member, Coupon coupon) {
-		return MemberCoupon.builder()
-			.member(member)
-			.coupon(coupon)
-			.used(false)
-			.build();
-	}
 }

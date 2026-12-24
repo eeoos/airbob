@@ -51,6 +51,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import kr.kro.airbob.ContextTest;
 import kr.kro.airbob.core.domain.coupon.CouponIssueId;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
@@ -110,6 +111,8 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 	private KafkaTemplate<String, String> kafkaTemplate;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@Autowired
+	private MeterRegistry meterRegistry;
 	@MockitoSpyBean
 	private CouponIssueSavingService savingService;
 	@MockitoSpyBean
@@ -177,6 +180,18 @@ class CouponIssueListenerIntegrationTest extends ContextTest {
 		});
 		assertThat(savedMembers(COUPON)).hasSize(300);
 		assertThat(countNewDltRecords()).isZero();
+	}
+
+	@Test
+	@DisplayName("저장 소비자가 가장 많이 밀린 파티션의 메시지 수를 지표로 내보낸다")
+	void exposesConsumerLag() {
+		startListeners();
+		publisher.publish(confirm(COUPON, 1));
+
+		Awaitility.await().atMost(WAIT).untilAsserted(() -> assertThat(
+			meterRegistry.find("kafka.consumer.fetch.manager.records.lag.max").gauges())
+			.filteredOn(gauge -> gauge.getId().getTag("client.id").contains("coupon-issue-saving-group"))
+			.anySatisfy(gauge -> assertThat(gauge.value()).isNotNaN()));
 	}
 
 	@Test

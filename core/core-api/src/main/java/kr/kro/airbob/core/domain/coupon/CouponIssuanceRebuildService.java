@@ -8,6 +8,8 @@ import kr.kro.airbob.core.domain.coupon.CouponRebuildRejection.Reason;
 import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssueSavingProgress;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceTerms;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRebuildStore;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRedisOutcomeUnknownException;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
@@ -28,11 +30,16 @@ public class CouponIssuanceRebuildService {
 	/**
 	 * 기록을 통째로 잃었으면 모든 캠페인을, 아니면 발급 정보가 없는 캠페인만 되살림
 	 * 도중에 실패하면 되살리던 캠페인은 멈춘 채 남고, 다시 부르면 처음부터 되살림
-	 * @throws CoreException 지금 되살릴 수 없으면 COUPON_REBUILD_REJECTED와 이유
+	 * @throws CoreException 지금 되살릴 수 없으면 COUPON_REBUILD_REJECTED와 이유,
+	 * 쿠폰 Redis가 멈춰 끝내지 못하면 COUPON_ISSUANCE_UNAVAILABLE
 	 */
 	public void rebuild() {
-		if (!rebuildLock.runExclusively(this::rebuildLostRecords)) {
-			throw reject(Reason.ALREADY_RUNNING);
+		try {
+			if (!rebuildLock.runExclusively(this::rebuildLostRecords)) {
+				throw reject(Reason.ALREADY_RUNNING);
+			}
+		} catch (CouponRedisRejectedException | CouponRedisOutcomeUnknownException failure) {
+			throw new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE, failure);
 		}
 	}
 

@@ -50,6 +50,7 @@ import kr.kro.airbob.core.domain.coupon.Coupon;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCoupon;
+import kr.kro.airbob.core.domain.coupon.MemberCouponFixture;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
@@ -363,7 +364,7 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 			.usableUntil(now.plusDays(1))
 			.isActive(true)
 			.build());
-		memberCouponRepository.save(MemberCoupon.issue(member, coupon));
+		memberCouponRepository.save(MemberCouponFixture.issued(member, coupon));
 		return coupon;
 	}
 

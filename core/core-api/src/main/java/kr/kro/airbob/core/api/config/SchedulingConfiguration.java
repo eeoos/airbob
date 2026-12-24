@@ -15,6 +15,7 @@ public class SchedulingConfiguration {
 	public static final String RESERVATION_CLEANUP_TASK_SCHEDULER = "reservationCleanupTaskScheduler";
 	public static final String RESERVATION_QUOTE_CLEANUP_TASK_SCHEDULER = "reservationQuoteCleanupTaskScheduler";
 	public static final String ACCOMMODATION_INVENTORY_SEED_TASK_SCHEDULER = "accommodationInventorySeedTaskScheduler";
+	public static final String COUPON_ISSUANCE_TASK_SCHEDULER = "couponIssuanceTaskScheduler";
 
 	@Bean(name = DEFAULT_TASK_SCHEDULER, destroyMethod = "shutdown")
 	ThreadPoolTaskScheduler taskScheduler(
@@ -39,6 +40,11 @@ public class SchedulingConfiguration {
 	@Bean(name = ACCOMMODATION_INVENTORY_SEED_TASK_SCHEDULER, destroyMethod = "shutdown")
 	ThreadPoolTaskScheduler accommodationInventorySeedTaskScheduler() {
 		return taskScheduler(1, "accommodation-inventory-seed-");
+	}
+
+	@Bean(name = COUPON_ISSUANCE_TASK_SCHEDULER, destroyMethod = "shutdown")
+	ThreadPoolTaskScheduler couponIssuanceTaskScheduler() {
+		return taskScheduler(2, "coupon-issuance-");
 	}
 
 	private ThreadPoolTaskScheduler taskScheduler(int poolSize, String threadNamePrefix) {

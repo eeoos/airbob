@@ -45,8 +45,6 @@ class CouponQueryServiceTest {
 	@Mock
 	private CouponTimeProvider timeProvider;
 	@Mock
-	private kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore units;
-	@Mock
 	private CouponIssueQuarantineRepository quarantineRepository;
 
 	private CouponQueryService service;
@@ -58,7 +56,7 @@ class CouponQueryServiceTest {
 			.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 		cursorDecoder = new CursorDecoder(objectMapper);
 		service = new CouponQueryService(
-			new CouponReader(couponRepository, memberCouponRepository, units, quarantineRepository),
+			new CouponReader(couponRepository, memberCouponRepository, quarantineRepository),
 			timeProvider,
 			new CursorPageInfoCreator(new CursorEncoder(objectMapper)));
 	}
@@ -66,9 +64,9 @@ class CouponQueryServiceTest {
 	@Test
 	@DisplayName("쿠폰 캠페인 상태는 발급과 동일한 MySQL 시각으로 계산한다")
 	void findsCouponCampaignsWithIssuanceStatus() {
-		CouponCampaignProjection upcoming = campaign(coupon(2L, NOW.plusDays(1), 100), false);
-		CouponCampaignProjection open = campaign(coupon(1L, NOW.minusMinutes(30), 100), true);
-		given(units.databaseNow()).willReturn(NOW);
+		CouponCampaignProjection upcoming = campaign(coupon(2L, NOW.plusDays(1), 100), 0);
+		CouponCampaignProjection open = campaign(coupon(1L, NOW.minusMinutes(30), 100), 99);
+		given(couponRepository.findDatabaseUtcNow()).willReturn(NOW);
 
 		given(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(upcoming, open), PageRequest.of(0, 20), false));
@@ -83,8 +81,6 @@ class CouponQueryServiceTest {
 				tuple(1L, CouponIssuanceStatus.OPEN));
 		assertThat(response.pageInfo()).isEqualTo(new CursorResponse.PageInfo(false, null, 2));
 		then(timeProvider).should(never()).now();
-		then(units).should().databaseNow();
-
 		then(memberCouponRepository).shouldHaveNoInteractions();
 	}
 
@@ -108,7 +104,6 @@ class CouponQueryServiceTest {
 		assertThat(response.pageInfo()).isEqualTo(new CursorResponse.PageInfo(false, null, 2));
 		then(timeProvider).should().now();
 		then(couponRepository).shouldHaveNoInteractions();
-		then(units).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -116,9 +111,9 @@ class CouponQueryServiceTest {
 	void createsCampaignCursorFromLastReturnedIssueStart() {
 		LocalDateTime boundary = NOW.plusDays(2);
 		LocalDateTime issueStartAt = NOW.plusHours(1).withNano(123456000);
-		var first = campaign(coupon(15L, NOW.plusDays(1), 100), true);
-		var last = campaign(coupon(7L, issueStartAt, 100), true);
-		given(units.databaseNow()).willReturn(NOW);
+		var first = campaign(coupon(15L, NOW.plusDays(1), 100), 0);
+		var last = campaign(coupon(7L, issueStartAt, 100), 0);
+		given(couponRepository.findDatabaseUtcNow()).willReturn(NOW);
 		given(couponRepository.findCampaignsWithCursor(NOW, 19L, boundary, PageRequest.of(0, 2)))
 			.willReturn(new SliceImpl<>(List.of(first, last), PageRequest.of(0, 2), true));
 
@@ -156,7 +151,7 @@ class CouponQueryServiceTest {
 	@Test
 	@DisplayName("빈 쿠폰 목록은 다음 커서 없는 크기 0 페이지를 반환한다")
 	void returnsEmptyPageInfo() {
-		given(units.databaseNow()).willReturn(NOW);
+		given(couponRepository.findDatabaseUtcNow()).willReturn(NOW);
 		given(timeProvider.now()).willReturn(NOW);
 		given(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(), PageRequest.of(0, 20), false));
@@ -197,10 +192,10 @@ class CouponQueryServiceTest {
 			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), used);
 	}
 
-	private CouponCampaignProjection campaign(Coupon coupon, boolean hasRemainingStock) {
+	private CouponCampaignProjection campaign(Coupon coupon, int savedCount) {
 		return new CouponCampaignProjection(coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
 			coupon.getMaxDiscountAmount(), coupon.getIssueStartAt(), coupon.getIssueEndAt(),
-			coupon.getUsableFrom(), coupon.getUsableUntil(), coupon.getTotalQuantity(), hasRemainingStock);
+			coupon.getUsableFrom(), coupon.getUsableUntil(), coupon.getTotalQuantity(), savedCount);
 	}
 }

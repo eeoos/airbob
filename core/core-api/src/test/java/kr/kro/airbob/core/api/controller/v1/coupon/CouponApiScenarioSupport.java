@@ -1,7 +1,9 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willReturn;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -9,6 +11,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -21,10 +24,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -33,8 +38,14 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
+import kr.kro.airbob.core.domain.coupon.CouponIssueId;
+import kr.kro.airbob.core.domain.coupon.CouponIssueSavingService;
+import kr.kro.airbob.core.domain.coupon.CouponReader;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
-import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
+import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssuePublisher;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
+import kr.kro.airbob.core.domain.coupon.redis.FixedCouponRedisTimeConfiguration;
+import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.JsonNode;
@@ -42,15 +53,17 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 쿠폰 명세 시나리오를 HTTP 요청과 실제 MySQL·Redis로 확인하는 테스트의 기반
+ * 쿠폰 명세 시나리오를 HTTP 요청과 실제 MySQL, 쿠폰 전용 Redis로 확인하는 테스트의 기반
  * 세션 필터와 관리자 필터를 실제로 거치고, 캠페인 상태는 관리 API와 발급 API로만 만듦
- * 쿠폰이 읽는 두 시각(DB 시각, 애플리케이션 시각)을 함께 고정해 발급 전·중·종료와 경계 시각을 재현
- * 테스트마다 쿠폰·회원 행을 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
+ * 쿠폰이 읽는 세 시각(DB 시각, 애플리케이션 시각, 쿠폰 Redis 시각)을 함께 고정해 발급 전·중·종료와 경계 시각을 재현
+ * 테스트마다 쿠폰·회원 행과 발급 정보를 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
+ * 확정된 발급은 Kafka를 거치지 않고 바로 저장, 저장 전의 상태나 Kafka가 필요한 테스트는 publisher의 동작을 바꿈
  */
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @MockElasticsearchAndS3
+@Import(FixedCouponRedisTimeConfiguration.class)
 abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	static final String ADMIN_COUPONS = "/api/v1/admin/coupons";
@@ -74,9 +87,13 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	@Autowired
 	JsonMapper mapper;
 	@MockitoSpyBean
-	CouponIssueUnitStore units;
+	CouponReader couponReader;
 	@MockitoSpyBean
 	CouponTimeProvider timeProvider;
+	@MockitoSpyBean
+	CouponIssuePublisher publisher;
+	@Autowired
+	CouponIssueSavingService savingService;
 	@Autowired
 	private MockMvc mvc;
 	@Autowired
@@ -85,10 +102,19 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	private volatile Instant now;
 	private volatile AtomicInteger overlap;
 
+	/** 하위 클래스가 @DynamicPropertySource 메서드에서 불러, 앱이 붙을 쿠폰 Redis를 정함 */
+	static void registerCouponRedis(DynamicPropertyRegistry registry, CouponRedisContainer container) {
+		registry.add("coupon.redis.host", () -> container.properties().host());
+		registry.add("coupon.redis.port", () -> container.properties().port());
+	}
+
+	/** 앱이 붙은 쿠폰 Redis */
+	abstract CouponRedisFixture redis();
+
 	@BeforeEach
 	void setUpScenario() {
-		for (String table : List.of("coupon_issue_quarantine", "coupon_saved_count", "coupon_issue_unit",
-			"member_coupon", "coupon", "member")) {
+		for (String table : List.of("coupon_issue_quarantine", "coupon_saved_count", "member_coupon",
+			"coupon", "member")) {
 			jdbc.update("DELETE FROM " + table);
 		}
 		insertMember(MEMBER, "MEMBER");
@@ -97,14 +123,40 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		willAnswer(call -> {
 			awaitOverlap();
 			return LocalDateTime.ofInstant(now, ZoneOffset.UTC);
-		}).given(units).databaseNow();
+		}).given(couponReader).readDatabaseNow();
 		willAnswer(call -> LocalDateTime.ofInstant(now, ZoneOffset.UTC)).given(timeProvider).now();
+		redis().clear();
+		redis().markReady();
 		moveTo(BEFORE_START);
+		saveOnPublish();
+	}
+
+	/** 발행한 발급을 그 자리에서 저장, 201을 받은 쿠폰이 바로 쿠폰함에 나옴 */
+	void saveOnPublish() {
+		willAnswer(call -> {
+			savingService.save(List.of(call.<CouponIssueId>getArgument(0)));
+			return CompletableFuture.completedFuture(null);
+		}).given(publisher).publish(any());
+	}
+
+	/** 저장을 기다리는 발급 가운데 그 회원들의 것만 저장, 회원을 주지 않으면 모두 저장 */
+	void saveWaiting(Long... memberIds) {
+		List<CouponIssueId> issueIds = redis().waiting("pending").stream().map(CouponIssueId::from)
+			.filter(issueId -> memberIds.length == 0 || List.of(memberIds).contains(issueId.memberId())).toList();
+		savingService.save(issueIds).ifPresent(unsavable -> {
+			throw new AssertionError("Unsavable issue: " + unsavable);
+		});
+	}
+
+	/** 브로커가 받았지만 아직 저장되지 않은 상태로 둠 */
+	void acknowledgeWithoutSaving() {
+		willReturn(CompletableFuture.completedFuture(null)).given(publisher).publish(any());
 	}
 
 	/** 서버 시각 고정 */
 	void moveTo(Instant instant) {
 		now = instant;
+		redis().fixTime(instant);
 	}
 
 	void insertMember(long id, String role) {

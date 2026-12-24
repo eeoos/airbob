@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
@@ -31,12 +33,16 @@ import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.api.config.RequestBodyJsonHttpMessageConverter;
 import kr.kro.airbob.core.api.controller.ApiControllerAdvice;
+import kr.kro.airbob.core.domain.coupon.CouponCampaignChanger;
+import kr.kro.airbob.core.domain.coupon.CouponCampaignSynchronizer;
 import kr.kro.airbob.core.domain.coupon.CouponReader;
 import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.domain.coupon.CouponWriter;
-import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
+import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.CouponRedisContainer;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,17 +51,32 @@ import tools.jackson.databind.node.ObjectNode;
 @ContainerDataJpaTest
 @ActiveProfiles("test")
 @Import({ClockConfiguration.class, JpaAuditingConfiguration.class, QueryDslConfiguration.class, CouponService.class,
-	CouponStockPreparationService.class, CouponReader.class, CouponWriter.class,
-	CouponIssueUnitStore.class})
+	CouponStockPreparationService.class, CouponCampaignChanger.class, CouponCampaignSynchronizer.class,
+	CouponReader.class, CouponWriter.class,
+	CouponAdministrationIntegrationTest.CouponRedisTestConfiguration.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CouponAdministrationIntegrationTest {
+
+	@TestConfiguration(proxyBeanMethods = false)
+	static class CouponRedisTestConfiguration {
+
+		@Bean
+		CouponRedisFixture couponRedis() {
+			return new CouponRedisFixture(CouponRedisContainer.shared());
+		}
+
+		@Bean
+		CouponIssuanceStore couponIssuanceStore(CouponRedisFixture couponRedis) {
+			return couponRedis.openStore();
+		}
+	}
 
 	@Autowired
 	CouponService service;
 	@Autowired
 	CouponStockPreparationService preparation;
 	@Autowired
-	CouponIssueUnitStore units;
+	CouponRedisFixture couponRedis;
 	@Autowired
 	JdbcTemplate jdbc;
 	private final JsonMapper mapper = JsonMapper.builderWithJackson2Defaults()
@@ -66,10 +87,11 @@ class CouponAdministrationIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		jdbc.update("DELETE FROM coupon_issue_unit");
+		couponRedis.clear();
+		couponRedis.markReady();
 		jdbc.update("DELETE FROM member_coupon");
 		jdbc.update("DELETE FROM coupon");
-		start = units.databaseNow().plusDays(1).withNano(123456000);
+		start = databaseNow().plusDays(1).withNano(123456000);
 		// 운영과 같은 순서: JSON 본문 읽기는 엄격 변환기, 응답 쓰기는 공유 매퍼 변환기
 		mvc = MockMvcBuilders.standaloneSetup(new CouponAdminController(service, preparation))
 			.setControllerAdvice(new ApiControllerAdvice())
@@ -89,7 +111,7 @@ class CouponAdministrationIntegrationTest {
 		assertThat(jdbc.queryForObject("SELECT stock_prepared_at FROM coupon WHERE id = ?", LocalDateTime.class, id))
 			.isNull();
 		mvc.perform(post("/api/v1/admin/coupons/{id}/stock/prepare", id)).andExpect(status().isOk());
-		assertThat(units.count(id)).isEqualTo(2);
+		assertThat(preparedQuantity(id)).isEqualTo("2");
 	}
 
 	@ParameterizedTest
@@ -115,7 +137,7 @@ class CouponAdministrationIntegrationTest {
 			.andExpect(jsonPath("$.error.data[0].field").value(field));
 		assertThat(jdbc.queryForMap("SELECT name,description,total_quantity FROM coupon WHERE id = ?", id))
 			.containsEntry("name", "쿠폰").containsEntry("description", "안내").containsEntry("total_quantity", 2);
-		assertThat(units.count(id)).isEqualTo(2);
+		assertThat(preparedQuantity(id)).isEqualTo("2");
 	}
 
 	// 다섯 자리 이상 연도(+10000-01-01T00:00:00Z 등)는 시각 표기가 아니라 본문 읽기에서 400(C004)
@@ -178,7 +200,7 @@ class CouponAdministrationIntegrationTest {
 		mvc.perform(patch("/api/v1/admin/coupons/{id}/quantity", id).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"total_quantity\":3}"))
 			.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CP014"));
-		assertThat(units.count(id)).isEqualTo(2);
+		assertThat(preparedQuantity(id)).isEqualTo("2");
 	}
 
 	@Test
@@ -205,7 +227,7 @@ class CouponAdministrationIntegrationTest {
 			valid().put("issue_end_at", start.toInstant(ZoneOffset.UTC).toString()),
 			valid().put("usable_until", start.toInstant(ZoneOffset.UTC).toString()),
 			valid().put("usable_until", start.plusHours(1).toInstant(ZoneOffset.UTC).toString()),
-			valid().put("issue_start_at", units.databaseNow().minusSeconds(1).toInstant(ZoneOffset.UTC).toString()))) {
+			valid().put("issue_start_at", databaseNow().minusSeconds(1).toInstant(ZoneOffset.UTC).toString()))) {
 			assertInvalidCreate(request);
 		}
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
@@ -221,6 +243,15 @@ class CouponAdministrationIntegrationTest {
 			.isEqualTo(LocalDateTime.parse("1000-01-01T00:00:00"));
 		assertThat(jdbc.queryForObject("SELECT usable_until FROM coupon", LocalDateTime.class))
 			.isEqualTo(LocalDateTime.parse("9999-12-31T23:59:59.999999"));
+	}
+
+	private LocalDateTime databaseNow() {
+		return jdbc.queryForObject("SELECT UTC_TIMESTAMP(6)", LocalDateTime.class);
+	}
+
+	/** 쿠폰 Redis가 발급할 총수량 */
+	private String preparedQuantity(long couponId) {
+		return couponRedis.campaign(couponId).get("total");
 	}
 
 	private long create() throws Exception {

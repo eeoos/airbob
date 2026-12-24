@@ -118,6 +118,8 @@ class SchedulingConfigurationTest {
 					.isEqualTo(4);
 				assertThat(scheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isOne();
 				assertThat(quoteScheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isOne();
+				assertThat(context.getBean(SchedulingConfiguration.COUPON_ISSUANCE_TASK_SCHEDULER,
+					ThreadPoolTaskScheduler.class).getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(2);
 			});
 	}
 }

@@ -13,11 +13,12 @@ import kr.kro.airbob.core.domain.accommodation.AccommodationQueryService;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeAdminService;
 import kr.kro.airbob.core.domain.commoncode.CommonCodeService;
+import kr.kro.airbob.core.domain.coupon.CouponIssuanceRebuildService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueCancelService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueRepublishService;
+import kr.kro.airbob.core.domain.coupon.CouponIssueService;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
 import kr.kro.airbob.core.domain.coupon.CouponService;
-import kr.kro.airbob.core.domain.coupon.CouponSkipLockedIssueService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
 import kr.kro.airbob.core.domain.member.MemberAdminService;
 import kr.kro.airbob.core.domain.member.MemberService;
@@ -53,11 +54,12 @@ import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 	AuthService.class,
 	CommonCodeAdminService.class,
 	CommonCodeService.class,
+	CouponIssuanceRebuildService.class,
 	CouponIssueCancelService.class,
 	CouponIssueRepublishService.class,
 	CouponQueryService.class,
 	CouponService.class,
-	CouponSkipLockedIssueService.class,
+	CouponIssueService.class,
 	CouponStockPreparationService.class,
 	MemberAdminService.class,
 	MemberService.class,

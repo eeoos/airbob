@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon.redis;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -44,6 +45,8 @@ public class CouponIssuanceStore {
 	private final RedisScript<Void> removeEndedScript;
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> readOverduePendingScript;
+	@SuppressWarnings("rawtypes")
+	private final RedisScript<List> readPendingScript;
 	private final RedisScript<Void> recordCampaignMissingScript;
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> observeStopsScript;
@@ -64,6 +67,7 @@ public class CouponIssuanceStore {
 		this.removeEndedScript = RedisScript.of(CouponIssuanceScripts.createRemoveEndedScript(readTime));
 		this.readOverduePendingScript = RedisScript.of(
 			CouponIssuanceScripts.createReadOverduePendingScript(readTime), List.class);
+		this.readPendingScript = RedisScript.of(CouponIssuanceScripts.createReadPendingScript(readTime), List.class);
 		this.recordCampaignMissingScript = RedisScript.of(
 			CouponIssuanceScripts.createRecordCampaignMissingScript(readTime));
 		this.observeStopsScript = RedisScript.of(CouponIssuanceScripts.createObserveStopsScript(readTime), List.class);
@@ -161,6 +165,12 @@ public class CouponIssuanceStore {
 		List<?> issueIds = client.execute(readOverduePendingScript, List.of(CouponRedisKeys.PENDING),
 			Integer.toString(limit));
 		return issueIds.stream().map(issueId -> CouponIssueId.from((String)issueId)).toList();
+	}
+
+	/** 저장을 기다리는 발급 수와 가장 오래 기다린 시간 */
+	public CouponPendingIssues readPending() {
+		List<?> reply = client.execute(readPendingScript, List.of(CouponRedisKeys.PENDING));
+		return new CouponPendingIssues((Long)reply.get(0), Duration.of((Long)reply.get(1), ChronoUnit.MICROS));
 	}
 
 	/**

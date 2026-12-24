@@ -72,7 +72,7 @@ class CouponUsageConcurrencyTest extends ContainerContextTest {
 			.usableUntil(LocalDateTime.now().plusDays(7))
 			.isActive(true)
 			.build());
-		memberCouponRepository.save(MemberCoupon.issue(member, coupon));
+		memberCouponRepository.save(MemberCouponFixture.issued(member, coupon));
 	}
 
 	@AfterEach

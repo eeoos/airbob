@@ -26,7 +26,7 @@ public class CouponIssueCancelService {
 
 	/**
 	 * 취소하고 재고를 되돌림, 되돌리지 못했으면 다음 finishCanceling이 끝냄
-	 * @throws CoreException 쿠폰 Redis가 응답하지 않으면 아무것도 바꾸지 않고 COUPON_ISSUE_CONTENDED,
+	 * @throws CoreException 쿠폰 Redis가 응답하지 않으면 아무것도 바꾸지 않고 COUPON_ISSUANCE_UNAVAILABLE,
 	 * 없는 식별자면 COUPON_ISSUE_QUARANTINE_NOT_FOUND, 지금 격리된 발급이 아니면 COUPON_ISSUE_NOT_QUARANTINED
 	 */
 	public void cancel(Long quarantineId, String reason) {
@@ -53,7 +53,7 @@ public class CouponIssueCancelService {
 		try {
 			store.requireResponse();
 		} catch (CouponRedisRejectedException | CouponRedisOutcomeUnknownException failure) {
-			throw new CoreException(ErrorType.COUPON_ISSUE_CONTENDED, failure);
+			throw new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE, failure);
 		}
 	}
 }

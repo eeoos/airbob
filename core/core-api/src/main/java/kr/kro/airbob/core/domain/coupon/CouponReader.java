@@ -7,7 +7,6 @@ import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
-import kr.kro.airbob.core.domain.coupon.repository.CouponIssueUnitStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
@@ -25,11 +24,16 @@ public class CouponReader {
 
 	private final CouponRepository couponRepository;
 	private final MemberCouponRepository memberCouponRepository;
-	private final CouponIssueUnitStore units;
 	private final CouponIssueQuarantineRepository quarantineRepository;
 
 	public LocalDateTime readDatabaseNow() {
-		return units.databaseNow();
+		return couponRepository.findDatabaseUtcNow();
+	}
+
+	/** 캠페인 목록에 나오는 캠페인, 아니면 있는 캠페인이어도 없는 캠페인과 같은 오류 */
+	public Coupon readListed(Long couponId, LocalDateTime now) {
+		return couponRepository.findById(couponId).filter(coupon -> coupon.isListedAt(now))
+			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
 	}
 
 	/** 관리자 변경용으로 쿠폰 정책을 FOR UPDATE로 잠금 */

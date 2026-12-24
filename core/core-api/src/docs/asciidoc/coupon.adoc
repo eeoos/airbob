@@ -13,7 +13,7 @@
 
 활성이고 재고 준비를 마쳤으며 발급 종료 시각 전인 캠페인을 조회한다. 발급 시작 전, 품절, 본인이 이미 발급받은 캠페인도 포함한다. 관리 중인 미준비 캠페인은 나오지 않는다.
 발급 시작 시각 내림차순(같으면 캠페인 ID 내림차순)이다. ``total_quantity``는 전체 수량이며 남은 수량이 아니다.
-``OPEN``이어도 발급 성공을 보장하지 않는다. 조회 뒤 재고가 소진되거나 발급 기간이 끝날 수 있고, 본인이 이미 발급받았을 수 있다. 과거 ``total_quantity: null``은 시작 뒤 ``OPEN``으로 읽지만 무제한 쿠폰을 만들거나 발급할 수 있다는 뜻은 아니다.
+``OPEN``이어도 발급 성공을 보장하지 않는다. 조회 뒤 재고가 소진되거나 발급 기간이 끝날 수 있고, 본인이 이미 발급받았을 수 있다. 마지막 쿠폰이 발급된 뒤에도 저장될 때까지 잠깐 ``OPEN``으로 보이며, 그때 발급을 요청하면 409(`CP002`)다. 과거 ``total_quantity: null``은 시작 뒤 ``OPEN``으로 읽지만 무제한 쿠폰을 만들거나 발급할 수 있다는 뜻은 아니다.
 
 .요청
 include::{snippets}/coupon/get-coupon-campaigns/http-request.adoc[]
@@ -71,9 +71,10 @@ include::{snippets}/coupon/get-my-coupons/error-codes.adoc[]
 
 `POST /api/v1/coupons/{couponId}/issue`
 
-세션 회원에게 캠페인 쿠폰을 한 번 발급한다. 요청 본문과 회원 ID 입력은 없다. 성공하면 201이고 ``Location`` 헤더는 없으며, 결과는 내 쿠폰 목록에서 확인한다.
-캠페인 목록에 나오지 않는 캠페인(비활성, 발급 종료, 재고 미준비)은 없는 캠페인과 같은 404(`CP001`)다. 이미 발급받은 캠페인도 목록에서 빠지면 같다. 목록에 나오는 캠페인은 발급 기간(시작 포함, 종료 제외)과 양수 유한 수량을 다시 확인해, 시작 전이면 409(`CP005`)다. 쿠폰을 사용하거나 복원해도 같은 캠페인을 다시 발급받을 수 없다.
-503(`CP012`)은 재고나 캠페인 정책 잠금 경합(관리자 수정 포함)으로 재시도 한도를 다 쓴 것이므로 품절로 표시하지 않는다. ``Retry-After`` 헤더가 없으니 지연을 두고 제한적으로 재시도한다.
+세션 회원에게 캠페인 쿠폰을 한 번 발급한다. 요청 본문과 회원 ID 입력은 없다. 발급이 확정되면 저장을 기다리지 않고 201로 답하며 ``Location`` 헤더는 없다. 쿠폰은 곧이어 저장된 뒤 내 쿠폰 목록에 나온다.
+캠페인 목록에 나오지 않는 캠페인(비활성, 발급 종료, 재고 미준비)은 없는 캠페인과 같은 404(`CP001`)다. 이미 발급받은 캠페인도 목록에서 빠지면 같다. 목록에 나오는 캠페인은 발급 기간(시작 포함, 종료 제외)을 다시 확인해, 시작 전이면 409(`CP005`)다. 쿠폰을 사용하거나 복원해도 같은 캠페인을 다시 발급받을 수 없다.
+503(`CP012`)은 발급이 잠시 멈춘 것이다. 이 요청으로는 발급되지 않았으며, 품절로 표시하지 않는다. ``Retry-After`` 헤더가 없으니 지연을 두고 제한적으로 재시도한다.
+503(`CP015`)은 2초 안에 결과를 알 수 없었던 것이다. 이미 발급이 확정됐을 수 있으므로 실패로 표시하지 않는다. 확정됐다면 저장된 뒤 내 쿠폰 목록에 나오고, 다시 요청하면 409(`CP003`)다.
 
 .요청
 include::{snippets}/coupon/issue-coupon/http-request.adoc[]
@@ -349,3 +350,48 @@ include::{snippets}/coupon-issuance-admin/cancel-quarantined-issue/common-errors
 
 .오류
 include::{snippets}/coupon-issuance-admin/cancel-quarantined-issue/error-codes.adoc[]
+
+[[coupon-issuance-admin-rebuild]]
+=== 쿠폰 발급 기록 재건
+
+`POST /api/v1/admin/coupon-issuance/rebuild`
+
+발급 저장소가 잃은 발급 기록을 저장된 쿠폰과 격리된 발급으로 되살려 멈춘 발급을 다시 연다. 요청 본문은 없다. 기록을 통째로 잃었으면 재고가 준비됐고 발급이 끝나지 않은 활성 캠페인을 모두, 한 캠페인의 발급 정보만 없으면 그 캠페인만 되살린다.
+200을 받으면 되살린 캠페인이 바로 발급을 받는다. 이미 저장된 회원은 다시 받지 못하고, 저장되지 못한 채 사라진 발급의 재고는 다시 발급할 수 있다.
+지금 되살리면 이중 발급이 될 수 있거나 되살릴 것이 없으면 409(`CP016`)이고 발급 상태는 바뀌지 않는다. 도중에 발급 저장소가 멈춰 끝내지 못하면 503(`CP012`)이고, 살아난 뒤 다시 요청하면 되살리지 못한 캠페인을 처음부터 되살린다.
+
+.``error.data.reason``
+[cols="1,2"]
+|===
+|값 |뜻과 할 일
+
+|``ALREADY_RUNNING``
+|다른 재건이 돌고 있다. 끝난 뒤 발급이 열렸는지 확인한다.
+
+|``NOTHING_TO_REBUILD``
+|잃은 발급 기록이 없다. 할 일이 없다.
+
+|``IN_FLIGHT_ISSUES_POSSIBLE``
+|발급이 멈춘 지 15초가 지나지 않았다. 15초 뒤 다시 요청한다.
+
+|``UNSAVED_ISSUES_REMAIN``
+|확정된 발급 가운데 아직 저장되거나 격리되지 않은 것이 있거나, 남았는지 확인하지 못했다. 저장이 끝난 뒤 다시 요청한다.
+|===
+
+.요청
+include::{snippets}/coupon-issuance-admin/rebuild/http-request.adoc[]
+
+.쿠키
+include::{snippets}/coupon-issuance-admin/rebuild/request-cookies.adoc[]
+
+.응답
+include::{snippets}/coupon-issuance-admin/rebuild/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/coupon-issuance-admin/rebuild/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/coupon-issuance-admin/rebuild/common-errors.adoc[]
+
+.오류
+include::{snippets}/coupon-issuance-admin/rebuild/error-codes.adoc[]

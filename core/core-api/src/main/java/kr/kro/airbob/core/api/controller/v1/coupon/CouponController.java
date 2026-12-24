@@ -10,8 +10,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
+import kr.kro.airbob.core.domain.coupon.CouponIssueService;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
-import kr.kro.airbob.core.domain.coupon.CouponSkipLockedIssueService;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.response.ApiResponse;
@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 public class CouponController {
 
 	private final CouponQueryService couponQueryService;
-	private final CouponSkipLockedIssueService issueService;
+	private final CouponIssueService issueService;
 
 	@GetMapping("/v1/coupons")
 	public ApiResponse<CouponResponseDto.CouponInfos> getCouponCampaigns(

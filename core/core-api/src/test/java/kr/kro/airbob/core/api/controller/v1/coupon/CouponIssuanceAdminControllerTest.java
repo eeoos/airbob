@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.PathParametersSnippet;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
+import kr.kro.airbob.core.domain.coupon.CouponIssuanceRebuildService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueCancelService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantinePage;
@@ -44,6 +46,7 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineProjection;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineStatus;
 import kr.kro.airbob.core.domain.coupon.CouponIssueRepublishService;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
+import kr.kro.airbob.core.domain.coupon.CouponRebuildRejection;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
@@ -58,6 +61,7 @@ class CouponIssuanceAdminControllerTest extends ControllerDocsTest {
 	private static final String QUARANTINES = "/api/v1/admin/coupon-issuance/quarantines";
 	private static final String RETRY = QUARANTINES + "/{quarantineId}/retry";
 	private static final String CANCEL = QUARANTINES + "/{quarantineId}/cancel";
+	private static final String REBUILD = "/api/v1/admin/coupon-issuance/rebuild";
 	private static final String REASON = "{\"reason\":\"탈퇴한 회원의 발급\"}";
 	private static final Arguments NOT_FOUND = Arguments.of(
 		new CoreException(ErrorType.COUPON_ISSUE_QUARANTINE_NOT_FOUND), ErrorType.COUPON_ISSUE_QUARANTINE_NOT_FOUND,
@@ -74,6 +78,8 @@ class CouponIssuanceAdminControllerTest extends ControllerDocsTest {
 	private CouponIssueRepublishService republishService;
 	@Autowired
 	private CouponIssueCancelService cancelService;
+	@Autowired
+	private CouponIssuanceRebuildService rebuildService;
 
 	@BeforeEach
 	void useAdminSession() {
@@ -220,7 +226,8 @@ class CouponIssuanceAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(NOT_FOUND, NOT_QUARANTINED,
-				Arguments.of(new CoreException(ErrorType.COUPON_ISSUE_CONTENDED), ErrorType.COUPON_ISSUE_CONTENDED,
+				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
+					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
 					"발급 저장소가 응답하지 않아 취소하지 못함. 발급은 격리된 채 남으므로 잠시 뒤 다시 요청"));
 		}
 
@@ -275,6 +282,43 @@ class CouponIssuanceAdminControllerTest extends ControllerDocsTest {
 				.content(REASON)), ErrorType.INVALID_TYPE_VALUE, "경로의 격리 식별자가 숫자가 아님");
 
 			then(cancelService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("쿠폰 발급 기록 재건")
+	class RebuildTest {
+
+		@Test
+		@DisplayName("본문 없이 재건하고 data를 null로 응답한다")
+		void rebuilds() throws Exception {
+			mockMvc.perform(post(REBUILD).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
+				.andDo(documentHandler(sessionCookie(), emptySuccessResponse()));
+
+			then(rebuildService).should().rebuild();
+		}
+
+		@ParameterizedTest
+		@EnumSource
+		@DisplayName("재건할 수 없으면 409(CP016)와 error.data의 이유로 거절한다")
+		void writesRejectionReason(CouponRebuildRejection.Reason reason) throws Exception {
+			willThrow(new CoreException(ErrorType.COUPON_REBUILD_REJECTED, new CouponRebuildRejection(reason)))
+				.given(rebuildService).rebuild();
+
+			documentError(mockMvc.perform(post(REBUILD).cookie(SESSION))
+				.andExpect(jsonPath("$.error.data.reason").value(is(reason.name()))),
+				ErrorType.COUPON_REBUILD_REJECTED, "재건할 수 없음. error.data.reason에 이유");
+		}
+
+		@Test
+		@DisplayName("끝내지 못하면 503(CP012)으로 응답한다")
+		void writesUnavailable() throws Exception {
+			willThrow(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE)).given(rebuildService).rebuild();
+
+			documentError(mockMvc.perform(post(REBUILD).cookie(SESSION)), ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
+				"발급 저장소가 멈춰 재건을 끝내지 못함. 살아난 뒤 다시 요청하면 처음부터 되살림");
 		}
 	}
 }

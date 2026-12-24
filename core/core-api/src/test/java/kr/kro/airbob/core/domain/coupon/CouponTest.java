@@ -8,6 +8,12 @@ import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 
 class CouponTest {
 
@@ -53,6 +59,19 @@ class CouponTest {
 			.isActive(true)
 			.totalQuantity(100)
 			.build();
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(ints = {0, -1})
+	@DisplayName("총수량이 없거나 1보다 작으면 바꾸지 않고 COUPON_INVALID_CONFIGURATION으로 거절한다")
+	void rejectsInvalidTotalQuantity(Integer quantity) {
+		Coupon coupon = coupon(DiscountType.FIXED_AMOUNT, 5_000, null, null);
+
+		assertThatThrownBy(() -> coupon.changeTotalQuantity(quantity)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_INVALID_CONFIGURATION));
+
+		assertThat(coupon.getTotalQuantity()).isEqualTo(100);
 	}
 
 	@Test
@@ -141,26 +160,26 @@ class CouponTest {
 	}
 
 	@Test
-	@DisplayName("발급 시작 전 쿠폰은 UPCOMING 상태다")
+	@DisplayName("발급 시작 전 쿠폰은 총수량이 모두 저장돼 있어도 UPCOMING 상태다")
 	void upcomingIssuanceStatus() {
 		Coupon coupon = coupon(DiscountType.FIXED_AMOUNT, 5_000, null, null);
 
-		assertThat(CouponIssuanceStatus.resolve(coupon.getIssueStartAt(), coupon.getTotalQuantity(), false,
+		assertThat(CouponIssuanceStatus.resolve(coupon.getIssueStartAt(), 100, 100,
 			ISSUE_START.minusNanos(1)))
 			.isEqualTo(CouponIssuanceStatus.UPCOMING);
 	}
 
 	@Test
-	@DisplayName("발급 기간 안에 재고가 남은 쿠폰은 OPEN 상태다")
+	@DisplayName("발급 기간 안에 저장된 발급이 총수량보다 하나라도 적은 쿠폰은 OPEN 상태다")
 	void openIssuanceStatus() {
 		Coupon coupon = coupon(DiscountType.FIXED_AMOUNT, 5_000, null, null);
 
-		assertThat(CouponIssuanceStatus.resolve(coupon.getIssueStartAt(), coupon.getTotalQuantity(), true, ISSUE_START))
+		assertThat(CouponIssuanceStatus.resolve(coupon.getIssueStartAt(), 100, 99, ISSUE_START))
 			.isEqualTo(CouponIssuanceStatus.OPEN);
 	}
 
 	@Test
-	@DisplayName("발급 기간 안에 재고가 소진된 쿠폰은 SOLD_OUT 상태다")
+	@DisplayName("발급 기간 안에 총수량이 모두 저장된 쿠폰은 SOLD_OUT 상태다")
 	void soldOutIssuanceStatus() {
 		Coupon coupon = Coupon.builder()
 			.name("매진 쿠폰")
@@ -175,14 +194,14 @@ class CouponTest {
 			.build();
 
 		assertThat(
-			CouponIssuanceStatus.resolve(coupon.getIssueStartAt(), coupon.getTotalQuantity(), false, ISSUE_START))
+			CouponIssuanceStatus.resolve(coupon.getIssueStartAt(), coupon.getTotalQuantity(), 100, ISSUE_START))
 			.isEqualTo(CouponIssuanceStatus.SOLD_OUT);
 	}
 
 	@Test
-	@DisplayName("과거 수량 미설정 쿠폰은 재고 행이 없어도 기존 OPEN 조회 상태를 유지한다")
+	@DisplayName("총수량이 없는 옛 쿠폰은 매진으로 보지 않는다")
 	void preservesLegacyNullableQuantityStatus() {
-		assertThat(CouponIssuanceStatus.resolve(ISSUE_START, null, false, ISSUE_START))
+		assertThat(CouponIssuanceStatus.resolve(ISSUE_START, null, 1, ISSUE_START))
 			.isEqualTo(CouponIssuanceStatus.OPEN);
 	}
 }

@@ -36,8 +36,8 @@ import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
 import kr.kro.airbob.core.domain.coupon.CouponIssuanceStatus;
+import kr.kro.airbob.core.domain.coupon.CouponIssueService;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
-import kr.kro.airbob.core.domain.coupon.CouponSkipLockedIssueService;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
@@ -62,7 +62,7 @@ class CouponControllerTest extends ControllerDocsTest {
 	@Autowired
 	private CouponQueryService couponQueryService;
 	@Autowired
-	private CouponSkipLockedIssueService couponSkipLockedIssueService;
+	private CouponIssueService couponIssueService;
 	@Autowired
 	private ObjectMapper objectMapper;
 
@@ -100,10 +100,10 @@ class CouponControllerTest extends ControllerDocsTest {
 					new CouponCampaignPage.Item(new CouponCampaignProjection(102L, "겨울 여행 할인", "숙박 예약 할인 쿠폰",
 						DiscountType.PERCENTAGE, 10, 10000, 5000, upcomingStart, upcomingStart.plusDays(30),
 						upcomingStart,
-						upcomingStart.plusDays(60), 100, true), CouponIssuanceStatus.UPCOMING),
+						upcomingStart.plusDays(60), 100, 0), CouponIssuanceStatus.UPCOMING),
 					new CouponCampaignPage.Item(new CouponCampaignProjection(101L, "과거 쿠폰", null,
 						DiscountType.FIXED_AMOUNT, 1000, null, null, openStart, openStart.plusDays(30), openStart,
-						openStart.plusDays(60), null, false), CouponIssuanceStatus.OPEN)),
+						openStart.plusDays(60), null, 0), CouponIssuanceStatus.OPEN)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(CAMPAIGNS).cookie(SESSION).param("size", "2"))
@@ -132,7 +132,7 @@ class CouponControllerTest extends ControllerDocsTest {
 							fieldWithPath("infos[].total_quantity").optional().type(JsonFieldType.NUMBER)
 								.description("전체 수량. 남은 수량이 아님, 과거 데이터는 null"),
 							fieldWithPath("infos[].issuance_status").description(
-								"발급 상태. 시작 전이면 UPCOMING이 우선, 시작 후 total_quantity가 있고 남은 재고가 없으면 SOLD_OUT, 그 밖은 OPEN. 실제 발급은 다시 확인"))
+								"발급 상태. 시작 전이면 UPCOMING이 우선, 시작 후 total_quantity만큼 모두 저장되면 SOLD_OUT, 그 밖은 OPEN. 실제 발급은 다시 확인"))
 						.andWithPrefix("data.", pageInfoFields())));
 		}
 
@@ -284,9 +284,13 @@ class CouponControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_ISSUED), ErrorType.COUPON_ALREADY_ISSUED,
 					"이미 발급받음(사용·복원 뒤에도). 응답 유실 뒤 재요청이면 내 쿠폰 목록에서 첫 요청 결과 확인"),
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_ISSUABLE), ErrorType.COUPON_NOT_ISSUABLE,
-					"목록에 나오는 캠페인이 아직 발급 시작 전이거나 양수 유한 수량이 아님(과거 데이터)"),
-				Arguments.of(new CoreException(ErrorType.COUPON_ISSUE_CONTENDED), ErrorType.COUPON_ISSUE_CONTENDED,
-					"재고나 캠페인 정책 잠금 경합(관리자 수정 포함)으로 재시도 한도를 소진. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"));
+					"목록에 나오는 캠페인이 아직 발급 시작 전"),
+				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
+					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
+					"발급이 잠시 멈춤(발급 저장소 장애, 30초 넘게 밀린 저장, 발급 기록 유실, 발급 종료를 앞당기는 중). 이 요청으로는 발급되지 않음. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"),
+				Arguments.of(new CoreException(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN),
+					ErrorType.COUPON_ISSUE_RESULT_UNKNOWN,
+					"2초 안에 발급 결과를 알 수 없음. 발급됐을 수 있으므로 실패로 표시하지 않음, 다시 요청해 409(CP003)면 발급된 것"));
 		}
 
 		@Test
@@ -300,14 +304,14 @@ class CouponControllerTest extends ControllerDocsTest {
 					pathParameters(parameterWithName("couponId").description("발급할 캠페인 ID. 캠페인 목록의 id")),
 					emptySuccessResponse()));
 
-			then(couponSkipLockedIssueService).should().issue(101L, MEMBER_ID);
+			then(couponIssueService).should().issue(101L, MEMBER_ID);
 		}
 
 		@ParameterizedTest(name = "{2}")
 		@MethodSource("serviceErrors")
 		@DisplayName("서비스가 거절한 이유를 Retry-After 없이 상태와 코드로 응답한다")
 		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(couponSkipLockedIssueService).issue(101L, MEMBER_ID);
+			willThrow(exception).given(couponIssueService).issue(101L, MEMBER_ID);
 
 			documentError(mockMvc.perform(post(ISSUE, 101).cookie(SESSION))
 				.andExpect(header().doesNotExist("Retry-After")), expected, situation);
@@ -319,7 +323,7 @@ class CouponControllerTest extends ControllerDocsTest {
 			documentError(mockMvc.perform(post(ISSUE, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
 				"경로의 캠페인 ID가 숫자가 아님");
 
-			then(couponSkipLockedIssueService).shouldHaveNoInteractions();
+			then(couponIssueService).shouldHaveNoInteractions();
 		}
 
 		@ParameterizedTest
@@ -331,7 +335,7 @@ class CouponControllerTest extends ControllerDocsTest {
 		void doesNotMapRetiredStrategyPaths(String path) throws Exception {
 			mockMvc.perform(post(path).cookie(SESSION)).andExpect(status().isNotFound());
 
-			then(couponSkipLockedIssueService).shouldHaveNoInteractions();
+			then(couponIssueService).shouldHaveNoInteractions();
 		}
 	}
 }

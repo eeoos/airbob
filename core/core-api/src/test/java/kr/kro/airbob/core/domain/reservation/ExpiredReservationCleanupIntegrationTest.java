@@ -217,9 +217,9 @@ class ExpiredReservationCleanupIntegrationTest {
 			CREATED_AT, CREATED_AT);
 		jdbc.update("""
 			INSERT INTO member_coupon (
-				member_id, coupon_id, used, used_at, reservation_id, created_at, updated_at
-			) VALUES (10, ?, true, ?, ?, ?, ?)
-			""", id, USED_AT, id, CREATED_AT, CREATED_AT);
+				member_id, coupon_id, issue_number, issued_at, used, used_at, reservation_id, created_at, updated_at
+			) VALUES (10, ?, 1, ?, true, ?, ?, ?, ?)
+			""", id, CREATED_AT, USED_AT, id, CREATED_AT, CREATED_AT);
 	}
 
 	private void assertControlsPreserved() {

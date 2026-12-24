@@ -1,7 +1,7 @@
 package kr.kro.airbob.core.domain.coupon.repository.querydsl;
 
 import static kr.kro.airbob.core.domain.coupon.QCoupon.coupon;
-import static kr.kro.airbob.core.domain.coupon.QCouponIssueUnit.couponIssueUnit;
+import static kr.kro.airbob.core.domain.coupon.QCouponSavedCount.couponSavedCount;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -11,7 +11,6 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.SliceImpl;
 
 import com.querydsl.core.types.dsl.BooleanExpression;
-import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
@@ -34,11 +33,9 @@ public class CouponRepositoryImpl implements CouponRepositoryCustom {
 				coupon.id, coupon.name, coupon.description, coupon.discountType, coupon.discountValue,
 				coupon.minPaymentPrice, coupon.maxDiscountAmount, coupon.issueStartAt, coupon.issueEndAt,
 				coupon.usableFrom, coupon.usableUntil, coupon.totalQuantity,
-				JPAExpressions.selectOne()
-					.from(couponIssueUnit)
-					.where(couponIssueUnit.couponId.eq(coupon.id))
-					.exists()))
+				couponSavedCount.savedCount.coalesce(0)))
 			.from(coupon)
+			.leftJoin(couponSavedCount).on(couponSavedCount.couponId.eq(coupon.id))
 			.where(
 				coupon.isActive.isTrue(),
 				coupon.stockPreparedAt.isNotNull(),
