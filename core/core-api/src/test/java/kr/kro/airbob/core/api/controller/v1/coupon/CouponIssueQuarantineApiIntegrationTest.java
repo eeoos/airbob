@@ -550,7 +550,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		}
 
 		@Test
-		@DisplayName("취소된 회원은 받지 않은 상태가 되어 다시 받을 수 있다")
+		@DisplayName("취소된 회원은 확인 API에서 NOT_ISSUED이고 다시 받을 수 있다")
 		void letsCanceledMemberIssueAgain() {
 			openCampaign(100);
 			CouponIssueId issueId = quarantine(confirm(MEMBER), CouponIssueQuarantineCause.NUMBER_CONFLICT);
@@ -559,7 +559,7 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 
 			cancel(quarantineId(issueId), "번호 겹침");
 
-			assertThat(store.find(COUPON, MEMBER)).isEqualTo(CouponIssueLookup.NOT_ISSUED);
+			assertThat(issueStatus(MEMBER, COUPON)).isEqualTo("NOT_ISSUED");
 			assertThat(issue(MEMBER, COUPON).status()).isEqualTo(201);
 		}
 

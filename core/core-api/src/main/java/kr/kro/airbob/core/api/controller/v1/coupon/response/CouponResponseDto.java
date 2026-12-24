@@ -10,6 +10,7 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantinePage;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineProjection;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineStatus;
+import kr.kro.airbob.core.domain.coupon.CouponIssueStatus;
 import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
@@ -100,6 +101,10 @@ public class CouponResponseDto {
 		public static MemberCouponInfos from(MemberCouponPage page) {
 			return new MemberCouponInfos(page.coupons().stream().map(MemberCouponInfo::from).toList(), page.pageInfo());
 		}
+	}
+
+	public record IssueStatus(
+		CouponIssueStatus status) {
 	}
 
 	public record IssueQuarantineInfo(

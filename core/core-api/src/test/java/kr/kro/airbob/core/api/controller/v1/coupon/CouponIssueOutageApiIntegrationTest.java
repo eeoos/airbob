@@ -118,6 +118,27 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
+	@DisplayName("Redis가 멈추면 확인 API는 503(CP015)이고, 살아나면 받은 회원은 SAVING, 503(CP012)을 받았던 회원은 NOT_ISSUED다")
+	void answersUnknownStatusWhileRedisIsDown() {
+		long couponId = createOpen(campaign());
+		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+		REDIS_CONTAINER.killRedis();
+		try {
+			awaitDisconnected();
+			assertThat(issue(OTHER, couponId).outcome()).isEqualTo("503/CP012");
+
+			assertThat(issueStatus(MEMBER, couponId)).isEqualTo("503/CP015");
+			assertThat(issueStatus(OTHER, couponId)).isEqualTo("503/CP015");
+		} finally {
+			REDIS_CONTAINER.startRedis();
+		}
+		awaitConnected();
+
+		assertThat(issueStatus(MEMBER, couponId)).isEqualTo("SAVING");
+		assertThat(issueStatus(OTHER, couponId)).isEqualTo("NOT_ISSUED");
+	}
+
+	@Test
 	@DisplayName("Redis의 답이 늦으면 2초쯤에 503(CP015)이고, 늦게 확정된 발급은 409(CP003)와 쿠폰 한 장으로 이어진다")
 	void answersUnknownWhenRedisIsSlow() throws Exception {
 		saveThroughKafka();
@@ -144,7 +165,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
-	@DisplayName("요청을 보낸 뒤 Redis가 죽으면 503(CP012)이 아니라 503(CP015)이고, 확정되지 않았으면 다시 요청해 201을 받는다")
+	@DisplayName("요청을 보낸 뒤 Redis가 죽으면 503(CP012)이 아니라 503(CP015)이고, 확정되지 않았으면 확인 API는 NOT_ISSUED이고 다시 요청해 201을 받는다")
 	void answersUnknownWhenRedisDiesBeforeReply() throws Exception {
 		long couponId = createOpen(campaign());
 		AtomicReference<Thread> judging = new AtomicReference<>();
@@ -169,6 +190,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		}
 		awaitConnected();
 
+		assertThat(issueStatus(MEMBER, couponId)).isEqualTo("NOT_ISSUED");
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 	}
 
