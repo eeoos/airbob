@@ -231,6 +231,16 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return call(memberId, MockMvcRequestBuilders.post(CAMPAIGNS + "/{id}/issue", couponId));
 	}
 
+	Response getIssueStatus(long memberId, long couponId) {
+		return call(memberId, MockMvcRequestBuilders.get(CAMPAIGNS + "/{id}/issue", couponId));
+	}
+
+	/** 확인 API가 200이면 발급 상태, 아니면 HTTP 상태와 오류 코드 */
+	String issueStatus(long memberId, long couponId) {
+		Response response = getIssueStatus(memberId, couponId);
+		return response.status() == 200 ? response.data().get("status").asString() : response.outcome();
+	}
+
 	Response getCampaigns(long memberId, String query) {
 		return call(memberId, MockMvcRequestBuilders.get(CAMPAIGNS + query));
 	}

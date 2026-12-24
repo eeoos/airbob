@@ -76,6 +76,9 @@ public interface CouponIssueQuarantineRepository
 
 	long countByStatus(CouponIssueQuarantineStatus status);
 
+	boolean existsByMemberIdAndCouponIdAndStatusIn(Long memberId, Long couponId,
+		Collection<CouponIssueQuarantineStatus> statuses);
+
 	boolean existsByCouponIdInAndStatus(Collection<Long> couponIds, CouponIssueQuarantineStatus status);
 
 	List<CouponIssueQuarantine> findAllByMemberIdInAndCouponIdIn(Collection<Long> memberIds,

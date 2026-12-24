@@ -1,10 +1,14 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import java.time.LocalDateTime;
+import java.util.EnumSet;
+import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
@@ -22,6 +26,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CouponReader {
 
+	/** 저장도 취소도 끝나지 않은 격리 기록, 이 발급은 회원에게 아직 저장 중 */
+	private static final Set<CouponIssueQuarantineStatus> UNFINISHED_QUARANTINES = EnumSet.of(
+		CouponIssueQuarantineStatus.QUARANTINED, CouponIssueQuarantineStatus.RETRYING,
+		CouponIssueQuarantineStatus.CANCELING);
+
 	private final CouponRepository couponRepository;
 	private final MemberCouponRepository memberCouponRepository;
 	private final CouponIssueQuarantineRepository quarantineRepository;
@@ -34,6 +43,31 @@ public class CouponReader {
 	public Coupon readListed(Long couponId, LocalDateTime now) {
 		return couponRepository.findById(couponId).filter(coupon -> coupon.isListedAt(now))
 			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
+	}
+
+	/** 회원에게 숨기지 않은 캠페인(활성, 재고 준비됨), 발급이 끝난 캠페인 포함 */
+	public Coupon readPrepared(Long couponId) {
+		return couponRepository.findById(couponId).filter(Coupon::isIssuancePrepared)
+			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
+	}
+
+	/**
+	 * 쿠폰 전용 Redis에 발급 정보가 없는 캠페인의 발급 상태
+	 * 따로 읽는 사이에 저장된 발급을 놓치지 않도록 한 트랜잭션의 같은 시점에서 읽음
+	 * @return 발급이 끝나지 않았는데 기록이 없으면 발급됐는지 알 수 없으므로 빈 값
+	 */
+	@Transactional(readOnly = true)
+	public Optional<CouponIssueStatus> findIssueStatus(Long couponId, Long memberId) {
+		Coupon coupon = readPrepared(couponId);
+		if (memberCouponRepository.existsByMemberIdAndCouponId(memberId, couponId)) {
+			return Optional.of(CouponIssueStatus.SAVED);
+		}
+		if (quarantineRepository.existsByMemberIdAndCouponIdAndStatusIn(memberId, couponId, UNFINISHED_QUARANTINES)) {
+			return Optional.of(CouponIssueStatus.SAVING);
+		}
+		return readDatabaseNow().isBefore(coupon.getIssueEndAt())
+			? Optional.empty()
+			: Optional.of(CouponIssueStatus.NOT_ISSUED);
 	}
 
 	/** 관리자 변경용으로 쿠폰 정책을 FOR UPDATE로 잠금 */

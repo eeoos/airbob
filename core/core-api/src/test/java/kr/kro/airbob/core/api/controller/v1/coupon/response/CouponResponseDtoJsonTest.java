@@ -3,7 +3,9 @@ package kr.kro.airbob.core.api.controller.v1.coupon.response;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -15,6 +17,7 @@ import org.springframework.core.io.ClassPathResource;
 import kr.kro.airbob.core.domain.coupon.Coupon;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
+import kr.kro.airbob.core.domain.coupon.CouponIssueStatus;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
@@ -23,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest
-@DisplayName("쿠폰 캠페인·보유 쿠폰 프론트 공유 JSON 계약")
+@DisplayName("쿠폰 캠페인·보유 쿠폰·발급 결과 프론트 공유 JSON 계약")
 class CouponResponseDtoJsonTest {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 8, 3, 0); // 한국 시간 12시
@@ -60,6 +63,13 @@ class CouponResponseDtoJsonTest {
 			.map(memberCoupon -> CouponResponseDto.MemberCouponInfo.from(MemberCouponPage.Item.of(memberCoupon, NOW)))
 			.toList(),
 			new CursorResponse.PageInfo(false, null, owned.size())));
+	}
+
+	@Test
+	@DisplayName("발급 결과는 저장됨·저장 중·발급 안 됨 세 상태뿐이다")
+	void issueStatusContractHasThreeStates() throws Exception {
+		assertContract("coupon-issue-status.json", Arrays.stream(CouponIssueStatus.values())
+			.collect(Collectors.toMap(CouponIssueStatus::name, CouponResponseDto.IssueStatus::new)));
 	}
 
 	private void assertContract(String name, Object response) throws Exception {
