@@ -4,8 +4,31 @@
     "stock": 6000,
     "steps": [
       {"name": "warmup", "expect": ["success"], "quotes": true, "segments": [
-        {"name": "low", "rate": 100, "seconds": 10, "vus": 500},
-        {"name": "high", "rate": 500, "seconds": 10, "vus": 1000}
+        {"name": "low", "rate": 100, "seconds": 10, "vus": 500, "checkVus": 100},
+        {"name": "high", "rate": 500, "seconds": 10, "vus": 1000, "checkVus": 300}
+      ]}
+    ]
+  },
+  "faults": {
+    "app": {"target": "app", "afterIssued": 5000, "graceful": false, "downSeconds": 0},
+    "redis": {"target": "redis-coupon", "afterIssued": 5000, "graceful": false, "downSeconds": 0},
+    "kafka": {"target": "kafka", "afterIssued": 5000, "graceful": false, "downSeconds": 0},
+    "mysql": {"target": "mysql", "afterIssued": 5000, "graceful": true, "downSeconds": 20}
+  },
+  "faultCase": {
+    "stock": 16000,
+    "warmup": true,
+    "steps": [
+      {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
+        {"name": "before", "rate": 100, "seconds": 10, "vus": 500, "checkVus": 100},
+        {"name": "peak", "rate": 2000, "seconds": 5, "vus": 4000, "checkVus": 1000},
+        {"name": "after", "rate": 100, "seconds": 45, "vus": 500, "checkVus": 100}
+      ]},
+      {"name": "sell-out", "expect": ["success", "sold_out"], "segments": [
+        {"name": "steady", "rate": 1000, "seconds": 12, "vus": 2000}
+      ]},
+      {"name": "retry", "members": "issued", "expect": ["duplicate"], "segments": [
+        {"name": "steady", "rate": 1000, "seconds": 16, "vus": 2000}
       ]}
     ]
   },
@@ -21,9 +44,9 @@
       "warmup": true,
       "steps": [
         {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
-          {"name": "before", "rate": 100, "seconds": 10, "vus": 500},
-          {"name": "peak", "rate": 2000, "seconds": 5, "vus": 4000},
-          {"name": "after", "rate": 100, "seconds": 25, "vus": 500}
+          {"name": "before", "rate": 100, "seconds": 10, "vus": 500, "checkVus": 100},
+          {"name": "peak", "rate": 2000, "seconds": 5, "vus": 4000, "checkVus": 1000},
+          {"name": "after", "rate": 100, "seconds": 25, "vus": 500, "checkVus": 100}
         ]}
       ]
     },

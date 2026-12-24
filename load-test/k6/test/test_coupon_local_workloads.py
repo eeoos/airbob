@@ -6,7 +6,8 @@ import unittest
 
 COUPON = Path(__file__).resolve().parents[1] / 'coupon'
 sys.path.insert(0, str(COUPON))
-from local_workloads import evaluate, load_plan, prepare_plan, shown
+from local_workloads import evaluate, load_plan, prepare_plan, shown, summarize_delays
+from run_local_e2e import answers, epoch_ms, summarize_fault
 
 
 def spike(**overrides):
@@ -23,22 +24,24 @@ def spike_warmup():
         {'name': 'low', 'rate': 1, 'seconds': 5, 'vus': 5}]}]}
 
 
-def segment(name, p95=20, unsent=0, quote_p95=10, **outcomes):
-    counts = {'success': 0, 'sold_out': 0, 'duplicate': 0, 'not_issuable': 0, 'contended': 0, 'authentication': 0,
-              'no_response': 0, 'unexpected': 0} | outcomes
+def segment(name, p95=20, unsent=0, quote_p95=10, save_p95=50, save_max=80, **outcomes):
+    counts = {'success': 0, 'sold_out': 0, 'duplicate': 0, 'not_issuable': 0, 'unavailable': 0, 'unknown': 0,
+              'authentication': 0, 'no_response': 0, 'unexpected': 0} | outcomes
     sent = sum(counts.values())
     return {'name': name, 'planned': sent + unsent, 'sent': sent, 'unsent': unsent, 'outcomes': counts,
             'durationMs': {'p50': 5, 'p95': p95, 'p99': p95 + 10, 'max': p95 + 20},
             'quotes': {'planned': 10, 'sent': 10, 'unsent': 0, 'failed': 0, 'durationMs': {'p95': quote_p95}},
+            'saveDelayMs': {'count': counts['success'], 'p95': save_p95, 'max': save_max},
             'database': {'couponConnectionsMax': 3, 'samples': 20}}
 
 
 def observed(segments, **overrides):
+    issued = sum(s['outcomes']['success'] for s in segments)
     row = {
         'client': {'segments': segments, 'generator': {'pulses': 300, 'plannedPulses': 300, 'droppedPulses': 0, 'latenessP99Ms': 2}},
-        'server': {'requests': sum(s['sent'] for s in segments), 'sqlStatements': 0, 'transactions': 0},
-        'inventory': {'stock': 20, 'issued': sum(s['outcomes']['success'] for s in segments), 'overIssued': 0,
-                      'duplicated': 0, 'issuedBeforeStep': 0},
+        'server': {'couponStatements': 0, 'transactions': 0}, 'acknowledged': issued, 'wrongNotIssued': 0,
+        'inventory': {'stock': 20, 'issued': issued, 'overIssued': 0, 'duplicated': 0, 'issuedBeforeStep': 0,
+                      'lost': 0, 'pending': 0, 'quarantined': 0},
         'host': {'minMemoryFreePercent': 40}, 'diagnosticErrors': []}
     row.update(overrides)
     return row
@@ -94,6 +97,13 @@ class PlanTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'expect'):
             prepare_plan(plan)
 
+    def test_check_vus_count_toward_the_connection_limit(self):
+        plan = spike()
+        plan['cases']['spike']['steps'][0]['quotes'] = False
+        plan['cases']['spike']['steps'][0]['segments'][1].update(vus=8000, checkVus=200)
+        with self.assertRaisesRegex(ValueError, '연결 한도'):
+            prepare_plan(plan)
+
     def test_repository_plan_matches_the_design_target_load(self):
         plan = load_plan(COUPON / 'local-workloads.json')
         target = plan['cases']['spike-2000']
@@ -103,9 +113,26 @@ class PlanTest(unittest.TestCase):
         for rate in (3000, 5000):
             peak = plan['cases'][f'spike-{rate}']['steps'][0]['segments'][1]
             self.assertEqual((peak['rate'], peak['seconds']), (rate, 5))
+        everysec = plan['cases']['spike-2000-everysec']
+        self.assertEqual((everysec['appendfsync'], everysec['steps']), ('everysec', target['steps']))
+        self.assertNotIn('appendfsync', target)
         rejections = plan['cases']['rejections']
         self.assertEqual((rejections['stock'], rejections['steps'][0]['planned']), (100, 200))
         json.dumps(plan)
+
+    def test_fault_cases_share_one_load_and_sell_out_after_recovery(self):
+        cases = load_plan(COUPON / 'local-workloads.json')['cases']
+        faults = {name: case for name, case in cases.items() if name.startswith('fault-')}
+        self.assertEqual({name: case['steps'][0]['fault']['target'] for name, case in faults.items()}, {
+            'fault-app': 'app', 'fault-redis': 'redis-coupon', 'fault-kafka': 'kafka', 'fault-mysql': 'mysql'})
+        for case in faults.values():
+            spike_step, sell_out, retry = case['steps']
+            before, peak, _ = spike_step['segments']
+            # 급증 도중에 장애가 나고, 그 뒤의 새 회원이 남은 재고를 모두 가져가며, 받은 회원은 모두 한 번씩 다시 요청
+            self.assertTrue(before['planned'] < spike_step['fault']['afterIssued'] < before['planned'] + peak['planned'])
+            self.assertGreaterEqual(spike_step['fault']['afterIssued'] + sell_out['planned'], case['stock'])
+            self.assertGreater(spike_step['planned'] + sell_out['planned'], case['stock'])
+            self.assertEqual((retry['members'], retry['planned']), ('issued', case['stock']))
 
 
 class EvaluationTest(unittest.TestCase):
@@ -158,20 +185,36 @@ class EvaluationTest(unittest.TestCase):
         segments[1]['database'].update(samples=0, couponConnectionsMax=None)
         self.assertEqual(evaluate(self.step(), observed(segments))['invalidReasons'], ['커넥션 표본 없음: peak'])
 
-    def test_answers_missing_from_the_sql_metric_invalidate_the_run(self):
-        row = observed([segment('steady', sold_out=20)], server={'requests': 0, 'sqlStatements': 0, 'transactions': 40})
-        row['inventory']['issued'] = 20
-        self.assertEqual(evaluate(self.step(['sold_out']), row)['invalidReasons'], ['SQL 지표 누락: 답한 요청 20, 지표 0'])
-        # 인증에서 막힌 요청은 발급 경로에 닿지 않아 지표에 없음
-        anonymous = observed([segment('steady', authentication=20)], server={'requests': 0, 'sqlStatements': 0,
-                                                                            'transactions': 0})
-        self.assertEqual(evaluate(self.step(['authentication']), anonymous)['invalidReasons'], [])
+    def test_success_without_a_member_record_invalidates_the_run(self):
+        # 받은 회원을 모르면 유실을 셀 수 없음
+        row = observed([segment('peak', success=20)], acknowledged=19)
+        self.assertEqual(evaluate(self.step(), row)['invalidReasons'], ['받은 회원 기록 누락: 성공 응답 20, 기록 19'])
 
-    def test_timeout_and_contention_count_as_failed_responses(self):
-        row = observed([segment('peak', success=18, no_response=1, contended=1)])
-        result = evaluate(self.step(), row)
-        self.assertEqual(result['invalidReasons'], [])
-        self.assertFalse(self.goals(result)['실패한 발급 응답'])
+    def test_unavailable_unknown_and_timeout_count_as_failed_responses(self):
+        for outcome in ('unavailable', 'unknown', 'no_response'):
+            result = evaluate(self.step(), observed([segment('peak', success=19, **{outcome: 1})]))
+            self.assertEqual(result['invalidReasons'], [])
+            self.assertFalse(self.goals(result)['실패한 발급 응답'], outcome)
+
+    def test_slow_saves_miss_their_goals(self):
+        for name, delays, goal in (
+                ('peak', {'save_p95': 3001, 'save_max': 9000}, '급증 저장 지연 p95'),
+                ('peak', {'save_p95': 2000, 'save_max': 10001}, '급증 저장 지연 최대'),
+                ('before', {'save_p95': 1001}, '평소 저장 지연 p95')):
+            segments = [segment('before', success=10), segment('peak', success=10)]
+            segments[name == 'peak'] = segment(name, success=10, **delays)
+            missed = [g for g, passed in self.goals(evaluate(self.step(), observed(segments))).items() if not passed]
+            self.assertEqual(missed, [goal])
+
+    def test_failed_or_unsent_checks_miss_their_goals(self):
+        for change, goal in (({'unsent': 1}, '보내지 못한 확인'), ({'statuses': {'failed': 1}}, '실패한 확인 응답')):
+            row = observed([segment('peak', success=20)])
+            row['client']['segments'][0]['checks'] = {'unsent': 0, 'statuses': {'failed': 0}} | change
+            self.assertFalse(self.goals(evaluate(self.step(), row))[goal])
+
+    def test_denying_a_member_who_already_got_success_misses_a_goal(self):
+        row = observed([segment('peak', success=20)], wrongNotIssued=1)
+        self.assertFalse(self.goals(evaluate(self.step(), row))['받은 회원에게 발급 안 됨으로 답함'])
 
     def test_failed_quotes_miss_their_goal(self):
         row = observed([segment('peak', success=20)])
@@ -196,30 +239,82 @@ class EvaluationTest(unittest.TestCase):
         row = observed([segment('steady', success=20, sold_out=20)])
         self.assertTrue(self.goals(evaluate(self.step(['success', 'sold_out']), row))['매진인데 남은 재고'])
 
-    def test_fewer_stored_rows_than_success_responses_is_a_loss(self):
-        row = observed([segment('peak', success=20)])
-        row['inventory']['issued'] = 19
-        self.assertFalse(self.goals(evaluate(self.step(), row))['답한 발급의 유실'])
+    def test_lost_unsaved_or_quarantined_issues_miss_their_goals(self):
+        for field, goal in (('lost', '답한 발급의 유실'), ('pending', '저장되지 않고 남은 발급'),
+                            ('quarantined', '저장되지 않고 남은 발급'), ('overIssued', '초과·중복 발급'),
+                            ('duplicated', '초과·중복 발급')):
+            row = observed([segment('peak', success=20)])
+            row['inventory'][field] = 1
+            self.assertFalse(self.goals(evaluate(self.step(), row))[goal], field)
 
-    def test_rejection_step_reports_sql_and_transactions_per_request(self):
+    def test_holder_asking_again_must_only_get_duplicate(self):
+        step = self.step(['duplicate']) | {'members': 'issued'}
+        for outcome in ('success', 'sold_out'):
+            result = evaluate(step, observed([segment('steady', duplicate=19, **{outcome: 1})]))
+            self.assertEqual(result['invalidReasons'], [])
+            self.assertFalse(self.goals(result)['받은 회원이 받은 중복 아닌 판정'])
+        self.assertTrue(self.goals(evaluate(step, observed([segment('steady', duplicate=20)])))['받은 회원이 받은 중복 아닌 판정'])
+
+    def test_rejection_step_reports_statements_and_transactions_per_request(self):
         row = observed([segment('steady', sold_out=20)])
         del row['client']['segments'][0]['quotes']
-        row['server'].update(sqlStatements=120, transactions=41)
+        row['server'].update(couponStatements=120, transactions=41)
         result = evaluate(self.step(['sold_out']), row)
-        self.assertEqual(result['perRequest'], {'sqlStatements': 6.0, 'transactions': 2.05})
+        self.assertEqual(result['perRequest'], {'couponStatements': 6.0, 'transactions': 2.05})
         self.assertFalse(self.goals(result)['거절의 DB 사용'])
-        row['server'].update(sqlStatements=0, transactions=1)
+        row['server'].update(couponStatements=0, transactions=1)
         self.assertTrue(self.goals(evaluate(self.step(['sold_out']), row))['거절의 DB 사용'])
 
     def test_a_single_statement_among_many_rejections_misses_the_goal(self):
         row = observed([segment('steady', sold_out=1000)])
-        row['server'].update(sqlStatements=1)
+        row['server'].update(couponStatements=1)
         self.assertFalse(self.goals(evaluate(self.step(['sold_out']), row))['거절의 DB 사용'])
 
     def test_transactions_per_request_are_not_reported_when_quotes_are_mixed_in(self):
         row = observed([segment('peak', success=20)])
-        row['server'].update(sqlStatements=120, transactions=60)
-        self.assertEqual(evaluate(self.step(), row)['perRequest'], {'sqlStatements': 6.0, 'transactions': None})
+        row['server'].update(couponStatements=120, transactions=60)
+        self.assertEqual(evaluate(self.step(), row)['perRequest'], {'couponStatements': 6.0, 'transactions': None})
+
+
+class FaultTest(unittest.TestCase):
+    def evaluate(self, recovery_seconds=5, waiting=3):
+        segments = [segment('peak', p95=9000, unsent=50, success=10, unknown=5, no_response=5)]
+        segments[0]['database'].update(samples=0, couponConnectionsMax=None)
+        return evaluate({'expect': ['success']}, observed(segments, server={}, fault={
+            'acknowledgedUnsaved': waiting, 'savedAfterRecoverySeconds': recovery_seconds}))
+
+    def test_slow_or_failed_responses_during_a_fault_are_not_judged(self):
+        result = self.evaluate()
+        self.assertEqual(result['invalidReasons'], [])
+        self.assertEqual([goal['name'] for goal in result['goals'] if not goal['passed']], [])
+
+    def test_saving_later_than_a_minute_after_recovery_misses_the_goal(self):
+        for seconds in (60.1, None):
+            missed = [goal['name'] for goal in self.evaluate(seconds)['goals'] if not goal['passed']]
+            self.assertEqual(missed, ['복구 뒤 저장 완료(초)'])
+
+    def test_fault_without_a_waiting_issue_proves_nothing(self):
+        self.assertEqual(self.evaluate(waiting=0)['invalidReasons'], ['장애 순간에 저장을 기다리던 발급이 없음'])
+
+    def test_fault_summary_counts_answered_but_unsaved_issues_and_the_last_overdue_save(self):
+        fault = {'stoppedAtEpochMs': 1000, 'startedAtEpochMs': 2000, 'recoveredAtEpochMs': 5000}
+        # 회원 → (확정, 저장), 4번은 답을 받았지만 저장되지 않음, 5번은 복구 뒤 확정
+        saves = {1: (900, 950), 2: (980, 9000), 3: (4000, 12500), 5: (6000, 90000)}
+        summary = summarize_fault(fault, saves, {1: 920, 2: 990, 4: 995, 5: 6100})
+        self.assertEqual(summary, {'acknowledgedUnsaved': 2, 'savedAfterRecoverySeconds': 7.5,
+                                   'savedAfterStartSeconds': 10.5, 'longestSecondsWithoutSuccess': 5.105})
+
+    def test_member_answers_are_read_from_the_k6_log(self):
+        log = ('time="2026-12-24T05:00:00Z" level=info msg="issued 0 1000" source=console\n'
+               'time="2026-12-24T05:00:00Z" level=info msg="not-issued 1 2000" source=console\n'
+               'time="2026-12-24T05:00:00Z" level=info msg="issued 2 3000" source=console\n')
+        self.assertEqual(answers(log, 'issued', [70, 71, 72]), {70: 1000, 72: 3000})
+        self.assertEqual(answers(log, 'not-issued', [70, 71, 72]), {71: 2000})
+
+    def test_docker_time_and_delay_percentiles(self):
+        self.assertEqual(epoch_ms('1970-01-01T00:00:01.234567891Z'), 1235)
+        self.assertEqual(summarize_delays(list(range(1, 101))), {'count': 100, 'p50': 50, 'p95': 95, 'p99': 99, 'max': 100})
+        self.assertEqual(summarize_delays([]), {'count': 0, 'p50': None, 'p95': None, 'p99': None, 'max': None})
 
 
 if __name__ == '__main__':

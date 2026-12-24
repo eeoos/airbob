@@ -1,19 +1,23 @@
 """로컬 쿠폰 부하의 계획 검사와 회차 판정, 인프라와 요청 없이 계산만"""
+from copy import deepcopy
 import json
+import math
 from pathlib import Path
 
-OUTCOMES = ('success', 'sold_out', 'duplicate', 'not_issuable', 'contended', 'authentication', 'no_response',
-            'unexpected')
-# 앱이 부하를 감당하지 못해 나올 수 있는 응답, 회차를 무효로 만들지 않고 실패한 응답으로 집계
-OVERLOAD_OUTCOMES = ('contended', 'no_response', 'unexpected')
-# 발급 경로가 답해 앱의 SQL 지표에도 세어지는 응답
-ANSWERED_OUTCOMES = ('success', 'sold_out', 'duplicate', 'contended')
+OUTCOMES = ('success', 'sold_out', 'duplicate', 'not_issuable', 'unavailable', 'unknown', 'authentication',
+            'no_response', 'unexpected')
+# 앱이 부하나 장애를 감당하지 못해 나올 수 있는 응답, 회차를 무효로 만들지 않고 실패한 응답으로 집계
+OVERLOAD_OUTCOMES = ('unavailable', 'unknown', 'no_response', 'unexpected')
 
 # openspec 변경 coupon-redis-kafka-issuance의 design 목표값
 GOAL_PEAK_P95_MS = 200
 GOAL_PEAK_P99_MS = 500
 GOAL_COUPON_CONNECTIONS = 3
 GOAL_QUOTE_P95_RATIO = 1.5
+GOAL_PEAK_SAVE_P95_MS = 3_000
+GOAL_PEAK_SAVE_MAX_MS = 10_000
+GOAL_USUAL_SAVE_P95_MS = 1_000
+GOAL_RECOVERY_SECONDS = 60
 
 # VU마다 연결을 하나씩 열어 두므로 발급과 견적의 합이 Tomcat 기본 max-connections를 넘으면 발급과 무관한 대기가 생김
 MAX_CONNECTIONS = 8192
@@ -46,7 +50,8 @@ def prepare_case(name, case, quotes_per_second):
             start += segment['seconds']
             planned += segment['planned']
         quotes = quote_vus(quotes_per_second) if step.get('quotes') else 0
-        require(sum(segment['vus'] + quotes for segment in step['segments']) <= MAX_CONNECTIONS,
+        require(sum(segment['vus'] + segment.get('checkVus', 0) + quotes for segment in step['segments'])
+                <= MAX_CONNECTIONS,
                 f'{name}: vus 합이 연결 한도를 넘음')
         step.update(durationSeconds=start, planned=planned, firstMember=first_member)
         if members == 'new':
@@ -64,7 +69,26 @@ def prepare_plan(plan):
 
 
 def load_plan(path):
-    return prepare_plan(json.loads(Path(path).read_text()))
+    """파일의 부하에 fsync 비교와 장애 시험을 더함, 같은 구간 정의를 되풀이해 적지 않으려고 여기서 만듦"""
+    plan = json.loads(Path(path).read_text())
+    plan['cases']['spike-2000-everysec'] = deepcopy(plan['cases']['spike-2000']) | {'appendfsync': 'everysec'}
+    for name, fault in plan.pop('faults').items():
+        case = deepcopy(plan['faultCase'])
+        case['steps'][0]['fault'] = fault
+        plan['cases'][f'fault-{name}'] = case
+    del plan['faultCase']
+    return prepare_plan(plan)
+
+
+def percentile(values, percent):
+    """가장 가까운 순위 방식, 값이 없으면 없음"""
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(len(ordered) * percent / 100) - 1)] if ordered else None
+
+
+def summarize_delays(delays):
+    return {'count': len(delays), 'p50': percentile(delays, 50), 'p95': percentile(delays, 95),
+            'p99': percentile(delays, 99), 'max': max(delays, default=None)}
 
 
 def shown(value):
@@ -76,6 +100,10 @@ def shown(value):
 
 def goal(name, value, limit):
     return {'name': name, 'value': value, 'limit': limit, 'passed': value is not None and value <= limit}
+
+
+# 이미 받은 회원이 이 답을 받으면 시험 조건이 아니라 발급 기록이 틀린 것
+REJUDGED_OUTCOMES = ('success', 'sold_out')
 
 
 def invalid_reasons(step, row):
@@ -92,13 +120,17 @@ def invalid_reasons(step, row):
         reasons.append('관측 실패: ' + ', '.join(sorted(set(row['diagnosticErrors']))))
     segments = row['client']['segments']
     unobserved = [segment['name'] for segment in segments if not segment['database']['samples']]
-    if unobserved:
+    # 장애 시험은 MySQL이나 앱이 멈춰 관측이 끊기므로 DB를 표본으로 보지 않음
+    if unobserved and 'fault' not in row:
         reasons.append('커넥션 표본 없음: ' + ', '.join(unobserved))
-    answered = sum(segment['outcomes'][name] for segment in segments for name in ANSWERED_OUTCOMES)
-    if row['server']['requests'] < answered:
-        reasons.append(f"SQL 지표 누락: 답한 요청 {answered}, 지표 {row['server']['requests']}")
+    if 'fault' in row and not row['fault']['acknowledgedUnsaved']:
+        reasons.append('장애 순간에 저장을 기다리던 발급이 없음')
+    answered = sum(segment['outcomes']['success'] for segment in segments)
+    if row['acknowledged'] != answered:
+        reasons.append(f"받은 회원 기록 누락: 성공 응답 {answered}, 기록 {row['acknowledged']}")
+    judged = REJUDGED_OUTCOMES if step.get('members') == 'issued' else ()
     strange = {name: count for segment in segments for name, count in segment['outcomes'].items()
-               if count and name not in step['expect'] and name not in OVERLOAD_OUTCOMES}
+               if count and name not in (*step['expect'], *OVERLOAD_OUTCOMES, *judged)}
     if strange:
         reasons.append(f'기대하지 않은 응답: {strange}')
     return reasons
@@ -110,35 +142,57 @@ def evaluate(step, row):
     inventory = row['inventory']
     outcomes = {name: sum(s['outcomes'][name] for s in segments) for name in OUTCOMES}
     sent = sum(s['sent'] for s in segments)
-    stored = inventory['issued'] - inventory['issuedBeforeStep']
+    goals = [
+        goal('초과·중복 발급', inventory['overIssued'] + inventory['duplicated'], 0),
+        goal('답한 발급의 유실', inventory['lost'], 0),
+        goal('저장되지 않고 남은 발급', inventory['pending'] + inventory['quarantined'], 0),
+        goal('받은 회원에게 발급 안 됨으로 답함', row['wrongNotIssued'], 0),
+    ]
+    if outcomes['sold_out'] and step.get('members') != 'issued':
+        goals.append(goal('매진인데 남은 재고', inventory['stock'] - inventory['issued'], 0))
+    if step.get('members') == 'issued':
+        goals.append(goal('받은 회원이 받은 중복 아닌 판정', sum(outcomes[name] for name in REJUDGED_OUTCOMES), 0))
+    if 'fault' in row:
+        goals.append(goal('복구 뒤 저장 완료(초)', row['fault']['savedAfterRecoverySeconds'], GOAL_RECOVERY_SECONDS))
+    else:
+        goals += load_goals(step, segments, outcomes)
+    per_request = {key: round(row['server'][key] / sent, 2) if sent and row['server'].get(key) is not None else None
+                   for key in ('couponStatements', 'transactions')}
+    if any('quotes' in s for s in segments):
+        # 트랜잭션은 앱 전체에서 세므로 견적을 함께 보내면 발급의 몫을 가를 수 없음
+        per_request['transactions'] = None
+    if not set(step['expect']) - {'sold_out', 'duplicate'}:
+        # 트랜잭션 수에는 앱의 주기 작업도 섞이므로 판정은 발급 경로만 쓰는 두 테이블의 문장 수로
+        goals.append(goal('거절의 DB 사용', row['server']['couponStatements'], 0))
+    return {'invalidReasons': invalid_reasons(step, row), 'goals': goals, 'outcomes': outcomes,
+            'perRequest': per_request}
+
+
+def load_goals(step, segments, outcomes):
+    """장애가 없을 때만 지켜야 하는 응답, 저장 시간, DB 사용 목표"""
+    checks = [s['checks'] for s in segments if 'checks' in s]
     goals = [
         goal('보내지 못한 요청', sum(s['unsent'] for s in segments), 0),
         goal('실패한 발급 응답', sum(outcomes[name] for name in OVERLOAD_OUTCOMES if name not in step['expect']), 0),
         goal('보내지 못한 견적', sum(s['quotes']['unsent'] for s in segments if 'quotes' in s), 0),
         goal('실패한 견적 응답', sum(s['quotes']['failed'] for s in segments if 'quotes' in s), 0),
-        goal('초과·중복 발급', inventory['overIssued'] + inventory['duplicated'], 0),
-        goal('답한 발급의 유실', max(0, outcomes['success'] - stored), 0),
+        goal('보내지 못한 확인', sum(c['unsent'] for c in checks), 0),
+        goal('실패한 확인 응답', sum(c['statuses']['failed'] for c in checks), 0),
     ]
-    if outcomes['sold_out']:
-        goals.append(goal('매진인데 남은 재고', inventory['stock'] - inventory['issued'], 0))
+    usual = [s['saveDelayMs']['p95'] for s in segments if s['name'] != 'peak' and s['saveDelayMs']['count']]
+    if usual:
+        goals.append(goal('평소 저장 지연 p95', max(usual), GOAL_USUAL_SAVE_P95_MS))
     by_name = {s['name']: s for s in segments}
     peak = by_name.get('peak')
     if peak:
         goals += [goal('급증 구간 p95', peak['durationMs']['p95'], GOAL_PEAK_P95_MS),
                   goal('급증 구간 p99', peak['durationMs']['p99'], GOAL_PEAK_P99_MS),
+                  goal('급증 저장 지연 p95', peak['saveDelayMs']['p95'], GOAL_PEAK_SAVE_P95_MS),
+                  goal('급증 저장 지연 최대', peak['saveDelayMs']['max'], GOAL_PEAK_SAVE_MAX_MS),
                   goal('발급이 쓰는 DB 커넥션', peak['database']['couponConnectionsMax'], GOAL_COUPON_CONNECTIONS)]
         before = by_name.get('before')
         if before and 'quotes' in before:
-            usual, busy = before['quotes']['durationMs']['p95'], peak['quotes']['durationMs']['p95']
-            goals.append(goal('급증 중 견적 p95 배율', busy / usual if usual and busy else None,
+            quiet, busy = before['quotes']['durationMs']['p95'], peak['quotes']['durationMs']['p95']
+            goals.append(goal('급증 중 견적 p95 배율', busy / quiet if quiet and busy else None,
                               GOAL_QUOTE_P95_RATIO))
-    per_request = {key: round(row['server'][key] / sent, 2) if sent else None
-                   for key in ('sqlStatements', 'transactions')}
-    if any('quotes' in s for s in segments):
-        # 트랜잭션은 앱 전체에서 세므로 견적을 함께 보내면 발급의 몫을 가를 수 없음
-        per_request['transactions'] = None
-    if not set(step['expect']) - {'sold_out', 'duplicate'}:
-        # 트랜잭션 수에는 앱의 주기 작업도 섞이므로 판정은 발급 경로에서만 센 SQL 총합으로
-        goals.append(goal('거절의 DB 사용', row['server']['sqlStatements'], 0))
-    return {'invalidReasons': invalid_reasons(step, row), 'goals': goals, 'outcomes': outcomes,
-            'perRequest': per_request}
+    return goals

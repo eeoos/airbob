@@ -1,10 +1,12 @@
-// 한 캠페인에 구간별 발급 부하와 예약 견적 부하를 함께 보내는 k6 스크립트
+// 한 캠페인에 구간별 발급 부하, 발급 결과 확인, 예약 견적 부하를 함께 보내는 k6 스크립트
 // run_local_e2e.py가 STEP_SPEC과 세션 파일을 넘겨 실행
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { SharedArray } from 'k6/data';
 import { Counter, Trend } from 'k6/metrics';
-import { classifyCouponIssueResponse, OUTCOMES, scenarioMetric, summarizeSegments } from './coupon-benchmark-fixture.js';
+import {
+  CHECK_STATUSES, classifyCouponIssueResponse, classifyIssueCheck, OUTCOMES, scenarioMetric, summarizeSegments,
+} from './coupon-benchmark-fixture.js';
 
 const spec = JSON.parse(__ENV.STEP_SPEC);
 const sessions = new SharedArray('sessions', () => JSON.parse(open(__ENV.SESSION_FILE)));
@@ -14,12 +16,16 @@ const quote = spec.quote;
 const startedAt = new Trend('scenario_started_at');
 const issueElapsed = new Trend('coupon_issue_elapsed', true);
 const outcomes = Object.fromEntries(OUTCOMES.map((name) => [name, new Counter(`coupon_issue_${name}`)]));
+const checkElapsed = new Trend('coupon_check_elapsed', true);
+const checkStatuses = Object.fromEntries(CHECK_STATUSES.map((name) => [name, new Counter(`coupon_check_${name}`)]));
 const quoteElapsed = new Trend('reservation_quote_elapsed', true);
 const quoteFailed = new Counter('reservation_quote_failed');
 const pulseLateness = new Trend('generator_pulse_lateness', true);
 
 const REQUEST_TIMEOUT = '30s';
 const GRACEFUL_STOP = '35s';
+// 화면이 발급에 성공한 뒤 처음 저장을 확인하는 시각
+const CHECK_DELAY_SECONDS = 1;
 const PULSES_PER_SECOND = 20;
 // 5초 동안 멈춰도 박동이 빠지지 않는 수, 하나라도 빠지면 뒤의 예정 시각이 밀려 지연을 잴 수 없음
 const PULSE_VUS = 100;
@@ -37,6 +43,13 @@ for (const segment of spec.segments) {
     preAllocatedVUs: segment.vus, maxVUs: segment.vus };
   keep(`issue-${segment.name}`, [['http_reqs', 'count>=0'], ['scenario_started_at', 'min>=0'],
     ['coupon_issue_elapsed', 'min>=0'], ...OUTCOMES.map((name) => [`coupon_issue_${name}`, 'count>=0'])]);
+  if (segment.checkVus) {
+    scenarios[`check-${segment.name}`] = { ...common, exec: 'checkIssue', rate: segment.rate,
+      startTime: `${segment.startSeconds + CHECK_DELAY_SECONDS}s`, preAllocatedVUs: segment.checkVus,
+      maxVUs: segment.checkVus };
+    keep(`check-${segment.name}`, [['http_reqs', 'count>=0'], ['coupon_check_elapsed', 'min>=0'],
+      ...CHECK_STATUSES.map((name) => [`coupon_check_${name}`, 'count>=0'])]);
+  }
   if (quote) {
     scenarios[`quote-${segment.name}`] = { ...common, exec: 'createQuote', rate: quote.perSecond,
       preAllocatedVUs: quote.vus, maxVUs: quote.vus };
@@ -50,15 +63,22 @@ scenarios.pulse = { executor: 'constant-arrival-rate', exec: 'pulse', rate: PULS
 keep('pulse', [['dropped_iterations', 'count>=0']]);
 
 export const options = { scenarios, thresholds,
+  // 앱 컨테이너를 다시 시작하면 주소가 바뀔 수 있어 장애 시험에서는 이름을 다시 찾음
+  ...(spec.fault ? { dns: { ttl: '1s' } } : {}),
   summaryTrendStats: ['min', 'p(50)', 'p(95)', 'p(99)', 'max', 'count'] };
 
-export function issue() {
-  const segment = spec.segments.find((candidate) => `issue-${candidate.name}` === exec.scenario.name);
+// 이 반복이 맡은 회원의 순서, 실행기가 예정보다 한 건 더 시작할 수 있어 다음 구간의 회원이면 없음
+function memberPosition(kind) {
+  const segment = spec.segments.find((candidate) => `${kind}-${candidate.name}` === exec.scenario.name);
   const index = exec.scenario.iterationInTest;
-  // 실행기가 예정보다 한 건 더 시작할 수 있어 다음 구간의 회원을 쓰지 않게 멈춤
-  if (index >= segment.planned) return;
+  return index < segment.planned ? segment.offset + index : null;
+}
+
+export function issue() {
+  const position = memberPosition('issue');
+  if (position === null) return;
   startedAt.add(exec.scenario.startTime);
-  const cookies = sessions.length === 0 ? {} : { SESSION_ID: sessions[(segment.offset + index) % sessions.length] };
+  const cookies = sessions.length === 0 ? {} : { SESSION_ID: sessions[position % sessions.length] };
   const begin = Date.now();
   const response = http.post(`${__ENV.BASE_URL}/api/v1/coupons/${spec.couponId}/issue`, null,
     { cookies, timeout: REQUEST_TIMEOUT });
@@ -66,8 +86,26 @@ export function issue() {
   issueElapsed.add(Date.now() - begin);
   const outcome = classifyCouponIssueResponse(response.status, response.body);
   outcomes[outcome].add(1);
+  // 답한 발급이 모두 저장됐는지 회원별로 대조할 기록, run_local_e2e.py가 읽음
+  if (outcome === 'success') console.log(`issued ${position} ${Date.now()}`);
   if (['unexpected', 'no_response', 'not_issuable'].includes(outcome)) {
     console.warn(`issue ${outcome}: status=${response.status} error=${response.error} body=${response.body}`);
+  }
+}
+
+export function checkIssue() {
+  const position = memberPosition('check');
+  if (position === null) return;
+  const begin = Date.now();
+  const response = http.get(`${__ENV.BASE_URL}/api/v1/coupons/${spec.couponId}/issue`,
+    { cookies: { SESSION_ID: sessions[position % sessions.length] }, timeout: REQUEST_TIMEOUT });
+  checkElapsed.add(Date.now() - begin);
+  const status = classifyIssueCheck(response.status, response.body);
+  checkStatuses[status].add(1);
+  // 이미 201을 받은 회원이면 틀린 답이라 받은 시각과 견줄 기록
+  if (status === 'NOT_ISSUED') console.log(`not-issued ${position} ${begin}`);
+  if (status === 'failed') {
+    console.warn(`check failed: status=${response.status} error=${response.error} body=${response.body}`);
   }
 }
 

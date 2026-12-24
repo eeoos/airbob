@@ -1,13 +1,16 @@
 // 쿠폰 발급 부하의 응답 분류와 결과 요약(k6와 테스트가 함께 쓰는 순수 함수)
 
-export const OUTCOMES = ['success', 'sold_out', 'duplicate', 'not_issuable', 'contended', 'authentication',
+export const OUTCOMES = ['success', 'sold_out', 'duplicate', 'not_issuable', 'unavailable', 'unknown', 'authentication',
   'no_response', 'unexpected'];
+// 발급 결과 확인의 답, failed는 200이 아닌 응답
+export const CHECK_STATUSES = ['SAVED', 'SAVING', 'NOT_ISSUED', 'failed'];
 
 const ERROR_OUTCOMES = {
   '409:CP002': 'sold_out',
   '409:CP003': 'duplicate',
   '409:CP005': 'not_issuable',
-  '503:CP012': 'contended',
+  '503:CP012': 'unavailable',
+  '503:CP015': 'unknown',
 };
 
 // 상태 코드만으로 성공을 정하지 않고 응답 본문의 result까지 확인
@@ -26,6 +29,16 @@ export function classifyCouponIssueResponse(status, body) {
   return ERROR_OUTCOMES[`${status}:${parsed?.error?.code}`] || unknown;
 }
 
+export function classifyIssueCheck(status, body) {
+  if (status !== 200) return 'failed';
+  try {
+    const answer = JSON.parse(body)?.data?.status;
+    return CHECK_STATUSES.includes(answer) ? answer : 'failed';
+  } catch (_) {
+    return 'failed';
+  }
+}
+
 // 실행기가 못 보낸 요청은 VU에 닿기 전에 버려져 사용자 태그가 없고 k6의 scenario 태그만 있음
 export function scenarioMetric(name, scenario) {
   return `${name}{scenario:${scenario}}`;
@@ -41,7 +54,7 @@ function percentiles(found) {
   return { p50: value('p(50)'), p95: value('p(95)'), p99: value('p(99)'), max: value('max') };
 }
 
-/** 구간마다 보낸 요청, 못 보낸 요청, 결과별 건수, 응답 시간 요약 */
+/** 구간마다 보낸 요청, 못 보낸 요청, 결과별 건수, 응답 시간 요약, 견적과 확인 요청은 보낸 구간에만 있음 */
 export function summarizeSegments(metrics, segments, quotesPerSecond) {
   return segments.map((segment) => {
     const issue = `issue-${segment.name}`;
@@ -66,6 +79,18 @@ export function summarizeSegments(metrics, segments, quotesPerSecond) {
         unsent: planned - sentQuotes,
         failed: values(metrics, 'reservation_quote_failed', quote).count || 0,
         durationMs: percentiles(values(metrics, 'reservation_quote_elapsed', quote)),
+      };
+    }
+    if (segment.checkVus) {
+      const check = `check-${segment.name}`;
+      const sentChecks = values(metrics, 'http_reqs', check).count || 0;
+      result.checks = {
+        planned: segment.planned,
+        sent: sentChecks,
+        unsent: segment.planned - sentChecks,
+        statuses: Object.fromEntries(CHECK_STATUSES.map((status) => (
+          [status, values(metrics, `coupon_check_${status}`, check).count || 0]))),
+        durationMs: percentiles(values(metrics, 'coupon_check_elapsed', check)),
       };
     }
     return result;
