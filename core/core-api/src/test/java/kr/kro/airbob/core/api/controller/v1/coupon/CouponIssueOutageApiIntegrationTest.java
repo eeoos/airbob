@@ -3,7 +3,7 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willCallRealMethod;
 import static org.mockito.BDDMockito.willReturn;
 
@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -146,14 +147,23 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	@DisplayName("요청을 보낸 뒤 Redis가 죽으면 503(CP012)이 아니라 503(CP015)이고, 확정되지 않았으면 다시 요청해 201을 받는다")
 	void answersUnknownWhenRedisDiesBeforeReply() throws Exception {
 		long couponId = createOpen(campaign());
+		AtomicReference<Thread> judging = new AtomicReference<>();
+		willAnswer(call -> {
+			judging.set(Thread.currentThread());
+			return call.callRealMethod();
+		}).given(store).issue(couponId, MEMBER);
 		REDIS_CONTAINER.freezeRedis();
 		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
 			Future<Response> request = executor.submit(() -> issue(MEMBER, couponId));
-			// 판정을 보내기 시작한 뒤, 2초 제한이 되기 전에 죽임
-			await().atMost(Duration.ofSeconds(1)).untilAsserted(() -> then(store).should().issue(couponId, MEMBER));
-			REDIS_CONTAINER.killRedis();
+			try {
+				awaitReplyPending(judging);
+			} finally {
+				// 기다리다 실패해도 답하지 않는 Redis를 남기지 않음
+				REDIS_CONTAINER.killRedis();
+			}
 
-			assertThat(request.get(5, TimeUnit.SECONDS).outcome()).isEqualTo("503/CP015");
+			// 2초 제한이 아니라 끊긴 연결 때문에 답함
+			assertThat(request.get(1, TimeUnit.SECONDS).outcome()).isEqualTo("503/CP015");
 		} finally {
 			REDIS_CONTAINER.startRedis();
 		}
@@ -284,6 +294,12 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 		assertThat(issue(ADMIN, couponId).outcome()).isEqualTo("409/CP002");
 		assertThat(rebuild().body().at("/error/data/reason").asString()).isEqualTo("NOTHING_TO_REBUILD");
+	}
+
+	/** 판정하는 스레드가 명령을 보내고 답을 기다릴 때까지 */
+	private static void awaitReplyPending(AtomicReference<Thread> judging) {
+		await().atMost(Duration.ofSeconds(1)).pollInterval(Duration.ofMillis(10))
+			.until(() -> judging.get() != null && judging.get().getState() == Thread.State.TIMED_WAITING);
 	}
 
 	private Response rebuild() {
