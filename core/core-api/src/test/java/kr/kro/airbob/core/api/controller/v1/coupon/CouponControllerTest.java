@@ -89,7 +89,7 @@ class CouponControllerTest extends ControllerDocsTest {
 	class GetCouponCampaignsTest {
 
 		@Test
-		@DisplayName("준비된 활성 캠페인을 발급 상태와 함께 응답하고 과거 데이터의 빈 값은 null로 응답한다")
+		@DisplayName("준비된 활성 캠페인을 발급 상태와 함께 응답하고 비어 있는 선택 값은 null로 응답한다")
 		void returnsCampaigns() throws Exception {
 			LocalDateTime upcomingStart = LocalDateTime.parse("2027-02-01T00:00:00");
 			LocalDateTime openStart = LocalDateTime.parse("2027-01-01T00:00:00.123456");
@@ -101,9 +101,9 @@ class CouponControllerTest extends ControllerDocsTest {
 						DiscountType.PERCENTAGE, 10, 10000, 5000, upcomingStart, upcomingStart.plusDays(30),
 						upcomingStart,
 						upcomingStart.plusDays(60), 100, 0), CouponIssuanceStatus.UPCOMING),
-					new CouponCampaignPage.Item(new CouponCampaignProjection(101L, "과거 쿠폰", null,
+					new CouponCampaignPage.Item(new CouponCampaignProjection(101L, "첫 여행 할인", null,
 						DiscountType.FIXED_AMOUNT, 1000, null, null, openStart, openStart.plusDays(30), openStart,
-						openStart.plusDays(60), null, 0), CouponIssuanceStatus.OPEN)),
+						openStart.plusDays(60), 50, 0), CouponIssuanceStatus.OPEN)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(CAMPAIGNS).cookie(SESSION).param("size", "2"))
@@ -119,7 +119,7 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.infos[1].description").value(nullValue()))
 				.andExpect(jsonPath("$.data.infos[1].min_payment_price").value(nullValue()))
 				.andExpect(jsonPath("$.data.infos[1].max_discount_amount").value(nullValue()))
-				.andExpect(jsonPath("$.data.infos[1].total_quantity").value(nullValue()))
+				.andExpect(jsonPath("$.data.infos[1].total_quantity").value(is(50)))
 				.andExpect(jsonPath("$.data.infos[1].issuance_status").value(is("OPEN")))
 				.andExpect(jsonPath("$.data.infos[0].has_remaining_stock").doesNotExist())
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
@@ -129,8 +129,7 @@ class CouponControllerTest extends ControllerDocsTest {
 						.andWithPrefix("data.",
 							fieldWithPath("infos[].issue_start_at").description("발급 시작 UTC 시각(포함). 목록 정렬 기준"),
 							fieldWithPath("infos[].issue_end_at").description("발급 종료 UTC 시각(제외)"),
-							fieldWithPath("infos[].total_quantity").optional().type(JsonFieldType.NUMBER)
-								.description("전체 수량. 남은 수량이 아님, 과거 데이터는 null"),
+							fieldWithPath("infos[].total_quantity").description("전체 수량. 남은 수량이 아님"),
 							fieldWithPath("infos[].issuance_status").description(
 								"발급 상태. 시작 전이면 UPCOMING이 우선, 시작 후 total_quantity만큼 모두 저장되면 SOLD_OUT, 그 밖은 OPEN. 실제 발급은 다시 확인"))
 						.andWithPrefix("data.", pageInfoFields())));
@@ -287,7 +286,7 @@ class CouponControllerTest extends ControllerDocsTest {
 					"목록에 나오는 캠페인이 아직 발급 시작 전"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"발급이 잠시 멈춤(발급 저장소 장애, 30초 넘게 밀린 저장, 발급 기록 유실, 발급 종료를 앞당기는 중). 이 요청으로는 발급되지 않음. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"),
+					"발급이 잠시 멈춤(발급 저장소나 데이터베이스 장애, 30초 넘게 밀린 저장, 발급 기록 유실, 발급 종료를 앞당기는 중). 이 요청으로는 발급되지 않음. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN),
 					ErrorType.COUPON_ISSUE_RESULT_UNKNOWN,
 					"2초 안에 발급 결과를 알 수 없음. 발급됐을 수 있으므로 실패로 표시하지 않음, 다시 요청해 409(CP003)면 발급된 것"));

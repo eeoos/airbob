@@ -157,7 +157,7 @@ Redis에 요청을 보낸 뒤 연결이 끊기면 발급됐는지 알 수 없습
 2. 2초 안에 결과를 알 수 없으면 `CP015`로 답합니다. 늦게 확정된 발급도 이어서 발행합니다.
 3. 저장이 30초 넘게 밀리면 새 발급을 멈춥니다. 결과를 모르는 발급이 쌓이는 것을 막기 위해서입니다.
 
-총수량을 넘는 동시 요청과 같은 회원의 동시 요청은 [발급 API 테스트](core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/coupon/CouponIssueApiIntegrationTest.java)에서, Redis와 Kafka가 멈추거나 늦게 답하는 경우는 [장애 테스트](core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/coupon/CouponIssueOutageApiIntegrationTest.java)에서 실제 컨테이너로 확인합니다.
+총수량을 넘는 동시 요청과 같은 회원의 동시 요청은 [발급 API 테스트](core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/coupon/CouponIssueApiIntegrationTest.java)에서, Redis가 멈추거나 늦게 답하는 경우와 Kafka 발행이 실패하는 경우는 [장애 테스트](core/core-api/src/test/java/kr/kro/airbob/core/api/controller/v1/coupon/CouponIssueOutageApiIntegrationTest.java)에서 확인합니다. Redis는 실제 컨테이너를 멈추고, Kafka 실패는 발행 결과를 바꿔 재현합니다.
 
 Redis 한 대와 확정된 뒤 저장까지의 지연을 운영해야 하고, Redis가 기록을 통째로 잃으면 관리자가 재건할 때까지 발급이 멈춥니다. 위 수치는 이전 두 구조의 [측정 결과](docs/performance/coupon.md)이며, 새 구조는 아직 측정하지 않았습니다. 선택 이유는 [ADR 0001](docs/adr/0001-coupon-issuance-redis-kafka.md)에 있습니다.
 

@@ -149,7 +149,7 @@ JSON 본문은 아래 형식으로 보낸다. 서버는 받으면 값이 바뀌�
 {"result":"SUCCESS","data":{"operation_id":"00000000-0000-0000-0000-000000000001","status":"PENDING","status_url":"/api/v1/payment-operations/00000000-0000-0000-0000-000000000001"},"error":null}
 ```
 
-데이터가 없는 성공 응답은 `{"result":"SUCCESS","data":null,"error":null}`이다. 최상위 `data`, `error`는 값이 없어도 키를 남기고 null이다. DTO 내부의 필드는 실제 계약에 따라 null이 포함될 수 있다. 예약의 `hold_expires_at`, 쿠폰의 과거 `total_quantity`, 마지막 페이지의 `next_cursor`가 그 예다.
+데이터가 없는 성공 응답은 `{"result":"SUCCESS","data":null,"error":null}`이다. 최상위 `data`, `error`는 값이 없어도 키를 남기고 null이다. DTO 내부의 필드는 실제 계약에 따라 null이 포함될 수 있다. 예약의 `hold_expires_at`, 쿠폰의 `max_discount_amount`, 마지막 페이지의 `next_cursor`가 그 예다.
 
 오류 응답:
 

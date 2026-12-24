@@ -282,7 +282,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 기존과 다른 issue_start_at이 현재 이후가 아님(보내지 않거나 기존과 같으면 확인하지 않음), 시각이 UTC 1000~9999년 밖"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"));
+					"발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
+					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
+					"준비된 캠페인의 시작 전 수정이나 발급 종료 앞당기기인데 발급 저장소가 응답하지 않아 발급을 멈출 수 없음. 바뀐 것이 없으므로 잠시 뒤 다시 요청"));
 		}
 
 		@Test
@@ -423,12 +426,12 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
-				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
-					ErrorType.COUPON_INVALID_CONFIGURATION,
-					"준비된 캠페인의 기존 전체 수량이 없거나 1 미만이라 재고를 조정할 수 없음(과거 데이터)"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"발급 시작 뒤이거나 발급 내역이 있는데 다른 수량으로 바꿈"));
+					"발급 시작 뒤이거나 발급 내역이 있는데 다른 수량으로 바꿈"),
+				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
+					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
+					"준비된 캠페인인데 발급 저장소가 응답하지 않아 발급을 멈출 수 없음. 바뀐 것이 없으므로 잠시 뒤 다시 요청"));
 		}
 
 		@Test
@@ -499,7 +502,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					"캠페인이 없거나 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"발급 시작 뒤이거나 발급 내역이 있음"));
+					"발급 시작 뒤이거나 발급 내역이 있음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
+					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
+					"준비된 캠페인인데 발급 저장소가 응답하지 않아 발급을 멈출 수 없음. 지워지지 않았으므로 잠시 뒤 다시 요청"));
 		}
 
 		@Test
@@ -546,7 +552,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED, "미준비 상태인데 비활성, 발급 시작 시각 도달, 발급 내역 있음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 					ErrorType.COUPON_INVALID_CONFIGURATION,
-					"전체 수량 등 설정이 준비할 수 없는 값"));
+					"전체 수량 등 설정이 준비할 수 없는 값"),
+				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
+					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
+					"서버 장애로 준비를 끝내지 못함. 미준비 상태로 남으므로 잠시 뒤 다시 요청"));
 		}
 
 		@Test
