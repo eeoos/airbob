@@ -116,6 +116,11 @@ class PlanTest(unittest.TestCase):
         everysec = plan['cases']['spike-2000-everysec']
         self.assertEqual((everysec['appendfsync'], everysec['steps']), ('everysec', target['steps']))
         self.assertNotIn('appendfsync', target)
+        # 기준선과 비교하는 부하에는 확인 요청이 없고, 확인을 함께 보내는 부하도 발급 요청의 수와 속도는 같음
+        self.assertFalse(any('checkVus' in s for case in (target, plan['warmup']) for s in case['steps'][0]['segments']))
+        checks = plan['cases']['spike-2000-checks']['steps'][0]['segments']
+        self.assertEqual([(s['rate'], s['seconds']) for s in checks], [(100, 10), (2000, 5), (100, 25)])
+        self.assertTrue(all(s['checkVus'] for s in checks))
         rejections = plan['cases']['rejections']
         self.assertEqual((rejections['stock'], rejections['steps'][0]['planned']), (100, 200))
         json.dumps(plan)

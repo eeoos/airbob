@@ -4,8 +4,8 @@
     "stock": 6000,
     "steps": [
       {"name": "warmup", "expect": ["success"], "quotes": true, "segments": [
-        {"name": "low", "rate": 100, "seconds": 10, "vus": 500, "checkVus": 100},
-        {"name": "high", "rate": 500, "seconds": 10, "vus": 1000, "checkVus": 300}
+        {"name": "low", "rate": 100, "seconds": 10, "vus": 500},
+        {"name": "high", "rate": 500, "seconds": 10, "vus": 1000}
       ]}
     ]
   },
@@ -18,11 +18,12 @@
   "faultCase": {
     "stock": 16000,
     "warmup": true,
+    "k6Environment": {"GOGC": "400"},
     "steps": [
       {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
-        {"name": "before", "rate": 100, "seconds": 10, "vus": 500, "checkVus": 100},
-        {"name": "peak", "rate": 2000, "seconds": 5, "vus": 4000, "checkVus": 1000},
-        {"name": "after", "rate": 100, "seconds": 45, "vus": 500, "checkVus": 100}
+        {"name": "before", "rate": 100, "seconds": 10, "vus": 100, "checkVus": 50},
+        {"name": "peak", "rate": 2000, "seconds": 5, "vus": 1500, "checkVus": 300},
+        {"name": "after", "rate": 100, "seconds": 45, "vus": 100, "checkVus": 50}
       ]},
       {"name": "sell-out", "expect": ["success", "sold_out"], "segments": [
         {"name": "steady", "rate": 1000, "seconds": 12, "vus": 2000}
@@ -44,9 +45,21 @@
       "warmup": true,
       "steps": [
         {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
-          {"name": "before", "rate": 100, "seconds": 10, "vus": 500, "checkVus": 100},
-          {"name": "peak", "rate": 2000, "seconds": 5, "vus": 4000, "checkVus": 1000},
-          {"name": "after", "rate": 100, "seconds": 25, "vus": 500, "checkVus": 100}
+          {"name": "before", "rate": 100, "seconds": 10, "vus": 500},
+          {"name": "peak", "rate": 2000, "seconds": 5, "vus": 4000},
+          {"name": "after", "rate": 100, "seconds": 25, "vus": 500}
+        ]}
+      ]
+    },
+    "spike-2000-checks": {
+      "stock": 13500,
+      "warmup": true,
+      "k6Environment": {"GOGC": "400"},
+      "steps": [
+        {"name": "spike", "expect": ["success"], "quotes": true, "segments": [
+          {"name": "before", "rate": 100, "seconds": 10, "vus": 100, "checkVus": 50},
+          {"name": "peak", "rate": 2000, "seconds": 5, "vus": 1500, "checkVus": 300},
+          {"name": "after", "rate": 100, "seconds": 25, "vus": 100, "checkVus": 50}
         ]}
       ]
     },

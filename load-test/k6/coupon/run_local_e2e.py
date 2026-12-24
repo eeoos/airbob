@@ -330,7 +330,7 @@ class Measurement:
                    60, '장애를 낼 만큼 발급되지 않음', interval=0.05)
         return self.stack.restart(fault)
 
-    def run_k6(self, step, coupon, members, directory):
+    def run_k6(self, step, coupon, members, directory, k6_environment):
         spec = {'couponId': coupon, 'durationSeconds': step['durationSeconds'], 'segments': step['segments']}
         if step.get('quotes'):
             spec['quote'] = {'perSecond': self.plan['quotesPerSecond'], 'vus': quote_vus(self.plan['quotesPerSecond']),
@@ -343,7 +343,7 @@ class Measurement:
             for name, sessions in (('sessions', [self.sessions[member] for member in members]),
                                    ('quote', quote_sessions)):
                 (Path(private) / f'{name}.json').write_text(json.dumps(sessions))
-            environment = {'K6_NO_USAGE_REPORT': 'true', 'BASE_URL': 'http://app:8080', 'STEP_SPEC': json.dumps(spec),
+            environment = {**k6_environment, 'K6_NO_USAGE_REPORT': 'true', 'BASE_URL': 'http://app:8080', 'STEP_SPEC': json.dumps(spec),
                            'SESSION_FILE': '/input/sessions.json', 'QUOTE_SESSION_FILE': '/input/quote.json'}
             # Docker Desktop의 포트 전달은 초당 5,000건에서 연결을 끊으므로 앱과 같은 네트워크 안에서 실행
             command = ['docker', 'run', '--rm', '--pull', 'never', '--name', self.stack.k6_name,
@@ -356,7 +356,7 @@ class Measurement:
         require(code == 0, f'k6가 {code}로 끝남, {directory}/k6.log 확인')
         return json.loads((directory / 'client.json').read_text())
 
-    def measure_step(self, label, step, coupon, stock):
+    def measure_step(self, label, step, coupon, case):
         directory = self.output / label
         directory.mkdir()
         members = self.step_members(step, coupon)
@@ -365,7 +365,7 @@ class Measurement:
         fault = None
         with Diagnostics(self.stack, host_only='fault' in step) as diagnostics, ThreadPoolExecutor() as pool:
             injected = pool.submit(self.inject, step['fault'], coupon) if 'fault' in step else None
-            client = self.run_k6(step, coupon, members, directory)
+            client = self.run_k6(step, coupon, members, directory, case.get('k6Environment', {}))
             if injected:
                 fault = injected.result()
             pending = self.wait_for_saves()
@@ -382,8 +382,8 @@ class Measurement:
         row = {
             'client': client, 'server': diagnostics.server, 'acknowledged': len(acknowledged),
             'wrongNotIssued': sum(1 for member, at in denied.items() if acknowledged.get(member, at) < at),
-            'inventory': {'stock': stock, 'issuedBeforeStep': issued_before, 'issued': issued,
-                          'overIssued': max(0, issued - stock), 'duplicated': issued - len(saves),
+            'inventory': {'stock': case['stock'], 'issuedBeforeStep': issued_before, 'issued': issued,
+                          'overIssued': max(0, issued - case['stock']), 'duplicated': issued - len(saves),
                           'lost': len(acknowledged.keys() - saves.keys()), 'pending': pending,
                           'quarantined': self.stack.number(
                               f'SELECT COUNT(*) FROM coupon_issue_quarantine WHERE coupon_id = {coupon};')},
@@ -402,7 +402,7 @@ class Measurement:
             row = {'label': label, 'case': name, 'step': step['name'], 'round': round_number, 'couponId': coupon,
                    'appendfsync': self.stack.coupon_redis('CONFIG', 'GET', 'appendfsync').split()[1],
                    'memberCouponRowsBefore': self.stack.number('SELECT COUNT(*) FROM member_coupon;')}
-            row |= self.measure_step(label, step, coupon, case['stock'])
+            row |= self.measure_step(label, step, coupon, case)
             self.rows.append(row)
             save(self.output / 'results.json', self.rows)
             print(describe(row), flush=True)

@@ -87,6 +87,18 @@ def container_cpu_seconds(path, container):
         connection.close()
 
 
+def parse_dropped_connections(netstat):
+    """앱의 연결 대기열이 넘쳐 커널이 버린 연결 요청의 누적 수, 버려진 쪽은 1초 넘게 지나 다시 보냄"""
+    names, values = (line.split()[1:] for line in netstat.splitlines() if line.startswith('TcpExt:'))
+    return int(dict(zip(names, values))['ListenOverflows'])
+
+
+def dropped_connections(container):
+    return parse_dropped_connections(subprocess.run(
+        ['docker', 'exec', container, 'cat', '/proc/net/netstat'], capture_output=True, text=True, timeout=10,
+        check=True).stdout)
+
+
 def parse_host(top, pressure):
     cpus = re.findall(r'CPU usage: [\d.]+% user, [\d.]+% sys, ([\d.]+)% idle', top)
     free = re.search(r'System-wide memory free percentage: (\d+)%', pressure)
@@ -131,10 +143,11 @@ class Diagnostics:
         self.stop = threading.Event()
 
     def totals(self):
-        """MySQL이 뜬 뒤의 누적값"""
+        """MySQL과 앱 컨테이너가 뜬 뒤의 누적값"""
         statements, saves, save_micros = self.session.row(' '.join(STATEMENTS_SQL.split()))
         return {'transactions': self.session.row(TRANSACTIONS_SQL % self.stack.db_user)[0],
-                'couponStatements': statements, 'saveStatements': saves, 'saveMicros': save_micros}
+                'couponStatements': statements, 'saveStatements': saves, 'saveMicros': save_micros,
+                'droppedConnections': dropped_connections(self.stack.containers['app'])}
 
     def cpu_seconds(self):
         return {name: container_cpu_seconds(self.stack.docker_socket, container)
