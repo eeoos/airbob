@@ -99,9 +99,8 @@ Specs and tasks live in OpenSpec (`openspec/`); there is no issue tracker or tri
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` at the repo root and `docs/adr/`. `/grill-with-docs` creates them when the
-first term or decision is settled. If they exist, read them before exploring or writing an OpenSpec change,
-use the glossary's terms, and point out any conflict with an ADR instead of silently overriding it.
+Single-context: `GLOSSARY.md` at the repo root and `docs/adr/`. Read them before exploring or writing an OpenSpec
+change, use the glossary's terms, and point out any conflict with an ADR instead of silently overriding it.
 
 ## Behavioral guidelines
 
