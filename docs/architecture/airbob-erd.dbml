@@ -239,8 +239,10 @@ Table coupon {
   issue_start_at datetime(6) [not null]
   issue_end_at datetime(6) [not null]
   stock_prepared_at datetime(6)
+  event_date date [note: '매일 여는 이벤트의 한국 날짜. 일반 캠페인은 null']
 
   indexes {
+    event_date [unique, name: 'uk_coupon_event_date']
     (is_active, issue_start_at, id) [name: 'idx_coupon_active_issue_start_id', note: 'issue_start_at, id는 내림차순']
   }
 
