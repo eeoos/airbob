@@ -16,20 +16,16 @@ import jakarta.validation.Payload;
 import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.daily.DailyCouponQueryService;
 import lombok.AccessLevel;
-import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class DailyCouponRequestDto {
 
 	/** 이벤트 캠페인을 조회하는 이벤트 날짜의 기간, 두 날 포함 */
-	@Getter
-	@Setter
 	@ValidPeriod
-	public static class Period {
-		private LocalDate from;
-		private LocalDate to;
+	public record Period(
+		LocalDate from,
+		LocalDate to) {
 	}
 
 	/**
@@ -54,7 +50,7 @@ public class DailyCouponRequestDto {
 
 			@Override
 			public boolean isValid(Period period, ConstraintValidatorContext context) {
-				List<String> rejected = findRejectedDates(period.getFrom(), period.getTo());
+				List<String> rejected = findRejectedDates(period.from(), period.to());
 				if (rejected.isEmpty()) {
 					return true;
 				}

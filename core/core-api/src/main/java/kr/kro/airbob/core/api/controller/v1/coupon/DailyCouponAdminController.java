@@ -39,7 +39,7 @@ public class DailyCouponAdminController {
 		@ModelAttribute
 		DailyCouponRequestDto.Period period) {
 		DailyCouponResponseDto.DailyCouponInfos response = DailyCouponResponseDto.DailyCouponInfos.from(
-			dailyCouponQueryService.getDailyCoupons(period.getFrom(), period.getTo()));
+			dailyCouponQueryService.getDailyCoupons(period.from(), period.to()));
 		return ApiResponse.success(response);
 	}
 }
