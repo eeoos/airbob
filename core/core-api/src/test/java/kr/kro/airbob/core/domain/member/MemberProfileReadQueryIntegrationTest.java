@@ -14,6 +14,7 @@ import org.hibernate.SessionFactory;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -76,10 +77,8 @@ class MemberProfileReadQueryIntegrationTest {
 			new MemberWriter(memberRepository, historyRepository, Clock.systemUTC()));
 	}
 
-	@ParameterizedTest
-	@EnumSource(MemberRole.class)
-	void readsActiveProfileContractForEachRole(MemberRole role) throws Exception {
-		jdbc.update("UPDATE member SET role = ? WHERE id = 41", role.name());
+	@Test
+	void readsActiveProfileContract() throws Exception {
 		Statistics statistics = prepareMeasurement();
 
 		var result = service.getMemberInfo(41L);
@@ -91,6 +90,19 @@ class MemberProfileReadQueryIntegrationTest {
 		assertReadQuery(statistics);
 		assertThat(jdbc.queryForObject("SELECT thumbnail_image_url FROM member WHERE id = 41", String.class))
 			.isEqualTo("/images/profile.jpg");
+	}
+
+	@ParameterizedTest
+	@EnumSource(MemberRole.class)
+	@DisplayName("프로필은 저장된 현재 역할을 회원 정보와 같은 조회 한 번으로 읽는다")
+	void readsCurrentRoleWithProfile(MemberRole role) {
+		jdbc.update("UPDATE member SET role = ? WHERE id = 41", role.name());
+		Statistics statistics = prepareMeasurement();
+
+		MemberProfile result = service.getMemberInfo(41L);
+
+		assertThat(result).isEqualTo(new MemberProfile(41L, "profile@test.invalid", "예약 회원", role));
+		assertReadQuery(statistics);
 	}
 
 	@ParameterizedTest
@@ -145,8 +157,8 @@ class MemberProfileReadQueryIntegrationTest {
 		assertThat(sqlCapture.statements).hasSize(1);
 		String sql = sqlCapture.statements.getFirst();
 		String select = sql.substring("select ".length(), sql.indexOf(" from "));
-		assertThat(select.split(",")).hasSize(3);
-		assertThat(select).doesNotContain(".password", ".role", ".status", ".thumbnail_image_url", ".updated_at");
+		assertThat(select.split(",")).hasSize(4);
+		assertThat(select).doesNotContain(".password", ".status", ".thumbnail_image_url", ".updated_at");
 		assertThat(sql).contains(".status=?").doesNotContain(" join ");
 		assertThat(statistics.getEntityLoadCount()).isZero();
 		then(historyRepository).shouldHaveNoInteractions();

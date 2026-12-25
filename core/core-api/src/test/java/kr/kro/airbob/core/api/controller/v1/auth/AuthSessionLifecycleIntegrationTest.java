@@ -46,6 +46,7 @@ import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.MemberProfile;
 import kr.kro.airbob.core.domain.member.MemberReader;
+import kr.kro.airbob.core.domain.member.MemberRole;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.domain.member.MemberStatus;
 import kr.kro.airbob.core.domain.member.MemberWriter;
@@ -271,7 +272,7 @@ class AuthSessionLifecycleIntegrationTest {
 		given(members.findPasswordByIdAndStatusForShare(id, MemberStatus.ACTIVE))
 			.willReturn(Optional.of(PASSWORD_HASH));
 		given(members.findProfileByIdAndStatus(id, MemberStatus.ACTIVE))
-			.willReturn(Optional.of(new MemberProfile(id, email, "여행자")));
+			.willReturn(Optional.of(new MemberProfile(id, email, "여행자", MemberRole.MEMBER)));
 	}
 
 	static final class AdjustableClock extends Clock {
