@@ -237,7 +237,7 @@ API의 형식과 오류는 [쿠폰 API 안내](../api/coupons.md#관리자-이�
 | --- | --- |
 | 켜기 | `PATCH /api/v1/admin/daily-coupons/policy`에 `{"enabled":true}`. 오늘의 발급 시작 전이면 다음 확인에서 오늘 캠페인부터, 지났으면 다음 날부터 만든다 |
 | 끄기 | 같은 경로에 `{"enabled":false}`. 이미 있는 캠페인은 그대로 열리고 발급된다. 오늘 캠페인까지 멈추려면 시작 전에는 비활성으로 바꾸고, 시작 뒤에는 발급 종료를 앞당긴다 |
-| 하루 쉬기 | 그 날짜의 캠페인을 `"is_active":false`로 만들어 둔다. 이미 있으면 시작 전에 비활성으로 바꾼다. **지우면 안 된다.** 이벤트가 켜져 있으면 그날 다음 확인에서 다시 만든다 |
+| 하루 쉬기 | 그 날짜의 캠페인을 `"is_active":false`로 만들어 둔다. 이미 있으면 시작 전에 비활성으로 바꾼다. **지우면 안 된다.** 이벤트가 켜져 있으면 그날 기본값의 발급 시작 전까지의 확인에서 다시 만든다 |
 | 쉬는 날을 다시 열기 | 발급 시작 전에 그 캠페인을 `"is_active":true`로 바꾼다. 재고는 다음 확인에서 준비한다 |
 | 특별한 날 미리 만들기 | `POST /api/v1/admin/coupons`에 `event_date`를 넣어 원하는 값으로 만든다. 그날은 기본값으로 만들지 않고, 재고는 그날이 된 뒤의 확인에서 준비한다. 이벤트가 꺼져 있어도 열린다 |
 | 매일의 값 바꾸기 | 기본값을 고친다. 이미 만든 캠페인은 바뀌지 않으므로 응답의 `applies_from`으로 언제부터 적용되는지 본다 |
@@ -252,7 +252,8 @@ API의 형식과 오류는 [쿠폰 API 안내](../api/coupons.md#관리자-이�
 
 1. `GET /api/v1/admin/daily-coupons`로 오늘 캠페인이 있는지, `stock_prepared`가 참인지 본다. 참이면 이미 풀린 것이다.
 2. ERROR 로그 `Daily coupon event task failed`의 `step`과 예외를 본다. `create`면 만들기, `prepare`면 재고 준비가 실패한 것이다.
-3. 준비의 `COUPON_ISSUANCE_UNAVAILABLE`은 쿠폰 전용 Redis나 MySQL의 장애다. 되살린 뒤 다음 확인을 기다리거나
+3. 로그의 원인 예외(`Caused by`)가 `CouponRedisRejectedException`이나 `CouponRedisOutcomeUnknownException`이면 쿠폰 전용 Redis,
+   DB 연결이나 트랜잭션 예외면 MySQL의 장애다. 되살린 뒤 다음 확인을 기다리거나
    `POST /api/v1/admin/coupons/{couponId}/stock/prepare`로 바로 준비한다.
 4. 만들기만 계속 실패하면 관리자가 같은 이벤트 날짜로 캠페인을 직접 만든다. 다음 확인에서 재고를 준비한다.
 5. 발급 시작까지 고치기 어려우면 시작 전에 오늘 캠페인의 `issue_start_at`을 그날 안에서 늦춘다. 준비하지 않은 캠페인은 Redis가

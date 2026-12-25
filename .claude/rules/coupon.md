@@ -48,7 +48,8 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 ## Daily event
 
 - A day whose campaign is not prepared by its issue start is skipped. Do not prepare or open it late.
-- Deleting today's campaign while the event is on recreates it. A rest day is an inactive campaign on that date.
+- Deleting today's campaign while the event is on recreates it, until the policy's issue start. A rest day is an
+  inactive campaign on that date.
 
 ## Lists
 
