@@ -4,7 +4,7 @@
 캠페인 조회·내 쿠폰 조회·발급·발급 결과 확인은 로그인이 필요하다. 회원은 세션 쿠키로 정하며, 요청에 회원 ID를 넣지 않는다.
 관리 API(``/api/v1/admin/coupons/**``), 이벤트 관리 API(``/api/v1/admin/daily-coupons/**``)와 발급 복구 API(``/api/v1/admin/coupon-issuance/**``)는 활성 ADMIN 회원만 호출할 수 있다.
 쿠폰의 시각은 모두 UTC로 저장·비교하며, 요청에는 ``YYYY-MM-DDTHH:mm:ss``(소수 초 1~9자리 선택)에 ``Z``나 ``+09:00`` 같은 오프셋을 붙인 문자열을 보내고 응답은 UTC(``Z``)로 받는다. 이벤트 기본값의 발급 시각만 날짜와 오프셋이 없는 한국 시각이다(<<daily-coupon-admin-get-policy>>).
-관리 API는 문서의 형식으로 보낸다. 정수 필드의 소수·지수, 할인 종류의 숫자·소문자, 오프셋 없는 시각은 바꿔 받지 않고 400(``C004``)이다(<<overview-json-body>>).
+관리 API는 문서의 형식으로 보낸다. 정수 필드의 소수·지수, 할인 종류의 숫자·소문자, 오프셋 없는 캠페인 시각은 바꿔 받지 않고 400(``C004``)이다(<<overview-json-body>>).
 
 [[coupon-get-coupon-campaigns]]
 === 쿠폰 캠페인 조회
