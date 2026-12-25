@@ -23,7 +23,7 @@ public interface MemberRepository extends JpaRepository<Member, Long>, MemberRep
 	Optional<Member> findByIdAndStatus(Long id, MemberStatus status);
 
 	@Query("""
-		select new kr.kro.airbob.core.domain.member.MemberProfile(m.id, m.email, m.nickname)
+		select new kr.kro.airbob.core.domain.member.MemberProfile(m.id, m.email, m.nickname, m.role)
 		from Member m where m.id = :id and m.status = :status
 		""")
 	Optional<MemberProfile> findProfileByIdAndStatus(

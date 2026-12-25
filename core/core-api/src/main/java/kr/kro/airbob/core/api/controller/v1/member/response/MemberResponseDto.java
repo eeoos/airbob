@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.member.response;
 
 import kr.kro.airbob.core.domain.member.MemberProfile;
+import kr.kro.airbob.core.domain.member.MemberRole;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -16,9 +17,10 @@ public class MemberResponseDto {
 	public record MeInfo(
 		Long id,
 		String email,
-		String nickname) {
+		String nickname,
+		MemberRole role) {
 		public static MeInfo from(MemberProfile profile) {
-			return new MeInfo(profile.id(), profile.email(), profile.nickname());
+			return new MeInfo(profile.id(), profile.email(), profile.nickname(), profile.role());
 		}
 	}
 }

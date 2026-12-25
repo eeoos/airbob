@@ -45,7 +45,7 @@ JSON 본문은 아래 형식으로 보낸다. 서버는 받으면 값이 바뀌�
 | API | 요청에 직접 입력할 값 | 성공 응답 |
 |---|---|---|
 | `POST /api/v1/auth/login` | JSON 본문의 `email`, `password` | 200, `{"result":"SUCCESS","data":null,"error":null}`와 `Set-Cookie` |
-| `GET /api/v1/auth/me` | 없음. 브라우저의 세션 쿠키 사용 | 200, `data.id`, `data.email`, `data.nickname` |
+| `GET /api/v1/auth/me` | 없음. 브라우저의 세션 쿠키 사용 | 200, `data.id`, `data.email`, `data.nickname`, `data.role`(`MEMBER` 또는 `ADMIN`) |
 | `POST /api/v1/auth/logout` | 없음. 브라우저의 세션 쿠키 사용 | 200, `{"result":"SUCCESS","data":null,"error":null}` |
 
 로그인 요청의 두 필드는 필수이며 빈 문자열·공백만 있는 값·null은 허용하지 않는다. `email`은 가입과 같은 이메일 형식(앞뒤 공백 불가)이어야 하고, 형식이 틀리면 회원을 찾지 않고 400/C001이다. 아래는 형식 예시이므로 실제 요청에서는 가입한 활성 회원의 계정으로 바꾼다.
