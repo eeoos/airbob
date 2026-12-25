@@ -13,7 +13,8 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 
 - Historical nullable quantity remains readable.
 - Coupon business timestamps are stored/compared as UTC. API dates are `Instant` values with `Z`;
-  the frontend formats them in `Asia/Seoul`.
+  the frontend formats them in `Asia/Seoul`. Exceptions, kept as Korean local values and never converted to UTC:
+  `event_date` and the daily event policy's `issue_start_time` and `issue_end_time`.
 - Do not use the application clock for coupon decisions: issuance uses Redis `TIME`, the campaign list and admin
   changes use the database clock.
 
