@@ -327,8 +327,10 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	private Cookie session(long memberId) {
 		String sessionId = "coupon-scenario-" + memberId;
-		if (signedIn.add(memberId)) {
+		// 동시 요청이 저장 전의 세션으로 인증하지 않도록 저장한 뒤에 로그인한 회원으로 표시
+		if (!signedIn.contains(memberId)) {
 			sessionRedisRepository.save(sessionId, memberId);
+			signedIn.add(memberId);
 		}
 		return new Cookie("SESSION_ID", sessionId);
 	}
