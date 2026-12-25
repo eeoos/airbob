@@ -119,7 +119,7 @@ class CouponControllerTest extends ControllerDocsTest {
 						openStart.plusDays(60), 50, 0, null), CouponIssuanceStatus.OPEN)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
-			mockMvc.perform(get(CAMPAIGNS).cookie(SESSION).param("size", "2"))
+			mockMvc.perform(get(CAMPAIGNS).param("size", "2"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.infos[0].id").value(is(102)))
@@ -138,7 +138,7 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.infos[1].issuance_status").value(is("OPEN")))
 				.andExpect(jsonPath("$.data.infos[0].has_remaining_stock").doesNotExist())
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
-				.andDo(documentHandler(sessionCookie(), queryParameters(cursorParameters()),
+				.andDo(documentHandler(queryParameters(cursorParameters()),
 					successResponse(fieldWithPath("infos[].id").description("캠페인 ID. 발급 API의 couponId"))
 						.andWithPrefix("data.", discountFields("infos[]."))
 						.andWithPrefix("data.",
@@ -160,7 +160,7 @@ class CouponControllerTest extends ControllerDocsTest {
 			given(couponQueryService.getCouponCampaigns(request))
 				.willReturn(new CouponCampaignPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(CAMPAIGNS).cookie(SESSION).param("size", "5")
+			mockMvc.perform(get(CAMPAIGNS).param("size", "5")
 				.param("cursor", encode(new CouponCampaignCursorData(17L, issueStartAt))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.infos").isArray())
@@ -179,7 +179,7 @@ class CouponControllerTest extends ControllerDocsTest {
 			given(couponQueryService.getCouponCampaigns(request))
 				.willReturn(new CouponCampaignPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(CAMPAIGNS).cookie(SESSION)).andExpect(status().isOk());
+			mockMvc.perform(get(CAMPAIGNS)).andExpect(status().isOk());
 
 			then(couponQueryService).should().getCouponCampaigns(request);
 		}
@@ -187,7 +187,7 @@ class CouponControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("내 쿠폰 목록의 cursor를 보내면 조회 없이 400(C010)으로 거절한다")
 		void rejectsMemberCouponCursor() throws Exception {
-			mockMvc.perform(get(CAMPAIGNS).cookie(SESSION)
+			mockMvc.perform(get(CAMPAIGNS)
 				.param("cursor", encode(new CursorData(1L, LocalDateTime.parse("2026-10-17T01:00:00")))))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.code").value(is(ErrorType.CURSOR_DECODING_ERROR.getCode().name())));

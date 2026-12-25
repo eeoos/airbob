@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -197,12 +198,16 @@ class SessionAuthFilterPublicPathTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"GET", "HEAD"})
+	@CsvSource({
+		"GET, /api/v1/accommodations/42",
+		"HEAD, /api/v1/accommodations/42",
+		"GET, /api/v1/coupons"})
 	@DisplayName("공개 GET 경로에서 세션 저장소가 실패하면 쿠키 없는 요청처럼 넘기고 로그에 세션 ID를 남기지 않는다")
 	@ExtendWith(OutputCaptureExtension.class)
-	void publicGetContinuesAnonymouslyOnSessionStoreFailure(String method, CapturedOutput output) throws Exception {
+	void publicGetContinuesAnonymouslyOnSessionStoreFailure(String method, String path, CapturedOutput output)
+		throws Exception {
 		willThrow(new QueryTimeoutException("session store timed out")).given(sessions).touch("secret-session-id");
-		MockHttpServletRequest request = new MockHttpServletRequest(method, "/api/v1/accommodations/42");
+		MockHttpServletRequest request = new MockHttpServletRequest(method, path);
 		request.setCookies(new Cookie("SESSION_ID", "secret-session-id"));
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		AtomicReference<UserInfo> user = new AtomicReference<>(new UserInfo(-1L));
@@ -220,7 +225,8 @@ class SessionAuthFilterPublicPathTest {
 		"/api/v1/accommodations/42/availability",
 		"/api/v1/accommodations/42/reviews",
 		"/api/v1/search/accommodations",
-		"/api/v1/common-codes/AMENITY"})
+		"/api/v1/common-codes/AMENITY",
+		"/api/v1/coupons"})
 	@DisplayName("공개 GET 경로의 HEAD 요청도 GET처럼 익명으로 필터 체인에 전달한다")
 	void passesAnonymousHeadOnPublicGetPaths(String path) throws Exception {
 		SessionAuthFilter filter = createFilter();
@@ -235,7 +241,11 @@ class SessionAuthFilterPublicPathTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"HEAD:/api/v1/auth/me", "GET:/api/v1/members/wishlists/1", "PUT:/api/v1/members/wishlists"})
+	@ValueSource(strings = {
+		"HEAD:/api/v1/auth/me",
+		"GET:/api/v1/members/wishlists/1",
+		"PUT:/api/v1/members/wishlists",
+		"GET:/api/v1/coupons/1/issue"})
 	@DisplayName("로그인이 필요한 경로는 메서드를 지원하는지와 관계없이 익명 요청을 401(M004)로 먼저 거절한다")
 	void rejectsAnonymousRequestOnProtectedPathBeforeMethodCheck(String target) throws Exception {
 		SessionAuthFilter filter = createFilter();

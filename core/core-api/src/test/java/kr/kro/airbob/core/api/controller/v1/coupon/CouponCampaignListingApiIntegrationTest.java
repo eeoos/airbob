@@ -10,6 +10,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import jakarta.servlet.http.Cookie;
+
 @DisplayName("쿠폰 캠페인 목록 명세의 HTTP·MySQL 계약")
 class CouponCampaignListingApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
 
@@ -93,8 +95,36 @@ class CouponCampaignListingApiIntegrationTest extends SharedRedisCouponApiScenar
 	}
 
 	@Test
-	@DisplayName("로그인하지 않으면 잘못된 size보다 먼저 401(M004)로 거절한다")
-	void rejectsAnonymousBeforeSizeCheck() {
-		assertThat(call(null, MockMvcRequestBuilders.get(CAMPAIGNS + "?size=0")).outcome()).isEqualTo("401/M004");
+	@DisplayName("로그인하지 않아도 재고를 준비한 캠페인만 회원이 받는 것과 같은 본문으로 나온다")
+	void showsSameCampaignsToAnonymous() {
+		long prepared = createPrepared(campaign());
+		create(campaign().put("name", "미준비 캠페인"));
+
+		Response response = call(null, MockMvcRequestBuilders.get(CAMPAIGNS));
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(ids(response, "id")).containsExactly(prepared);
+		assertThat(response).isEqualTo(getCampaigns(MEMBER, ""));
+	}
+
+	@Test
+	@DisplayName("로그인하지 않고 잘못된 size를 보내면 401이 아니라 400(C001)과 size 필드로 거절한다")
+	void rejectsInvalidSizeFromAnonymous() {
+		Response response = call(null, MockMvcRequestBuilders.get(CAMPAIGNS + "?size=0"));
+
+		assertThat(response.outcome()).isEqualTo("400/C001");
+		assertThat(response.errorFields()).containsExactly("size");
+	}
+
+	@Test
+	@DisplayName("만료된 세션의 쿠키가 남아 있어도 401이 아니라 목록이 나온다")
+	void showsCampaignsWithExpiredSessionCookie() {
+		long prepared = createPrepared(campaign());
+
+		Response response = call(null,
+			MockMvcRequestBuilders.get(CAMPAIGNS).cookie(new Cookie("SESSION_ID", "expired-session")));
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(ids(response, "id")).containsExactly(prepared);
 	}
 }
