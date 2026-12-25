@@ -127,7 +127,7 @@ class MemberServiceTest {
 	void getMemberInfoReturnsActiveMemberProfile() {
 		MemberService service = new MemberService(new MemberReader(memberRepository),
 			new MemberWriter(memberRepository, historyRepository, FIXED_CLOCK));
-		MemberProfile member = new MemberProfile(10L, "guest@airbob.test", "guest");
+		MemberProfile member = new MemberProfile(10L, "guest@airbob.test", "guest", MemberRole.MEMBER);
 		given(memberRepository.findProfileByIdAndStatus(10L, MemberStatus.ACTIVE))
 			.willReturn(Optional.of(member));
 
@@ -136,6 +136,7 @@ class MemberServiceTest {
 		assertThat(result.id()).isEqualTo(10L);
 		assertThat(result.email()).isEqualTo("guest@airbob.test");
 		assertThat(result.nickname()).isEqualTo("guest");
+		assertThat(result.role()).isEqualTo(MemberRole.MEMBER);
 	}
 
 	@Test

@@ -146,7 +146,7 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("역할이 바뀐 회원의 기존 세션은 그대로 인증되고, 바뀐 권한은 다시 로그인하지 않아도 다음 관리자 요청부터 반영된다")
+	@DisplayName("역할이 바뀐 회원의 기존 세션은 그대로 인증되고, 바뀐 역할은 다시 로그인하지 않아도 다음 로그인 회원 조회와 관리자 요청부터 반영된다")
 	void existingSessionsFollowRoleChangesThroughRealFilters() throws Exception {
 		Member actor = createAdmin("session-actor@test.com");
 		Member admin = createAdmin("session-admin@test.com");
@@ -154,12 +154,14 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 		Cookie actorSession = session(actor);
 		Cookie adminSession = session(admin);
 		Cookie memberSession = session(member);
+		assertCurrentRole(adminSession, "ADMIN");
+		assertCurrentRole(memberSession, "MEMBER");
 
 		assertThat(changeRoleByApi(actorSession, admin.getId(), "MEMBER").getStatus()).isEqualTo(200);
 		assertThat(changeRoleByApi(actorSession, member.getId(), "ADMIN").getStatus()).isEqualTo(200);
 
-		assertThat(call(get("/api/v1/auth/me"), adminSession).getStatus()).isEqualTo(200);
-		assertThat(call(get("/api/v1/auth/me"), memberSession).getStatus()).isEqualTo(200);
+		assertCurrentRole(adminSession, "MEMBER");
+		assertCurrentRole(memberSession, "ADMIN");
 		assertRejected(callAdminApi(adminSession), 403, "M006");
 		assertThat(callAdminApi(memberSession).getStatus()).isEqualTo(200);
 
@@ -462,6 +464,12 @@ class MemberRoleManagementIntegrationTest extends ContainerContextTest {
 
 	private MockHttpServletResponse call(MockHttpServletRequestBuilder request, Cookie session) throws Exception {
 		return mvc.perform(request.cookie(session)).andReturn().getResponse();
+	}
+
+	private void assertCurrentRole(Cookie session, String role) throws Exception {
+		MockHttpServletResponse response = call(get("/api/v1/auth/me"), session);
+		assertThat(response.getStatus()).isEqualTo(200);
+		assertThat(mapper.readTree(response.getContentAsString()).at("/data/role").asString()).isEqualTo(role);
 	}
 
 	private void assertRejected(MockHttpServletResponse response, int status, String code) throws Exception {

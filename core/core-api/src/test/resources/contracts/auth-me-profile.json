@@ -1,5 +1,6 @@
 {
   "id": 41,
   "email": "profile@test.invalid",
-  "nickname": "예약 회원"
+  "nickname": "예약 회원",
+  "role": "MEMBER"
 }

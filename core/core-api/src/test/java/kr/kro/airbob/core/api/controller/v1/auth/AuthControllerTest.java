@@ -37,6 +37,7 @@ import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.auth.AuthService;
 import kr.kro.airbob.core.domain.member.MemberProfile;
+import kr.kro.airbob.core.domain.member.MemberRole;
 import kr.kro.airbob.core.domain.member.MemberService;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
@@ -235,10 +236,10 @@ class AuthControllerTest extends ControllerDocsTest {
 	class GetMyInfoTest {
 
 		@Test
-		@DisplayName("세션 회원의 ID, 이메일, 닉네임만 응답한다")
+		@DisplayName("세션 회원의 ID, 이메일, 닉네임, 역할만 응답한다")
 		void returnsSessionMember() throws Exception {
 			given(memberService.getMemberInfo(MEMBER_ID))
-				.willReturn(new MemberProfile(MEMBER_ID, "docs@example.invalid", "여행자"));
+				.willReturn(new MemberProfile(MEMBER_ID, "docs@example.invalid", "여행자", MemberRole.MEMBER));
 
 			mockMvc.perform(get(ME).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -246,19 +247,32 @@ class AuthControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.id").value(is((int)MEMBER_ID)))
 				.andExpect(jsonPath("$.data.email").value(is("docs@example.invalid")))
 				.andExpect(jsonPath("$.data.nickname").value(is("여행자")))
+				.andExpect(jsonPath("$.data.role").value(is("MEMBER")))
 				.andExpect(jsonPath("$.data.thumbnail_image_url").doesNotExist())
 				.andDo(documentHandler(sessionCookie(),
 					successResponse(
 						fieldWithPath("id").description("로그인한 회원 ID"),
 						fieldWithPath("email").description("회원 이메일"),
-						fieldWithPath("nickname").description("회원 닉네임"))));
+						fieldWithPath("nickname").description("회원 닉네임"),
+						fieldWithPath("role").description("조회 시점의 회원 역할. `MEMBER`(일반 회원) 또는 `ADMIN`(관리자)"))));
+		}
+
+		@Test
+		@DisplayName("세션 회원이 관리자면 역할을 ADMIN으로 응답한다")
+		void returnsAdminRole() throws Exception {
+			given(memberService.getMemberInfo(MEMBER_ID))
+				.willReturn(new MemberProfile(MEMBER_ID, "docs@example.invalid", "여행자", MemberRole.ADMIN));
+
+			mockMvc.perform(get(ME).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.role").value(is("ADMIN")));
 		}
 
 		@Test
 		@DisplayName("본문과 등록되지 않은 쿼리를 실어도 무시하고 세션 회원을 응답한다")
 		void ignoresBodyAndUnknownQuery() throws Exception {
 			given(memberService.getMemberInfo(MEMBER_ID))
-				.willReturn(new MemberProfile(MEMBER_ID, "docs@example.invalid", "여행자"));
+				.willReturn(new MemberProfile(MEMBER_ID, "docs@example.invalid", "여행자", MemberRole.MEMBER));
 
 			mockMvc.perform(get(ME).queryParam("member_id", "8").cookie(SESSION)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"member_id\":8}"))
