@@ -5,12 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,27 +21,15 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 기본값 행은 마이그레이션이 넣은 하나뿐이라, 테스트마다 처음 값을 기억했다가 되돌림 */
 @DisplayName("매일 여는 쿠폰 이벤트 기본값 명세의 HTTP·MySQL 계약")
 class DailyCouponPolicyApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
-
-	private static final String POLICY = DAILY_COUPONS + "/policy";
 
 	// 한국 시간으로 12월 28일 9시, 처음 기본값의 발급 시작(12시) 전
 	private static final Instant MORNING = Instant.parse("2026-12-28T00:00:00Z");
 
-	private Map<String, Object> migratedRow;
-
 	@BeforeEach
-	void rememberMigratedPolicy() {
-		migratedRow = jdbc.queryForMap("SELECT * FROM daily_coupon_policy");
+	void moveToMorning() {
 		moveTo(MORNING);
-	}
-
-	@AfterEach
-	void restoreMigratedPolicy() {
-		jdbc.update("REPLACE INTO daily_coupon_policy VALUES ("
-			+ String.join(", ", Collections.nCopies(migratedRow.size(), "?")) + ")", migratedRow.values().toArray());
 	}
 
 	@Test
@@ -256,13 +241,5 @@ class DailyCouponPolicyApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 			.isEqualTo("403/M006");
 
 		assertThat(getPolicy().data().get("enabled").asBoolean()).isFalse();
-	}
-
-	private Response getPolicy() {
-		return call(ADMIN, MockMvcRequestBuilders.get(POLICY));
-	}
-
-	private Response updatePolicy(String body) {
-		return call(ADMIN, json(MockMvcRequestBuilders.patch(POLICY), body));
 	}
 }

@@ -46,4 +46,8 @@ public final class CouponTime {
 	public static LocalDateTime toKoreanTime(LocalDateTime utc) {
 		return LocalDateTime.ofInstant(utc.toInstant(ZoneOffset.UTC), KOREA);
 	}
+
+	public static Instant fromKoreanTime(LocalDateTime koreanTime) {
+		return koreanTime.atZone(KOREA).toInstant();
+	}
 }

@@ -9,7 +9,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +22,7 @@ import java.util.function.Supplier;
 import java.util.stream.LongStream;
 import java.util.stream.StreamSupport;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -58,6 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 세션 필터와 관리자 필터를 실제로 거치고, 캠페인 상태는 관리 API와 발급 API로만 만듦
  * 쿠폰이 읽는 세 시각(DB 시각, 애플리케이션 시각, 쿠폰 Redis 시각)을 함께 고정해 발급 전·중·종료와 경계 시각을 재현
  * 테스트마다 쿠폰·회원 행과 발급 정보를 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
+ * 이벤트 기본값은 마이그레이션이 넣은 값으로 시작
  * 확정된 발급은 Kafka를 거치지 않고 바로 저장, 저장 전의 상태나 Kafka가 필요한 테스트는 publisher의 동작을 바꿈
  */
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
@@ -69,6 +73,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	static final String ADMIN_COUPONS = "/api/v1/admin/coupons";
 	static final String DAILY_COUPONS = "/api/v1/admin/daily-coupons";
+	static final String POLICY = DAILY_COUPONS + "/policy";
 	static final String CAMPAIGNS = "/api/v1/coupons";
 	static final String MY_COUPONS = "/api/v1/members/me/coupons";
 
@@ -103,6 +108,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	private final Set<Long> signedIn = ConcurrentHashMap.newKeySet();
 	private volatile Instant now;
 	private volatile AtomicInteger overlap;
+	private Map<String, Object> migratedPolicy;
 
 	/** 하위 클래스가 @DynamicPropertySource 메서드에서 불러, 앱이 붙을 쿠폰 Redis를 정함 */
 	static void registerCouponRedis(DynamicPropertyRegistry registry, CouponRedisContainer container) {
@@ -131,6 +137,19 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		redis().markReady();
 		moveTo(BEFORE_START);
 		saveOnPublish();
+	}
+
+	// 이벤트 기본값은 마이그레이션이 넣은 한 행뿐이라 비우지 않고, 처음 값을 기억했다가 되돌림
+	@BeforeEach
+	void rememberMigratedPolicy() {
+		migratedPolicy = jdbc.queryForMap("SELECT * FROM daily_coupon_policy");
+	}
+
+	@AfterEach
+	void restoreMigratedPolicy() {
+		jdbc.update("REPLACE INTO daily_coupon_policy VALUES ("
+			+ String.join(", ", Collections.nCopies(migratedPolicy.size(), "?")) + ")",
+			migratedPolicy.values().toArray());
 	}
 
 	/** 발행한 발급을 그 자리에서 저장, 201을 받은 쿠폰이 바로 쿠폰함에 나옴 */
@@ -255,6 +274,14 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	/** 관리자의 이벤트 캠페인 조회 */
 	Response getDailyCoupons(String query) {
 		return call(ADMIN, MockMvcRequestBuilders.get(DAILY_COUPONS + query));
+	}
+
+	Response getPolicy() {
+		return call(ADMIN, MockMvcRequestBuilders.get(POLICY));
+	}
+
+	Response updatePolicy(String body) {
+		return call(ADMIN, json(MockMvcRequestBuilders.patch(POLICY), body));
 	}
 
 	Response getMyCoupons(long memberId, String query) {

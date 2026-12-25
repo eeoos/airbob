@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon.daily;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -13,7 +14,9 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import kr.kro.airbob.core.domain.coupon.Coupon;
+import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
+import kr.kro.airbob.core.domain.coupon.NewCoupon;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.BaseEntity;
@@ -36,6 +39,8 @@ public class DailyCouponPolicy extends BaseEntity {
 
 	// 캠페인 이름의 앞에 붙는 날짜("12월 31일 ", 최대 8자)까지 캠페인 이름에 들어가는 길이
 	public static final int NAME_MAX_LENGTH = Coupon.TEXT_MAX_LENGTH - 8;
+
+	private static final LocalTime LAST_SECOND_OF_DAY = LocalTime.of(23, 59, 59);
 
 	@Id
 	private Long id;
@@ -104,6 +109,25 @@ public class DailyCouponPolicy extends BaseEntity {
 			|| issueStartTime.isBefore(Coupon.EARLIEST_EVENT_ISSUE_START) || !issueStartTime.isBefore(issueEndTime)) {
 			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
+	}
+
+	/** 그날의 이벤트 캠페인, 발급 시각과 관계없이 그날의 마지막 초까지 사용 */
+	public NewCoupon toNewCoupon(LocalDate eventDate) {
+		Instant issueStartAt = CouponTime.fromKoreanTime(eventDate.atTime(issueStartTime));
+		return new NewCoupon(
+			"%d월 %d일 %s".formatted(eventDate.getMonthValue(), eventDate.getDayOfMonth(), name),
+			null,
+			discountType,
+			discountValue,
+			minPaymentPrice,
+			maxDiscountAmount,
+			issueStartAt,
+			CouponTime.fromKoreanTime(eventDate.atTime(issueEndTime)),
+			issueStartAt,
+			CouponTime.fromKoreanTime(eventDate.atTime(LAST_SECOND_OF_DAY)),
+			true,
+			totalQuantity,
+			eventDate);
 	}
 
 	/** 이 값으로 캠페인을 만들 수 있는 가장 이른 날짜, 오늘의 발급 시작이 지났으면 내일 */

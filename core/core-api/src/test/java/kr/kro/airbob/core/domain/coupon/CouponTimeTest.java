@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -21,6 +22,16 @@ class CouponTimeTest {
 		assertThat(CouponTime.toUtc(null)).isNull();
 		assertThat(CouponTime.toUtc(OffsetDateTime.parse("2027-01-01T00:30:00.123456+09:00").toInstant()))
 			.isEqualTo(LocalDateTime.parse("2026-12-31T15:30:00.123456"));
+	}
+
+	@Test
+	@DisplayName("한국 시각은 9시간 앞선 UTC 시각으로 바뀌고 다시 한국 시각으로 돌아온다")
+	void convertsKoreanTime() {
+		LocalDateTime koreanTime = LocalDateTime.parse("2027-01-01T08:59:59");
+
+		assertThat(CouponTime.fromKoreanTime(koreanTime)).isEqualTo(Instant.parse("2026-12-31T23:59:59Z"));
+		assertThat(CouponTime.toKoreanTime(CouponTime.toUtc(CouponTime.fromKoreanTime(koreanTime))))
+			.isEqualTo(koreanTime);
 	}
 
 	@Test
