@@ -397,7 +397,7 @@
 
 ### Requirement: 관리자는 이벤트 캠페인을 날짜로 조회한다
 
-이벤트 캠페인 조회 API(`GET /api/v1/admin/daily-coupons`)는 이벤트 날짜가 `from`부터 `to`까지인 캠페인을 날짜 오름차순으로 모두 돌려주며, 준비되지 않았거나 비활성이거나 끝난 캠페인도 `is_active`, `stock_prepared`와 함께 보인다. 둘 다 생략하면 오늘의 한국 날짜부터 30일 뒤까지, `to`만 생략하면 `from`부터 30일 뒤까지다. (MUST)
+이벤트 캠페인 조회 API(`GET /api/v1/admin/daily-coupons`)는 이벤트 날짜가 `from`부터 `to`까지인 캠페인을 날짜 오름차순으로 모두 돌려주며, 준비되지 않았거나 비활성이거나 끝난 캠페인도 `is_active`, `stock_prepared`와 함께 보인다. 둘 다 생략하면 오늘의 한국 날짜부터 30일 뒤까지, `to`만 생략하면 `from`부터 30일 뒤까지다. 빈 값(공백만 있는 값 포함)은 생략한 것과 같다. (MUST)
 
 #### Scenario: 미리 만든 캠페인을 찾는다
 
@@ -406,6 +406,11 @@
 - **THEN** 200이고 이벤트 캠페인 세 개가 날짜 순서대로 `id`, `event_date`와 함께 나온다
 - **AND** `is_active`와 `stock_prepared`는 차례로 `true`·`true`, `false`·`false`, `true`·`false`이고 일반 캠페인은 나오지 않는다
 
+#### Scenario: 빈 값을 보낸다
+
+- **WHEN** 관리자가 `from=&to=`로 조회한다
+- **THEN** 200이고 둘 다 생략했을 때와 같은 기간을 조회한다
+
 #### Scenario: 이벤트 캠페인이 없는 기간이다
 
 - **WHEN** 관리자가 이벤트 캠페인이 없는 기간을 조회한다
@@ -413,7 +418,7 @@
 
 ### Requirement: 이벤트 캠페인의 조회 기간은 31일까지다
 
-`from` 없이 `to`만 보내거나, `from`이 `to`보다 늦거나, 두 날을 포함해 31일을 넘으면 400/`C001`로, `YYYY-MM-DD`로 읽을 수 없는 값은 400/`C004`로 거절하고 `error.data`에 그 매개변수를 담는다. (MUST)
+`from` 없이 `to`만 보내거나, `from`이 `to`보다 늦거나, 두 날을 포함해 31일을 넘으면 400/`C001`로, 빈 값이 아니면서 `YYYY-MM-DD`로 읽을 수 없는 값은 400/`C004`로 거절하고 `error.data`에 그 매개변수를 담는다. (MUST)
 
 #### Scenario: 31일을 조회한다
 
