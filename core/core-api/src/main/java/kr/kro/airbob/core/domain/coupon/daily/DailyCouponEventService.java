@@ -14,6 +14,8 @@ import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.CouponWriter;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
 import kr.kro.airbob.core.domain.operatoralert.OperatorAlertRequest;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -49,6 +51,10 @@ public class DailyCouponEventService {
 		Coupon coupon = Coupon.of(policy.toNewCoupon(today));
 		coupon.validateConfiguration();
 		Long couponId = couponWriter.create(coupon);
+		// 저장하는 사이 발급이 시작된 캠페인은 준비도 삭제도 할 수 없어 그 이벤트 날짜를 막으므로 되돌림
+		if (!couponReader.readDatabaseNow().isBefore(coupon.getIssueStartAt())) {
+			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
+		}
 		log.info("Daily coupon campaign created. eventDate={}, couponId={}", today, couponId);
 	}
 

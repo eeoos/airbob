@@ -182,6 +182,25 @@ class DailyCouponEventIntegrationTest extends SharedRedisCouponApiScenarioSuppor
 	}
 
 	@Test
+	@DisplayName("만드는 사이 발급 시작 시각이 되면 캠페인을 남기지 않아, 관리자가 같은 날짜에 더 늦게 시작하는 캠페인을 열 수 있다")
+	void discardsCampaignWhenIssueStartPassesWhileCreating() {
+		moveToKoreanTime(TODAY + "T11:59:59");
+		change(TURN_ON);
+		willAnswer(call -> {
+			Object created = call.callRealMethod();
+			moveToKoreanTime(TODAY + "T12:00:00");
+			return created;
+		}).given(couponWriter).create(any());
+
+		check();
+		assertThat(events(TODAY)).isEmpty();
+
+		long couponId = create(eventCampaign(TODAY, TODAY + "T13:00:00+09:00"));
+		check();
+		assertThat(listedEvent(TODAY).get("id").asLong()).isEqualTo(couponId);
+	}
+
+	@Test
 	@DisplayName("한 번도 켜지 않았으면 날이 바뀌고 낮 12시가 지나도 이벤트 캠페인이 생기지 않는다")
 	void createsNothingWhileNeverTurnedOn() {
 		checkAt(TODAY + "T00:03:00");
