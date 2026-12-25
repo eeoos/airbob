@@ -58,7 +58,7 @@ import tools.jackson.databind.node.ObjectNode;
 @DisplayName("발급 쿠폰 목록 MySQL 조회 계약")
 class CouponCampaignReadIntegrationTest {
 
-	private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 8, 3, 0); // UTC = Seoul 12:00
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 8, 3, 0); // 한국 시간 12시
 
 	@Autowired
 	private CouponQueryService service;
@@ -90,6 +90,7 @@ class CouponCampaignReadIntegrationTest {
 	@DisplayName("공유 JSON의 세 발급 상태와 기간을 시작시각·ID 역순으로 한 번에 반환한다")
 	void returnsSharedContractInStableCampaignOrder() throws Exception {
 		insertCoupon(10, "발급 예정 쿠폰", NOW.plusHours(1), NOW.plusDays(1), 10, 0);
+		jdbc.update("UPDATE coupon SET event_date = '2026-09-08' WHERE id = 10");
 		insertCoupon(11, "발급 중 쿠폰", NOW.minusDays(1), NOW.plusDays(1), 10, 0);
 		insertCoupon(12, "매진 쿠폰", NOW.minusDays(1), NOW.plusDays(1), 10, 10);
 		Statistics statistics = prepareMeasurement();
@@ -205,7 +206,7 @@ class CouponCampaignReadIntegrationTest {
 				NOW.plusHours(1).toInstant(java.time.ZoneOffset.UTC),
 				NOW.minusDays(1).toInstant(java.time.ZoneOffset.UTC),
 				NOW.plusMonths(1).toInstant(java.time.ZoneOffset.UTC),
-				1, CouponIssuanceStatus.SOLD_OUT));
+				1, CouponIssuanceStatus.SOLD_OUT, null));
 		assertRead(statistics);
 	}
 
@@ -347,7 +348,7 @@ class CouponCampaignReadIntegrationTest {
 	private void assertRead(Statistics statistics) {
 		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 		assertThat(statistics.getEntityLoadCount()).isZero();
-		assertThat(selectedColumnCount()).isEqualTo(13);
+		assertThat(selectedColumnCount()).isEqualTo(14);
 		String sql = sqlCapture.statements.getFirst();
 		String selected = sql.substring("select ".length(), sql.indexOf(" from "));
 		assertThat(selected).doesNotContain(".is_active", ".stock_prepared_at", ".created_at",

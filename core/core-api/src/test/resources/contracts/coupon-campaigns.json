@@ -13,7 +13,8 @@
       "issue_start_at": "2026-09-08T04:00:00Z",
       "issue_end_at": "2026-09-09T03:00:00Z",
       "total_quantity": 10,
-      "issuance_status": "UPCOMING"
+      "issuance_status": "UPCOMING",
+      "event_date": "2026-09-08"
     },
     {
       "id": 11,
@@ -28,7 +29,8 @@
       "issue_start_at": "2026-09-07T03:00:00Z",
       "issue_end_at": "2026-09-09T03:00:00Z",
       "total_quantity": 10,
-      "issuance_status": "OPEN"
+      "issuance_status": "OPEN",
+      "event_date": null
     },
     {
       "id": 12,
@@ -43,7 +45,8 @@
       "issue_start_at": "2026-09-07T03:00:00Z",
       "issue_end_at": "2026-09-09T03:00:00Z",
       "total_quantity": 10,
-      "issuance_status": "SOLD_OUT"
+      "issuance_status": "SOLD_OUT",
+      "event_date": null
     }
   ],
   "page_info": {

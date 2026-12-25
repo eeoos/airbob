@@ -31,6 +31,12 @@ import tools.jackson.databind.node.ObjectNode;
 @DisplayName("쿠폰 캠페인 관리 명세의 HTTP·MySQL 계약")
 class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
 
+	// 이벤트 날짜가 2027년 1월 1일인 캠페인을 만들 수 있는 시각과 그날 한국 시간 낮 12시
+	private static final Instant BEFORE_EVENT = Instant.parse("2026-12-25T00:00:00Z");
+	private static final String EVENT_DATE = "2027-01-01";
+	private static final String EVENT_NOON = "2027-01-01T12:00:00+09:00";
+	private static final String ONLY_EVENT_DATE = "?from=2027-01-01&to=2027-01-01";
+
 	@MockitoSpyBean
 	private CouponIssuanceStore store;
 	@Autowired
@@ -669,6 +675,135 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(prepare(couponId).outcome()).isEqualTo("200/");
 		moveTo(DURING_ISSUE);
 		assertIssuesExactly(couponId, 3);
+	}
+
+	@Test
+	@DisplayName("이벤트 날짜를 정해 만들면 201과 ID를 받고, 그 날짜의 이벤트 캠페인 조회에 그 ID가 나온다")
+	void createsEventCampaign() {
+		moveTo(BEFORE_EVENT);
+
+		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON));
+
+		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).containsExactly(couponId);
+	}
+
+	@Test
+	@DisplayName("이벤트 날짜를 생략하거나 null로 보내면 같은 날 여러 개 만들어지고, 이벤트 캠페인 조회에는 나오지 않는다")
+	void createsOrdinaryCampaignsWithoutEventDate() {
+		moveTo(BEFORE_EVENT);
+
+		assertThat(requestCreation(campaign().put("issue_start_at", EVENT_NOON)).status()).isEqualTo(201);
+		assertThat(requestCreation(campaign().put("issue_start_at", EVENT_NOON).putNull("event_date")).status())
+			.isEqualTo(201);
+
+		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).isEmpty();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"2027-02-30", "2027-1-1", "2027-01-01T00:00:00Z", ""})
+	@DisplayName("이벤트 날짜를 YYYY-MM-DD 날짜로 읽을 수 없으면 400(C004)과 그 필드이고 만들지 않는다")
+	void rejectsUnreadableEventDate(String eventDate) {
+		Response response = requestCreation(campaign().put("event_date", eventDate));
+
+		assertThat(response.outcome()).isEqualTo("400/C004");
+		assertThat(response.errorFields()).containsExactly("event_date");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"2027-01-01T01:00:00+09:00", "2026-12-31T16:00:00Z", "2027-01-01T23:59:59.999999+09:00"})
+	@DisplayName("이벤트 캠페인은 한국 시간으로 이벤트 날짜의 01시부터 그날이 끝나기 직전까지 발급을 시작할 수 있다")
+	void acceptsIssueStartWithinEventDate(String issueStartAt) {
+		moveTo(BEFORE_EVENT);
+
+		assertThat(requestCreation(eventCampaign(EVENT_DATE, issueStartAt)).outcome()).isEqualTo("201/");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"2027-01-01T00:59:59+09:00", "2027-01-01T00:59:59.999999+09:00",
+		"2027-01-02T00:00:00+09:00", "2027-01-01T16:00:00Z", "2026-12-31T12:00:00+09:00"})
+	@DisplayName("발급 시작이 한국 시간으로 이벤트 날짜의 01시 전이거나 다른 날이면 400(CP013)이고 만들지 않는다")
+	void rejectsIssueStartOutsideEventDate(String issueStartAt) {
+		moveTo(BEFORE_EVENT);
+
+		assertThat(requestCreation(eventCampaign(EVENT_DATE, issueStartAt)).outcome()).isEqualTo("400/CP013");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
+	}
+
+	@Test
+	@DisplayName("한국 시간으로 9999년을 넘는 이벤트 날짜는 발급 시작과 같은 날이어도 400(CP013)이고 만들지 않는다")
+	void rejectsEventDateBeyondStorableYear() {
+		ObjectNode request = eventCampaign("+10000-01-01", "9999-12-31T16:00:00Z")
+			.put("issue_end_at", "9999-12-31T17:00:00Z").put("usable_until", "9999-12-31T17:00:00Z");
+
+		assertThat(requestCreation(request).outcome()).isEqualTo("400/CP013");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
+	}
+
+	@Test
+	@DisplayName("이벤트 캠페인의 발급 시작을 다른 날로 옮기면 400(CP013)이고 함께 보낸 이름도 바뀌지 않으며, 같은 날 안에서는 옮길 수 있다")
+	void movesIssueStartOnlyWithinEventDate() {
+		moveTo(BEFORE_EVENT);
+		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON));
+		Map<String, Object> before = row(couponId);
+
+		assertThat(update(couponId, "{\"name\":\"새 이름\",\"issue_start_at\":\"2027-01-02T12:00:00+09:00\"}").outcome())
+			.isEqualTo("400/CP013");
+		assertThat(row(couponId)).isEqualTo(before);
+
+		assertThat(update(couponId, "{\"issue_start_at\":\"2027-01-01T14:00:00+09:00\"}").outcome())
+			.isEqualTo("200/");
+	}
+
+	@Test
+	@DisplayName("설정 수정에 이벤트 날짜를 보내면 등록되지 않은 필드로 400(C001)이고 이름과 이벤트 날짜는 그대로다")
+	void rejectsEventDateChange() {
+		moveTo(BEFORE_EVENT);
+		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON));
+		Map<String, Object> before = row(couponId);
+
+		Response response = update(couponId, "{\"name\":\"새 이름\",\"event_date\":\"2027-01-02\"}");
+
+		assertThat(response.outcome()).isEqualTo("400/C001");
+		assertThat(response.errorFields()).containsExactly("event_date");
+		assertThat(row(couponId)).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("비활성 캠페인이라도 이미 있는 이벤트 날짜로 만들면 409(CP019)이고 그 날짜에는 처음 것만 남는다")
+	void rejectsSecondCampaignOfEventDate() {
+		moveTo(BEFORE_EVENT);
+		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON).put("is_active", false));
+
+		assertThat(requestCreation(eventCampaign(EVENT_DATE, EVENT_NOON)).outcome()).isEqualTo("409/CP019");
+
+		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).containsExactly(couponId);
+	}
+
+	@Test
+	@DisplayName("두 관리자가 같은 이벤트 날짜로 동시에 만들면 한 명은 201, 다른 한 명은 409(CP019)다")
+	void createsOneCampaignWhenRequestedTogether() {
+		moveTo(BEFORE_EVENT);
+
+		assertThat(callTogether(() -> requestCreation(eventCampaign(EVENT_DATE, EVENT_NOON)),
+			() -> requestCreation(eventCampaign(EVENT_DATE, EVENT_NOON))))
+			.extracting(Response::outcome).containsExactlyInAnyOrder("201/", "409/CP019");
+
+		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("이벤트 캠페인을 시작 전에 지우면 같은 이벤트 날짜로 다시 만들 수 있다")
+	void createsAgainAfterDeletingEventCampaign() {
+		moveTo(BEFORE_EVENT);
+		long deleted = create(eventCampaign(EVENT_DATE, EVENT_NOON));
+		assertThat(delete(deleted).outcome()).isEqualTo("200/");
+
+		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON));
+
+		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).containsExactly(couponId).doesNotContain(deleted);
 	}
 
 	/** Redis에서는 닫혔지만 답을 받지 못해 DB를 바꾸지 않음 */

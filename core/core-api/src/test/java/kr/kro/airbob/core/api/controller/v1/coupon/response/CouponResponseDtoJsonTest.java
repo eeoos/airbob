@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller.v1.coupon.response;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -38,7 +39,7 @@ class CouponResponseDtoJsonTest {
 	@DisplayName("캠페인은 발급 상태와 발급·사용 기간을 구분하여 반환한다")
 	void campaignContractIncludesAllIssuanceStatesAndSeparatePeriods() throws Exception {
 		List<Coupon> campaigns = List.of(
-			coupon(10, "발급 예정 쿠폰").issueStartAt(NOW.plusHours(1)).build(),
+			coupon(10, "발급 예정 쿠폰").issueStartAt(NOW.plusHours(1)).eventDate(LocalDate.of(2026, 9, 8)).build(),
 			coupon(11, "발급 중 쿠폰").build(),
 			coupon(12, "매진 쿠폰").build());
 
@@ -98,6 +99,7 @@ class CouponResponseDtoJsonTest {
 		return new CouponCampaignProjection(coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
 			coupon.getMaxDiscountAmount(), coupon.getIssueStartAt(), coupon.getIssueEndAt(),
-			coupon.getUsableFrom(), coupon.getUsableUntil(), coupon.getTotalQuantity(), savedCount);
+			coupon.getUsableFrom(), coupon.getUsableUntil(), coupon.getTotalQuantity(), savedCount,
+			coupon.getEventDate());
 	}
 }

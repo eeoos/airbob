@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon.repository;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -44,6 +45,8 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRep
 	List<Coupon> findAllListedAt(
 		@Param("now")
 		LocalDateTime now);
+
+	List<Coupon> findAllByEventDateBetweenOrderByEventDate(LocalDate from, LocalDate to);
 
 	@Lock(LockModeType.PESSIMISTIC_READ)
 	@Query("select c from Coupon c where c.id = :id")

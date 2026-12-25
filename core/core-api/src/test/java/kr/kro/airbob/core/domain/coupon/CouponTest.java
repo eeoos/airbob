@@ -28,7 +28,7 @@ class CouponTest {
 		var end = start.plusSeconds(600);
 		var until = start.plusSeconds(86400);
 		var coupon = Coupon.of(new NewCoupon("UTC coupon", null, DiscountType.FIXED_AMOUNT,
-			1000, null, null, start, end, start, until, true, 10));
+			1000, null, null, start, end, start, until, true, 10, null));
 		assertThat(coupon.getIssueStartAt()).isEqualTo("2026-12-31T15:30:00.123456");
 		assertThat(coupon.getIssueEndAt().toInstant(ZoneOffset.UTC)).isEqualTo(end);
 		assertThat(coupon.getUsableFrom().toInstant(ZoneOffset.UTC)).isEqualTo(start);

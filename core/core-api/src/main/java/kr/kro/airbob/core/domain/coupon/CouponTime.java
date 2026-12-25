@@ -1,16 +1,25 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
-/** 서버 시간대에 기대지 않고 API의 Instant와 UTC DATETIME(6) 값을 서로 변환 */
+/**
+ * 서버 시간대에 기대지 않고 API의 Instant와 UTC DATETIME(6) 값을 서로 변환
+ * 이벤트 날짜를 정하는 한국 시각도 UTC 값에서 계산
+ */
 public final class CouponTime {
 
+	/** MySQL DATE에 저장할 수 있는 마지막 날짜 */
+	public static final LocalDate MAX_DATABASE_DATE = LocalDate.of(9999, 12, 31);
+
+	private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 	private static final Instant MIN_DATABASE_INSTANT = Instant.parse("1000-01-01T00:00:00Z");
 	private static final Instant MAX_DATABASE_INSTANT_EXCLUSIVE = Instant.parse("+10000-01-01T00:00:00Z");
 
@@ -32,5 +41,9 @@ public final class CouponTime {
 
 	public static Instant toInstant(LocalDateTime utc) {
 		return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
+	}
+
+	public static LocalDateTime toKoreanTime(LocalDateTime utc) {
+		return LocalDateTime.ofInstant(utc.toInstant(ZoneOffset.UTC), KOREA);
 	}
 }

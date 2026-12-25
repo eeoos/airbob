@@ -33,7 +33,7 @@ public class CouponRepositoryImpl implements CouponRepositoryCustom {
 				coupon.id, coupon.name, coupon.description, coupon.discountType, coupon.discountValue,
 				coupon.minPaymentPrice, coupon.maxDiscountAmount, coupon.issueStartAt, coupon.issueEndAt,
 				coupon.usableFrom, coupon.usableUntil, coupon.totalQuantity,
-				couponSavedCount.savedCount.coalesce(0)))
+				couponSavedCount.savedCount.coalesce(0), coupon.eventDate))
 			.from(coupon)
 			.leftJoin(couponSavedCount).on(couponSavedCount.couponId.eq(coupon.id))
 			.where(

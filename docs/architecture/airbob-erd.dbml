@@ -1,12 +1,12 @@
-// Airbob ERD, Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제, V51의 공통 코드 식별자 정렬 규칙·생성 시각 NOT NULL, V31·V32·V52·V53의 쿠폰 변경만 반영, V33 변경은 미반영)
+// Airbob ERD, Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제, V51의 공통 코드 식별자 정렬 규칙·생성 시각 NOT NULL, V31·V32·V52·V53·V54의 쿠폰 변경만 반영, V33 변경은 미반영)
 // history, failed_indexing_events 제외
-// 테이블 27개, 열 325개, DB 외래 키 32개, 논리 참조 5개
+// 테이블 27개, 열 326개, DB 외래 키 32개, 논리 참조 5개
 // 실선은 DB 외래 키, 점선(inactive)은 코드에서만 쓰고 DB 제약이 없는 논리 참조
 // 시각화용 논리 참조가 들어 있어 운영 DB 생성 SQL로는 쓸 수 없음
 
 Project Airbob {
   database_type: 'MySQL'
-  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제, V51의 공통 코드 식별자 정렬 규칙·생성 시각 NOT NULL, V31·V32·V52·V53의 쿠폰 변경만 반영, V33 변경은 미반영). history, failed_indexing_events 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
+  Note: 'Airbob ERD. Flyway V1~V30 기준(V34의 정산·통계 테이블 삭제, V35·V36의 위시리스트 변경, V37의 결제 주문 ID 유일 키, V39의 리뷰 제약, V45·V46의 위시리스트·리뷰 CHECK 삭제, V51의 공통 코드 식별자 정렬 규칙·생성 시각 NOT NULL, V31·V32·V52·V53·V54의 쿠폰 변경만 반영, V33 변경은 미반영). history, failed_indexing_events 제외. 실선은 DB 외래키, 점선은 DB 제약이 없는 논리 참조.'
 }
 
 // 회원
@@ -239,8 +239,10 @@ Table coupon {
   issue_start_at datetime(6) [not null]
   issue_end_at datetime(6) [not null]
   stock_prepared_at datetime(6)
+  event_date date [note: '매일 여는 이벤트의 한국 날짜. 일반 캠페인은 null']
 
   indexes {
+    event_date [unique, name: 'uk_coupon_event_date']
     (is_active, issue_start_at, id) [name: 'idx_coupon_active_issue_start_id', note: 'issue_start_at, id는 내림차순']
   }
 

@@ -1,7 +1,9 @@
 package kr.kro.airbob.core.domain.coupon;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -84,6 +86,11 @@ public class CouponReader {
 		LocalDateTime now, CursorRequest.CouponCampaignCursorPageRequest request) {
 		return couponRepository.findCampaignsWithCursor(
 			now, request.lastId(), request.lastIssueStartAt(), PageRequest.of(0, request.size()));
+	}
+
+	/** 이벤트 날짜가 두 날 사이(두 날 포함)인 캠페인, 이벤트 날짜 오름차순 */
+	public List<Coupon> readEventCampaigns(LocalDate from, LocalDate to) {
+		return couponRepository.findAllByEventDateBetweenOrderByEventDate(from, to);
 	}
 
 	public Slice<MemberCouponProjection> readMemberCoupons(Long memberId, CursorRequest.CursorPageRequest request) {

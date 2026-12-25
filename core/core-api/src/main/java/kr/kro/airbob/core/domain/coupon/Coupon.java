@@ -1,7 +1,9 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Objects;
 
 import jakarta.persistence.Column;
@@ -28,6 +30,10 @@ import lombok.experimental.SuperBuilder;
 public class Coupon extends BaseEntity {
 
 	public static final int TEXT_MAX_LENGTH = 255;
+
+	// 이벤트 캠페인이 발급을 시작할 수 있는 가장 이른 한국 시각
+	// 앱이 그날 0시부터 재고를 준비할 시간
+	private static final LocalTime EARLIEST_EVENT_ISSUE_START = LocalTime.of(1, 0);
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -74,6 +80,10 @@ public class Coupon extends BaseEntity {
 
 	private LocalDateTime stockPreparedAt;
 
+	// 매일 여는 이벤트의 한국 날짜, 이벤트가 아닌 일반 캠페인이면 null
+	// 한 날짜에 하나뿐이고 만든 뒤에는 바꾸지 않음
+	private LocalDate eventDate;
+
 	public static Coupon of(NewCoupon dto) {
 		validateQuantity(dto.totalQuantity());
 		return Coupon.builder()
@@ -89,6 +99,7 @@ public class Coupon extends BaseEntity {
 			.usableUntil(CouponTime.toUtc(dto.usableUntil()))
 			.isActive(dto.isActive())
 			.totalQuantity(dto.totalQuantity())
+			.eventDate(dto.eventDate())
 			.build();
 	}
 
@@ -168,7 +179,8 @@ public class Coupon extends BaseEntity {
 			|| (maxDiscountAmount != null && maxDiscountAmount < 0)
 			|| isActive == null || issueStartAt == null || issueEndAt == null
 			|| !issueEndAt.isAfter(issueStartAt) || usableFrom == null || usableUntil == null
-			|| !usableUntil.isAfter(usableFrom) || usableUntil.isBefore(issueEndAt)) {
+			|| !usableUntil.isAfter(usableFrom) || usableUntil.isBefore(issueEndAt)
+			|| (eventDate != null && (eventDate.isAfter(CouponTime.MAX_DATABASE_DATE) || !startsOnEventDate()))) {
 			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
 	}
@@ -224,6 +236,12 @@ public class Coupon extends BaseEntity {
 			discount = discountValue;
 		}
 		return Math.min(discount, amount);
+	}
+
+	private boolean startsOnEventDate() {
+		LocalDateTime koreanStart = CouponTime.toKoreanTime(issueStartAt);
+		return koreanStart.toLocalDate().equals(eventDate)
+			&& !koreanStart.toLocalTime().isBefore(EARLIEST_EVENT_ISSUE_START);
 	}
 
 	private static boolean exceedsTextLimit(String value) {
