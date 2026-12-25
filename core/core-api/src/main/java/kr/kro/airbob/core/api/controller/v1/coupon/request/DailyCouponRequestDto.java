@@ -32,7 +32,7 @@ import lombok.NoArgsConstructor;
 public class DailyCouponRequestDto {
 
 	// 보낸 값에만 필드 단위 규칙을 적용해 400(C001), 생략·null은 유지라 통과
-	// 기존 값과 합친 기본값의 조건(정률 100 이하, 발급 시작 01시 이후, 시작이 종료보다 앞)은 도메인이 400(CP013)
+	// 기존 값과 합친 기본값의 조건(정률 100 이하, 발급 시작 01시 이후, 시작이 종료보다 앞, 발급 시각은 초 단위)은 도메인이 400(CP013)
 	public record PolicyUpdate(
 		Boolean enabled,
 		@NotBlankWhenPresent @Size(max = DailyCouponPolicy.NAME_MAX_LENGTH) String name,

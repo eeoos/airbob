@@ -191,6 +191,18 @@ class DailyCouponPolicyApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 		assertThat(getPolicy().data()).isEqualTo(before);
 	}
 
+	// 배열은 계약에 없지만 받는 표기, 소수 초까지 담을 수 있어 초 단위 열에 저장하면 반올림
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"issue_end_time\":[23,59,59,900000000]}", "{\"issue_end_time\":[12,0,0,100000000]}",
+		"{\"issue_start_time\":[12,0,0,600000000]}"})
+	@DisplayName("발급 시각에 소수 초가 있으면 반올림해 저장하지 않고 400(CP013)으로 거절해 기본값을 계속 읽을 수 있다")
+	void rejectsFractionalSeconds(String body) {
+		JsonNode before = getPolicy().data();
+
+		assertThat(updatePolicy(body).outcome()).isEqualTo("400/CP013");
+		assertThat(getPolicy().data()).isEqualTo(before);
+	}
+
 	@ParameterizedTest(name = "{0}, 이벤트 캠페인 {1} → {2}")
 	@CsvSource({
 		"2026-12-28T09:00:00+09:00, 2026-12-28, 2026-12-29",

@@ -38,12 +38,15 @@ class DailyCouponPolicyTest {
 			new DailyCouponPolicyPatch(null, null, null, 0, null, null, null, null, null),
 			new DailyCouponPolicyPatch(null, null, null, null, 0, null, null, null, null),
 			new DailyCouponPolicyPatch(null, null, null, null, null, -1, null, null, null),
-			new DailyCouponPolicyPatch(null, null, null, null, null, null, 0, null, null));
+			new DailyCouponPolicyPatch(null, null, null, null, null, null, 0, null, null),
+			new DailyCouponPolicyPatch(null, null, null, null, null, null, null, LocalTime.of(12, 0, 0, 1), null),
+			new DailyCouponPolicyPatch(null, null, null, null, null, null, null, null,
+				LocalTime.of(23, 59, 59, 900_000_000)));
 	}
 
 	@ParameterizedTest(name = "[{index}]")
 	@MethodSource("outOfRangeValues")
-	@DisplayName("이름·할인 값·최대 할인액·최소 결제 금액·총수량이 범위를 벗어나면 COUPON_INVALID_CONFIGURATION으로 거절한다")
+	@DisplayName("이름·할인 값·최대 할인액·최소 결제 금액·총수량이 범위를 벗어나거나 발급 시각에 소수 초가 있으면 COUPON_INVALID_CONFIGURATION으로 거절한다")
 	void rejectsOutOfRangeValues(DailyCouponPolicyPatch patch) {
 		DailyCouponPolicy policy = policy();
 		policy.update(patch);

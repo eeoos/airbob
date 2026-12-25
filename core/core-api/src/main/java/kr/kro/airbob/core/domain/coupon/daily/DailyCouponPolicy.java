@@ -92,11 +92,15 @@ public class DailyCouponPolicy extends BaseEntity {
 			this.issueEndTime = patch.issueEndTime();
 	}
 
-	/** 이 값으로 만든 캠페인이 그날 열릴 수 있는지 검사 */
+	/**
+	 * 이 값으로 만든 캠페인이 그날 열릴 수 있는지 검사
+	 * 발급 시각의 열은 초 단위로 반올림해 23:59:59.9가 읽을 수 없는 24:00:00이 되므로 소수 초도 거절
+	 */
 	public void validateConfiguration() {
 		if (name.isBlank() || name.length() > NAME_MAX_LENGTH
 			|| discountValue < 1 || (discountType == DiscountType.PERCENTAGE && discountValue > 100)
 			|| maxDiscountAmount < 1 || minPaymentPrice < 0 || totalQuantity < 1
+			|| issueStartTime.getNano() != 0 || issueEndTime.getNano() != 0
 			|| issueStartTime.isBefore(Coupon.EARLIEST_EVENT_ISSUE_START) || !issueStartTime.isBefore(issueEndTime)) {
 			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
