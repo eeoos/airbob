@@ -1,7 +1,5 @@
 package kr.kro.airbob.core.domain.coupon.daily;
 
-import java.util.Optional;
-
 import org.springframework.stereotype.Component;
 
 import kr.kro.airbob.core.domain.coupon.repository.DailyCouponPolicyRepository;
@@ -15,15 +13,15 @@ public class DailyCouponPolicyReader {
 	private final DailyCouponPolicyRepository policyRepository;
 
 	public DailyCouponPolicy read() {
-		return requirePresent(policyRepository.findById(DailyCouponPolicy.ID));
+		return policyRepository.findById(DailyCouponPolicy.ID).orElseThrow(this::createMissingRowException);
 	}
 
 	/** 수정용으로 기본값 행을 FOR UPDATE로 잠금 */
 	public DailyCouponPolicy readForUpdate() {
-		return requirePresent(policyRepository.findByIdForUpdate(DailyCouponPolicy.ID));
+		return policyRepository.findByIdForUpdate(DailyCouponPolicy.ID).orElseThrow(this::createMissingRowException);
 	}
 
-	private DailyCouponPolicy requirePresent(Optional<DailyCouponPolicy> policy) {
-		return policy.orElseThrow(() -> new IllegalStateException("The daily coupon policy row is missing"));
+	private IllegalStateException createMissingRowException() {
+		return new IllegalStateException("The daily coupon policy row is missing");
 	}
 }
