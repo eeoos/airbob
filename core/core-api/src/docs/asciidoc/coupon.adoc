@@ -297,7 +297,7 @@ include::{snippets}/coupon-admin/prepare-stock/error-codes.adoc[]
 `GET /api/v1/admin/daily-coupons`
 
 이벤트 날짜가 ``from``부터 ``to``까지(두 날 포함)인 캠페인을 이벤트 날짜 오름차순으로 모두 조회한다. 재고를 준비하지 않았거나 비활성이거나 발급이 끝난 캠페인도 나오고, 이벤트 날짜가 없는 일반 캠페인은 나오지 않는다. 페이지를 나누지 않는다.
-둘 다 생략하면 오늘의 한국 날짜부터 30일 뒤까지, ``to``만 생략하면 ``from``부터 30일 뒤까지다. 빈 값(공백만 있는 값 포함)은 생략한 것과 같다. ``from`` 없이 ``to``만 보내거나 ``from``이 ``to``보다 늦거나 두 날을 포함해 31일을 넘으면 400(`C001`)이다.
+둘 다 생략하면 오늘의 한국 날짜부터 30일 뒤까지, ``to``만 생략하면 ``from``부터 30일 뒤까지다. 빈 값(공백만 있는 값 포함)은 생략한 것과 같다. ``from`` 없이 ``to``만 보내거나 ``from``이 ``to``보다 늦거나 두 날을 포함해 31일을 넘거나 ``from``이 9999-12-31보다 늦으면 400(`C001`)이다.
 
 .요청
 include::{snippets}/daily-coupon-admin/get-daily-coupons/http-request.adoc[]
