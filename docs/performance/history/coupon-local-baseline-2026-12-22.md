@@ -1,6 +1,6 @@
 # 쿠폰 발급의 로컬 기준선 · 2026-12-22
 
-쿠폰 발급을 Redis 확정과 Kafka 저장으로 바꾸기(`openspec/changes/coupon-redis-kafka-issuance`) 전에 지금 구조를 잰 기록이다. 지금 구조는 요청마다 MySQL 트랜잭션에서 재고 한 행을 `FOR UPDATE SKIP LOCKED`로 잡아 발급한다. 새 구조도 같은 [측정 도구](../../../load-test/README.md)와 부하로 재서 비교한다.
+쿠폰 발급을 Redis 확정과 Kafka 저장으로 바꾸기(`openspec/changes/archive/2026-12-25-coupon-redis-kafka-issuance`) 전에 지금 구조를 잰 기록이다. 지금 구조는 요청마다 MySQL 트랜잭션에서 재고 한 행을 `FOR UPDATE SKIP LOCKED`로 잡아 발급한다. 새 구조도 같은 [측정 도구](../../../load-test/README.md)와 부하로 재서 비교한다.
 
 ## 결론
 
