@@ -27,6 +27,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import kr.kro.airbob.ContextTest;
+import kr.kro.airbob.core.domain.coupon.daily.DailyCouponEventScheduler;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment.Result;
@@ -127,6 +128,8 @@ class CouponIssuanceStopMonitorIntegrationTest extends ContextTest {
 	@DisplayName("test 프로필에서는 쿠폰 발급의 주기 작업과 저장 소비자가 돌지 않는다")
 	void keepsBackgroundWorkStoppedInTestProfile() {
 		assertThat(context.getBeanNamesForType(CouponIssuanceScheduler.class)).as("the scheduler exists").hasSize(1);
+		assertThat(context.getBeanNamesForType(DailyCouponEventScheduler.class)).as("the event scheduler exists")
+			.hasSize(1);
 		assertThat(context.getBeanNamesForType(ScheduledAnnotationBeanPostProcessor.class))
 			.as("but nothing runs its @Scheduled methods").isEmpty();
 		assertThat(listeners.getListenerContainer("coupon-issue-saving")).as("the saving consumer")

@@ -1,0 +1,108 @@
+package kr.kro.airbob.core.api.controller.v1.coupon;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import java.time.Duration;
+import java.time.Instant;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import kr.kro.airbob.core.domain.coupon.daily.DailyCouponEventScheduler;
+import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
+import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
+import kr.kro.airbob.testsupport.CouponRedisContainer;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 쿠폰 전용 Redis가 0시부터 멈췄다 살아난 뒤의 이벤트 캠페인
+ * Redis를 죽이므로 자기 컨테이너 사용, 시각은 Redis가 살아 있을 때만 옮길 수 있음
+ */
+@DisplayName("발급 저장소 장애 중 매일 여는 쿠폰 이벤트 명세의 HTTP·MySQL·Redis 계약")
+class DailyCouponEventOutageIntegrationTest extends CouponApiScenarioSupport {
+
+	private static final CouponRedisContainer REDIS_CONTAINER = new CouponRedisContainer();
+	private static final CouponRedisFixture REDIS;
+
+	static {
+		REDIS_CONTAINER.start();
+		REDIS = new CouponRedisFixture(REDIS_CONTAINER);
+	}
+
+	@Autowired
+	private DailyCouponEventScheduler scheduler;
+	@Autowired
+	private CouponIssuanceStore store;
+
+	@DynamicPropertySource
+	static void couponRedis(DynamicPropertyRegistry registry) {
+		registerCouponRedis(registry, REDIS_CONTAINER);
+	}
+
+	@Override
+	CouponRedisFixture redis() {
+		return REDIS;
+	}
+
+	@AfterAll
+	static void stopRedis() {
+		REDIS.close();
+		REDIS_CONTAINER.stop();
+	}
+
+	@AfterEach
+	void awaitConnected() {
+		// 다시 띄운 Redis가 답하기 전에 끝나면 다음 테스트의 기록 정리가 실패함
+		await().atMost(Duration.ofSeconds(10)).ignoreExceptions().until(() -> store.readClosed() != null);
+	}
+
+	@Test
+	@DisplayName("0시부터 멈춘 발급 저장소가 오전 6시에 살아나면 다음 확인에서 만들어 둔 오늘 캠페인을 준비해 공개한다")
+	void preparesCampaignAfterStoreRecovers() {
+		long couponId = failPreparationAtMidnight();
+
+		moveTo(Instant.parse("2026-12-27T21:00:00Z"));
+		scheduler.openTodayEvent();
+
+		assertThat(ids(getDailyCoupons("?from=2026-12-28&to=2026-12-28"), "id")).containsExactly(couponId);
+		assertThat(listed(couponId).get("issuance_status").asString()).isEqualTo("UPCOMING");
+	}
+
+	@Test
+	@DisplayName("발급 시작까지 준비하지 못한 캠페인은 저장소가 살아나도 열지 않고, 다음 날의 캠페인은 연다")
+	void skipsDayNotPreparedUntilStart() {
+		long couponId = failPreparationAtMidnight();
+
+		moveTo(Instant.parse("2026-12-28T03:00:00Z"));
+		scheduler.openTodayEvent();
+		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
+
+		moveTo(Instant.parse("2026-12-28T15:03:00Z"));
+		scheduler.openTodayEvent();
+		JsonNode tomorrow = getDailyCoupons("?from=2026-12-29&to=2026-12-29").data().at("/infos/0");
+		assertThat(listed(tomorrow.get("id").asLong()).get("issuance_status").asString()).isEqualTo("UPCOMING");
+	}
+
+	/** 이벤트를 켠 뒤 Redis가 멈춘 채 한국 시간 12월 28일 0시의 확인을 마치고 Redis를 되살림, 준비하지 못한 캠페인의 ID */
+	private long failPreparationAtMidnight() {
+		moveTo(Instant.parse("2026-12-27T15:03:00Z"));
+		assertThat(updatePolicy("{\"enabled\":true}").status()).isEqualTo(200);
+		REDIS_CONTAINER.killRedis();
+		try {
+			scheduler.openTodayEvent();
+		} finally {
+			REDIS_CONTAINER.startRedis();
+		}
+		awaitConnected();
+		JsonNode campaign = getDailyCoupons("?from=2026-12-28&to=2026-12-28").data().at("/infos/0");
+		assertThat(campaign.get("stock_prepared").asBoolean()).isFalse();
+		return campaign.get("id").asLong();
+	}
+}

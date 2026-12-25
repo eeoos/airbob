@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.operatoralert;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -134,6 +135,18 @@ public record OperatorAlertRequest(
 
 	public static OperatorAlertRequest couponIssueStoreUnavailable(Instant startedAt) {
 		return couponIssuanceStopped(OperatorAlertSummaryCode.COUPON_ISSUE_STORE_UNAVAILABLE, "", startedAt);
+	}
+
+	/** 같은 날 여러 번 남겨도 알림이 하나이도록 이벤트 날짜로만 구분 */
+	public static OperatorAlertRequest dailyCouponNotPrepared(LocalDate eventDate) {
+		Objects.requireNonNull(eventDate, "eventDate must not be null");
+		UUID eventUid = deterministicUid(OperatorAlertKind.DAILY_COUPON_NOT_PREPARED + ":" + eventDate);
+		return new OperatorAlertRequest(
+			OperatorAlertKind.DAILY_COUPON_NOT_PREPARED,
+			eventUid,
+			OperatorAlertSummaryCode.DAILY_COUPON_NOT_PREPARED,
+			OperatorAlertSourcePosition.none(),
+			eventUid);
 	}
 
 	/** 풀렸다가 다시 생긴 원인은 새 알림이어야 하므로 시작 시각까지 넣어 구분 */

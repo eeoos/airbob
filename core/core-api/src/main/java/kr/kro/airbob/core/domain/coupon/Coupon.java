@@ -159,6 +159,11 @@ public class Coupon extends BaseEntity {
 		return stockPreparedAt != null;
 	}
 
+	// 발급하려면 재고를 준비해야 하는 캠페인(활성, 재고 준비 안 됨)
+	public boolean awaitsStockPreparation() {
+		return Boolean.TRUE.equals(isActive) && !isStockPrepared();
+	}
+
 	public void changeTotalQuantity(Integer quantity) {
 		validateQuantity(quantity);
 		this.totalQuantity = quantity;

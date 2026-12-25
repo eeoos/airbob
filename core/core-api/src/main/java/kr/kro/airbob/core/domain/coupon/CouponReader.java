@@ -93,6 +93,11 @@ public class CouponReader {
 		return couponRepository.findAllByEventDateBetweenOrderByEventDate(from, to);
 	}
 
+	/** 그 이벤트 날짜의 캠페인, 활성 여부와 재고 준비 여부는 보지 않음 */
+	public Optional<Coupon> findEventCampaign(LocalDate eventDate) {
+		return couponRepository.findByEventDate(eventDate);
+	}
+
 	/** 그날부터 이벤트 캠페인이 없는 첫 날짜 */
 	public LocalDate readFirstDateWithoutEvent(LocalDate from) {
 		LocalDate date = from;
