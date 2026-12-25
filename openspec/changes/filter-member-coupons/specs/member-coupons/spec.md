@@ -151,6 +151,6 @@
 
 #### Scenario: 보유 쿠폰에서 받은 커서로 내역을 조회한다
 
-- **GIVEN** 회원이 저장된 순서로 만료 쿠폰 A, 쓸 수 있는 쿠폰 B, 만료 쿠폰 C, 쓸 수 있는 쿠폰 D를 보유하고 있고, `filterType=CURRENT`와 `size=1`로 조회해 D와 `next_cursor`를 받았다
+- **GIVEN** 회원이 저장된 순서로 만료 쿠폰 A, 쓸 수 있는 쿠폰 B와 C, 만료 쿠폰 D를 보유하고 있고, `filterType=CURRENT`와 `size=1`로 조회해 C와 `next_cursor`를 받았다
 - **WHEN** 회원이 그 커서와 `filterType=HISTORY`로 조회한다
-- **THEN** 200이고 C와 A가 차례로 나온다
+- **THEN** 200이고 A만 나온다

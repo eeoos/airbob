@@ -82,17 +82,17 @@ class MemberCouponsApiIntegrationTest extends SharedRedisCouponApiScenarioSuppor
 	void readsAnotherFilterFromCursorPosition() {
 		String laterEnd = USABLE_UNTIL.plusSeconds(1).toString();
 		List<Long> campaigns = List.of(createPrepared(campaign()),
-			createPrepared(campaign().put("usable_until", laterEnd)), createPrepared(campaign()),
-			createPrepared(campaign().put("usable_until", laterEnd)));
+			createPrepared(campaign().put("usable_until", laterEnd)),
+			createPrepared(campaign().put("usable_until", laterEnd)), createPrepared(campaign()));
 		moveTo(DURING_ISSUE);
 		campaigns.forEach(couponId -> assertThat(issue(MEMBER, couponId).status()).isEqualTo(201));
 		moveTo(USABLE_UNTIL);
 		Response current = getMyCoupons(MEMBER, "?filterType=CURRENT&size=1");
-		assertThat(ids(current, "coupon_id")).containsExactly(campaigns.get(3));
+		assertThat(ids(current, "coupon_id")).containsExactly(campaigns.get(2));
 		String cursor = current.data().at("/page_info/next_cursor").asString();
 
 		assertThat(ids(getMyCoupons(MEMBER, "?filterType=HISTORY&cursor=" + cursor), "coupon_id"))
-			.containsExactly(campaigns.get(2), campaigns.get(0));
+			.containsExactly(campaigns.get(0));
 	}
 
 	@Test
