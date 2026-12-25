@@ -6,20 +6,48 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 import jakarta.validation.Payload;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import kr.kro.airbob.core.domain.coupon.CouponTime;
+import kr.kro.airbob.core.domain.coupon.DiscountType;
+import kr.kro.airbob.core.domain.coupon.daily.DailyCouponPolicy;
+import kr.kro.airbob.core.domain.coupon.daily.DailyCouponPolicyPatch;
 import kr.kro.airbob.core.domain.coupon.daily.DailyCouponQueryService;
+import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class DailyCouponRequestDto {
+
+	// 보낸 값에만 필드 단위 규칙을 적용해 400(C001), 생략·null은 유지라 통과
+	// 기존 값과 합친 기본값의 조건(정률 100 이하, 발급 시작 01시 이후, 시작이 종료보다 앞, 발급 시각은 초 단위)은 도메인이 400(CP013)
+	public record PolicyUpdate(
+		Boolean enabled,
+		@NotBlankWhenPresent @Size(max = DailyCouponPolicy.NAME_MAX_LENGTH) String name,
+		DiscountType discountType,
+		@Positive Integer discountValue,
+		@Positive Integer maxDiscountAmount,
+		@PositiveOrZero Integer minPaymentPrice,
+		@Positive Integer totalQuantity,
+		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm[:ss]") LocalTime issueStartTime,
+		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm[:ss]") LocalTime issueEndTime) {
+		public DailyCouponPolicyPatch toPatch() {
+			return new DailyCouponPolicyPatch(enabled, name, discountType, discountValue, maxDiscountAmount,
+				minPaymentPrice, totalQuantity, issueStartTime, issueEndTime);
+		}
+	}
 
 	/** 이벤트 캠페인을 조회하는 이벤트 날짜의 기간, 두 날 포함 */
 	@ValidPeriod
