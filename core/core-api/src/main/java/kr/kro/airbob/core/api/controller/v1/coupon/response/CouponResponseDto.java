@@ -82,8 +82,7 @@ public class CouponResponseDto {
 		Instant usableFrom,
 		Instant usableUntil,
 		MemberCouponStatus status) {
-		public static MemberCouponInfo from(MemberCouponPage.Item item) {
-			MemberCouponProjection coupon = item.coupon();
+		public static MemberCouponInfo from(MemberCouponProjection coupon) {
 			return new MemberCouponInfo(
 				coupon.couponId(),
 				coupon.name(),
@@ -94,7 +93,7 @@ public class CouponResponseDto {
 				coupon.maxDiscountAmount(),
 				CouponTime.toInstant(coupon.usableFrom()),
 				CouponTime.toInstant(coupon.usableUntil()),
-				item.status());
+				coupon.status());
 		}
 	}
 

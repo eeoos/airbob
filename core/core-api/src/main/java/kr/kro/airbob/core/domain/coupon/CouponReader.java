@@ -110,9 +110,14 @@ public class CouponReader {
 		return date;
 	}
 
-	public Slice<MemberCouponProjection> readMemberCoupons(Long memberId, CursorRequest.CursorPageRequest request) {
+	/**
+	 * 회원의 보유 쿠폰
+	 * now는 보유 상태와 필터의 판단 기준, filterType이 null이면 모든 보유 상태
+	 */
+	public Slice<MemberCouponProjection> readMemberCoupons(
+		Long memberId, CursorRequest.CursorPageRequest request, MemberCouponFilterType filterType, LocalDateTime now) {
 		return memberCouponRepository.findByMemberIdWithCursor(
-			memberId, request.lastId(), request.lastCreatedAt(), PageRequest.of(0, request.size()));
+			memberId, request.lastId(), request.lastCreatedAt(), filterType, now, PageRequest.of(0, request.size()));
 	}
 
 	public Slice<CouponIssueQuarantineProjection> readIssueQuarantines(

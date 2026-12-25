@@ -341,8 +341,8 @@ class CouponIssueSavingIntegrationTest extends ContainerContextTest {
 		savingService.save(List.of(confirmedLater));
 		savingService.save(List.of(confirmedFirst));
 
-		assertThat(queryService.getMyCoupons(1L, new CursorRequest.CursorPageRequest(20, null, null)).coupons())
-			.extracting(item -> item.coupon().couponId())
+		assertThat(queryService.getMyCoupons(1L, new CursorRequest.CursorPageRequest(20, null, null), null).coupons())
+			.extracting(MemberCouponProjection::couponId)
 			.containsExactly(COUPON, OTHER_COUPON);
 	}
 

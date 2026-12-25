@@ -34,17 +34,16 @@ public class CouponQueryService {
 		return new CouponCampaignPage(campaigns, pageInfo);
 	}
 
+	/** filterType이 null이면 모든 보유 상태 */
 	@Transactional(readOnly = true)
-	public MemberCouponPage getMyCoupons(Long memberId, CursorRequest.CursorPageRequest request) {
-		LocalDateTime now = timeProvider.now();
-		Slice<MemberCouponProjection> slice = couponReader.readMemberCoupons(memberId, request);
-		List<MemberCouponPage.Item> coupons = slice.getContent().stream()
-			.map(memberCoupon -> MemberCouponPage.Item.of(memberCoupon, now))
-			.toList();
+	public MemberCouponPage getMyCoupons(
+		Long memberId, CursorRequest.CursorPageRequest request, MemberCouponFilterType filterType) {
+		Slice<MemberCouponProjection> slice = couponReader.readMemberCoupons(
+			memberId, request, filterType, timeProvider.now());
 		CursorResponse.PageInfo pageInfo = cursorPageInfoCreator.createPageInfo(
 			slice.getContent(), slice.hasNext(), MemberCouponProjection::memberCouponId,
 			MemberCouponProjection::createdAt);
-		return new MemberCouponPage(coupons, pageInfo);
+		return new MemberCouponPage(slice.getContent(), pageInfo);
 	}
 
 	/** 커서의 시각은 격리 시각, status가 null이면 모든 처리 상태 */

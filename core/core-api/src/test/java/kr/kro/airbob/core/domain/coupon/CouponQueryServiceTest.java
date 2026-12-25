@@ -87,14 +87,15 @@ class CouponQueryServiceTest {
 	@Test
 	@DisplayName("회원이 발급받은 쿠폰을 최신 발급순과 보유 상태로 조회한다")
 	void findsMyCouponsWithMemberCouponStatus() {
-		MemberCouponProjection used = memberCoupon(coupon(2L, NOW.minusDays(2), 100), true);
-		MemberCouponProjection available = memberCoupon(coupon(1L, NOW.minusDays(3), 100), false);
+		MemberCouponProjection used = memberCoupon(coupon(2L, NOW.minusDays(2), 100), MemberCouponStatus.USED);
+		MemberCouponProjection available = memberCoupon(coupon(1L, NOW.minusDays(3), 100),
+			MemberCouponStatus.AVAILABLE);
 		given(timeProvider.now()).willReturn(NOW);
-		given(memberCouponRepository.findByMemberIdWithCursor(10L, null, null, PageRequest.of(0, 20)))
+		given(memberCouponRepository.findByMemberIdWithCursor(10L, null, null, null, NOW, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(used, available), PageRequest.of(0, 20), false));
 
 		CouponResponseDto.MemberCouponInfos response = CouponResponseDto.MemberCouponInfos.from(service.getMyCoupons(
-			10L, new CursorRequest.CursorPageRequest(20, null, null)));
+			10L, new CursorRequest.CursorPageRequest(20, null, null), null));
 
 		assertThat(response.infos())
 			.extracting(CouponResponseDto.MemberCouponInfo::couponId, CouponResponseDto.MemberCouponInfo::status)
@@ -130,21 +131,22 @@ class CouponQueryServiceTest {
 	@Test
 	@DisplayName("내 쿠폰 커서는 쿠폰 ID가 아닌 보유 ID와 발급 시각을 사용한다")
 	void createsMemberCursorFromOwnershipIdentity() {
-		var first = memberCoupon(coupon(2L, NOW.minusDays(2), 100), false);
-		var last = memberCoupon(coupon(1L, NOW.minusDays(3), 100), false);
+		var first = memberCoupon(coupon(2L, NOW.minusDays(2), 100), MemberCouponStatus.AVAILABLE);
+		var last = memberCoupon(coupon(1L, NOW.minusDays(3), 100), MemberCouponStatus.AVAILABLE);
 		given(timeProvider.now()).willReturn(NOW);
-		given(memberCouponRepository.findByMemberIdWithCursor(10L, 500L, NOW.plusHours(1), PageRequest.of(0, 2)))
+		given(memberCouponRepository.findByMemberIdWithCursor(10L, 500L, NOW.plusHours(1), null, NOW,
+			PageRequest.of(0, 2)))
 			.willReturn(new SliceImpl<>(List.of(first, last), PageRequest.of(0, 2), true));
 
 		var result = CouponResponseDto.MemberCouponInfos
-			.from(service.getMyCoupons(10L, new CursorRequest.CursorPageRequest(2, 500L, NOW.plusHours(1))));
+			.from(service.getMyCoupons(10L, new CursorRequest.CursorPageRequest(2, 500L, NOW.plusHours(1)), null));
 
 		assertThat(result.infos()).extracting(CouponResponseDto.MemberCouponInfo::couponId).containsExactly(2L, 1L);
 		assertThat(result.pageInfo().hasNext()).isTrue();
 		assertThat(result.pageInfo().currentSize()).isEqualTo(2);
 		assertThat(cursorDecoder.decode(result.pageInfo().nextCursor(), CursorData.class))
 			.isEqualTo(new CursorData(101L, NOW.withNano(123456000)));
-		then(memberCouponRepository).should().findByMemberIdWithCursor(10L, 500L, NOW.plusHours(1),
+		then(memberCouponRepository).should().findByMemberIdWithCursor(10L, 500L, NOW.plusHours(1), null, NOW,
 			PageRequest.of(0, 2));
 	}
 
@@ -155,13 +157,13 @@ class CouponQueryServiceTest {
 		given(timeProvider.now()).willReturn(NOW);
 		given(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(), PageRequest.of(0, 20), false));
-		given(memberCouponRepository.findByMemberIdWithCursor(10L, null, null, PageRequest.of(0, 20)))
+		given(memberCouponRepository.findByMemberIdWithCursor(10L, null, null, null, NOW, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(), PageRequest.of(0, 20), false));
 
 		var campaigns = CouponResponseDto.CouponInfos
 			.from(service.getCouponCampaigns(new CursorRequest.CouponCampaignCursorPageRequest(20, null, null)));
 		var owned = CouponResponseDto.MemberCouponInfos
-			.from(service.getMyCoupons(10L, new CursorRequest.CursorPageRequest(20, null, null)));
+			.from(service.getMyCoupons(10L, new CursorRequest.CursorPageRequest(20, null, null), null));
 
 		assertThat(campaigns.infos()).isEmpty();
 		assertThat(owned.infos()).isEmpty();
@@ -185,11 +187,11 @@ class CouponQueryServiceTest {
 			.build();
 	}
 
-	private MemberCouponProjection memberCoupon(Coupon coupon, boolean used) {
+	private MemberCouponProjection memberCoupon(Coupon coupon, MemberCouponStatus status) {
 		return new MemberCouponProjection(coupon.getId() + 100, NOW.withNano(123456000),
 			coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
-			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), used);
+			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), status);
 	}
 
 	private CouponCampaignProjection campaign(Coupon coupon, int savedCount) {
