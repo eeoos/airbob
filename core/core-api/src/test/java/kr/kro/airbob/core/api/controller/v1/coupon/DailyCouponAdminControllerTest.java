@@ -121,6 +121,29 @@ class DailyCouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@ParameterizedTest
+		@CsvSource({"from=&to=", "from=%20&to=%20", "from%5B0%5D=2027-01-01", "from.year=2027"})
+		@DisplayName("빈 값은 생략한 것과 같고 등록되지 않은 쿼리는 무시해 기본 기간을 조회한다")
+		void passesBlankOrUndeclaredQueriesAsNull(String query) throws Exception {
+			given(dailyCouponQueryService.getDailyCoupons(null, null)).willReturn(List.of());
+
+			mockMvc.perform(get(URI.create(DAILY_COUPONS + "?" + query)).cookie(SESSION)).andExpect(status().isOk());
+
+			then(dailyCouponQueryService).should().getDailyCoupons(null, null);
+		}
+
+		@Test
+		@DisplayName("조회 기간은 쿼리로만 받고 같은 이름의 HTTP 헤더는 쓰지 않는다")
+		void ignoresPeriodInHeaders() throws Exception {
+			LocalDate from = LocalDate.parse("2027-01-01");
+			given(dailyCouponQueryService.getDailyCoupons(from, null)).willReturn(List.of());
+
+			mockMvc.perform(get(DAILY_COUPONS).cookie(SESSION).param("from", "2027-01-01").header("To", "2027-01-06"))
+				.andExpect(status().isOk());
+
+			then(dailyCouponQueryService).should().getDailyCoupons(from, null);
+		}
+
+		@ParameterizedTest
 		@CsvSource({"from=2027-01-01&to=2027-02-01", "from=2027-01-02&to=2027-01-01", "to=2027-01-31",
 			"from=%2B10000-01-01"})
 		@DisplayName("조회 기간이 맞지 않으면 조회 없이 400(C001)으로 거절한다")

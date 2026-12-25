@@ -1,9 +1,11 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ExtendedServletRequestDataBinder;
 
 import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.coupon.request.DailyCouponRequestDto;
@@ -22,6 +24,14 @@ import lombok.RequiredArgsConstructor;
 public class DailyCouponAdminController {
 
 	private final DailyCouponQueryService dailyCouponQueryService;
+
+	// 조회 기간 바인딩을 선언한 쿼리 이름으로 제한, from[0] 같은 등록되지 않은 이름은 무시
+	// @ModelAttribute가 함께 읽는 같은 이름의 HTTP 헤더(To)도 차단
+	@InitBinder
+	void bindQueryFieldsOnly(ExtendedServletRequestDataBinder binder) {
+		binder.setAllowedFields("from", "to");
+		binder.setHeaderPredicate(header -> false);
+	}
 
 	@GetMapping("/v1/admin/daily-coupons")
 	public ApiResponse<DailyCouponResponseDto.DailyCouponInfos> getDailyCoupons(
