@@ -68,6 +68,7 @@ import tools.jackson.databind.node.ObjectNode;
 abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	static final String ADMIN_COUPONS = "/api/v1/admin/coupons";
+	static final String DAILY_COUPONS = "/api/v1/admin/daily-coupons";
 	static final String CAMPAIGNS = "/api/v1/coupons";
 	static final String MY_COUPONS = "/api/v1/members/me/coupons";
 
@@ -183,6 +184,11 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 			.put("usable_until", USABLE_UNTIL.toString()).put("is_active", true).put("total_quantity", 10);
 	}
 
+	/** 이벤트 날짜와 발급 시작을 정한 생성 본문, 나머지는 기본 캠페인과 같음 */
+	ObjectNode eventCampaign(String eventDate, String issueStartAt) {
+		return campaign().put("event_date", eventDate).put("issue_start_at", issueStartAt);
+	}
+
 	Response requestCreation(JsonNode body) {
 		return call(ADMIN, json(MockMvcRequestBuilders.post(ADMIN_COUPONS), body.toString()));
 	}
@@ -244,6 +250,11 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	Response getCampaigns(long memberId, String query) {
 		return call(memberId, MockMvcRequestBuilders.get(CAMPAIGNS + query));
+	}
+
+	/** 관리자의 이벤트 캠페인 조회 */
+	Response getDailyCoupons(String query) {
+		return call(ADMIN, MockMvcRequestBuilders.get(DAILY_COUPONS + query));
 	}
 
 	Response getMyCoupons(long memberId, String query) {
