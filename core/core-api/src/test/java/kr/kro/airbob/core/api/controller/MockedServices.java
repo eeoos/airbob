@@ -21,6 +21,7 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueStatusService;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
 import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
+import kr.kro.airbob.core.domain.coupon.daily.DailyCouponPolicyService;
 import kr.kro.airbob.core.domain.coupon.daily.DailyCouponQueryService;
 import kr.kro.airbob.core.domain.member.MemberAdminService;
 import kr.kro.airbob.core.domain.member.MemberService;
@@ -64,6 +65,7 @@ import kr.kro.airbob.core.support.monitoring.QueryCountMetricRecorder;
 	CouponIssueService.class,
 	CouponIssueStatusService.class,
 	CouponStockPreparationService.class,
+	DailyCouponPolicyService.class,
 	DailyCouponQueryService.class,
 	MemberAdminService.class,
 	MemberService.class,

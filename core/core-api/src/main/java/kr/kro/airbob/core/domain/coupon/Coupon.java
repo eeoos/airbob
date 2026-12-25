@@ -33,7 +33,7 @@ public class Coupon extends BaseEntity {
 
 	// 이벤트 캠페인이 발급을 시작할 수 있는 가장 이른 한국 시각
 	// 앱이 그날 0시부터 재고를 준비할 시간
-	private static final LocalTime EARLIEST_EVENT_ISSUE_START = LocalTime.of(1, 0);
+	public static final LocalTime EARLIEST_EVENT_ISSUE_START = LocalTime.of(1, 0);
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)

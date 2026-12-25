@@ -93,6 +93,18 @@ public class CouponReader {
 		return couponRepository.findAllByEventDateBetweenOrderByEventDate(from, to);
 	}
 
+	/** 그날부터 이벤트 캠페인이 없는 첫 날짜 */
+	public LocalDate readFirstDateWithoutEvent(LocalDate from) {
+		LocalDate date = from;
+		for (LocalDate eventDate : couponRepository.findEventDatesFrom(from)) {
+			if (!eventDate.equals(date)) {
+				break;
+			}
+			date = date.plusDays(1);
+		}
+		return date;
+	}
+
 	public Slice<MemberCouponProjection> readMemberCoupons(Long memberId, CursorRequest.CursorPageRequest request) {
 		return memberCouponRepository.findByMemberIdWithCursor(
 			memberId, request.lastId(), request.lastCreatedAt(), PageRequest.of(0, request.size()));

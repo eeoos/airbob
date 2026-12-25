@@ -2,11 +2,15 @@ package kr.kro.airbob.core.api.controller.v1.coupon.response;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
 
 import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.daily.DailyCoupon;
+import kr.kro.airbob.core.domain.coupon.daily.DailyCouponPolicyDetail;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -53,6 +57,33 @@ public class DailyCouponResponseDto {
 		List<DailyCouponInfo> infos) {
 		public static DailyCouponInfos from(List<DailyCoupon> coupons) {
 			return new DailyCouponInfos(coupons.stream().map(DailyCouponInfo::from).toList());
+		}
+	}
+
+	/** 발급 시각은 초가 0이어도 HH:mm:ss로 응답 */
+	public record PolicyInfo(
+		boolean enabled,
+		String name,
+		DiscountType discountType,
+		Integer discountValue,
+		Integer maxDiscountAmount,
+		Integer minPaymentPrice,
+		Integer totalQuantity,
+		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm:ss") LocalTime issueStartTime,
+		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm:ss") LocalTime issueEndTime,
+		LocalDate appliesFrom) {
+		public static PolicyInfo from(DailyCouponPolicyDetail policy) {
+			return new PolicyInfo(
+				policy.enabled(),
+				policy.name(),
+				policy.discountType(),
+				policy.discountValue(),
+				policy.maxDiscountAmount(),
+				policy.minPaymentPrice(),
+				policy.totalQuantity(),
+				policy.issueStartTime(),
+				policy.issueEndTime(),
+				policy.appliesFrom());
 		}
 	}
 }
