@@ -166,8 +166,8 @@ Redis에 발급 정보가 없거나 닫힌 캠페인만 `CouponReader`로 MySQL�
 관리 `CouponService`·`CouponStockPreparationService`는 `CouponCampaignChanger`(쿠폰 행을 잠근 채 Redis를 닫고 DB를 바꾸는 트랜잭션)와
 `CouponCampaignSynchronizer`(커밋된 값으로 Redis를 다시 여는 트랜잭션)를 차례로 부르고 자기는 트랜잭션을 열지 않는다. 조회 `CouponQueryService`와
 관리 흐름은 `CouponReader`(MySQL UTC 시각, 정책 `FOR UPDATE` 잠금, 발급 건수, 목록)와 `CouponWriter`(정책 저장·삭제)를 쓴다.
-reservation·payment는 자기 트랜잭션 안에서 `CouponUsageManager`(사용·미리보기·복원·재사용)를 쓴다. 목록은 `CouponCampaignPage`·`MemberCouponPage`로 돌려주고
-발급·보유 상태는 도메인 레코드가 계산한다. 발급 지표 기록기는 `core.domain.coupon.monitoring`에, 매일 여는 이벤트는 `core.domain.coupon.daily`에 둔다.
+reservation·payment는 자기 트랜잭션 안에서 `CouponUsageManager`(사용·미리보기·복원·재사용)를 쓴다. 목록은 `CouponCampaignPage`·`MemberCouponPage`로 돌려준다.
+캠페인의 발급 상태는 도메인 레코드가 계산하고, 보유 상태는 `MemberCouponRepositoryImpl`의 `CASE` 식 하나가 정해 목록의 상태와 필터가 함께 쓴다. 발급 지표 기록기는 `core.domain.coupon.monitoring`에, 매일 여는 이벤트는 `core.domain.coupon.daily`에 둔다.
 이벤트의 주기 작업 `DailyCouponEventScheduler`는 만들기와 알림의 `DailyCouponEventService`, 재고 준비의 `CouponStockPreparationService`를 차례로 부른다.
 reservation은 Business(`ReservationQuoteService`, `ReservationCheckoutService`, `ReservationHoldCommandService`, `ReservationQueryService`, 만료·견적 정리 서비스)와 Implement가 `core.domain.reservation`에 있다.
 날짜 재고(`inventory`), 예약 기간·보유·결제 시도 정책(`policy`), 체크아웃 멱등성(`idempotency`), review가 쓰는 포트(`port`)는 하위 패키지로 둔다. 자세한 경계는 위 "reservation의 경계"를 본다.
