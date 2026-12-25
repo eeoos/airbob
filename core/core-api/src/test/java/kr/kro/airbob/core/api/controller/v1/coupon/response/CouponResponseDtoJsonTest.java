@@ -20,8 +20,8 @@ import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
 import kr.kro.airbob.core.domain.coupon.CouponIssueStatus;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
-import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
+import kr.kro.airbob.core.domain.coupon.MemberCouponStatus;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import tools.jackson.databind.ObjectMapper;
 
@@ -51,17 +51,17 @@ class CouponResponseDtoJsonTest {
 	}
 
 	@Test
-	@DisplayName("보유 쿠폰은 매진·발급 종료와 무관하게 사용 상태를 계산하고 기간 경계를 지킨다")
+	@DisplayName("보유 쿠폰은 매진·발급 종료와 무관하게 사용 상태를 반환한다")
 	void memberContractSeparatesOwnershipFromCampaignAvailability() throws Exception {
 		List<MemberCouponProjection> owned = List.of(
-			owned(coupon(12, "매진 쿠폰").usableFrom(NOW).build(), false),
-			owned(coupon(13, "사용 예정 쿠폰").usableFrom(NOW.plusHours(1)).build(), false),
-			owned(coupon(14, "사용 완료 쿠폰").build(), true),
-			owned(coupon(15, "만료 쿠폰").usableUntil(NOW).build(), false),
-			owned(coupon(16, "발급 종료 보유 쿠폰").issueEndAt(NOW).build(), false));
+			owned(coupon(12, "매진 쿠폰").usableFrom(NOW).build(), MemberCouponStatus.AVAILABLE),
+			owned(coupon(13, "사용 예정 쿠폰").usableFrom(NOW.plusHours(1)).build(), MemberCouponStatus.UPCOMING),
+			owned(coupon(14, "사용 완료 쿠폰").build(), MemberCouponStatus.USED),
+			owned(coupon(15, "만료 쿠폰").usableUntil(NOW).build(), MemberCouponStatus.EXPIRED),
+			owned(coupon(16, "발급 종료 보유 쿠폰").issueEndAt(NOW).build(), MemberCouponStatus.AVAILABLE));
 
 		assertContract("member-coupons.json", new CouponResponseDto.MemberCouponInfos(owned.stream()
-			.map(memberCoupon -> CouponResponseDto.MemberCouponInfo.from(MemberCouponPage.Item.of(memberCoupon, NOW)))
+			.map(CouponResponseDto.MemberCouponInfo::from)
 			.toList(),
 			new CursorResponse.PageInfo(false, null, owned.size())));
 	}
@@ -88,11 +88,11 @@ class CouponResponseDtoJsonTest {
 			.isActive(true).totalQuantity(10);
 	}
 
-	private MemberCouponProjection owned(Coupon coupon, boolean used) {
+	private MemberCouponProjection owned(Coupon coupon, MemberCouponStatus status) {
 		return new MemberCouponProjection(coupon.getId() + 100, NOW,
 			coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
-			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), used);
+			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), status);
 	}
 
 	private CouponCampaignProjection campaign(Coupon coupon, int savedCount) {

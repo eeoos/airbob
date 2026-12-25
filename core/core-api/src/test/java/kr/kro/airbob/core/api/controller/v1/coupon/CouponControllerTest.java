@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +48,7 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueStatus;
 import kr.kro.airbob.core.domain.coupon.CouponIssueStatusService;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
+import kr.kro.airbob.core.domain.coupon.MemberCouponFilterType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
 import kr.kro.airbob.core.domain.coupon.MemberCouponStatus;
@@ -204,15 +206,13 @@ class CouponControllerTest extends ControllerDocsTest {
 			LocalDateTime usableFrom = LocalDateTime.parse("2027-01-01T00:00:00");
 			LocalDateTime usedCreatedAt = LocalDateTime.parse("2026-12-20T03:00:00.654321");
 			String nextCursor = encode(new CursorData(200L, usedCreatedAt));
-			given(couponQueryService.getMyCoupons(MEMBER_ID, new CursorRequest.CursorPageRequest(2, null, null)))
+			given(couponQueryService.getMyCoupons(MEMBER_ID, new CursorRequest.CursorPageRequest(2, null, null), null))
 				.willReturn(new MemberCouponPage(List.of(
-					new MemberCouponPage.Item(
-						new MemberCouponProjection(201L, LocalDateTime.parse("2026-12-21T03:00:00"),
-							102L, "겨울 여행 할인", "숙박 예약 할인 쿠폰", DiscountType.PERCENTAGE, 10, 10000, 5000, usableFrom,
-							usableFrom.plusDays(60), false),
-						MemberCouponStatus.AVAILABLE),
-					new MemberCouponPage.Item(new MemberCouponProjection(200L, usedCreatedAt, 101L, "과거 쿠폰", null,
-						DiscountType.FIXED_AMOUNT, 1000, null, null, usableFrom, usableFrom.plusDays(60), true),
+					new MemberCouponProjection(201L, LocalDateTime.parse("2026-12-21T03:00:00"),
+						102L, "겨울 여행 할인", "숙박 예약 할인 쿠폰", DiscountType.PERCENTAGE, 10, 10000, 5000, usableFrom,
+						usableFrom.plusDays(60), MemberCouponStatus.AVAILABLE),
+					new MemberCouponProjection(200L, usedCreatedAt, 101L, "과거 쿠폰", null,
+						DiscountType.FIXED_AMOUNT, 1000, null, null, usableFrom, usableFrom.plusDays(60),
 						MemberCouponStatus.USED)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
@@ -232,7 +232,9 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.infos[0].member_coupon_id").doesNotExist())
 				.andExpect(jsonPath("$.data.infos[0].created_at").doesNotExist())
 				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
-				.andDo(documentHandler(sessionCookie(), queryParameters(cursorParameters()),
+				.andDo(documentHandler(sessionCookie(),
+					queryParameters(cursorParameters()).and(parameterWithName("filterType").optional().description(
+						"AVAILABLE·CURRENT·HISTORY(대소문자 구분, 앞뒤 공백은 무시). 생략하거나 빈 값이면 모든 상태. 이름은 filter_type이 아님, 바꾸면 cursor 없이 처음부터")),
 					successResponse(fieldWithPath("infos[].coupon_id")
 						.description("캠페인 ID. 예약 견적의 coupon_id에 사용, 보유 내역 ID가 아님"))
 						.andWithPrefix("data.", discountFields("infos[]."))
@@ -241,15 +243,16 @@ class CouponControllerTest extends ControllerDocsTest {
 						.andWithPrefix("data.", pageInfoFields())));
 		}
 
-		@Test
-		@DisplayName("세션 회원과 함께 cursor를 마지막 보유 내역의 ID와 생성 시각으로 풀어 넘긴다")
-		void passesMemberAndDecodedCursor() throws Exception {
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(MemberCouponFilterType.class)
+		@DisplayName("세션 회원, 필터와 함께 cursor를 마지막 보유 내역의 ID와 생성 시각으로 풀어 넘긴다")
+		void passesMemberFilterAndDecodedCursor(MemberCouponFilterType filter) throws Exception {
 			LocalDateTime createdAt = LocalDateTime.parse("2026-10-17T01:00:00.654321");
 			var request = new CursorRequest.CursorPageRequest(50, 201L, createdAt);
-			given(couponQueryService.getMyCoupons(MEMBER_ID, request))
+			given(couponQueryService.getMyCoupons(MEMBER_ID, request, filter))
 				.willReturn(new MemberCouponPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
-			mockMvc.perform(get(MY_COUPONS).cookie(SESSION).param("size", "50")
+			mockMvc.perform(get(MY_COUPONS).cookie(SESSION).param("size", "50").param("filterType", filter.name())
 				.param("cursor", encode(new CursorData(201L, createdAt))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.infos").isArray())
@@ -258,19 +261,29 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.page_info.current_size").value(is(0)))
 				.andExpect(jsonPath("$.data.infos").isEmpty());
 
-			then(couponQueryService).should().getMyCoupons(MEMBER_ID, request);
+			then(couponQueryService).should().getMyCoupons(MEMBER_ID, request, filter);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {"current", "USED", "ALL"})
+		@DisplayName("정의되지 않은 필터는 조회 없이 400(C004)으로 거절한다")
+		void rejectsUnknownFilter(String filter) throws Exception {
+			documentError(mockMvc.perform(get(MY_COUPONS).cookie(SESSION).param("filterType", filter)),
+				ErrorType.INVALID_TYPE_VALUE, "filterType이 AVAILABLE·CURRENT·HISTORY가 아님(대소문자 구분)");
+
+			then(couponQueryService).shouldHaveNoInteractions();
 		}
 
 		@Test
-		@DisplayName("cursor와 size를 생략하면 세션 회원과 첫 페이지·기본 크기로 넘긴다")
+		@DisplayName("cursor·size·filterType을 생략하면 세션 회원과 첫 페이지, 기본 크기, 필터 없음으로 넘긴다")
 		void passesMemberAndDefaults() throws Exception {
 			var request = new CursorRequest.CursorPageRequest(CURSOR_DEFAULT_SIZE, null, null);
-			given(couponQueryService.getMyCoupons(MEMBER_ID, request))
+			given(couponQueryService.getMyCoupons(MEMBER_ID, request, null))
 				.willReturn(new MemberCouponPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
 
 			mockMvc.perform(get(MY_COUPONS).cookie(SESSION)).andExpect(status().isOk());
 
-			then(couponQueryService).should().getMyCoupons(MEMBER_ID, request);
+			then(couponQueryService).should().getMyCoupons(MEMBER_ID, request, null);
 		}
 
 		@Test

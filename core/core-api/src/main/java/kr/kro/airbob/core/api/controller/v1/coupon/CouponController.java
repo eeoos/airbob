@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -15,6 +16,7 @@ import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.coupon.CouponIssueService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueStatusService;
 import kr.kro.airbob.core.domain.coupon.CouponQueryService;
+import kr.kro.airbob.core.domain.coupon.MemberCouponFilterType;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.response.ApiResponse;
@@ -46,9 +48,11 @@ public class CouponController {
 		@CurrentMemberId
 		Long memberId,
 		@CursorParam
-		CursorRequest.CursorPageRequest request) {
+		CursorRequest.CursorPageRequest request,
+		@RequestParam(required = false)
+		MemberCouponFilterType filterType) {
 		CouponResponseDto.MemberCouponInfos coupons = CouponResponseDto.MemberCouponInfos.from(
-			couponQueryService.getMyCoupons(memberId, request));
+			couponQueryService.getMyCoupons(memberId, request, filterType));
 		return ApiResponse.success(coupons);
 	}
 

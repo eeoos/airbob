@@ -78,7 +78,8 @@ class CouponQueryRepositoryTest {
 
 		assertThat(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
 			.extracting(CouponCampaignProjection::id).containsExactly(soldOut);
-		assertThat(memberCouponRepository.findByMemberIdWithCursor(memberId, null, null, PageRequest.of(0, 20)))
+		assertThat(
+			memberCouponRepository.findByMemberIdWithCursor(memberId, null, null, null, NOW, PageRequest.of(0, 20)))
 			.extracting(MemberCouponProjection::couponId).containsExactly(ended, soldOut);
 	}
 
@@ -101,7 +102,7 @@ class CouponQueryRepositoryTest {
 		insertMemberCoupon(anotherMemberId, otherCouponId, NOW);
 
 		List<MemberCouponProjection> result = memberCouponRepository
-			.findByMemberIdWithCursor(memberId, null, null, PageRequest.of(0, 20)).getContent();
+			.findByMemberIdWithCursor(memberId, null, null, null, NOW, PageRequest.of(0, 20)).getContent();
 
 		assertThat(result)
 			.extracting(MemberCouponProjection::couponId)
