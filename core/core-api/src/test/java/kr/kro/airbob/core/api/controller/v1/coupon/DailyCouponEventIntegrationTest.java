@@ -249,6 +249,20 @@ class DailyCouponEventIntegrationTest extends SharedRedisCouponApiScenarioSuppor
 	}
 
 	@Test
+	@DisplayName("지운 캠페인의 발급 시작 전이어도 기본값의 발급 시작이 지났으면 다시 만들지 않는다")
+	void doesNotRecreateDeletedCampaignAfterDefaultIssueStart() {
+		moveToKoreanTime(TODAY + "T09:00:00");
+		change(TURN_ON);
+		long couponId = create(eventCampaign(TODAY, TODAY + "T15:00:00+09:00"));
+
+		moveToKoreanTime(TODAY + "T13:00:00");
+		assertThat(delete(couponId).status()).isEqualTo(200);
+		check();
+
+		assertThat(events(TODAY)).isEmpty();
+	}
+
+	@Test
 	@DisplayName("이벤트를 끄고 오늘 캠페인을 지우면 다시 만들지 않는다")
 	void doesNotRecreateDeletedCampaignWhileTurnedOff() {
 		long couponId = openToday();
