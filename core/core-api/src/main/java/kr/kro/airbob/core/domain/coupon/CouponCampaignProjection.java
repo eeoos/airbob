@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import com.querydsl.core.annotations.QueryProjection;
@@ -17,7 +18,8 @@ public record CouponCampaignProjection(
 	LocalDateTime usableFrom,
 	LocalDateTime usableUntil,
 	Integer totalQuantity,
-	Integer savedCount) {
+	Integer savedCount,
+	LocalDate eventDate) {
 	@QueryProjection
 	public CouponCampaignProjection {
 	}

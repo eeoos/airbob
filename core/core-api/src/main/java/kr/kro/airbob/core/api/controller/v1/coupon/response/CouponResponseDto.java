@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.coupon.response;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
@@ -40,7 +41,8 @@ public class CouponResponseDto {
 		Instant usableFrom,
 		Instant usableUntil,
 		Integer totalQuantity,
-		CouponIssuanceStatus issuanceStatus) {
+		CouponIssuanceStatus issuanceStatus,
+		LocalDate eventDate) {
 		public static CouponInfo from(CouponCampaignPage.Item item) {
 			CouponCampaignProjection coupon = item.campaign();
 			return new CouponInfo(
@@ -56,7 +58,8 @@ public class CouponResponseDto {
 				CouponTime.toInstant(coupon.usableFrom()),
 				CouponTime.toInstant(coupon.usableUntil()),
 				coupon.totalQuantity(),
-				item.issuanceStatus());
+				item.issuanceStatus(),
+				coupon.eventDate());
 		}
 	}
 

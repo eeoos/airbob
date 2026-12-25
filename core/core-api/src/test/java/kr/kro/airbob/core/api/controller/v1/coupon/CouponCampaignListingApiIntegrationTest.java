@@ -2,6 +2,8 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,6 +12,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 @DisplayName("쿠폰 캠페인 목록 명세의 HTTP·MySQL 계약")
 class CouponCampaignListingApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
+
+	private static final Instant BEFORE_EVENT = Instant.parse("2026-12-25T00:00:00Z");
 
 	@Test
 	@DisplayName("total_quantity는 발급이 진행돼도 줄지 않고, 모두 발급되면 이미 받은 회원에게도 SOLD_OUT으로 나온다")
@@ -65,6 +69,27 @@ class CouponCampaignListingApiIntegrationTest extends SharedRedisCouponApiScenar
 
 		assertThat(ids(getCampaigns(ADMIN, ""), "id")).containsExactly(prepared)
 			.isEqualTo(ids(getCampaigns(MEMBER, ""), "id"));
+	}
+
+	@Test
+	@DisplayName("이벤트 캠페인의 event_date는 이벤트 날짜이고 이벤트 날짜 없이 만든 캠페인은 null이다")
+	void showsEventDateOnlyForEventCampaign() {
+		moveTo(BEFORE_EVENT);
+		long event = createPrepared(eventCampaign("2026-12-28", "2026-12-28T12:00:00+09:00"));
+		long ordinary = createPrepared(campaign());
+
+		assertThat(listed(event).get("event_date").asString()).isEqualTo("2026-12-28");
+		assertThat(listed(ordinary).get("event_date").isNull()).isTrue();
+	}
+
+	@Test
+	@DisplayName("발급 시작의 UTC 날짜가 하루 앞서도 event_date는 한국의 이벤트 날짜다")
+	void showsKoreanEventDateWhenIssueStartsOnPreviousUtcDate() {
+		moveTo(BEFORE_EVENT);
+		long couponId = createPrepared(eventCampaign("2026-12-28", "2026-12-27T17:00:00Z"));
+
+		assertThat(listed(couponId).get("issue_start_at").asString()).isEqualTo("2026-12-27T17:00:00Z");
+		assertThat(listed(couponId).get("event_date").asString()).isEqualTo("2026-12-28");
 	}
 
 	@Test
