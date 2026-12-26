@@ -27,7 +27,7 @@ class OperatorAlertRequestedV1Test {
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
 			new OperatorAlertSourcePosition(
 				PaymentOperationExecutionRequestedV1.TOPIC, 2, 41L),
-			OCCURRENCE_UID);
+			null, null, OCCURRENCE_UID);
 
 		assertThat(event.descriptor()).isEqualTo(OperatorAlertRequestedV1.DESCRIPTOR);
 		assertThat(event.aggregateId()).isEqualTo(event.alertUid().toString());
@@ -176,7 +176,9 @@ class OperatorAlertRequestedV1Test {
 			"EVIL.events",
 			0,
 			1L,
-			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED))
+			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
+			null,
+			null))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 
@@ -186,6 +188,6 @@ class OperatorAlertRequestedV1Test {
 			SUBJECT_UID,
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
 			OperatorAlertSourcePosition.none(),
-			occurrenceUid);
+			null, null, occurrenceUid);
 	}
 }

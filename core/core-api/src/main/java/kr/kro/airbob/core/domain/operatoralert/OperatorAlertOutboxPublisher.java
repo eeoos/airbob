@@ -13,7 +13,7 @@ public class OperatorAlertOutboxPublisher {
 		this.outboxAppender = outboxAppender;
 	}
 
-	/** Joins the caller's transition transaction through the MANDATORY outbox appender. */
+	/** MANDATORY인 outbox 저장으로 호출자의 상태 변경 트랜잭션에 참여 */
 	public OperatorAlertPublication append(OperatorAlertRequest request) {
 		OperatorAlertRequestedV1 event = createEvent(request);
 		boolean appended = outboxAppender.appendIfAbsent(event);
@@ -26,6 +26,8 @@ public class OperatorAlertOutboxPublisher {
 			request.subjectUid(),
 			request.summaryCode(),
 			request.sourcePosition(),
+			request.promotionId(),
+			request.eventDate(),
 			request.occurrenceUid());
 	}
 }

@@ -482,23 +482,25 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
-	@DisplayName("발급 저장소가 계속 멈춰 있으면 시작 1시간 전이 지난 첫 확인에서 알림이 하나 남고 더 늘지 않는다")
-	void alertsOnceWhilePreparationKeepsFailing() {
+	@DisplayName("발급 저장소가 계속 멈춰 있으면 시작 1시간 전이 지난 첫 확인에서 이벤트마다 ID와 날짜를 담은 알림이 하나씩 남고 더 늘지 않는다")
+	void alertsOncePerPromotionWhilePreparationKeepsFailing() {
 		moveToKoreanTime(TODAY + "T00:03:00");
-		createActivePromotion(promotion());
+		long first = createActivePromotion(promotion());
+		long second = createActivePromotion(promotion());
 		stopStore();
 
 		checkAt(TODAY + "T10:59:00");
 		assertThat(alerts()).isEmpty();
 
 		checkAt(TODAY + "T11:04:00");
-		assertThat(alerts()).containsExactly("DAILY_COUPON_NOT_PREPARED/DAILY_COUPON_NOT_PREPARED");
+		assertThat(alerts()).containsExactlyInAnyOrder(alert(first, TODAY), alert(second, TODAY));
 
 		checkAt(TODAY + "T11:09:00");
-		assertThat(alerts()).hasSize(1);
+		assertThat(alerts()).hasSize(2);
 
 		checkAt(TOMORROW + "T11:04:00");
-		assertThat(alerts()).as("the next event date").hasSize(2);
+		assertThat(alerts()).containsExactlyInAnyOrder(alert(first, TODAY), alert(second, TODAY),
+			alert(first, TOMORROW), alert(second, TOMORROW));
 	}
 
 	@ParameterizedTest(name = "{0}에 확인하면 알림 {1}개")
@@ -699,12 +701,17 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		assertThat(quote.data().get("discount_amount").asLong()).isEqualTo(10_000L);
 	}
 
-	/** 남은 회차 알림의 종류와 요약 코드 */
+	/** 남은 회차 알림의 종류, 이벤트 ID, 이벤트 날짜 */
 	private List<String> alerts() {
 		return jdbc.queryForList("""
-			SELECT CONCAT(payload ->> '$.payload.kind', '/', payload ->> '$.payload.summary_code') FROM outbox
+			SELECT CONCAT_WS('/', payload ->> '$.payload.kind', payload ->> '$.payload.promotion_id',
+				payload ->> '$.payload.event_date') FROM outbox
 			WHERE payload ->> '$.payload.kind' LIKE 'DAILY_COUPON%'
 			""", String.class);
+	}
+
+	private static String alert(long promotionId, String eventDate) {
+		return "DAILY_COUPON_NOT_PREPARED/" + promotionId + "/" + eventDate;
 	}
 
 	/** 재고 준비가 쿠폰 Redis의 거절로 실패하는 상태, 실제로 멈춘 Redis는 PromotionCouponOpeningOutageIntegrationTest가 확인 */

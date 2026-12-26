@@ -53,7 +53,7 @@ class OperatorAlertPublishingTest {
 		OperatorAlertRequest request = request();
 		OperatorAlertRequestedV1 expected = OperatorAlertRequestedV1.create(
 			request.kind(), request.subjectUid(), request.summaryCode(),
-			request.sourcePosition(), request.occurrenceUid());
+			request.sourcePosition(), null, null, request.occurrenceUid());
 		org.mockito.BDDMockito.given(outboxAppender.appendIfAbsent(
 			org.mockito.ArgumentMatchers.any())).willReturn(false);
 		OperatorAlertOutboxPublisher publisher = new OperatorAlertOutboxPublisher(outboxAppender);

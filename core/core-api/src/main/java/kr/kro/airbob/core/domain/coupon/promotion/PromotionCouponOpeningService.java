@@ -77,7 +77,7 @@ public class PromotionCouponOpeningService {
 			.filter(issueStartAt -> !now.isBefore(issueStartAt.minus(ALERT_LEAD_TIME)) && now.isBefore(issueStartAt))
 			.isPresent();
 		if (alertNeeded) {
-			alertPublisher.append(OperatorAlertRequest.dailyCouponNotPrepared(today));
+			alertPublisher.append(OperatorAlertRequest.dailyCouponNotPrepared(promotionId, today));
 		}
 	}
 

@@ -277,7 +277,7 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 			SUBJECT_UID,
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
 			OperatorAlertSourcePosition.none(),
-			occurrenceUid);
+			null, null, occurrenceUid);
 	}
 
 	@Configuration(proxyBeanMethods = false)

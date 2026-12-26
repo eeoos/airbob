@@ -277,7 +277,9 @@ class OperatorAlertKafkaIntegrationTest {
 				"PAYMENT_OPERATION.events",
 				0,
 				12L,
-				OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED)));
+				OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
+				null,
+				null)));
 	}
 
 	private double count(String meterName) {

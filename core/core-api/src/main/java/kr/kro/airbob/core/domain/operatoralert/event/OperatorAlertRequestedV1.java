@@ -1,8 +1,11 @@
 package kr.kro.airbob.core.domain.operatoralert.event;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import kr.kro.airbob.core.support.messaging.event.EventDescriptor;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEvent;
@@ -15,7 +18,10 @@ public record OperatorAlertRequestedV1(
 	String sourceTopic,
 	Integer sourcePartition,
 	Long sourceOffset,
-	OperatorAlertSummaryCode summaryCode) implements IntegrationEvent {
+	OperatorAlertSummaryCode summaryCode,
+	// 회차 준비 실패 알림에만 있는 값, 다른 알림의 JSON에는 칸을 더하지 않음
+	@JsonInclude(JsonInclude.Include.NON_NULL) Long promotionId,
+	@JsonInclude(JsonInclude.Include.NON_NULL) LocalDate eventDate) implements IntegrationEvent {
 	public static final String TOPIC = IntegrationEventDestination.Topic.OPERATOR_ALERT;
 
 	public static final EventDescriptor DESCRIPTOR = new EventDescriptor(
@@ -37,6 +43,8 @@ public record OperatorAlertRequestedV1(
 		UUID subjectUid,
 		OperatorAlertSummaryCode summaryCode,
 		OperatorAlertSourcePosition source,
+		Long promotionId,
+		LocalDate eventDate,
 		UUID occurrenceUid) {
 		Objects.requireNonNull(kind, "kind must not be null");
 		Objects.requireNonNull(subjectUid, "subjectUid must not be null");
@@ -53,7 +61,9 @@ public record OperatorAlertRequestedV1(
 			source.topic(),
 			source.partition(),
 			source.offset(),
-			summaryCode);
+			summaryCode,
+			promotionId,
+			eventDate);
 	}
 
 	@Override
