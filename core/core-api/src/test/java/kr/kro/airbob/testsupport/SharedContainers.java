@@ -126,17 +126,23 @@ public final class SharedContainers {
 	public record Database(String jdbcUrl, String username, String password) {
 	}
 
+	/** 공유 MySQL에 잠금을 기다리는 트랜잭션이 있는지 */
+	public static boolean hasLockWaits() {
+		return countLockWaits() > 0;
+	}
+
 	/**
-	 * 공유 MySQL에 잠금을 기다리는 트랜잭션이 있는지
+	 * 공유 MySQL에서 잠금을 기다리는 트랜잭션 수
 	 * 앱 계정(airbob)에는 innodb_trx를 볼 PROCESS 권한이 없어 root로 조회
 	 * 한 트랜잭션이 잠금을 쥔 채 다른 요청이 그 잠금을 기다리는 시점을 맞추는 동시성 테스트용
 	 */
-	public static boolean hasLockWaits() {
+	public static long countLockWaits() {
 		try (Connection connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
 			Statement statement = connection.createStatement();
 			ResultSet result = statement.executeQuery(
 				"SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")) {
-			return result.next() && result.getLong(1) > 0;
+			result.next();
+			return result.getLong(1);
 		} catch (SQLException exception) {
 			throw new IllegalStateException("Failed to read InnoDB lock waits", exception);
 		}

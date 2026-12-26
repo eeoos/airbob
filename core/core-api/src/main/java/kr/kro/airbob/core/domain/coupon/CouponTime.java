@@ -16,6 +16,8 @@ import kr.kro.airbob.core.support.error.ErrorType;
  */
 public final class CouponTime {
 
+	/** MySQL DATE에 저장할 수 있는 첫 날짜 */
+	public static final LocalDate MIN_DATABASE_DATE = LocalDate.of(1000, 1, 1);
 	/** MySQL DATE에 저장할 수 있는 마지막 날짜 */
 	public static final LocalDate MAX_DATABASE_DATE = LocalDate.of(9999, 12, 31);
 
