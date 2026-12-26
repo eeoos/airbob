@@ -116,6 +116,7 @@ public class Promotion extends BaseEntity {
 			.build();
 	}
 
+	/** 이미지가 없는 이벤트는 켤 수 없음 */
 	public void update(PromotionPatch patch) {
 		if (patch.name() != null)
 			this.name = patch.name();
@@ -147,6 +148,15 @@ public class Promotion extends BaseEntity {
 			this.issueEndTime = patch.issueEndTime();
 		if (patch.usableDays() != null)
 			this.usableDays = patch.usableDays();
+		if (isActive && imageUrl == null)
+			throw new CoreException(ErrorType.PROMOTION_IMAGE_REQUIRED);
+	}
+
+	/** 새 이미지로 바꾸고 더 쓰지 않는 앞 이미지의 주소 반환, 처음 올리는 이미지면 null */
+	public String replaceImage(String newImageUrl) {
+		String replacedImageUrl = imageUrl;
+		this.imageUrl = newImageUrl;
+		return replacedImageUrl;
 	}
 
 	/**

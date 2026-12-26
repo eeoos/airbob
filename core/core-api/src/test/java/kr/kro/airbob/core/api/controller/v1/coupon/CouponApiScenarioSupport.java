@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -31,13 +32,17 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.ContainerContextTest;
@@ -106,6 +111,8 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	private MockMvc mvc;
 	@Autowired
 	private SessionRedisRepository sessionRedisRepository;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 	private final Set<Long> signedIn = ConcurrentHashMap.newKeySet();
 	private volatile Instant now;
 	private volatile AtomicInteger overlap;
@@ -314,6 +321,16 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return call(ADMIN, json(MockMvcRequestBuilders.patch(ADMIN_PROMOTIONS + "/{id}", promotionId), body));
 	}
 
+	Response uploadPromotionImage(long promotionId, MockMultipartFile image) {
+		return call(ADMIN, MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", promotionId).file(image));
+	}
+
+	/** 내용이 PNG인 이벤트 이미지 */
+	MockMultipartFile promotionImage() {
+		return new MockMultipartFile("image", "promotion.png", MediaType.IMAGE_PNG_VALUE,
+			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
+	}
+
 	Response getMyCoupons(long memberId, String query) {
 		return call(memberId, MockMvcRequestBuilders.get(MY_COUPONS + query));
 	}
@@ -352,6 +369,25 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		}
 	}
 
+	/**
+	 * 이벤트를 바꾸는 두 요청을 겹쳐 보내고 보낸 순서대로 응답을 반환
+	 * 두 요청이 모두 이벤트 행을 기다릴 때까지 그 행을 잡아, 잠그지 않고 읽는 요청은 옛 값을 읽은 채 진행
+	 * 10초 안에 둘 다 기다리지 않으면 테스트 실패
+	 */
+	List<Response> callWhilePromotionLocked(long promotionId, Supplier<Response> first, Supplier<Response> second) {
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			List<Future<Response>> responses = new TransactionTemplate(transactionManager).execute(status -> {
+				jdbc.queryForObject("SELECT id FROM promotion WHERE id = ? FOR UPDATE", Long.class, promotionId);
+				List<Future<Response>> waiting = List.of(executor.submit(first::get), executor.submit(second::get));
+				await().atMost(Duration.ofSeconds(10)).until(() -> SharedContainers.countLockWaits() == 2);
+				return waiting;
+			});
+			return List.of(responses.get(0).get(10, TimeUnit.SECONDS), responses.get(1).get(10, TimeUnit.SECONDS));
+		} catch (Exception exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
+
 	private void awaitOverlap() {
 		AtomicInteger arrivals = overlap;
 		if (arrivals != null && arrivals.incrementAndGet() == 1) {
@@ -361,7 +397,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	}
 
 	/** 세션이 없는 요청은 memberId가 null */
-	Response call(Long memberId, MockHttpServletRequestBuilder request) {
+	Response call(Long memberId, AbstractMockHttpServletRequestBuilder<?> request) {
 		if (memberId != null) {
 			request.cookie(session(memberId));
 		}

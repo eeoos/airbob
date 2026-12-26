@@ -7,12 +7,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.coupon.request.PromotionRequestDto;
 import kr.kro.airbob.core.api.controller.v1.coupon.response.PromotionResponseDto;
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionImageService;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionService;
 import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 public class PromotionAdminController {
 
 	private final PromotionService promotionService;
+	private final PromotionImageService promotionImageService;
 
 	@PostMapping("/v1/admin/promotions")
 	@ResponseStatus(HttpStatus.CREATED)
@@ -60,5 +64,15 @@ public class PromotionAdminController {
 		PromotionRequestDto.Update request) {
 		return ApiResponse.success(PromotionResponseDto.PromotionInfo.from(
 			promotionService.updatePromotion(promotionId, request.toPatch())));
+	}
+
+	@PostMapping("/v1/admin/promotions/{promotionId}/image")
+	public ApiResponse<PromotionResponseDto.UploadImage> uploadImage(
+		@PathVariable
+		Long promotionId,
+		@RequestParam("image")
+		MultipartFile image) {
+		return ApiResponse.success(
+			new PromotionResponseDto.UploadImage(promotionImageService.uploadImage(promotionId, image)));
 	}
 }

@@ -18,6 +18,10 @@ public class PromotionResponseDto {
 		Long id) {
 	}
 
+	public record UploadImage(
+		String imageUrl) {
+	}
+
 	/** 발급 시각은 초가 0이어도 HH:mm:ss로 응답 */
 	public record PromotionInfo(
 		Long id,

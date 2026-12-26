@@ -64,6 +64,7 @@ class PromotionTest {
 	private static Promotion.PromotionBuilder<?, ?> valid() {
 		return Promotion.builder().name("이벤트").couponName("쿠폰").startDate(LocalDate.of(2026, 12, 25))
 			.endDate(LocalDate.of(2026, 12, 31)).displayOrder(1).discountType(DiscountType.PERCENTAGE).discountValue(10)
-			.totalQuantity(100).issueStartTime(LocalTime.of(12, 0)).issueEndTime(LocalTime.of(23, 59, 59)).usableDays(1);
+			.totalQuantity(100).issueStartTime(LocalTime.of(12, 0)).issueEndTime(LocalTime.of(23, 59, 59))
+			.usableDays(1);
 	}
 }

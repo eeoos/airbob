@@ -1,13 +1,9 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
-import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -17,12 +13,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -31,9 +24,6 @@ import tools.jackson.databind.node.ObjectNode;
 class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
 
 	private static final long MISSING_PROMOTION_ID = 999_999L;
-
-	@Autowired
-	private PlatformTransactionManager transactionManager;
 
 	@Test
 	@DisplayName("모든 값을 보내 만들면 201과 ID를 받고, 상세는 보낸 값 그대로 꺼져 있고 이미지가 없으며 만든 관리자가 남는다")
@@ -341,31 +331,42 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 			.formatted(id)));
 	}
 
-	// 두 요청이 모두 이벤트 행을 기다릴 때까지 그 행을 잡아, 잠그지 않고 읽으면 둘 다 옛 값을 읽음
 	@Test
 	@DisplayName("두 관리자가 서로 다른 필드를 동시에 고치면 두 변경이 모두 남는다")
-	void keepsBothConcurrentChanges() throws Exception {
+	void keepsBothConcurrentChanges() {
 		long id = createPromotion(promotion());
 
-		try (var executor = Executors.newFixedThreadPool(2)) {
-			List<Future<Response>> updates = new TransactionTemplate(transactionManager).execute(status -> {
-				jdbc.queryForObject("SELECT id FROM promotion WHERE id = ? FOR UPDATE", Long.class, id);
-				List<Future<Response>> waiting = List.of(
-					executor.submit(() -> updatePromotion(id, "{\"total_quantity\":200}")),
-					executor.submit(() -> updatePromotion(id, "{\"name\":\"새 이름\"}")));
-				await().atMost(Duration.ofSeconds(10)).until(() -> SharedContainers.countLockWaits() == 2);
-				return waiting;
-			});
-			for (Future<Response> update : updates) {
-				assertThat(update.get(10, TimeUnit.SECONDS).status()).isEqualTo(200);
-			}
-		}
+		List<Response> responses = callWhilePromotionLocked(id, () -> updatePromotion(id, "{\"total_quantity\":200}"),
+			() -> updatePromotion(id, "{\"name\":\"새 이름\"}"));
 
+		assertThat(responses).extracting(Response::status).containsExactly(200, 200);
 		assertThat(getPromotion(id).data().get("total_quantity").asInt()).isEqualTo(200);
 		assertThat(getPromotion(id).data().get("name").asString()).isEqualTo("새 이름");
 	}
 
+	@Test
+	@DisplayName("다섯 API 모두 로그인하지 않으면 401(M004), 일반 회원이면 403(M006)으로 입력·대상 검사보다 먼저 거절하고 이벤트는 그대로다")
+	void rejectsNonAdminBeforeOtherChecks() {
+		long id = createPromotion(promotion());
+		JsonNode before = getPromotion(id).data();
+		List<Supplier<AbstractMockHttpServletRequestBuilder<?>>> requests = List.of(
+			() -> json(MockMvcRequestBuilders.post(ADMIN_PROMOTIONS), "{}"),
+			() -> MockMvcRequestBuilders.get(ADMIN_PROMOTIONS),
+			() -> MockMvcRequestBuilders.get(ADMIN_PROMOTIONS + "/{id}", MISSING_PROMOTION_ID),
+			() -> json(MockMvcRequestBuilders.patch(ADMIN_PROMOTIONS + "/{id}", id),
+				"{\"name\":\"새 이름\",\"total_quantity\":0}"),
+			() -> MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", id));
+
+		assertThat(requests).allSatisfy(request -> {
+			assertThat(call(null, request.get()).outcome()).isEqualTo("401/M004");
+			assertThat(call(MEMBER, request.get()).outcome()).isEqualTo("403/M006");
+		});
+		assertThat(countPromotions()).isOne();
+		assertThat(getPromotion(id).data()).isEqualTo(before);
+	}
+
 	private void turnOn(long promotionId) {
+		assertThat(uploadPromotionImage(promotionId, promotionImage()).status()).isEqualTo(200);
 		assertThat(updatePromotion(promotionId, "{\"is_active\":true}").status()).isEqualTo(200);
 	}
 

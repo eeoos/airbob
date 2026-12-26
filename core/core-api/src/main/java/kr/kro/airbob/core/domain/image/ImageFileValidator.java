@@ -12,7 +12,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 숙소·리뷰에 올리는 이미지 파일의 공통 검사 */
+/** 숙소·리뷰·쿠폰 이벤트에 올리는 이미지 파일의 공통 검사 */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ImageFileValidator {
 
