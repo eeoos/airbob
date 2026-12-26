@@ -26,7 +26,7 @@
 - [x] 2.7 D "발급 시작 1시간 전에도 준비되지 않으면 이벤트마다 한 번 알린다"의 실패 테스트를 쓰고 알림의 키와 내용에 이벤트 ID를 넣는다(design 13). 검증: 두 시나리오 통과, 정확히 1시간 전과 시작 정각의 경계
 - [x] 2.8 D "관리자는 이벤트의 회차를 날짜로 조회한다", "회차의 조회 기간은 31일까지다"와 M "관리자 상세는 수정이 적용되기 시작하는 날짜를 알려 준다", "기간을 바꿔 이미 만든 회차를 기간 밖에 남기지 않는다"의 실패 테스트를 쓰고 구현하며 `/api/v1/admin/daily-coupons` 아래 API를 없앤다(design 10, 11). 검증: 네 요구사항의 시나리오와 M "활성 ADMIN만 이벤트를 관리한다"의 나머지 두 API 통과
 - [x] 2.9 D "회원은 회차마다 한 장씩 받는다"를 테스트로 확인한다. 바로 통과하면 구현을 잠시 바꿔 실패하는지 본다. 검증: 시나리오 통과, 발급·저장·격리·재건의 기존 테스트가 뜻을 바꾸지 않고 통과
-- [ ] 2.10 `load-test/k6/coupon/run_local_e2e.py`가 이벤트와 회차를 만들어 쓰게 바꾼다. 검증: 로컬 compose에서 스크립트를 끝까지 한 번 실행하고 결과를 PR 본문에 적음
+- [x] 2.10 `load-test/k6/coupon/run_local_e2e.py`가 이벤트와 회차를 만들어 쓰게 바꾼다. 검증: 로컬 compose에서 스크립트를 끝까지 한 번 실행하고 결과를 PR 본문에 적음
 - [ ] 2.11 `docs/api/coupons.md`, `coupon.adoc`, `docs/operations/coupon-issuance-operations.md`의 매일 여는 이벤트 절, `docs/operations/coupon-time-contract.md`, `docs/architecture/airbob-erd.dbml`, `load-test/README.md`를 고친다. `GLOSSARY.md`의 "이벤트 캠페인"과 "이벤트 기본값"은 회차와 이벤트로 정리하고, 이 말을 쓰는 다른 용어의 설명도 맞춘다. 켠 시각이 발급 시작 5분 안쪽이면 그날 회차가 안 생길 수 있음을 운영 문서에 적는다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
 
 ## 3. 준비하지 못한 회차 고치기
