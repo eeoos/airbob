@@ -481,6 +481,24 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
+	@DisplayName("같은 이벤트의 어제 회차와 다른 이벤트의 오늘 회차를 받은 회원도 오늘 회차는 201로 받고, 다시 요청하면 409(CP003)이다")
+	void issuesOneCouponPerDayAndPromotion() {
+		moveToKoreanTime(YESTERDAY + "T00:03:00");
+		long promotionId = createActivePromotion(promotion());
+		check();
+		moveToKoreanTime(YESTERDAY + "T12:00:00");
+		assertThat(issue(MEMBER, coupon(promotionId, YESTERDAY).get("id").asLong()).status()).isEqualTo(201);
+		long other = createActivePromotion(promotion());
+		checkAt(TODAY + "T00:03:00");
+		moveToKoreanTime(TODAY + "T12:00:00");
+		assertThat(issue(MEMBER, coupon(other, TODAY).get("id").asLong()).status()).isEqualTo(201);
+
+		long today = coupon(promotionId, TODAY).get("id").asLong();
+		assertThat(issue(MEMBER, today).outcome()).isEqualTo("201/");
+		assertThat(issue(MEMBER, today).outcome()).isEqualTo("409/CP003");
+	}
+
+	@Test
 	@DisplayName("한 이벤트의 만들기가 거듭 실패해도 다른 이벤트의 오늘 회차는 만들고 준비한다")
 	void opensOtherPromotionsWhenOneFails() {
 		moveToKoreanTime(TODAY + "T00:03:00");
