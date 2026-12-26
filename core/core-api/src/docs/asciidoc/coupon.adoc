@@ -406,7 +406,7 @@ include::{snippets}/daily-coupon-admin/update-policy/error-codes.adoc[]
 이벤트는 꺼진 채로, 이미지 없이 만들어진다. 켜려면 <<promotion-admin-upload-image,이미지를 올린 뒤>> <<promotion-admin-update-promotion,수정>>으로 켠다. ``is_active``를 보내면 400(`C001`)이다.
 지금은 이벤트를 저장하고 관리하기만 한다. 이벤트를 켜도 캠페인이 만들어지거나 회원에게 보이지 않으며, 매일 여는 이벤트는 여전히 <<daily-coupon-admin-get-policy,이벤트 기본값>>으로 연다.
 ``start_date``와 ``end_date``는 한국 날짜이고 두 날을 모두 포함한다. 끝을 정하지 않는 상시 이벤트는 ``end_date``를 생략하며 9999-12-31로 저장된다. 발급 시각은 날짜와 오프셋이 없는 한국 시각이고 UTC로 바꾸지 않는다.
-필드 하나만 보고 알 수 있는 오류는 400(`C001`)과 그 필드로, 값을 합쳐 보아 회차를 열 수 없으면 400(`CP013`)으로 답한다.
+필수 필드가 없거나 숫자와 글자 수가 필드의 범위를 벗어나면 400(`C001`)과 그 필드로 답한다. 발급 시작이 01:00:00 전이거나, 날짜가 1000-01-01~9999-12-31 밖이거나, 값을 합쳐 보아 회차를 열 수 없으면 400(`CP013`)이다.
 
 .요청
 include::{snippets}/promotion-admin/create-promotion/http-request.adoc[]

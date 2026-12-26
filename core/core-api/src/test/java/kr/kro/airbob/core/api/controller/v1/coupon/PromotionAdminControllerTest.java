@@ -67,7 +67,7 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 	private static final String UNCHANGED = "생략하거나 null이면 유지";
 	private static final String NOT_FOUND = "이벤트가 없음";
 	private static final String NON_NUMERIC_ID = "경로의 이벤트 ID가 숫자가 아님";
-	private static final String OUT_OF_RANGE = "이름·쿠폰 이름이 비었거나 공백만이거나 255자 초과, 설명이 1,000자 초과, 할인 값·최대 할인액·하루 수량이 1 미만, 최소 결제 금액·노출 순서가 음수, 사용 일수가 1~365 밖";
+	private static final String OUT_OF_RANGE = "이름·쿠폰 이름이 비었거나 공백만이거나 255자 초과, 설명이 1,000자 초과, 할인 값·최대 할인액·전체 수량이 1 미만, 최소 결제 금액·노출 순서가 음수, 사용 일수가 1~365 밖";
 	private static final String UNREADABLE = "날짜가 YYYY-MM-DD가 아님(없는 날짜·시각이 붙은 값 포함), 발급 시각이 HH:mm이나 HH:mm:ss가 아님(24:00 포함), 할인 종류가 등록된 이름이 아님, 숫자 필드가 32비트 정수가 아님. error.data에 그 필드";
 	private static final String CANNOT_OPEN = "정률 100% 초과, 발급 시작이 01:00:00 전, 발급 시작이 종료와 같거나 늦음, 종료일이 시작일보다 앞, 날짜가 1000-01-01~9999-12-31 밖";
 	private static final String VALID_CREATE = """
