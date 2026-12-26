@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -66,7 +67,7 @@ public class PromotionAdminController {
 			promotionService.updatePromotion(promotionId, request.toPatch())));
 	}
 
-	@PostMapping("/v1/admin/promotions/{promotionId}/image")
+	@PostMapping(value = "/v1/admin/promotions/{promotionId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ApiResponse<PromotionResponseDto.UploadImage> uploadImage(
 		@PathVariable
 		Long promotionId,

@@ -150,10 +150,10 @@ auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`
 로그인은 트랜잭션 없이 비밀번호를 비교하고 세션을 저장한 뒤, `MemberReader`로 MySQL을 다시 읽어 그 사이 회원이 활성이 아니게 되었거나
 비밀번호가 바뀌었으면 새 세션을 지우고 거절한다. 세션 저장소가 늦어도 회원 행 잠금과 DB 연결을 쥐지 않기 위해서다.
 재확인은 자기 트랜잭션에서 회원 행을 `FOR SHARE`로 읽는다. 회원 상태를 바꾸는 쪽이 회원 행을 바꾼 뒤 세션을 무효화하면, 그 무효화가 커밋 전이어도 그 커밋을 기다린 뒤 판단한다.
-image는 숙소·리뷰 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, 파일 검사(`ImageFileValidator`), S3 업로드·삭제(`S3ImageUploader`)가
+image는 숙소·리뷰·쿠폰 이벤트의 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, 파일 검사(`ImageFileValidator`), S3 업로드·삭제(`S3ImageUploader`)가
 `core.domain.image`에 있다. 저장소 파일을 언제 올리고 지울지는 각 도메인 서비스가 정하며 트랜잭션 밖에서 한다. 업로드는 트랜잭션 전에 파일을 보내고 저장이 확정되기 전에 실패하면 보낸 파일을 지우며, 삭제는 커밋된 뒤 한 번만 시도한다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
-숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 둔다.
-그래서 image는 accommodation과 review에 의존하지 않는다. 공통 응답 DTO `ImageResponseDto`는 `core.api.controller.v1.image.response`에 있다.
+숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 두고, 이미지가 한 장뿐인 쿠폰 이벤트는 주소를 `Promotion`에 둔다.
+그래서 image는 accommodation, review, coupon에 의존하지 않는다. 공통 응답 DTO `ImageResponseDto`는 `core.api.controller.v1.image.response`에 있다.
 Business가 돌려주는 저장된 이미지는 도메인 레코드 `StoredImage`(ID, 조회 주소)이고, Controller가 `ImageResponseDto.ImageInfo.from(StoredImage)`로 응답을 만든다.
 review는 `ReviewService`(작성·수정·삭제·목록)와 `ReviewImageService`(이미지 업로드·삭제)가 `ReviewReader`·`ReviewWriter`와
 `ReviewImageReader`·`ReviewImageWriter`를 쓴다. 이미지 업로드는 파일 전송 동안 DB 연결을 잡지 않도록 트랜잭션 밖에서 보내고,
@@ -167,7 +167,7 @@ Redis에 발급 정보가 없거나 닫힌 캠페인만 `CouponReader`로 MySQL�
 `CouponCampaignSynchronizer`(커밋된 값으로 Redis를 다시 여는 트랜잭션)를 차례로 부르고 자기는 트랜잭션을 열지 않는다. 조회 `CouponQueryService`와
 관리 흐름은 `CouponReader`(MySQL UTC 시각, 정책 `FOR UPDATE` 잠금, 발급 건수, 목록)와 `CouponWriter`(정책 저장·삭제)를 쓴다.
 reservation·payment는 자기 트랜잭션 안에서 `CouponUsageManager`(사용·미리보기·복원·재사용)를 쓴다. 목록은 `CouponCampaignPage`·`MemberCouponPage`로 돌려준다.
-캠페인의 발급 상태는 도메인 레코드가 계산하고, 보유 상태는 `MemberCouponRepositoryImpl`의 `CASE` 식 하나가 정해 목록의 상태와 필터가 함께 쓴다. 발급 지표 기록기는 `core.domain.coupon.monitoring`에, 매일 여는 이벤트는 `core.domain.coupon.daily`에 둔다.
+캠페인의 발급 상태는 도메인 레코드가 계산하고, 보유 상태는 `MemberCouponRepositoryImpl`의 `CASE` 식 하나가 정해 목록의 상태와 필터가 함께 쓴다. 발급 지표 기록기는 `core.domain.coupon.monitoring`에, 매일 여는 이벤트는 `core.domain.coupon.daily`에, 관리자가 만드는 이벤트(`Promotion`)는 `core.domain.coupon.promotion`에 둔다.
 이벤트의 주기 작업 `DailyCouponEventScheduler`는 만들기와 알림의 `DailyCouponEventService`, 재고 준비의 `CouponStockPreparationService`를 차례로 부른다.
 reservation은 Business(`ReservationQuoteService`, `ReservationCheckoutService`, `ReservationHoldCommandService`, `ReservationQueryService`, 만료·견적 정리 서비스)와 Implement가 `core.domain.reservation`에 있다.
 날짜 재고(`inventory`), 예약 기간·보유·결제 시도 정책(`policy`), 체크아웃 멱등성(`idempotency`), review가 쓰는 포트(`port`)는 하위 패키지로 둔다. 자세한 경계는 위 "reservation의 경계"를 본다.
