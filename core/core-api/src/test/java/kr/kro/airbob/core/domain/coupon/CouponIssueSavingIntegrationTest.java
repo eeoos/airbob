@@ -51,6 +51,7 @@ import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.PromotionFixture;
 import kr.kro.airbob.testsupport.SharedContainers;
 
 /**
@@ -113,12 +114,14 @@ class CouponIssueSavingIntegrationTest extends ContainerContextTest {
 		REDIS.clear();
 		REDIS.markReady();
 		for (long couponId : new long[] {COUPON, OTHER_COUPON}) {
-			jdbc.update("""
-				INSERT INTO coupon (id, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
-				issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
-				VALUES (?, '쿠폰', 'FIXED_AMOUNT', 1000, 1, 1000, NOW(6), NOW(6) + INTERVAL 1 DAY, NOW(6),
-				NOW(6) + INTERVAL 30 DAY, NOW(6), NOW(6), NOW(6))
-				""", couponId);
+			jdbc.update(
+				"""
+					INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
+					issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
+					VALUES (?, ?, '2026-01-01', '쿠폰', 'FIXED_AMOUNT', 1000, 1, 1000, NOW(6), NOW(6) + INTERVAL 1 DAY, NOW(6),
+					NOW(6) + INTERVAL 30 DAY, NOW(6), NOW(6), NOW(6))
+					""",
+				couponId, PromotionFixture.insert(jdbc));
 			REDIS.createCampaign(couponId, 1000, REDIS.time().minus(Duration.ofHours(1)),
 				REDIS.time().plus(Duration.ofHours(1)));
 		}

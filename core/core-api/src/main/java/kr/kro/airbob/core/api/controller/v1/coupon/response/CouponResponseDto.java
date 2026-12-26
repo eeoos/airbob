@@ -24,10 +24,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class CouponResponseDto {
 
-	public record Create(
-		Long id) {
-	}
-
 	public record CouponInfo(
 		Long id,
 		String name,

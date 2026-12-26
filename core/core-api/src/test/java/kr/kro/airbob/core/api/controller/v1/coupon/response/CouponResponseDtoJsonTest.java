@@ -81,7 +81,8 @@ class CouponResponseDtoJsonTest {
 	}
 
 	private Coupon.CouponBuilder<?, ?> coupon(long id, String name) {
-		return Coupon.builder().id(id).name(name).discountType(DiscountType.FIXED_AMOUNT)
+		return Coupon.builder().id(id).promotionId(1L).eventDate(LocalDate.of(2026, 9, 7)).name(name)
+			.discountType(DiscountType.FIXED_AMOUNT)
 			.discountValue(10_000).minPaymentPrice(50_000)
 			.issueStartAt(NOW.minusDays(1)).issueEndAt(NOW.plusDays(1))
 			.usableFrom(NOW.minusDays(1)).usableUntil(NOW.plusMonths(1))

@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon.promotion;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -25,6 +26,11 @@ public class PromotionReader {
 	public Promotion readForUpdate(Long promotionId) {
 		return promotionRepository.findByIdForUpdate(promotionId)
 			.orElseThrow(() -> new CoreException(ErrorType.PROMOTION_NOT_FOUND));
+	}
+
+	/** 켜져 있고 그날이 기간 안인 이벤트의 ID, 만든 순서 */
+	public List<Long> readActiveIdsOpenOn(LocalDate date) {
+		return promotionRepository.findActiveIdsOpenOn(date);
 	}
 
 	/** 꺼졌거나 끝난 이벤트까지 노출 순서대로, 순서가 같으면 나중에 만든 이벤트가 먼저 */

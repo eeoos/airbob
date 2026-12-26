@@ -57,6 +57,7 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.PromotionFixture;
 
 /**
  * 잃은 발급 기록의 재건
@@ -714,12 +715,14 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 	}
 
 	private void openCampaign(long couponId, int total) {
-		jdbc.update("""
-			INSERT INTO coupon (id, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
-			issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
-			VALUES (?, '쿠폰', 'FIXED_AMOUNT', 1000, 1, ?, NOW(6), NOW(6), NOW(6), NOW(6) + INTERVAL 30 DAY, NOW(6),
-			NOW(6), NOW(6))
-			""", couponId, total);
+		jdbc.update(
+			"""
+				INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
+				issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
+				VALUES (?, ?, '2026-01-01', '쿠폰', 'FIXED_AMOUNT', 1000, 1, ?, NOW(6), NOW(6), NOW(6), NOW(6) + INTERVAL 30 DAY, NOW(6),
+				NOW(6), NOW(6))
+				""",
+			couponId, PromotionFixture.insert(jdbc), total);
 		REDIS.createCampaign(couponId, total, REDIS.time().minus(Duration.ofHours(1)),
 			REDIS.time().plus(Duration.ofHours(1)));
 		changePeriod(couponId, Duration.ofHours(-1), Duration.ofHours(1));

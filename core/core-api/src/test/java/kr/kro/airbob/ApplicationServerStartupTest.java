@@ -131,9 +131,9 @@ class ApplicationServerStartupTest extends ContextTest {
 		String sessionId = UUID.randomUUID().toString();
 		sessions.save(sessionId, 10L);
 		try {
-			// 관리자 쿠폰 경로는 POST만 있어 GET은 MVC에서라면 405
+			// 발급 기록 재건 경로는 POST만 있어 GET은 MVC에서라면 405
 			HttpResponse<String> response = HttpClient.newHttpClient().send(
-				HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/admin/coupons"))
+				HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/admin/coupon-issuance/rebuild"))
 					.header("Cookie", "SESSION_ID=" + sessionId)
 					.GET()
 					.build(),
@@ -246,7 +246,7 @@ class ApplicationServerStartupTest extends ContextTest {
 	private String oversizedMultipartStatusLine(String sessionId) throws IOException {
 		try (Socket socket = new Socket("127.0.0.1", port)) {
 			socket.setSoTimeout(5000);
-			String headers = "POST /api/v1/admin/coupons HTTP/1.1\r\n"
+			String headers = "POST /api/v1/admin/promotions/1/image HTTP/1.1\r\n"
 				+ "Host: 127.0.0.1:" + port + "\r\n"
 				+ "Cookie: SESSION_ID=" + sessionId + "\r\n"
 				+ "Content-Type: multipart/form-data; boundary=admin-order-boundary\r\n"

@@ -274,8 +274,7 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 	@Test
 	@DisplayName("목록에는 켜진, 꺼진, 끝난 이벤트가 노출 순서대로 모두 나오고 순서가 같으면 나중에 만든 이벤트가 먼저다")
 	void listsEveryPromotionInDisplayOrder() {
-		long active = createPromotion(promotion().put("display_order", 2));
-		turnOn(active);
+		long active = createActivePromotion(promotion().put("display_order", 2));
 		long inactive = createPromotion(promotion().put("display_order", 2));
 		long ended = createPromotion(promotion().put("display_order", 1).put("start_date", "2026-12-01")
 			.put("end_date", "2026-12-31"));
@@ -363,11 +362,6 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 		});
 		assertThat(countPromotions()).isOne();
 		assertThat(getPromotion(id).data()).isEqualTo(before);
-	}
-
-	private void turnOn(long promotionId) {
-		assertThat(uploadPromotionImage(promotionId, promotionImage()).status()).isEqualTo(200);
-		assertThat(updatePromotion(promotionId, "{\"is_active\":true}").status()).isEqualTo(200);
 	}
 
 	private long countPromotions() {

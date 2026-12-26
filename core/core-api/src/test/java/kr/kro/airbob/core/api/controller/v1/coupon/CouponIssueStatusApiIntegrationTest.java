@@ -279,7 +279,7 @@ class CouponIssueStatusApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 	class RejectionTest {
 
 		@ParameterizedTest
-		@ValueSource(strings = {"2027-01-01T00:00:00Z", "2027-01-10T00:00:00Z", "2027-01-20T00:00:00Z"})
+		@ValueSource(strings = {"2027-01-01T00:00:00Z", "2027-01-05T03:00:00Z", "2027-01-05T14:59:59Z"})
 		@DisplayName("비활성이거나 재고를 준비하지 않은 캠페인과 0은 발급 기간과 관계없이 없는 캠페인과 같은 404(CP001)다")
 		void hidesInactiveAndUnpreparedCampaign(Instant now) {
 			long unprepared = create(campaign());

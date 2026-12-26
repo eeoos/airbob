@@ -51,6 +51,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.event.IntegrationEventCodec;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.JpaOutboxWriter;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.PromotionFixture;
 import tools.jackson.databind.json.JsonMapper;
 
 @ContainerDataJpaTest
@@ -428,15 +429,15 @@ class PaymentOperationManualReviewCommandServiceIntegrationTest {
 			""", accommodationId, reservationId);
 		jdbc.update("""
 			INSERT INTO coupon (
-			  discount_value, is_active, min_payment_price, usable_from, usable_until,
+			  promotion_id, event_date, discount_value, is_active, min_payment_price, usable_from, usable_until,
 			  issue_start_at, issue_end_at, name, discount_type, total_quantity,
 			  updated_at
 			) VALUES (
-			  10000, true, 0, '2026-01-01', '2027-01-01',
+			  ?, '2026-01-01', 10000, true, 0, '2026-01-01', '2027-01-01',
 			  '2026-01-01', '2027-01-01', 'manual command coupon', 'FIXED_AMOUNT', 1,
 			  NOW(6)
 			)
-			""");
+			""", PromotionFixture.insert(jdbc));
 		long couponId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 		jdbc.update("""
 			INSERT INTO member_coupon (

@@ -20,6 +20,7 @@ import kr.kro.airbob.core.api.config.QueryDslConfiguration;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.PromotionFixture;
 
 @ContainerDataJpaTest
 @ActiveProfiles("test")
@@ -132,12 +133,13 @@ class CouponQueryRepositoryTest {
 		LocalDateTime stockPreparedAt) {
 		jdbc.update("""
 			INSERT INTO coupon (
-			  name, discount_type, discount_value,
+			  promotion_id, event_date, name, discount_type, discount_value,
 			  issue_start_at, issue_end_at, usable_from, usable_until,
 			  is_active, total_quantity, stock_prepared_at,
 			  created_at, updated_at
-			) VALUES (?, 'FIXED_AMOUNT', 10000, ?, ?, ?, ?, ?, 100, ?, NOW(6), NOW(6))
+			) VALUES (?, '2026-01-01', ?, 'FIXED_AMOUNT', 10000, ?, ?, ?, ?, ?, 100, ?, NOW(6), NOW(6))
 			""",
+			PromotionFixture.insert(jdbc),
 			name,
 			issueStartAt,
 			issueEndAt,
