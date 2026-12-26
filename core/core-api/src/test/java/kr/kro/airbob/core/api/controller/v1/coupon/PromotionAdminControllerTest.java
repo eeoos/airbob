@@ -443,8 +443,9 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("image 파트가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
 		void rejectsMissingImagePart() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGE, 7).cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
-				"image 파트가 없음");
+			documentError(mockMvc.perform(multipart(IMAGE, 7).cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("image"))),
+				ErrorType.INVALID_INPUT_VALUE, "image 파트가 없음");
 
 			then(promotionImageService).shouldHaveNoInteractions();
 		}
