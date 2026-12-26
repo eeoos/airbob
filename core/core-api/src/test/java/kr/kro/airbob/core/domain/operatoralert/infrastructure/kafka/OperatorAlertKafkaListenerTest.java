@@ -59,7 +59,7 @@ class OperatorAlertKafkaListenerTest {
 	void setUp() {
 		codec = new IntegrationEventCodec(JsonMapper.builderWithJackson2Defaults().build());
 		listener = new OperatorAlertKafkaListener(codec, gateway, metrics);
-		event = OperatorAlertRequestedV1.create(
+		event = OperatorAlertRequestedV1.of(
 			OperatorAlertKind.ACCOMMODATION_INDEX_QUARANTINED,
 			UUID.fromString("344e728f-4e7f-4a65-a923-5bddb38d359a"),
 			OperatorAlertSummaryCode.INDEX_REFRESH_FAILED,

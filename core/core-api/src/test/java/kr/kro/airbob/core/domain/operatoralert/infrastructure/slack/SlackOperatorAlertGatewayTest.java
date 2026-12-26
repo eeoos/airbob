@@ -70,7 +70,7 @@ class SlackOperatorAlertGatewayTest {
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 		SlackOperatorAlertGateway gateway = new SlackOperatorAlertGateway(
 			new SlackWebhookClient(builder.build()), enabledProperties());
-		OperatorAlertRequestedV1 alert = OperatorAlertRequestedV1.create(
+		OperatorAlertRequestedV1 alert = OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_MANUAL_REVIEW,
 			UUID.fromString("768bb2d9-318c-42eb-a126-f930c2da3c44"),
 			OperatorAlertSummaryCode.PROVIDER_RESULT_UNKNOWN,
@@ -97,7 +97,7 @@ class SlackOperatorAlertGatewayTest {
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 		SlackOperatorAlertGateway gateway = new SlackOperatorAlertGateway(
 			new SlackWebhookClient(builder.build()), enabledProperties());
-		OperatorAlertRequestedV1 alert = OperatorAlertRequestedV1.create(
+		OperatorAlertRequestedV1 alert = OperatorAlertRequestedV1.of(
 			OperatorAlertKind.DAILY_COUPON_NOT_PREPARED,
 			UUID.fromString("768bb2d9-318c-42eb-a126-f930c2da3c44"),
 			OperatorAlertSummaryCode.DAILY_COUPON_NOT_PREPARED,
@@ -223,7 +223,7 @@ class SlackOperatorAlertGatewayTest {
 	}
 
 	private OperatorAlertRequestedV1 event() {
-		return OperatorAlertRequestedV1.create(
+		return OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_OPERATION_QUARANTINED,
 			UUID.fromString("768bb2d9-318c-42eb-a126-f930c2da3c44"),
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,

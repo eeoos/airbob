@@ -21,7 +21,7 @@ public class OperatorAlertOutboxPublisher {
 	}
 
 	private OperatorAlertRequestedV1 createEvent(OperatorAlertRequest request) {
-		return OperatorAlertRequestedV1.create(
+		return OperatorAlertRequestedV1.of(
 			request.kind(),
 			request.subjectUid(),
 			request.summaryCode(),

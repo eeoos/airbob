@@ -38,7 +38,7 @@ public record OperatorAlertRequestedV1(
 		new OperatorAlertSourcePosition(sourceTopic, sourcePartition, sourceOffset);
 	}
 
-	public static OperatorAlertRequestedV1 create(
+	public static OperatorAlertRequestedV1 of(
 		OperatorAlertKind kind,
 		UUID subjectUid,
 		OperatorAlertSummaryCode summaryCode,

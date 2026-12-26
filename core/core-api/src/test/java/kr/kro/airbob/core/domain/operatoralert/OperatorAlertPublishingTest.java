@@ -51,7 +51,7 @@ class OperatorAlertPublishingTest {
 	@Test
 	void ignoresASequentialReplayWithTheSameDedupeIdentity() {
 		OperatorAlertRequest request = request();
-		OperatorAlertRequestedV1 expected = OperatorAlertRequestedV1.create(
+		OperatorAlertRequestedV1 expected = OperatorAlertRequestedV1.of(
 			request.kind(), request.subjectUid(), request.summaryCode(),
 			request.sourcePosition(), null, null, request.occurrenceUid());
 		org.mockito.BDDMockito.given(outboxAppender.appendIfAbsent(

@@ -21,7 +21,7 @@ class OperatorAlertRequestedV1Test {
 
 	@Test
 	void containsOnlyAllowlistedIdentifiersAndUsesStableSubjectRouting() {
-		OperatorAlertRequestedV1 event = OperatorAlertRequestedV1.create(
+		OperatorAlertRequestedV1 event = OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_OPERATION_QUARANTINED,
 			SUBJECT_UID,
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
@@ -183,7 +183,7 @@ class OperatorAlertRequestedV1Test {
 	}
 
 	private OperatorAlertRequestedV1 event(UUID occurrenceUid) {
-		return OperatorAlertRequestedV1.create(
+		return OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_OPERATION_QUARANTINED,
 			SUBJECT_UID,
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
