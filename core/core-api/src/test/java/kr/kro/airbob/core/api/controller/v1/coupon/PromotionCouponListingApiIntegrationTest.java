@@ -15,8 +15,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-import tools.jackson.databind.node.ObjectNode;
-
 /** 관리자가 이벤트의 회차를 날짜로 조회하는 시나리오 */
 @DisplayName("회차 조회 API")
 class PromotionCouponListingApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
@@ -163,10 +161,6 @@ class PromotionCouponListingApiIntegrationTest extends SharedRedisCouponApiScena
 	/** 그 날짜의 회차, 활성 여부를 뺀 값은 이벤트 값 */
 	private long createOn(String eventDate, boolean active) {
 		return createCoupon(promotionId, couponOn(eventDate).put("is_active", active));
-	}
-
-	private ObjectNode couponOn(String eventDate) {
-		return mapper.createObjectNode().put("event_date", eventDate);
 	}
 
 	private List<String> texts(Response response, String field) {

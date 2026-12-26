@@ -189,6 +189,13 @@ public class Promotion extends BaseEntity {
 		return koreanNow.toLocalTime().isBefore(issueStartTime);
 	}
 
+	/** 이미 있는 회차와 종료일을 보지 않고, 이벤트 값으로 회차를 만들 수 있는 첫 날짜 */
+	public LocalDate findEarliestDateToCreate(LocalDateTime koreanNow) {
+		LocalDate today = koreanNow.toLocalDate();
+		LocalDate earliest = isBeforeIssueStart(koreanNow) ? today : today.plusDays(1);
+		return earliest.isBefore(startDate) ? startDate : earliest;
+	}
+
 	/**
 	 * 그날의 회차, 정하지 않은 값은 이벤트 값
 	 * 이벤트 날짜를 첫날로 세어 사용 일수의 마지막 날 23:59:59까지 사용

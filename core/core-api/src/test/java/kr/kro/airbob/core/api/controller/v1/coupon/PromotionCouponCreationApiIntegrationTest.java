@@ -40,7 +40,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 		long promotionId = createPromotion(promotion().put("min_payment_price", 50000)
 			.put("max_discount_amount", 20000).put("usable_days", 7));
 
-		Response response = requestCoupon(promotionId, body(NEW_YEAR).put("total_quantity", 500));
+		Response response = requestCoupon(promotionId, couponOn(NEW_YEAR).put("total_quantity", 500));
 
 		assertThat(response.status()).isEqualTo(201);
 		assertThat(response.data().propertyNames()).containsExactly("id");
@@ -59,7 +59,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 		long promotionId = createPromotion(promotion().put("min_payment_price", 50000)
 			.put("max_discount_amount", 20000));
 
-		long couponId = createCoupon(promotionId, body(NEW_YEAR).put("name", "새해 쿠폰")
+		long couponId = createCoupon(promotionId, couponOn(NEW_YEAR).put("name", "새해 쿠폰")
 			.put("discount_type", "FIXED_AMOUNT").put("discount_value", 5000).put("max_discount_amount", 7000)
 			.put("min_payment_price", 0).put("total_quantity", 50).put("issue_start_time", "10:00:30")
 			.put("issue_end_time", "18:00").put("usable_days", 3).put("is_active", false));
@@ -76,14 +76,14 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	@DisplayName("날짜가 아닌 값을 모두 null로 보내면 생략한 것과 같다")
 	void treatsNullAsOmitted() {
 		long promotionId = createPromotion(promotion());
-		ObjectNode nulls = body(NEW_YEAR);
+		ObjectNode nulls = couponOn(NEW_YEAR);
 		Stream
 			.of("name", "discount_type", "discount_value", "max_discount_amount", "min_payment_price", "total_quantity",
 				"issue_start_time", "issue_end_time", "usable_days", "is_active")
 			.forEach(nulls::putNull);
 
 		createCoupon(promotionId, nulls);
-		createCoupon(promotionId, body("2027-01-02"));
+		createCoupon(promotionId, couponOn("2027-01-02"));
 
 		JsonNode coupon = coupon(promotionId, NEW_YEAR);
 		for (String field : List.of("name", "discount_type", "discount_value", "max_discount_amount",
@@ -107,7 +107,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	void rejectsInvalidMergedCoupon(String field, String value) {
 		long promotionId = createPromotion(promotion().put("discount_type", "FIXED_AMOUNT").put("discount_value", 5000)
 			.put("issue_end_time", "18:00"));
-		ObjectNode request = body(NEW_YEAR);
+		ObjectNode request = couponOn(NEW_YEAR);
 		request.set(field, mapper.readTree(value));
 
 		assertThat(requestCoupon(promotionId, request).outcome()).isEqualTo("400/CP013");
@@ -133,7 +133,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	@DisplayName("보낸 값이 이벤트와 같은 필드 범위를 벗어나면 400(C001)이고 error.data에 그 필드가 담기며 만들지 않는다")
 	void rejectsOutOfRangeField(String field, String value) {
 		long promotionId = createPromotion(promotion());
-		ObjectNode request = body(NEW_YEAR);
+		ObjectNode request = couponOn(NEW_YEAR);
 		request.set(field, mapper.readTree(value));
 
 		Response response = requestCoupon(promotionId, request);
@@ -149,7 +149,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 		long promotionId = createPromotion(promotion());
 		String longest = "😀".repeat(127) + "쿠";
 
-		createCoupon(promotionId, body(NEW_YEAR).put("name", longest).put("discount_value", 100)
+		createCoupon(promotionId, couponOn(NEW_YEAR).put("name", longest).put("discount_value", 100)
 			.put("max_discount_amount", 1).put("min_payment_price", 0).put("total_quantity", 1)
 			.put("issue_start_time", "01:00:00").put("issue_end_time", "01:00:01").put("usable_days", 365));
 
@@ -160,7 +160,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	@Test
 	@DisplayName("없는 이벤트에 만들면 404(CP020)이다")
 	void rejectsMissingPromotion() {
-		assertThat(requestCoupon(MISSING_PROMOTION_ID, body(NEW_YEAR)).outcome()).isEqualTo("404/CP020");
+		assertThat(requestCoupon(MISSING_PROMOTION_ID, couponOn(NEW_YEAR)).outcome()).isEqualTo("404/CP020");
 	}
 
 	@Test
@@ -180,7 +180,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	@ValueSource(strings = {"2027-02-30", "2027-1-1", "2027-01-01T00:00:00Z", ""})
 	@DisplayName("이벤트 날짜를 YYYY-MM-DD 날짜로 읽을 수 없으면 400(C004)과 그 필드이고 만들지 않는다")
 	void rejectsUnreadableEventDate(String eventDate) {
-		Response response = requestCoupon(createPromotion(promotion()), body(eventDate));
+		Response response = requestCoupon(createPromotion(promotion()), couponOn(eventDate));
 
 		assertThat(response.outcome()).isEqualTo("400/C004");
 		assertThat(response.errorFields()).containsExactly("event_date");
@@ -193,7 +193,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	void createsOnlyWithinPromotionPeriod(String eventDate, String outcome) {
 		long promotionId = createPromotion(promotion().put("start_date", "2026-12-30").put("end_date", "2026-12-31"));
 
-		assertThat(requestCoupon(promotionId, body(eventDate)).outcome()).isEqualTo(outcome);
+		assertThat(requestCoupon(promotionId, couponOn(eventDate)).outcome()).isEqualTo(outcome);
 	}
 
 	@Test
@@ -201,22 +201,22 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	void createsCouponOnLastStorableDate() {
 		long promotionId = createPromotion(promotion());
 
-		assertThat(requestCoupon(promotionId, body("9999-12-31").put("usable_days", 2)).outcome())
+		assertThat(requestCoupon(promotionId, couponOn("9999-12-31").put("usable_days", 2)).outcome())
 			.isEqualTo("400/CP013");
-		assertThat(requestCoupon(promotionId, body("+10000-01-01")).outcome()).isEqualTo("400/CP013");
-		assertThat(requestCoupon(promotionId, body("9999-12-31")).outcome()).isEqualTo("201/");
+		assertThat(requestCoupon(promotionId, couponOn("+10000-01-01")).outcome()).isEqualTo("400/CP013");
+		assertThat(requestCoupon(promotionId, couponOn("9999-12-31")).outcome()).isEqualTo("201/");
 	}
 
 	@Test
 	@DisplayName("비활성 회차라도 그 이벤트에 이미 있는 날짜로 만들면 409(CP019)이고 처음 것만 남으며, 다른 이벤트에는 만들 수 있다")
 	void rejectsDuplicateEventDateOnlyInSamePromotion() {
 		long promotionId = createPromotion(promotion());
-		long couponId = createCoupon(promotionId, body(NEW_YEAR).put("is_active", false));
+		long couponId = createCoupon(promotionId, couponOn(NEW_YEAR).put("is_active", false));
 
-		assertThat(requestCoupon(promotionId, body(NEW_YEAR)).outcome()).isEqualTo("409/CP019");
+		assertThat(requestCoupon(promotionId, couponOn(NEW_YEAR)).outcome()).isEqualTo("409/CP019");
 
 		assertThat(coupon(promotionId, NEW_YEAR).get("id").asLong()).isEqualTo(couponId);
-		assertThat(requestCoupon(createPromotion(promotion()), body(NEW_YEAR)).outcome()).isEqualTo("201/");
+		assertThat(requestCoupon(createPromotion(promotion()), couponOn(NEW_YEAR)).outcome()).isEqualTo("201/");
 	}
 
 	@Test
@@ -224,8 +224,8 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	void createsOneCouponWhenRequestedTogether() {
 		long promotionId = createPromotion(promotion());
 
-		assertThat(callWhilePromotionLocked(promotionId, () -> requestCoupon(promotionId, body(NEW_YEAR)),
-			() -> requestCoupon(promotionId, body(NEW_YEAR))))
+		assertThat(callWhilePromotionLocked(promotionId, () -> requestCoupon(promotionId, couponOn(NEW_YEAR)),
+			() -> requestCoupon(promotionId, couponOn(NEW_YEAR))))
 			.extracting(Response::outcome).containsExactlyInAnyOrder("201/", "409/CP019");
 
 		assertThat(countCoupons()).isOne();
@@ -235,10 +235,10 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	@DisplayName("회차를 시작 전에 지우면 같은 날짜로 다시 만들 수 있다")
 	void createsAgainAfterDeletion() {
 		long promotionId = createPromotion(promotion());
-		long deleted = createCoupon(promotionId, body(NEW_YEAR));
+		long deleted = createCoupon(promotionId, couponOn(NEW_YEAR));
 		assertThat(delete(deleted).outcome()).isEqualTo("200/");
 
-		long couponId = createCoupon(promotionId, body(NEW_YEAR));
+		long couponId = createCoupon(promotionId, couponOn(NEW_YEAR));
 
 		assertThat(coupon(promotionId, NEW_YEAR).get("id").asLong()).isEqualTo(couponId).isNotEqualTo(deleted);
 	}
@@ -248,10 +248,10 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	void createsTodayCouponWithPostponedIssueStart() {
 		long promotionId = createPromotion(promotion());
 
-		assertThat(requestCoupon(promotionId, body("2026-12-28")).outcome()).isEqualTo("400/CP013");
+		assertThat(requestCoupon(promotionId, couponOn("2026-12-28")).outcome()).isEqualTo("400/CP013");
 		assertThat(countCoupons()).isZero();
 
-		assertThat(requestCoupon(promotionId, body("2026-12-28").put("issue_start_time", "15:00")).outcome())
+		assertThat(requestCoupon(promotionId, couponOn("2026-12-28").put("issue_start_time", "15:00")).outcome())
 			.isEqualTo("201/");
 	}
 
@@ -260,10 +260,10 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 	void rejectsIssueStartAtNow() {
 		long promotionId = createPromotion(promotion());
 		moveTo(Instant.parse("2026-12-28T03:00:00Z"));
-		assertThat(requestCoupon(promotionId, body("2026-12-28")).outcome()).isEqualTo("400/CP013");
+		assertThat(requestCoupon(promotionId, couponOn("2026-12-28")).outcome()).isEqualTo("400/CP013");
 
 		moveTo(Instant.parse("2026-12-28T02:59:59.999999Z"));
-		assertThat(requestCoupon(promotionId, body("2026-12-28")).outcome()).isEqualTo("201/");
+		assertThat(requestCoupon(promotionId, couponOn("2026-12-28")).outcome()).isEqualTo("201/");
 	}
 
 	@Test
@@ -280,11 +280,6 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 			.isEqualTo(call(ADMIN, json(MockMvcRequestBuilders.post("/api/v1/admin/missing"), request)));
 		assertThat(response.status()).isEqualTo(404);
 		assertThat(countCoupons()).isZero();
-	}
-
-	/** 이벤트 날짜만 정한 만들기 본문 */
-	private ObjectNode body(String eventDate) {
-		return mapper.createObjectNode().put("event_date", eventDate);
 	}
 
 	/** 관리자 조회에 나오는 그 날짜의 회차 */

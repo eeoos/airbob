@@ -98,6 +98,23 @@ public class CouponReader {
 		return couponRepository.findByPromotionIdAndEventDate(promotionId, eventDate);
 	}
 
+	/** 이벤트의 그날부터 회차가 없는 첫 날짜, 활성 여부는 보지 않음 */
+	public LocalDate readFirstDateWithoutCoupon(Long promotionId, LocalDate from) {
+		LocalDate date = from;
+		for (LocalDate eventDate : couponRepository.findEventDatesFrom(promotionId, from)) {
+			if (!eventDate.equals(date)) {
+				break;
+			}
+			date = date.plusDays(1);
+		}
+		return date;
+	}
+
+	/** 이벤트에 그 기간(두 날 포함) 밖의 회차가 있는지 */
+	public boolean existsOutsidePeriod(Long promotionId, LocalDate startDate, LocalDate endDate) {
+		return couponRepository.existsOutsidePeriod(promotionId, startDate, endDate);
+	}
+
 	/**
 	 * 회원의 보유 쿠폰
 	 * now는 보유 상태와 필터의 판단 기준, filterType이 null이면 모든 보유 상태

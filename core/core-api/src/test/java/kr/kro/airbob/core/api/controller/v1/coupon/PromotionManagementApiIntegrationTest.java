@@ -42,7 +42,8 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 			{"id":%d,"name":"매일 정오 쿠폰","coupon_name":"고객 감사 쿠폰","description":"매일 정오에 100장",
 			"image_url":null,"start_date":"2026-12-25","end_date":"2026-12-31","is_active":false,"display_order":3,
 			"discount_type":"PERCENTAGE","discount_value":10,"max_discount_amount":20000,"min_payment_price":50000,
-			"total_quantity":100,"issue_start_time":"12:00:00","issue_end_time":"23:59:59","usable_days":7}"""
+			"total_quantity":100,"issue_start_time":"12:00:00","issue_end_time":"23:59:59","usable_days":7,
+			"applies_from":null}"""
 			.formatted(id)));
 		assertThat(jdbc.queryForObject("SELECT created_by FROM promotion", Long.class)).isEqualTo(ADMIN);
 	}
@@ -283,7 +284,8 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(ids(response, "id")).containsExactly(ended, inactive, active);
-		assertThat(response.data().get("infos").get(0)).isEqualTo(getPromotion(ended).data());
+		assertThat(response.data().get("infos").get(0))
+			.isEqualTo(((ObjectNode)getPromotion(ended).data()).without("applies_from"));
 		assertThat(response.data().get("infos").get(1).get("is_active").asBoolean()).isFalse();
 		assertThat(response.data().get("infos").get(2).get("is_active").asBoolean()).isTrue();
 	}
@@ -326,7 +328,8 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 			{"id":%d,"name":"새해 이벤트","coupon_name":"새해 쿠폰","description":"새해 이틀","image_url":null,
 			"start_date":"2027-01-01","end_date":"2027-01-02","is_active":false,"display_order":9,
 			"discount_type":"FIXED_AMOUNT","discount_value":5000,"max_discount_amount":7000,"min_payment_price":30000,
-			"total_quantity":50,"issue_start_time":"10:00:30","issue_end_time":"18:00:00","usable_days":7}"""
+			"total_quantity":50,"issue_start_time":"10:00:30","issue_end_time":"18:00:00","usable_days":7,
+			"applies_from":"2027-01-01"}"""
 			.formatted(id)));
 	}
 
@@ -344,7 +347,104 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
-	@DisplayName("다섯 API 모두 로그인하지 않으면 401(M004), 일반 회원이면 403(M006)으로 입력·대상 검사보다 먼저 거절하고 이벤트는 그대로다")
+	@DisplayName("오늘과 내일의 회차가 있으면 상세의 applies_from은 모레이고, 꺼진 이벤트도 같으며 다른 이벤트의 회차는 보지 않는다")
+	void appliesFromFirstDateWithoutCoupon() {
+		moveToKoreanTime("2026-12-28T09:00:00");
+		long active = createActivePromotion(promotion());
+		long inactive = createPromotion(promotion());
+		for (String date : List.of("2026-12-28", "2026-12-29", "2026-12-31")) {
+			createCoupon(active, couponOn(date));
+			createCoupon(inactive, couponOn(date).put("is_active", false));
+		}
+		long withoutCoupons = createPromotion(promotion());
+
+		assertThat(appliesFrom(active)).isEqualTo("2026-12-30");
+		assertThat(appliesFrom(inactive)).isEqualTo("2026-12-30");
+		assertThat(appliesFrom(withoutCoupons)).isEqualTo("2026-12-28");
+	}
+
+	@ParameterizedTest(name = "{0}이면 {1}")
+	@CsvSource({"2026-12-28T00:00:00, 2026-12-28", "2026-12-28T11:59:59, 2026-12-28",
+		"2026-12-28T12:00:00, 2026-12-29", "2026-12-28T23:59:59, 2026-12-29"})
+	@DisplayName("오늘 회차가 없으면 이벤트의 발급 시작 전까지 오늘이고 시작 시각부터 내일이다")
+	void appliesFromTomorrowSinceIssueStart(String koreanTime, String expected) {
+		moveToKoreanTime(koreanTime);
+
+		assertThat(appliesFrom(createPromotion(promotion()))).isEqualTo(expected);
+	}
+
+	@Test
+	@DisplayName("시작 전인 이벤트의 applies_from은 시작일이고, 마지막 날의 회차가 있거나 마지막 날의 발급이 시작된 이벤트는 null이다")
+	void appliesOnlyWithinPeriod() {
+		moveToKoreanTime("2026-12-28T09:00:00");
+		long upcoming = createPromotion(promotion().put("start_date", "2027-01-01").put("end_date", "2027-01-03"));
+		long lastDayCreated = createPromotion(promotion().put("end_date", "2026-12-28"));
+		createCoupon(lastDayCreated, couponOn("2026-12-28"));
+		long lastDay = createPromotion(promotion().put("end_date", "2026-12-28"));
+
+		assertThat(appliesFrom(upcoming)).isEqualTo("2027-01-01");
+		assertThat(getPromotion(lastDayCreated).data().get("applies_from").isNull()).isTrue();
+		assertThat(appliesFrom(lastDay)).isEqualTo("2026-12-28");
+
+		moveToKoreanTime("2026-12-28T12:00:00");
+		assertThat(getPromotion(lastDay).data().get("applies_from").isNull()).isTrue();
+	}
+
+	@Test
+	@DisplayName("수정 응답의 applies_from은 바꾼 발급 시작과 기간으로 정한다")
+	void returnsAppliesFromOfChangedPromotion() {
+		moveToKoreanTime("2026-12-28T12:00:00");
+		long id = createPromotion(promotion());
+
+		assertThat(updatePromotion(id, "{\"issue_start_time\":\"13:00\"}").data().get("applies_from").asString())
+			.isEqualTo("2026-12-28");
+		assertThat(updatePromotion(id, "{\"start_date\":\"2027-01-01\"}").data().get("applies_from").asString())
+			.isEqualTo("2027-01-01");
+	}
+
+	@Test
+	@DisplayName("오늘까지의 회차만 있는 이벤트의 종료일을 어제로 바꾸면 409(CP022)이고 아무것도 바뀌지 않으며, 오늘로 바꾸면 200이다")
+	void endsPromotionToday() {
+		moveToKoreanTime("2026-12-28T09:00:00");
+		long id = createPromotion(promotion());
+		createCoupon(id, couponOn("2026-12-28"));
+		JsonNode before = getPromotion(id).data();
+
+		assertThat(updatePromotion(id, "{\"name\":\"새 이름\",\"end_date\":\"2026-12-27\"}").outcome())
+			.isEqualTo("409/CP022");
+		assertThat(getPromotion(id).data()).isEqualTo(before);
+
+		Response response = updatePromotion(id, "{\"end_date\":\"2026-12-28\"}");
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(response.data().get("end_date").asString()).isEqualTo("2026-12-28");
+	}
+
+	@Test
+	@DisplayName("미리 만든 회차보다 앞에서 끝내면 409(CP022)이고, 그 회차를 지우면 끝낼 수 있다")
+	void endsPromotionAfterDeletingLaterCoupon() {
+		long id = createPromotion(promotion());
+		long couponId = createCoupon(id, couponOn("2027-01-01"));
+
+		assertThat(updatePromotion(id, "{\"end_date\":\"2026-12-31\"}").outcome()).isEqualTo("409/CP022");
+
+		assertThat(delete(couponId).status()).isEqualTo(200);
+		assertThat(updatePromotion(id, "{\"end_date\":\"2026-12-31\"}").status()).isEqualTo(200);
+	}
+
+	@Test
+	@DisplayName("시작일은 첫 회차의 날짜까지만 늦출 수 있고, 다른 이벤트의 회차는 막지 않는다")
+	void keepsFirstCouponWithinPeriod() {
+		long id = createPromotion(promotion());
+		createCoupon(id, couponOn("2027-01-02"));
+		createCoupon(createPromotion(promotion()), couponOn("2027-01-01"));
+
+		assertThat(updatePromotion(id, "{\"start_date\":\"2027-01-03\"}").outcome()).isEqualTo("409/CP022");
+		assertThat(updatePromotion(id, "{\"start_date\":\"2027-01-02\",\"end_date\":\"2027-01-02\"}").status())
+			.isEqualTo(200);
+	}
+
+	@Test
+	@DisplayName("일곱 API 모두 로그인하지 않으면 401(M004), 일반 회원이면 403(M006)으로 입력·대상 검사보다 먼저 거절하고 이벤트는 그대로다")
 	void rejectsNonAdminBeforeOtherChecks() {
 		long id = createPromotion(promotion());
 		JsonNode before = getPromotion(id).data();
@@ -354,7 +454,9 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 			() -> MockMvcRequestBuilders.get(ADMIN_PROMOTIONS + "/{id}", MISSING_PROMOTION_ID),
 			() -> json(MockMvcRequestBuilders.patch(ADMIN_PROMOTIONS + "/{id}", id),
 				"{\"name\":\"새 이름\",\"total_quantity\":0}"),
-			() -> MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", id));
+			() -> MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", id),
+			() -> MockMvcRequestBuilders.get(PROMOTION_COUPONS + "?to=2027-01-31", MISSING_PROMOTION_ID),
+			() -> json(MockMvcRequestBuilders.post(PROMOTION_COUPONS, id), "{}"));
 
 		assertThat(requests).allSatisfy(request -> {
 			assertThat(call(null, request.get()).outcome()).isEqualTo("401/M004");
@@ -362,6 +464,10 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 		});
 		assertThat(countPromotions()).isOne();
 		assertThat(getPromotion(id).data()).isEqualTo(before);
+	}
+
+	private String appliesFrom(long promotionId) {
+		return getPromotion(promotionId).data().get("applies_from").asString();
 	}
 
 	private long countPromotions() {

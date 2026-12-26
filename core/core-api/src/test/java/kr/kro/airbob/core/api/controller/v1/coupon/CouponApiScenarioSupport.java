@@ -8,6 +8,7 @@ import static org.mockito.BDDMockito.willReturn;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
@@ -169,6 +170,10 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		redis().fixTime(instant);
 	}
 
+	void moveToKoreanTime(String koreanTime) {
+		moveTo(OffsetDateTime.parse(koreanTime + "+09:00").toInstant());
+	}
+
 	void insertMember(long id, String role) {
 		jdbc.update("""
 			INSERT INTO member (id, nickname, status, role, email, password, created_at, updated_at)
@@ -202,6 +207,11 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 			throw new AssertionError("Promotion coupon creation failed: " + response);
 		}
 		return response.data().get("id").asLong();
+	}
+
+	/** 이벤트 날짜만 정한 만들기 본문 */
+	ObjectNode couponOn(String eventDate) {
+		return mapper.createObjectNode().put("event_date", eventDate);
 	}
 
 	/** 켜진 새 이벤트의 회차, 부를 때마다 이벤트가 달라 같은 날짜로 여러 개 만들 수 있음 */

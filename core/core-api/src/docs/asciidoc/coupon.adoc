@@ -319,7 +319,7 @@ include::{snippets}/promotion-admin/create-promotion/error-codes.adoc[]
 
 `GET /api/v1/admin/promotions`
 
-꺼졌거나 끝난 이벤트까지 모두 ``display_order`` 오름차순(같으면 이벤트 ID 내림차순)으로 조회한다. 페이지를 나누지 않는다. 항목은 <<promotion-admin-get-promotion,상세>>와 같은 모양이다.
+꺼졌거나 끝난 이벤트까지 모두 ``display_order`` 오름차순(같으면 이벤트 ID 내림차순)으로 조회한다. 페이지를 나누지 않는다. 항목은 ``applies_from``이 없는 것 말고는 <<promotion-admin-get-promotion,상세>>와 같은 모양이다.
 
 .요청
 include::{snippets}/promotion-admin/get-promotions/http-request.adoc[]
@@ -345,6 +345,7 @@ include::{snippets}/promotion-admin/get-promotions/error-codes.adoc[]
 `GET /api/v1/admin/promotions/{promotionId}`
 
 이벤트 하나의 모든 값을 조회한다. 꺼졌거나 끝난 이벤트도 나온다.
+``applies_from``은 지금 이벤트 값으로 회차를 만들 수 있는 첫 한국 날짜다. 이미 만든 회차는 이벤트를 고쳐도 바뀌지 않으므로, 이벤트의 새 값은 이 날짜부터 쓰인다. 이벤트 기간 밖의 날, 회차가 이미 있는 날, 이벤트의 발급 시작 시각이 된 오늘은 건너뛰고, 그런 날이 없으면 ``null``이다. 이벤트가 꺼져 있어도 같은 방법으로 정한다.
 
 .요청
 include::{snippets}/promotion-admin/get-promotion/http-request.adoc[]
@@ -376,6 +377,7 @@ include::{snippets}/promotion-admin/get-promotion/error-codes.adoc[]
 종료일을 정한 이벤트를 상시 이벤트로 바꾸려면 ``end_date``에 9999-12-31을 보낸다. 설명을 비우려면 빈 문자열을 보낸다. 이미 정한 ``max_discount_amount``는 없앨 수 없다.
 켜고 끄는 것도 ``is_active``로 한다. 이미지가 없는 이벤트를 켜면 409(`CP021`)다. 끄면 새 회차를 만들거나 재고를 준비하지 않지만, 이미 재고를 준비한 회차의 발급은 계속된다.
 할인·수량·발급 시각·사용 일수·쿠폰 이름을 바꿔도 이미 만든 회차는 바뀌지 않고, 그 뒤에 만드는 회차부터 새 값을 쓴다.
+이미 만든 회차가 기간 밖에 남게 ``start_date``나 ``end_date``를 바꾸면 409(`CP022`)다. 오늘까지만 열려면 ``end_date``에 오늘을 보낸다.
 보낸 값은 필드의 범위를 먼저 검사해 400(`C001`)으로 답하고, 기존 값과 병합한 이벤트로 회차를 열 수 없으면 400(`CP013`)으로 답한다. 어떻게 거절하든 함께 보낸 값도 바뀌지 않는다.
 
 .요청

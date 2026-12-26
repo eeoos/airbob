@@ -12,7 +12,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -50,7 +49,6 @@ import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManager;
 import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 앱의 확인 한 번(PromotionCouponScheduler.openTodayCoupons)을 직접 불러 그날 회차의 생성·준비·알림을 확인
@@ -393,6 +391,22 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
+	@DisplayName("관리자가 내일 회차를 만드는 사이 이벤트를 오늘까지로 줄이면, 수정은 회차가 저장된 뒤에 409(CP022)를 받아 기간 밖에 회차가 남지 않는다")
+	void rejectsShorterPeriodWhileCouponIsCreated() {
+		moveToKoreanTime(TODAY + "T00:03:00");
+		long promotionId = createActivePromotion(promotion());
+		AtomicReference<Response> creation = new AtomicReference<>();
+		AtomicReference<Response> update = new AtomicReference<>();
+
+		overlap(() -> creation.set(requestCoupon(promotionId, couponOn(TOMORROW))),
+			() -> update.set(updatePromotion(promotionId, "{\"end_date\":\"" + TODAY + "\"}")));
+
+		assertThat(creation.get().outcome()).isEqualTo("201/");
+		assertThat(update.get().outcome()).isEqualTo("409/CP022");
+		assertThat(getPromotion(promotionId).data().get("end_date").asString()).isEqualTo("9999-12-31");
+	}
+
+	@Test
 	@DisplayName("확인이 이벤트 행을 먼저 잠그면 끄기는 만들기가 끝난 뒤에 끝나고, 그 뒤에는 새로 만들지 않는다")
 	void createsNothingAfterTurningOffCompletes() {
 		moveToKoreanTime(TODAY + "T00:03:00");
@@ -653,10 +667,6 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		check();
 	}
 
-	private void moveToKoreanTime(String koreanTime) {
-		moveTo(OffsetDateTime.parse(koreanTime + "+09:00").toInstant());
-	}
-
 	/** 켠 뒤 오늘 0시가 지난 첫 확인으로 오늘 회차가 준비된 이벤트 */
 	private long openToday() {
 		moveToKoreanTime(TODAY + "T00:03:00");
@@ -664,11 +674,6 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		check();
 		assertUpcoming(coupon(promotionId, TODAY));
 		return promotionId;
-	}
-
-	/** 이벤트 날짜만 정한 만들기 본문 */
-	private ObjectNode couponOn(String eventDate) {
-		return mapper.createObjectNode().put("event_date", eventDate);
 	}
 
 	/** 관리자 조회에 나오는 그 날짜의 회차 */
