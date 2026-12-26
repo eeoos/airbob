@@ -226,7 +226,7 @@
 
 ### Requirement: 이벤트 이미지는 한 장이고 새로 올리면 바뀐다
 
-이미지 업로드 API(`POST /api/v1/admin/promotions/{promotionId}/image`)는 multipart의 `image` 하나를 받아 200과 `data.image_url`로 답한다. 숙소 이미지와 같게 JPEG와 PNG만 10MB까지 받고, 지원하지 않는 형식은 400/`I003`으로 거절한다. 이미 이미지가 있으면 새것으로 바꾼다. (MUST)
+이미지 업로드 API(`POST /api/v1/admin/promotions/{promotionId}/image`)는 multipart의 `image` 하나를 받아 200과 `data.image_url`로 답한다. 숙소 이미지와 같게 JPEG와 PNG만 10MiB까지 받고, 지원하지 않는 형식은 400/`I003`으로 거절한다. 이미 이미지가 있으면 새것으로 바꾼다. (MUST)
 
 #### Scenario: 처음 올리고 다시 올린다
 
