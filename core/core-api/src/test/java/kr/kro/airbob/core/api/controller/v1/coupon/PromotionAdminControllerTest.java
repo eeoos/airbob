@@ -52,6 +52,7 @@ import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.promotion.NewPromotion;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionDetail;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionImageService;
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionItem;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionPatch;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionService;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -232,7 +233,7 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 		@Test
 		@DisplayName("이벤트의 모든 값을 응답하고 발급 시각은 초가 0이어도 HH:mm:ss로 응답한다")
 		void returnsPromotion() throws Exception {
-			given(promotionService.getPromotion(7L)).willReturn(promotion(false));
+			given(promotionService.getPromotion(7L)).willReturn(detail(false));
 
 			mockMvc.perform(get(PROMOTION, 7).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -248,21 +249,23 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.issue_start_time").value(is("12:00:00")))
 				.andExpect(jsonPath("$.data.issue_end_time").value(is("23:59:59")))
 				.andExpect(jsonPath("$.data.usable_days").value(is(7)))
+				.andExpect(jsonPath("$.data.applies_from").value(is("2026-12-28")))
 				.andDo(documentHandler(sessionCookie(), pathParameters(promotionId()),
-					successResponse(promotionFields(""))));
+					successResponse(detailFields())));
 		}
 
 		@Test
-		@DisplayName("비어 있는 선택 값은 null로 응답한다")
+		@DisplayName("비어 있는 선택 값과 새로 만들 날이 없는 이벤트의 적용 날짜는 null로 응답한다")
 		void returnsNullForEmptyOptionalValues() throws Exception {
-			given(promotionService.getPromotion(9L)).willReturn(minimalPromotion());
+			given(promotionService.getPromotion(9L)).willReturn(new PromotionDetail(minimalPromotion(), null));
 
 			mockMvc.perform(get(PROMOTION, 9).cookie(SESSION))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.description").value(nullValue()))
 				.andExpect(jsonPath("$.data.image_url").value(nullValue()))
 				.andExpect(jsonPath("$.data.max_discount_amount").value(nullValue()))
-				.andExpect(jsonPath("$.data.min_payment_price").value(nullValue()));
+				.andExpect(jsonPath("$.data.min_payment_price").value(nullValue()))
+				.andExpect(jsonPath("$.data.applies_from").value(nullValue()));
 		}
 
 		@Test
@@ -294,7 +297,9 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 			return Stream.of(Arguments.of(ErrorType.PROMOTION_NOT_FOUND, NOT_FOUND),
 				Arguments.of(ErrorType.COUPON_INVALID_CONFIGURATION,
 					"수정한 뒤의 이벤트가 " + CANNOT_OPEN + ". 함께 보낸 값도 바뀌지 않음"),
-				Arguments.of(ErrorType.PROMOTION_IMAGE_REQUIRED, "이미지가 없는 이벤트를 켬. 함께 보낸 값도 바뀌지 않음"));
+				Arguments.of(ErrorType.PROMOTION_IMAGE_REQUIRED, "이미지가 없는 이벤트를 켬. 함께 보낸 값도 바뀌지 않음"),
+				Arguments.of(ErrorType.PROMOTION_PERIOD_EXCLUDES_COUPON,
+					"이미 만든 회차가 기간 밖에 남게 시작일이나 종료일을 바꿈. 함께 보낸 값도 바뀌지 않음"));
 		}
 
 		@Test
@@ -302,7 +307,7 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 		void updatesPromotion() throws Exception {
 			given(promotionService.updatePromotion(7L, new PromotionPatch(null, null, null, null,
 				LocalDate.parse("9999-12-31"), true, null, null, null, null, null, null, LocalTime.of(12, 0), null, 7)))
-				.willReturn(promotion(true));
+				.willReturn(detail(true));
 
 			update("{\"end_date\":\"9999-12-31\",\"is_active\":true,\"issue_start_time\":\"12:00\",\"usable_days\":7}")
 				.andExpect(status().isOk())
@@ -330,13 +335,13 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 							"발급 시작의 한국 시각(HH:mm 또는 HH:mm:ss). 01:00:00 이후, 발급 종료보다 앞"),
 						optionalField("issue_end_time", JsonFieldType.STRING, "발급 종료의 한국 시각(HH:mm 또는 HH:mm:ss)"),
 						optionalField("usable_days", JsonFieldType.NUMBER, "받은 쿠폰을 쓸 수 있는 날수. 받은 날을 포함해 1~365")),
-					successResponse(promotionFields(""))));
+					successResponse(detailFields())));
 		}
 
 		@Test
 		@DisplayName("명시한 null은 생략과 같이 null로 넘긴다")
 		void passesExplicitNulls() throws Exception {
-			given(promotionService.updatePromotion(7L, EMPTY_PATCH)).willReturn(promotion(false));
+			given(promotionService.updatePromotion(7L, EMPTY_PATCH)).willReturn(detail(false));
 
 			update("""
 				{"name":null,"coupon_name":null,"description":null,"start_date":null,"end_date":null,"is_active":null,
@@ -475,15 +480,19 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 	}
 
 	/** 선택 값까지 모두 있는 상시 이벤트 */
-	private static PromotionDetail promotion(boolean active) {
-		return new PromotionDetail(7L, "매일 정오 쿠폰", "고객 감사 쿠폰", "매일 정오에 100장을 드립니다.", IMAGE_URL,
+	private static PromotionItem promotion(boolean active) {
+		return new PromotionItem(7L, "매일 정오 쿠폰", "고객 감사 쿠폰", "매일 정오에 100장을 드립니다.", IMAGE_URL,
 			LocalDate.parse("2026-12-25"), LocalDate.parse("9999-12-31"), active, 1, DiscountType.PERCENTAGE, 10, 20000,
 			50000, 100, LocalTime.of(12, 0), LocalTime.of(23, 59, 59), 7);
 	}
 
+	private static PromotionDetail detail(boolean active) {
+		return new PromotionDetail(promotion(active), LocalDate.parse("2026-12-28"));
+	}
+
 	/** 선택 값이 모두 비어 있는 이벤트 */
-	private static PromotionDetail minimalPromotion() {
-		return new PromotionDetail(9L, "새해 쿠폰", "새해 감사 쿠폰", null, null, LocalDate.parse("2027-01-01"),
+	private static PromotionItem minimalPromotion() {
+		return new PromotionItem(9L, "새해 쿠폰", "새해 감사 쿠폰", null, null, LocalDate.parse("2027-01-01"),
 			LocalDate.parse("2027-01-03"), false, 2, DiscountType.FIXED_AMOUNT, 5000, null, null, 50,
 			LocalTime.of(10, 0),
 			LocalTime.of(18, 0), 1);
@@ -491,6 +500,13 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 
 	private static ParameterDescriptor promotionId() {
 		return parameterWithName("promotionId").description("이벤트 ID");
+	}
+
+	private static FieldDescriptor[] detailFields() {
+		return Stream.concat(Stream.of(promotionFields("")), Stream.of(
+			fieldWithPath("applies_from").optional().type(JsonFieldType.STRING).description(
+				"지금 이벤트 값으로 회차를 만들 수 있는 첫 한국 날짜(YYYY-MM-DD). 기간 밖의 날, 회차가 있는 날, 이벤트의 발급 시작 시각이 된 오늘은 건너뜀. 없으면 null")))
+			.toArray(FieldDescriptor[]::new);
 	}
 
 	private static FieldDescriptor[] promotionFields(String prefix) {

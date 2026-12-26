@@ -39,6 +39,7 @@ import kr.kro.airbob.core.domain.reservation.inventory.ReservationInventoryManag
 import kr.kro.airbob.core.domain.reservation.repository.ReservationHistoryBatchWriter;
 import kr.kro.airbob.core.support.context.UserContext;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.PromotionFixture;
 
 @ContainerDataJpaTest(properties = "reservation.expiration.history-batch-size=2")
 @ActiveProfiles("test")
@@ -209,11 +210,12 @@ class ExpiredReservationCleanupIntegrationTest {
 			""", day, pending ? "HOLD" : "OCCUPIED", id,
 			pending ? LocalDateTime.ofInstant(expiresAt, ZoneOffset.UTC) : null));
 		jdbc.update("""
-			INSERT INTO coupon (id, name, discount_type, discount_value, min_payment_price,
+			INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, min_payment_price,
 				issue_start_at, issue_end_at, usable_from, usable_until, is_active,
 				total_quantity, created_at, updated_at)
-			VALUES (?, 'cleanup-coupon', 'FIXED_AMOUNT', 10000, 50000, ?, ?, ?, ?, true, 10, ?, ?)
-			""", id, CREATED_AT, CREATED_AT.plusYears(1), CREATED_AT, CREATED_AT.plusYears(1),
+			VALUES (?, ?, '2026-01-01', 'cleanup-coupon', 'FIXED_AMOUNT', 10000, 50000, ?, ?, ?, ?, true, 10, ?, ?)
+			""", id, PromotionFixture.insert(jdbc), CREATED_AT, CREATED_AT.plusYears(1), CREATED_AT,
+			CREATED_AT.plusYears(1),
 			CREATED_AT, CREATED_AT);
 		jdbc.update("""
 			INSERT INTO member_coupon (

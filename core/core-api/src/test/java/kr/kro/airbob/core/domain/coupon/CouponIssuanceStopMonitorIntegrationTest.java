@@ -27,7 +27,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import kr.kro.airbob.ContextTest;
-import kr.kro.airbob.core.domain.coupon.daily.DailyCouponEventScheduler;
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionCouponScheduler;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment.Result;
@@ -35,6 +35,7 @@ import kr.kro.airbob.core.domain.coupon.redis.CouponIssueLookup;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.PromotionFixture;
 import kr.kro.airbob.testsupport.StoppableMySqlContainer;
 
 /**
@@ -113,12 +114,14 @@ class CouponIssuanceStopMonitorIntegrationTest extends ContextTest {
 		REDIS.clear();
 		REDIS.markReady();
 		for (long couponId : new long[] {COUPON, OTHER_COUPON}) {
-			jdbc.update("""
-				INSERT INTO coupon (id, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
-				issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
-				VALUES (?, '쿠폰', 'FIXED_AMOUNT', 1000, 1, 1000, NOW(6), NOW(6) + INTERVAL 1 DAY, NOW(6),
-				NOW(6) + INTERVAL 30 DAY, NOW(6), NOW(6), NOW(6))
-				""", couponId);
+			jdbc.update(
+				"""
+					INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
+					issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
+					VALUES (?, ?, '2026-01-01', '쿠폰', 'FIXED_AMOUNT', 1000, 1, 1000, NOW(6), NOW(6) + INTERVAL 1 DAY, NOW(6),
+					NOW(6) + INTERVAL 30 DAY, NOW(6), NOW(6), NOW(6))
+					""",
+				couponId, PromotionFixture.insert(jdbc));
 			REDIS.createCampaign(couponId, 1000, REDIS.time().minus(Duration.ofHours(1)), endOfIssuance());
 		}
 		restartApplication();
@@ -128,7 +131,8 @@ class CouponIssuanceStopMonitorIntegrationTest extends ContextTest {
 	@DisplayName("test 프로필에서는 쿠폰 발급의 주기 작업과 저장 소비자가 돌지 않는다")
 	void keepsBackgroundWorkStoppedInTestProfile() {
 		assertThat(context.getBeanNamesForType(CouponIssuanceScheduler.class)).as("the scheduler exists").hasSize(1);
-		assertThat(context.getBeanNamesForType(DailyCouponEventScheduler.class)).as("the event scheduler exists")
+		assertThat(context.getBeanNamesForType(PromotionCouponScheduler.class))
+			.as("the promotion coupon scheduler exists")
 			.hasSize(1);
 		assertThat(context.getBeanNamesForType(ScheduledAnnotationBeanPostProcessor.class))
 			.as("but nothing runs its @Scheduled methods").isEmpty();

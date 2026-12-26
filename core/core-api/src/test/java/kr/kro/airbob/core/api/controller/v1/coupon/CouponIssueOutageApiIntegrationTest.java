@@ -8,6 +8,7 @@ import static org.mockito.BDDMockito.willCallRealMethod;
 import static org.mockito.BDDMockito.willReturn;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -249,8 +250,8 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	@Test
 	@DisplayName("Redis가 멈춘 동안 발급을 닫아야 하는 수정은 503(CP012)이고 아무것도 바꾸지 않으며, 시작된 캠페인의 이름과 준비 전 캠페인은 고칠 수 있다")
 	void changesOnlyCampaignsNotNeedingRedis() {
-		long upcoming = createPrepared(campaign().put("issue_start_at", ISSUE_END.minusSeconds(1).toString()));
-		long unprepared = create(campaign().put("issue_start_at", ISSUE_END.minusSeconds(1).toString()));
+		long upcoming = createPrepared(campaign().put("issue_start_time", "23:59:58"));
+		long unprepared = create(campaign().put("issue_start_time", "23:59:58"));
 		long started = createOpen(campaign());
 		String earlierEnd = "{\"issue_end_at\":\"" + DURING_ISSUE.plusSeconds(1) + "\"}";
 		REDIS_CONTAINER.killRedis();
@@ -293,9 +294,10 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	@Test
 	@DisplayName("빈 Redis로 뜨면 발급은 503(CP012)이고 저절로 열리지 않으며, 15초가 지나 재건하면 저장된 회원은 409(CP003), 남은 재고만큼 201을 받는다")
 	void issuesAfterRebuildingEmptyRedis() {
-		// 재건은 고정한 시각이 아니라 실제 DB와 Redis의 시각을 읽으므로, 종료는 먼 미래로 두고 멈춘 시각을 옮김
-		long couponId = createOpen(campaign().put("total_quantity", 2).put("issue_end_at", "2099-01-20T00:00:00Z")
-			.put("usable_until", "2099-01-31T00:00:00Z"));
+		// 재건은 고정한 시각이 아니라 실제 DB와 Redis의 시각을 읽으므로, 이벤트 날짜는 먼 미래로 두고 멈춘 시각을 옮김
+		Instant duringIssue = Instant.parse("2099-01-05T03:00:00Z");
+		long couponId = createPrepared(campaign().put("event_date", "2099-01-05").put("total_quantity", 2));
+		moveTo(duringIssue);
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 		saveWaiting();
 		REDIS.clear();
@@ -311,7 +313,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		await().atMost(Duration.ofSeconds(30)).until(() -> rebuild().status() == 200);
 
 		// 기록을 비울 때 고정한 시각도 지워짐
-		moveTo(DURING_ISSUE);
+		moveTo(duringIssue);
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("409/CP003");
 		assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 		assertThat(issue(ADMIN, couponId).outcome()).isEqualTo("409/CP002");

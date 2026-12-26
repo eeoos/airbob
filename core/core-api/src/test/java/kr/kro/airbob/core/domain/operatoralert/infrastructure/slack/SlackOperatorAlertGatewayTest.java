@@ -10,6 +10,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
@@ -69,12 +70,12 @@ class SlackOperatorAlertGatewayTest {
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 		SlackOperatorAlertGateway gateway = new SlackOperatorAlertGateway(
 			new SlackWebhookClient(builder.build()), enabledProperties());
-		OperatorAlertRequestedV1 alert = OperatorAlertRequestedV1.create(
+		OperatorAlertRequestedV1 alert = OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_MANUAL_REVIEW,
 			UUID.fromString("768bb2d9-318c-42eb-a126-f930c2da3c44"),
 			OperatorAlertSummaryCode.PROVIDER_RESULT_UNKNOWN,
 			OperatorAlertSourcePosition.none(),
-			UUID.fromString("81b49546-cee2-4995-bf4a-ff2cf154fdcf"));
+			null, null, UUID.fromString("81b49546-cee2-4995-bf4a-ff2cf154fdcf"));
 		server.expect(requestTo(WEBHOOK))
 			.andExpect(content().json(slackBody("""
 				[Airbob operator alert]
@@ -83,6 +84,34 @@ class SlackOperatorAlertGatewayTest {
 				alert_uid=%s
 				subject_uid=768bb2d9-318c-42eb-a126-f930c2da3c44""".formatted(alert.alertUid())),
 				JsonCompareMode.STRICT))
+			.andRespond(withSuccess());
+
+		gateway.deliver(alert);
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("회차 준비 실패 알림은 이벤트 ID와 이벤트 날짜를 본문에 더한다")
+	void postsPromotionAndEventDate() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+		SlackOperatorAlertGateway gateway = new SlackOperatorAlertGateway(
+			new SlackWebhookClient(builder.build()), enabledProperties());
+		OperatorAlertRequestedV1 alert = OperatorAlertRequestedV1.of(
+			OperatorAlertKind.DAILY_COUPON_NOT_PREPARED,
+			UUID.fromString("768bb2d9-318c-42eb-a126-f930c2da3c44"),
+			OperatorAlertSummaryCode.DAILY_COUPON_NOT_PREPARED,
+			OperatorAlertSourcePosition.none(),
+			7L, LocalDate.of(2026, 12, 28), UUID.fromString("81b49546-cee2-4995-bf4a-ff2cf154fdcf"));
+		server.expect(requestTo(WEBHOOK))
+			.andExpect(content().json(slackBody("""
+				[Airbob operator alert]
+				kind=DAILY_COUPON_NOT_PREPARED
+				summary_code=DAILY_COUPON_NOT_PREPARED
+				alert_uid=%s
+				subject_uid=768bb2d9-318c-42eb-a126-f930c2da3c44
+				promotion_id=7
+				event_date=2026-12-28""".formatted(alert.alertUid())), JsonCompareMode.STRICT))
 			.andRespond(withSuccess());
 
 		gateway.deliver(alert);
@@ -194,12 +223,12 @@ class SlackOperatorAlertGatewayTest {
 	}
 
 	private OperatorAlertRequestedV1 event() {
-		return OperatorAlertRequestedV1.create(
+		return OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_OPERATION_QUARANTINED,
 			UUID.fromString("768bb2d9-318c-42eb-a126-f930c2da3c44"),
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
 			new OperatorAlertSourcePosition("PAYMENT_OPERATION.events", 0, 19L),
-			UUID.fromString("81b49546-cee2-4995-bf4a-ff2cf154fdcf"));
+			null, null, UUID.fromString("81b49546-cee2-4995-bf4a-ff2cf154fdcf"));
 	}
 
 	private String slackBody(String text) {

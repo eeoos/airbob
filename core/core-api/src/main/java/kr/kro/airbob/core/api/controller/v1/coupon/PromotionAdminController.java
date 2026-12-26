@@ -49,21 +49,21 @@ public class PromotionAdminController {
 	}
 
 	@GetMapping("/v1/admin/promotions/{promotionId}")
-	public ApiResponse<PromotionResponseDto.PromotionInfo> getPromotion(
+	public ApiResponse<PromotionResponseDto.PromotionDetailInfo> getPromotion(
 		@PathVariable
 		Long promotionId) {
 		return ApiResponse.success(
-			PromotionResponseDto.PromotionInfo.from(promotionService.getPromotion(promotionId)));
+			PromotionResponseDto.PromotionDetailInfo.from(promotionService.getPromotion(promotionId)));
 	}
 
 	@PatchMapping("/v1/admin/promotions/{promotionId}")
-	public ApiResponse<PromotionResponseDto.PromotionInfo> updatePromotion(
+	public ApiResponse<PromotionResponseDto.PromotionDetailInfo> updatePromotion(
 		@PathVariable
 		Long promotionId,
 		@Valid
 		@RequestBody
 		PromotionRequestDto.Update request) {
-		return ApiResponse.success(PromotionResponseDto.PromotionInfo.from(
+		return ApiResponse.success(PromotionResponseDto.PromotionDetailInfo.from(
 			promotionService.updatePromotion(promotionId, request.toPatch())));
 	}
 

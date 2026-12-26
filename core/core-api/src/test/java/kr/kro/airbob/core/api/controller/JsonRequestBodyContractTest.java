@@ -58,16 +58,12 @@ class JsonRequestBodyContractTest extends ControllerDocsTest {
 	private static final String ROLE = "/api/v1/admin/members/2/role";
 	private static final String GROUPS = "/api/v1/admin/common-code-groups";
 	private static final String CODES = "/api/v1/admin/common-codes/AMENITY_TYPE";
-	private static final String COUPONS = "/api/v1/admin/coupons";
-	private static final String COUPON = COUPONS + "/1";
+	private static final String COUPON = "/api/v1/admin/coupons/1";
 	private static final String QUANTITY = COUPON + "/quantity";
 	private static final String SIGNUP = "/api/v1/members";
 	private static final String VALID_QUOTE = "\"accommodation_id\":1,\"check_out_date\":\"2027-01-12\",\"guest_count\":2";
 	private static final String VALID_CONFIRM = "\"payment_key\":\"tk_x2\",\"order_id\":\"" + RESERVATION_UID
 		+ "\",\"amount\":10000";
-	private static final String VALID_CREATE_COUPON = "\"name\":\"할인\",\"discount_type\":\"FIXED_AMOUNT\","
-		+ "\"discount_value\":1000,\"issue_end_at\":\"2030-01-31T00:00:00Z\",\"usable_from\":\"2030-01-01T00:00:00Z\","
-		+ "\"usable_until\":\"2030-02-28T00:00:00Z\",\"is_active\":true,\"total_quantity\":100";
 
 	@Autowired
 	private MemberService memberService;

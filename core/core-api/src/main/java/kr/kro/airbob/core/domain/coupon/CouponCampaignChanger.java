@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionReader;
 import kr.kro.airbob.core.domain.coupon.redis.CouponCampaignClosing;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceTerms;
@@ -28,6 +29,7 @@ public class CouponCampaignChanger {
 
 	private final CouponReader couponReader;
 	private final CouponWriter couponWriter;
+	private final PromotionReader promotionReader;
 	private final CouponIssuanceStore store;
 
 	/** 시작된 캠페인은 발급 종료를 앞당길 때만 닫음, 나머지 허용되는 변경은 발급 판정과 관계없음 */
@@ -77,7 +79,7 @@ public class CouponCampaignChanger {
 		return closed;
 	}
 
-	/** 닫힌 발급 정보를 만들고 준비됨으로 바꿈, 다시 열 때까지 발급하지 않음 */
+	/** 켜진 이벤트의 닫힌 발급 정보를 만들고 준비됨으로 바꿈, 다시 열 때까지 발급하지 않음 */
 	@Transactional
 	public void prepareStock(Long couponId) {
 		Coupon coupon = couponReader.readForUpdate(couponId);
@@ -85,7 +87,8 @@ public class CouponCampaignChanger {
 		if (coupon.isStockPrepared()) {
 			throw new CoreException(ErrorType.COUPON_ALREADY_PREPARED);
 		}
-		if (!Boolean.TRUE.equals(coupon.getIsActive()) || isStarted(coupon, now)) {
+		if (!Boolean.TRUE.equals(coupon.getIsActive()) || isStarted(coupon, now)
+			|| !promotionReader.read(coupon.getPromotionId()).isActive()) {
 			throw new CoreException(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED);
 		}
 		coupon.validateConfiguration();

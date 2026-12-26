@@ -31,7 +31,7 @@ import jakarta.validation.metadata.BeanDescriptor;
 import jakarta.validation.metadata.ConstraintDescriptor;
 import jakarta.validation.metadata.ContainerElementTypeDescriptor;
 import jakarta.validation.metadata.PropertyDescriptor;
-import kr.kro.airbob.core.api.controller.v1.coupon.request.DailyCouponRequestDto;
+import kr.kro.airbob.core.api.controller.v1.coupon.request.PromotionCouponRequestDto;
 import kr.kro.airbob.core.api.controller.v1.search.request.AccommodationSearchRequestDto;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.PropertyNamingStrategy;
@@ -102,16 +102,16 @@ class RequestConstraintReasonTest {
 
 	/**
 	 * 클래스 단위 위반은 그대로면 필드 오류가 아니라 error.data에 담기지 않음
-	 * 검색 조건·지도 좌표·이벤트 캠페인 조회 기간 제약만 위반마다 쿼리 이름을 속성으로 보고해 필드 오류가 되므로 허용
-	 * 보고하는 쿼리 이름은 AccommodationSearchRequestDtoValidationTest와 DailyCouponApiIntegrationTest가 확인
+	 * 검색 조건·지도 좌표·회차 조회 기간 제약만 위반마다 쿼리 이름을 속성으로 보고해 필드 오류가 되므로 허용
+	 * 보고하는 쿼리 이름은 AccommodationSearchRequestDtoValidationTest와 PromotionCouponListingApiIntegrationTest가 확인
 	 */
 	@Test
-	@DisplayName("요청 DTO의 클래스 단위 제약은 위반마다 쿼리 이름으로 보고하는 검색 조건·지도 좌표·이벤트 캠페인 조회 기간 제약뿐이다")
+	@DisplayName("요청 DTO의 클래스 단위 제약은 위반마다 쿼리 이름으로 보고하는 검색 조건·지도 좌표·회차 조회 기간 제약뿐이다")
 	void allowsOnlyQueryNamingClassLevelConstraintsOnRequestTypes() {
 		Map<Class<?>, Class<?>> allowed = Map.of(
 			AccommodationSearchRequestDto.Condition.class, AccommodationSearchRequestDto.ValidStayAndPriceRanges.class,
 			AccommodationSearchRequestDto.MapBounds.class, AccommodationSearchRequestDto.ValidMapBounds.class,
-			DailyCouponRequestDto.Period.class, DailyCouponRequestDto.ValidPeriod.class);
+			PromotionCouponRequestDto.Period.class, PromotionCouponRequestDto.ValidPeriod.class);
 		Set<Class<?>> types = new LinkedHashSet<>(requestTypes());
 		types.addAll(bodyTypes());
 

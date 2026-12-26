@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +46,7 @@ import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.PromotionFixture;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -90,7 +92,6 @@ class CouponCampaignReadIntegrationTest {
 	@DisplayName("공유 JSON의 세 발급 상태와 기간을 시작시각·ID 역순으로 한 번에 반환한다")
 	void returnsSharedContractInStableCampaignOrder() throws Exception {
 		insertCoupon(10, "발급 예정 쿠폰", NOW.plusHours(1), NOW.plusDays(1), 10, 0);
-		jdbc.update("UPDATE coupon SET event_date = '2026-09-08' WHERE id = 10");
 		insertCoupon(11, "발급 중 쿠폰", NOW.minusDays(1), NOW.plusDays(1), 10, 0);
 		insertCoupon(12, "매진 쿠폰", NOW.minusDays(1), NOW.plusDays(1), 10, 10);
 		Statistics statistics = prepareMeasurement();
@@ -206,7 +207,7 @@ class CouponCampaignReadIntegrationTest {
 				NOW.plusHours(1).toInstant(java.time.ZoneOffset.UTC),
 				NOW.minusDays(1).toInstant(java.time.ZoneOffset.UTC),
 				NOW.plusMonths(1).toInstant(java.time.ZoneOffset.UTC),
-				1, CouponIssuanceStatus.SOLD_OUT, null));
+				1, CouponIssuanceStatus.SOLD_OUT, LocalDate.of(2026, 9, 7)));
 		assertRead(statistics);
 	}
 
@@ -315,12 +316,12 @@ class CouponCampaignReadIntegrationTest {
 	private void insertCoupon(long id, String name, LocalDateTime issueStart, LocalDateTime issueEnd,
 		Integer totalQuantity, int savedCount) {
 		jdbc.update("""
-			INSERT INTO coupon (id, name, discount_type, discount_value, min_payment_price,
+			INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, min_payment_price,
 				issue_start_at, issue_end_at, usable_from, usable_until, is_active, total_quantity,
 				stock_prepared_at, created_at, updated_at)
-			VALUES (?, ?, 'FIXED_AMOUNT', 10000, 50000, ?, ?, ?, ?, true, ?, ?, ?, ?)
-			""", id, name, issueStart, issueEnd, NOW.minusDays(1), NOW.plusMonths(1),
-			totalQuantity, NOW.minusDays(2), NOW, NOW);
+			VALUES (?, ?, ?, ?, 'FIXED_AMOUNT', 10000, 50000, ?, ?, ?, ?, true, ?, ?, ?, ?)
+			""", id, PromotionFixture.insert(jdbc), CouponTime.toKoreanTime(issueStart).toLocalDate(), name, issueStart,
+			issueEnd, NOW.minusDays(1), NOW.plusMonths(1), totalQuantity, NOW.minusDays(2), NOW, NOW);
 		saveIssues(id, savedCount);
 	}
 

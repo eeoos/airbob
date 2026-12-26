@@ -30,7 +30,7 @@
       "issue_end_at": "2026-09-09T03:00:00Z",
       "total_quantity": 10,
       "issuance_status": "OPEN",
-      "event_date": null
+      "event_date": "2026-09-07"
     },
     {
       "id": 12,
@@ -46,7 +46,7 @@
       "issue_end_at": "2026-09-09T03:00:00Z",
       "total_quantity": 10,
       "issuance_status": "SOLD_OUT",
-      "event_date": null
+      "event_date": "2026-09-07"
     }
   ],
   "page_info": {

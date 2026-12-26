@@ -116,7 +116,7 @@ class CouponControllerTest extends ControllerDocsTest {
 						CouponIssuanceStatus.UPCOMING),
 					new CouponCampaignPage.Item(new CouponCampaignProjection(101L, "첫 여행 할인", null,
 						DiscountType.FIXED_AMOUNT, 1000, null, null, openStart, openStart.plusDays(30), openStart,
-						openStart.plusDays(60), 50, 0, null), CouponIssuanceStatus.OPEN)),
+						openStart.plusDays(60), 50, 0, LocalDate.parse("2027-01-01")), CouponIssuanceStatus.OPEN)),
 					new CursorResponse.PageInfo(true, nextCursor, 2)));
 
 			mockMvc.perform(get(CAMPAIGNS).param("size", "2"))
@@ -129,7 +129,7 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.infos[0].discount_value").value(is(10)))
 				.andExpect(jsonPath("$.data.infos[0].max_discount_amount").value(is(5000)))
 				.andExpect(jsonPath("$.data.infos[0].event_date").value(is("2027-02-01")))
-				.andExpect(jsonPath("$.data.infos[1].event_date").value(nullValue()))
+				.andExpect(jsonPath("$.data.infos[1].event_date").value(is("2027-01-01")))
 				.andExpect(jsonPath("$.data.infos[1].issue_start_at").value(is("2027-01-01T00:00:00.123456Z")))
 				.andExpect(jsonPath("$.data.infos[1].description").value(nullValue()))
 				.andExpect(jsonPath("$.data.infos[1].min_payment_price").value(nullValue()))
@@ -147,8 +147,7 @@ class CouponControllerTest extends ControllerDocsTest {
 							fieldWithPath("infos[].total_quantity").description("전체 수량. 남은 수량이 아님"),
 							fieldWithPath("infos[].issuance_status").description(
 								"발급 상태. 시작 전이면 UPCOMING이 우선, 시작 후 total_quantity만큼 모두 저장되면 SOLD_OUT, 그 밖은 OPEN. 실제 발급은 다시 확인"),
-							fieldWithPath("infos[].event_date").optional().type(JsonFieldType.STRING).description(
-								"매일 여는 이벤트 캠페인의 한국 날짜(YYYY-MM-DD). 일반 캠페인이면 null"))
+							fieldWithPath("infos[].event_date").description("회차를 여는 한국 날짜(YYYY-MM-DD)"))
 						.andWithPrefix("data.", pageInfoFields())));
 		}
 

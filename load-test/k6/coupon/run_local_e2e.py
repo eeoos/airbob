@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 JAR = ROOT / 'build/libs/airbob.jar'
 REBUILD_PATH = '/api/v1/admin/coupon-issuance/rebuild'
+KOREA = timezone(timedelta(hours=9))
 # 저장이 밀린 채 이만큼 지나면 남은 수를 결과에 적고 넘어감
 SAVE_WAIT_SECONDS = 180
 
@@ -280,17 +281,34 @@ class Measurement:
         """빈 쿠폰 Redis에서는 발급이 멈춰 있으므로 재건으로 열기, 앱이 발급 중단을 기록한 뒤 15초 동안은 거절됨"""
         wait_until(lambda: self.stack.http('POST', REBUILD_PATH, session=self.sessions[1]), 60, '발급이 열리지 않음')
 
-    def create_campaign(self, name, stock):
-        def at(seconds):
-            return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    def admin(self, method, path, body=None):
+        return json.loads(self.stack.http(method, path, body, self.sessions[1]))['data']
+
+    def prepare_stock(self, coupon):
+        """이벤트를 켠 뒤라 앱의 5분 주기 작업이 먼저 준비했으면(CP009) 그대로 진행"""
+        try:
+            self.admin('POST', f'/api/v1/admin/coupons/{coupon}/stock/prepare')
+        except ValueError as error:
+            if '"CP009"' not in str(error):
+                raise
+
+    def create_coupon(self, name, stock):
+        """재고를 준비한 오늘 회차, 한 이벤트의 하루에 회차는 하나라 부를 때마다 이벤트도 새로 만듦"""
         starts_in = 10 + stock // 2000
         starts_at = time.monotonic() + starts_in
-        created = json.loads(self.stack.http('POST', '/api/v1/admin/coupons', {
-            'name': name, 'discount_type': 'FIXED_AMOUNT', 'discount_value': 1000, 'issue_start_at': at(starts_in),
-            'issue_end_at': at(86400), 'usable_from': at(starts_in), 'usable_until': at(172800), 'is_active': True,
-            'total_quantity': stock}, self.sessions[1]))
-        coupon = created['data']['id']
-        self.stack.http('POST', f'/api/v1/admin/coupons/{coupon}/stock/prepare', session=self.sessions[1])
+        start = datetime.now(KOREA) + timedelta(seconds=starts_in)
+        day, start_time = start.date().isoformat(), start.strftime('%H:%M:%S')
+        # 회차의 발급은 한국 시간 01시부터 그날 안에만 열리고, 발급이 끝나기 전에 부하와 저장이 끝나야 함
+        require('01:00:00' <= start_time < '23:45:00', '회차를 열 수 있는 한국 시간 01:00~23:45에만 실행할 수 있음')
+        promotion = self.admin('POST', '/api/v1/admin/promotions', {
+            'name': name, 'coupon_name': name, 'start_date': day, 'end_date': day, 'discount_type': 'FIXED_AMOUNT',
+            'discount_value': 1000, 'total_quantity': stock, 'issue_start_time': start_time,
+            'issue_end_time': '23:59:59', 'usable_days': 2})['id']
+        coupon = self.admin('POST', f'/api/v1/admin/promotions/{promotion}/coupons', {'event_date': day})['id']
+        # 이미지가 있어야 켤 수 있지만 이 환경에는 S3가 없어 주소만 DB에 저장
+        self.stack.sql(f"UPDATE promotion SET image_url = 'http://127.0.0.1:9/unused.png' WHERE id = {promotion};")
+        self.admin('PATCH', f'/api/v1/admin/promotions/{promotion}', {'is_active': True})
+        self.prepare_stock(coupon)
         time.sleep(max(0, starts_at - time.monotonic()) + 1)
         return coupon
 
@@ -402,7 +420,7 @@ class Measurement:
         return row | evaluate(step, row)
 
     def run_case(self, name, case, round_number):
-        coupon = self.create_campaign(f'{name}-{round_number}', case['stock'])
+        coupon = self.create_coupon(f'{name}-{round_number}', case['stock'])
         for step in case['steps']:
             label = f'{len(self.rows) + 1:02d}-{name}-{step["name"]}-r{round_number}'
             row = {'label': label, 'case': name, 'step': step['name'], 'round': round_number, 'couponId': coupon,

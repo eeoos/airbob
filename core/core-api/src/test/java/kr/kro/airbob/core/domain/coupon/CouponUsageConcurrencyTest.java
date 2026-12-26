@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,6 +30,7 @@ import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.PromotionFixture;
 
 /**
  * 같은 회원이 같은 쿠폰을 동시에 여러 예약에 사용하려 해도 단 1회만 사용 처리되어야 한다.
@@ -49,6 +52,8 @@ class CouponUsageConcurrencyTest extends ContainerContextTest {
 	@Autowired
 	private MemberRepository memberRepository;
 	@Autowired
+	private JdbcTemplate jdbc;
+	@Autowired
 	private PlatformTransactionManager transactionManager;
 
 	private Member member;
@@ -63,6 +68,8 @@ class CouponUsageConcurrencyTest extends ContainerContextTest {
 		member = memberRepository
 			.save(Member.builder().email("u@test.com").nickname("u").password("synthetic-password-hash").build());
 		coupon = couponRepository.save(Coupon.builder()
+			.promotionId(PromotionFixture.insert(jdbc))
+			.eventDate(LocalDate.of(2025, 1, 1))
 			.name("10% 할인")
 			.discountType(DiscountType.PERCENTAGE)
 			.discountValue(10)
