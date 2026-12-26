@@ -284,6 +284,14 @@ class Measurement:
     def admin(self, method, path, body=None):
         return json.loads(self.stack.http(method, path, body, self.sessions[1]))['data']
 
+    def prepare_stock(self, coupon):
+        """이벤트를 켠 뒤라 앱의 5분 주기 작업이 먼저 준비했으면(CP009) 그대로 진행"""
+        try:
+            self.admin('POST', f'/api/v1/admin/coupons/{coupon}/stock/prepare')
+        except ValueError as error:
+            if '"CP009"' not in str(error):
+                raise
+
     def create_coupon(self, name, stock):
         """재고를 준비한 오늘 회차, 한 이벤트의 하루에 회차는 하나라 부를 때마다 이벤트도 새로 만듦"""
         starts_in = 10 + stock // 2000
@@ -300,7 +308,7 @@ class Measurement:
         # 이미지가 있어야 켤 수 있지만 이 환경에는 S3가 없어 주소만 DB에 저장
         self.stack.sql(f"UPDATE promotion SET image_url = 'http://127.0.0.1:9/unused.png' WHERE id = {promotion};")
         self.admin('PATCH', f'/api/v1/admin/promotions/{promotion}', {'is_active': True})
-        self.admin('POST', f'/api/v1/admin/coupons/{coupon}/stock/prepare')
+        self.prepare_stock(coupon)
         time.sleep(max(0, starts_at - time.monotonic()) + 1)
         return coupon
 
