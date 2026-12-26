@@ -24,7 +24,8 @@ class PromotionTest {
 	@Test
 	@DisplayName("모든 값이 허용 범위의 끝이면 받는다")
 	void acceptsBoundaryValues() {
-		Promotion promotion = valid().name("쿠".repeat(255)).couponName("쿠".repeat(255)).description("쿠".repeat(1000))
+		Promotion promotion = validPromotion().name("쿠".repeat(255)).couponName("쿠".repeat(255))
+			.description("쿠".repeat(1000))
 			.startDate(LocalDate.of(1000, 1, 1)).endDate(LocalDate.of(9999, 12, 31)).displayOrder(0)
 			.discountValue(100).maxDiscountAmount(1).minPaymentPrice(0).totalQuantity(1)
 			.issueStartTime(LocalTime.of(1, 0)).issueEndTime(LocalTime.of(1, 0, 1)).usableDays(365).build();
@@ -55,13 +56,13 @@ class PromotionTest {
 	@MethodSource("outOfRangeValues")
 	@DisplayName("범위를 벗어난 값이 하나라도 있으면 CP013으로 거절한다")
 	void rejectsOutOfRangeValue(UnaryOperator<Promotion.PromotionBuilder<?, ?>> change) {
-		Promotion promotion = change.apply(valid()).build();
+		Promotion promotion = change.apply(validPromotion()).build();
 
 		assertThatThrownBy(promotion::validateConfiguration).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_INVALID_CONFIGURATION));
 	}
 
-	private static Promotion.PromotionBuilder<?, ?> valid() {
+	private static Promotion.PromotionBuilder<?, ?> validPromotion() {
 		return Promotion.builder().name("이벤트").couponName("쿠폰").startDate(LocalDate.of(2026, 12, 25))
 			.endDate(LocalDate.of(2026, 12, 31)).displayOrder(1).discountType(DiscountType.PERCENTAGE).discountValue(10)
 			.totalQuantity(100).issueStartTime(LocalTime.of(12, 0)).issueEndTime(LocalTime.of(23, 59, 59))
