@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -31,13 +32,17 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.ContainerContextTest;
@@ -60,7 +65,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 쿠폰 명세 시나리오를 HTTP 요청과 실제 MySQL, 쿠폰 전용 Redis로 확인하는 테스트의 기반
  * 세션 필터와 관리자 필터를 실제로 거치고, 캠페인 상태는 관리 API와 발급 API로만 만듦
  * 쿠폰이 읽는 세 시각(DB 시각, 애플리케이션 시각, 쿠폰 Redis 시각)을 함께 고정해 발급 전·중·종료와 경계 시각을 재현
- * 테스트마다 쿠폰·회원 행과 발급 정보를 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
+ * 테스트마다 쿠폰·이벤트·회원 행과 발급 정보를 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
  * 이벤트 기본값은 마이그레이션이 넣은 값으로 시작
  * 확정된 발급은 Kafka를 거치지 않고 바로 저장, 저장 전의 상태나 Kafka가 필요한 테스트는 publisher의 동작을 바꿈
  */
@@ -74,6 +79,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	static final String ADMIN_COUPONS = "/api/v1/admin/coupons";
 	static final String DAILY_COUPONS = "/api/v1/admin/daily-coupons";
 	static final String POLICY = DAILY_COUPONS + "/policy";
+	static final String ADMIN_PROMOTIONS = "/api/v1/admin/promotions";
 	static final String CAMPAIGNS = "/api/v1/coupons";
 	static final String MY_COUPONS = "/api/v1/members/me/coupons";
 
@@ -105,6 +111,8 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	private MockMvc mvc;
 	@Autowired
 	private SessionRedisRepository sessionRedisRepository;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 	private final Set<Long> signedIn = ConcurrentHashMap.newKeySet();
 	private volatile Instant now;
 	private volatile AtomicInteger overlap;
@@ -122,7 +130,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	@BeforeEach
 	void setUpScenario() {
 		for (String table : List.of("coupon_issue_quarantine", "coupon_saved_count", "member_coupon",
-			"coupon", "member")) {
+			"coupon", "promotion", "member")) {
 			jdbc.update("DELETE FROM " + table);
 		}
 		insertMember(MEMBER, "MEMBER");
@@ -284,6 +292,45 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return call(ADMIN, json(MockMvcRequestBuilders.patch(POLICY), body));
 	}
 
+	/** 조건을 모두 지킨 하루 100장짜리 이벤트 생성 본문, 선택 필드 다섯은 없음 */
+	ObjectNode promotion() {
+		return mapper.createObjectNode().put("name", "매일 정오 쿠폰").put("coupon_name", "고객 감사 쿠폰")
+			.put("start_date", "2026-12-25").put("discount_type", "PERCENTAGE").put("discount_value", 10)
+			.put("total_quantity", 100).put("issue_start_time", "12:00:00").put("issue_end_time", "23:59:59")
+			.put("usable_days", 1);
+	}
+
+	Response requestPromotion(JsonNode body) {
+		return call(ADMIN, json(MockMvcRequestBuilders.post(ADMIN_PROMOTIONS), body.toString()));
+	}
+
+	long createPromotion(JsonNode body) {
+		Response response = requestPromotion(body);
+		if (response.status() != 201) {
+			throw new AssertionError("Promotion creation failed: " + response);
+		}
+		return response.data().get("id").asLong();
+	}
+
+	/** 관리자의 이벤트 상세 조회 */
+	Response getPromotion(long promotionId) {
+		return call(ADMIN, MockMvcRequestBuilders.get(ADMIN_PROMOTIONS + "/{id}", promotionId));
+	}
+
+	Response updatePromotion(long promotionId, String body) {
+		return call(ADMIN, json(MockMvcRequestBuilders.patch(ADMIN_PROMOTIONS + "/{id}", promotionId), body));
+	}
+
+	Response uploadPromotionImage(long promotionId, MockMultipartFile image) {
+		return call(ADMIN, MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", promotionId).file(image));
+	}
+
+	/** 내용이 PNG인 이벤트 이미지 */
+	MockMultipartFile promotionImage() {
+		return new MockMultipartFile("image", "promotion.png", MediaType.IMAGE_PNG_VALUE,
+			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
+	}
+
 	Response getMyCoupons(long memberId, String query) {
 		return call(memberId, MockMvcRequestBuilders.get(MY_COUPONS + query));
 	}
@@ -322,6 +369,25 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		}
 	}
 
+	/**
+	 * 이벤트를 바꾸는 두 요청을 겹쳐 보내고 보낸 순서대로 응답을 반환
+	 * 두 요청이 모두 이벤트 행을 기다릴 때까지 그 행을 잡아, 잠그지 않고 읽는 요청은 옛 값을 읽은 채 진행
+	 * 10초 안에 둘 다 기다리지 않으면 테스트 실패
+	 */
+	List<Response> callWhilePromotionLocked(long promotionId, Supplier<Response> first, Supplier<Response> second) {
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			List<Future<Response>> responses = new TransactionTemplate(transactionManager).execute(status -> {
+				jdbc.queryForObject("SELECT id FROM promotion WHERE id = ? FOR UPDATE", Long.class, promotionId);
+				List<Future<Response>> waiting = List.of(executor.submit(first::get), executor.submit(second::get));
+				await().atMost(Duration.ofSeconds(10)).until(() -> SharedContainers.countLockWaits() == 2);
+				return waiting;
+			});
+			return List.of(responses.get(0).get(10, TimeUnit.SECONDS), responses.get(1).get(10, TimeUnit.SECONDS));
+		} catch (Exception exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
+
 	private void awaitOverlap() {
 		AtomicInteger arrivals = overlap;
 		if (arrivals != null && arrivals.incrementAndGet() == 1) {
@@ -331,7 +397,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	}
 
 	/** 세션이 없는 요청은 memberId가 null */
-	Response call(Long memberId, MockHttpServletRequestBuilder request) {
+	Response call(Long memberId, AbstractMockHttpServletRequestBuilder<?> request) {
 		if (memberId != null) {
 			request.cookie(session(memberId));
 		}
