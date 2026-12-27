@@ -11,17 +11,13 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import tools.jackson.databind.JsonNode;
@@ -31,8 +27,6 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 
 	private static final long MISSING_PROMOTION_ID = 999_999L;
 
-	@Autowired
-	private EntityManagerFactory entityManagerFactory;
 	@MockitoSpyBean
 	private SessionRedisRepository sessions;
 
@@ -430,20 +424,6 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			assertThat(response.status()).isEqualTo(200);
 			assertThat(response.data().at("/coupon/issuance_status").asString(null)).isEqualTo(issuanceStatus);
 			assertThat(response.data().get("next_issue_start_at").asString(null)).isEqualTo(nextIssueStartAt);
-		}
-
-		/** 요청 하나가 보낸 SQL 수, 현재 시각은 테스트가 고정해 세지 않음 */
-		private long countSql(Runnable request) {
-			Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-			boolean enabled = statistics.isStatisticsEnabled();
-			statistics.setStatisticsEnabled(true);
-			try {
-				long before = statistics.getPrepareStatementCount();
-				request.run();
-				return statistics.getPrepareStatementCount() - before;
-			} finally {
-				statistics.setStatisticsEnabled(enabled);
-			}
 		}
 	}
 

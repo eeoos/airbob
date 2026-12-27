@@ -49,7 +49,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 			"discount_type":"PERCENTAGE","discount_value":10,"min_payment_price":50000,"max_discount_amount":20000,
 			"issue_start_at":"2027-01-01T03:00:00Z","issue_end_at":"2027-01-01T14:59:59Z",
 			"usable_from":"2027-01-01T03:00:00Z","usable_until":"2027-01-07T14:59:59Z","total_quantity":500,
-			"is_active":true,"stock_prepared":false}""".formatted(response.data().get("id").asLong())));
+			"saved_count":0,"is_active":true,"stock_prepared":false}""".formatted(response.data().get("id").asLong())));
 		assertThat(jdbc.queryForObject("SELECT created_by FROM coupon", Long.class)).isEqualTo(ADMIN);
 	}
 
@@ -69,7 +69,7 @@ class PromotionCouponCreationApiIntegrationTest extends SharedRedisCouponApiScen
 			"discount_type":"FIXED_AMOUNT","discount_value":5000,"min_payment_price":0,"max_discount_amount":7000,
 			"issue_start_at":"2027-01-01T01:00:30Z","issue_end_at":"2027-01-01T09:00:00Z",
 			"usable_from":"2027-01-01T01:00:30Z","usable_until":"2027-01-03T14:59:59Z","total_quantity":50,
-			"is_active":false,"stock_prepared":false}""".formatted(couponId)));
+			"saved_count":0,"is_active":false,"stock_prepared":false}""".formatted(couponId)));
 	}
 
 	@Test

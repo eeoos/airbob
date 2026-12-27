@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
 import kr.kro.airbob.core.domain.coupon.Coupon;
+import kr.kro.airbob.core.domain.coupon.CouponSavedCount;
 
 @Repository
 public interface CouponRepository extends JpaRepository<Coupon, Long> {
@@ -79,6 +80,12 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
 	Optional<Integer> findSavedCount(
 		@Param("couponId")
 		Long couponId);
+
+	/** 저장된 발급이 없는 회차는 결과에도 없음 */
+	@Query("select s from CouponSavedCount s where s.couponId in :couponIds")
+	List<CouponSavedCount> findSavedCounts(
+		@Param("couponIds")
+		List<Long> couponIds);
 
 	/** 이벤트의 그날부터(그날 포함)의 회차 날짜, 오름차순 */
 	@Query("""

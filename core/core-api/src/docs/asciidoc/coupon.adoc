@@ -506,6 +506,7 @@ include::{snippets}/promotion-coupon-admin/create-coupon/error-codes.adoc[]
 `GET /api/v1/admin/promotions/{promotionId}/coupons`
 
 이벤트 날짜가 ``from``부터 ``to``까지(두 날 포함)인 그 이벤트의 회차를 이벤트 날짜 오름차순으로 모두 조회한다. 재고를 준비하지 않았거나 비활성이거나 발급이 끝난 회차도 나온다. 페이지를 나누지 않는다.
+``saved_count``는 지금까지 저장된 발급 수다. 확정됐지만 아직 저장되지 않은 발급은 빠지므로 발급이 몰리는 동안에는 실제보다 잠깐 적을 수 있다. 격리된 발급도 저장될 때까지 빠져, 매진된 회차가 ``total_quantity``보다 적게 보일 수 있다(<<coupon-issuance-admin-get-issue-quarantines>>). 쿠폰 발급이 멈춰 있어도 조회할 수 있다.
 둘 다 생략하면 오늘의 한국 날짜부터 30일 뒤까지, ``to``만 생략하면 ``from``부터 30일 뒤까지다. 빈 값(공백만 있는 값 포함)은 생략한 것과 같다. ``from`` 없이 ``to``만 보내거나 ``from``이 ``to``보다 늦거나 두 날을 포함해 31일을 넘거나 ``from``이 9999-12-31보다 늦으면 400(`C001`)이다.
 
 .요청

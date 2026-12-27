@@ -2,10 +2,12 @@ package kr.kro.airbob.core.domain.coupon.promotion;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.core.domain.coupon.Coupon;
 import kr.kro.airbob.core.domain.coupon.CouponReader;
 import kr.kro.airbob.core.domain.coupon.CouponTime;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,9 @@ public class PromotionCouponService {
 		LocalDate start = from != null ? from
 			: CouponTime.toKoreanTime(couponReader.readDatabaseNow()).toLocalDate();
 		LocalDate end = to != null ? to : start.plusDays(MAX_PERIOD_DAYS - 1);
-		return couponReader.readPromotionCoupons(promotionId, start, end).stream().map(PromotionCoupon::from).toList();
+		List<Coupon> coupons = couponReader.readPromotionCoupons(promotionId, start, end);
+		Map<Long, Integer> savedCounts = couponReader.countSavedByCouponId(
+			coupons.stream().map(Coupon::getId).toList());
+		return coupons.stream().map(coupon -> PromotionCoupon.of(coupon, savedCounts.get(coupon.getId()))).toList();
 	}
 }
