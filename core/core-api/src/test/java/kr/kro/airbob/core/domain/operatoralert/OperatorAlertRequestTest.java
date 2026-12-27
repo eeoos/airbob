@@ -138,19 +138,24 @@ class OperatorAlertRequestTest {
 	}
 
 	@Test
-	@DisplayName("이벤트 캠페인 준비 실패 알림은 같은 이벤트 날짜면 같은 알림이고 날짜가 다르면 새 알림이다")
-	void identifiesDailyCouponNotPreparedByEventDate() {
+	@DisplayName("회차 준비 실패 알림은 이벤트 ID와 날짜를 담고, 둘이 모두 같을 때만 같은 알림이다")
+	void identifiesDailyCouponNotPreparedByPromotionAndEventDate() {
 		LocalDate eventDate = LocalDate.of(2026, 12, 28);
 
-		OperatorAlertRequest request = OperatorAlertRequest.dailyCouponNotPrepared(eventDate);
-		OperatorAlertRequest nextDay = OperatorAlertRequest.dailyCouponNotPrepared(eventDate.plusDays(1));
+		OperatorAlertRequest request = OperatorAlertRequest.dailyCouponNotPrepared(7L, eventDate);
+		OperatorAlertRequest nextDay = OperatorAlertRequest.dailyCouponNotPrepared(7L, eventDate.plusDays(1));
+		OperatorAlertRequest otherPromotion = OperatorAlertRequest.dailyCouponNotPrepared(8L, eventDate);
 
 		assertThat(request.kind()).isEqualTo(OperatorAlertKind.DAILY_COUPON_NOT_PREPARED);
 		assertThat(request.summaryCode()).isEqualTo(OperatorAlertSummaryCode.DAILY_COUPON_NOT_PREPARED);
 		assertThat(request.sourcePosition()).isEqualTo(OperatorAlertSourcePosition.none());
-		assertThat(request).isEqualTo(OperatorAlertRequest.dailyCouponNotPrepared(eventDate));
-		assertThat(nextDay.subjectUid()).isNotEqualTo(request.subjectUid());
-		assertThat(nextDay.occurrenceUid()).isNotEqualTo(request.occurrenceUid());
+		assertThat(request.promotionId()).isEqualTo(7L);
+		assertThat(request.eventDate()).isEqualTo(eventDate);
+		assertThat(request).isEqualTo(OperatorAlertRequest.dailyCouponNotPrepared(7L, eventDate));
+		assertThat(List.of(nextDay, otherPromotion)).allSatisfy(other -> {
+			assertThat(other.subjectUid()).isNotEqualTo(request.subjectUid());
+			assertThat(other.occurrenceUid()).isNotEqualTo(request.occurrenceUid());
+		});
 	}
 
 	@Test

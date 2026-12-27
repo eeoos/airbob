@@ -42,6 +42,8 @@ class CouponPeriodMigrationIntegrationTest {
 		Flyway.configure()
 			.dataSource(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())
 			.locations("classpath:db/migration")
+			// V57은 이벤트 없는 옛 쿠폰이 있으면 실패
+			.target(MigrationVersion.fromVersion("56"))
 			.load()
 			.migrate();
 

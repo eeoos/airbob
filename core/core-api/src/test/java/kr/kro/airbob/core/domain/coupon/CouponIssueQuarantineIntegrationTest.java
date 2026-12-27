@@ -35,6 +35,7 @@ import kr.kro.airbob.core.domain.operatoralert.OperatorAlertOutboxPublisher;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.PromotionFixture;
 
 /**
  * 격리 기록과 운영자 알림, 저장 대기에서 지우기
@@ -231,12 +232,14 @@ class CouponIssueQuarantineIntegrationTest extends ContainerContextTest {
 			INSERT INTO member (id, nickname, status, role, updated_at, email, password, created_at)
 			VALUES (?, '회원', 'ACTIVE', 'MEMBER', NOW(6), 'member@test.invalid', 'synthetic', NOW(6))
 			""", MEMBER);
-		jdbc.update("""
-			INSERT INTO coupon (id, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
-			issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
-			VALUES (?, '쿠폰', 'FIXED_AMOUNT', 1000, 1, 100, NOW(6), NOW(6) + INTERVAL 1 DAY, NOW(6),
-			NOW(6) + INTERVAL 30 DAY, NOW(6), NOW(6), NOW(6))
-			""", COUPON);
+		jdbc.update(
+			"""
+				INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
+				issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
+				VALUES (?, ?, '2026-01-01', '쿠폰', 'FIXED_AMOUNT', 1000, 1, 100, NOW(6), NOW(6) + INTERVAL 1 DAY, NOW(6),
+				NOW(6) + INTERVAL 30 DAY, NOW(6), NOW(6), NOW(6))
+				""",
+			COUPON, PromotionFixture.insert(jdbc));
 	}
 
 	private OperatorAlertSourcePosition source(long offset) {

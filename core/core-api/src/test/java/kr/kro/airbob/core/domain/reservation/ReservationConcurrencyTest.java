@@ -74,6 +74,7 @@ import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.messaging.outbox.infrastructure.jpa.OutboxMessageRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.PromotionFixture;
 
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
@@ -355,6 +356,8 @@ class ReservationConcurrencyTest extends ContainerContextTest {
 	private Coupon issueFixedCoupon(Member member, int discountAmount) {
 		LocalDateTime now = COUPON_NOW;
 		Coupon coupon = couponRepository.save(Coupon.builder()
+			.promotionId(PromotionFixture.insert(jdbcTemplate))
+			.eventDate(LocalDate.of(2025, 1, 1))
 			.name(discountAmount + "원 할인")
 			.discountType(DiscountType.FIXED_AMOUNT)
 			.discountValue(discountAmount)

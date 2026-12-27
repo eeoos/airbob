@@ -54,7 +54,7 @@ class MemberCouponsApiIntegrationTest extends SharedRedisCouponApiScenarioSuppor
 	@DisplayName("filterType이 빈 값이거나 filter_type으로 오면 모든 상태가 나오고, 값의 앞뒤 공백은 무시한다")
 	void readsFilterTypeAsBlankPaddedOrMisnamed() {
 		long expired = createPrepared(campaign());
-		long available = createPrepared(campaign().put("usable_until", USABLE_UNTIL.plusSeconds(1).toString()));
+		long available = createPrepared(campaign().put("usable_days", 28));
 		moveTo(DURING_ISSUE);
 		assertThat(issue(MEMBER, expired).status()).isEqualTo(201);
 		assertThat(issue(MEMBER, available).status()).isEqualTo(201);
@@ -80,10 +80,9 @@ class MemberCouponsApiIntegrationTest extends SharedRedisCouponApiScenarioSuppor
 	@Test
 	@DisplayName("다른 필터에서 받은 커서를 보내면 그 위치보다 먼저 저장된 쿠폰을 이번 필터로 조회한다")
 	void readsAnotherFilterFromCursorPosition() {
-		String laterEnd = USABLE_UNTIL.plusSeconds(1).toString();
 		List<Long> campaigns = List.of(createPrepared(campaign()),
-			createPrepared(campaign().put("usable_until", laterEnd)),
-			createPrepared(campaign().put("usable_until", laterEnd)), createPrepared(campaign()));
+			createPrepared(campaign().put("usable_days", 28)),
+			createPrepared(campaign().put("usable_days", 28)), createPrepared(campaign()));
 		moveTo(DURING_ISSUE);
 		campaigns.forEach(couponId -> assertThat(issue(MEMBER, couponId).status()).isEqualTo(201));
 		moveTo(USABLE_UNTIL);
@@ -194,8 +193,10 @@ class MemberCouponsApiIntegrationTest extends SharedRedisCouponApiScenarioSuppor
 	@Test
 	@DisplayName("오프셋을 붙여 보낸 사용 종료는 UTC 시각으로 나온다")
 	void showsUsableUntilInUtc() {
-		long couponId = createOpen(campaign().put("usable_until", "2027-03-01T00:00:00+09:00"));
+		long couponId = createOpen(campaign());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+
+		assertThat(update(couponId, "{\"usable_until\":\"2027-03-01T00:00:00+09:00\"}").outcome()).isEqualTo("200/");
 
 		assertThat(owned(MEMBER, couponId).get("usable_until").asString()).isEqualTo("2027-02-28T15:00:00Z");
 	}

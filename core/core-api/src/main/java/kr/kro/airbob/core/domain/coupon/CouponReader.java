@@ -88,26 +88,31 @@ public class CouponReader {
 			now, request.lastId(), request.lastIssueStartAt(), PageRequest.of(0, request.size()));
 	}
 
-	/** 이벤트 날짜가 두 날 사이(두 날 포함)인 캠페인, 이벤트 날짜 오름차순 */
-	public List<Coupon> readEventCampaigns(LocalDate from, LocalDate to) {
-		return couponRepository.findAllByEventDateBetweenOrderByEventDate(from, to);
+	/** 이벤트 날짜가 두 날 사이(두 날 포함)인 이벤트의 회차, 이벤트 날짜 오름차순 */
+	public List<Coupon> readPromotionCoupons(Long promotionId, LocalDate from, LocalDate to) {
+		return couponRepository.findAllByPromotionIdAndEventDateBetweenOrderByEventDate(promotionId, from, to);
 	}
 
-	/** 그 이벤트 날짜의 캠페인, 활성 여부와 재고 준비 여부는 보지 않음 */
-	public Optional<Coupon> findEventCampaign(LocalDate eventDate) {
-		return couponRepository.findByEventDate(eventDate);
+	/** 이벤트의 그날 회차, 활성 여부와 재고 준비 여부는 보지 않음 */
+	public Optional<Coupon> findPromotionCoupon(Long promotionId, LocalDate eventDate) {
+		return couponRepository.findByPromotionIdAndEventDate(promotionId, eventDate);
 	}
 
-	/** 그날부터 이벤트 캠페인이 없는 첫 날짜 */
-	public LocalDate readFirstDateWithoutEvent(LocalDate from) {
+	/** 이벤트의 그날부터 회차가 없는 첫 날짜, 활성 여부는 보지 않음 */
+	public LocalDate readFirstDateWithoutCoupon(Long promotionId, LocalDate from) {
 		LocalDate date = from;
-		for (LocalDate eventDate : couponRepository.findEventDatesFrom(from)) {
+		for (LocalDate eventDate : couponRepository.findEventDatesFrom(promotionId, from)) {
 			if (!eventDate.equals(date)) {
 				break;
 			}
 			date = date.plusDays(1);
 		}
 		return date;
+	}
+
+	/** 이벤트에 그 기간(두 날 포함) 밖의 회차가 있는지 */
+	public boolean existsOutsidePeriod(Long promotionId, LocalDate startDate, LocalDate endDate) {
+		return couponRepository.existsOutsidePeriod(promotionId, startDate, endDate);
 	}
 
 	/**

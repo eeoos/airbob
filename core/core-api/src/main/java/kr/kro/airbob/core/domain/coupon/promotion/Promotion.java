@@ -1,6 +1,8 @@
 package kr.kro.airbob.core.domain.coupon.promotion;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Objects;
 
@@ -17,6 +19,7 @@ import jakarta.persistence.Id;
 import kr.kro.airbob.core.domain.coupon.Coupon;
 import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
+import kr.kro.airbob.core.domain.coupon.NewCoupon;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.core.support.persistence.BaseEntity;
@@ -37,6 +40,8 @@ public class Promotion extends BaseEntity {
 
 	/** 끝을 정하지 않는 상시 이벤트의 종료일 */
 	public static final LocalDate PERPETUAL_END_DATE = CouponTime.MAX_DATABASE_DATE;
+
+	private static final LocalTime LAST_SECOND_OF_DAY = LocalTime.of(23, 59, 59);
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -159,10 +164,7 @@ public class Promotion extends BaseEntity {
 		return replacedImageUrl;
 	}
 
-	/**
-	 * 이 값으로 회차를 열 수 있는지 검사
-	 * 발급 시각의 열은 초 단위로 반올림해 23:59:59.9가 읽을 수 없는 24:00:00이 되므로 소수 초도 거절
-	 */
+	/** 이 값으로 회차를 열 수 있는지 검사 */
 	public void validateConfiguration() {
 		if (isInvalidName(name) || isInvalidName(couponName)
 			|| (description != null && description.length() > DESCRIPTION_MAX_LENGTH)
@@ -172,10 +174,61 @@ public class Promotion extends BaseEntity {
 			|| (maxDiscountAmount != null && maxDiscountAmount < 1)
 			|| (minPaymentPrice != null && minPaymentPrice < 0)
 			|| totalQuantity < 1 || usableDays < 1 || usableDays > MAX_USABLE_DAYS
-			|| issueStartTime.getNano() != 0 || issueEndTime.getNano() != 0
-			|| issueStartTime.isBefore(Coupon.EARLIEST_EVENT_ISSUE_START) || !issueStartTime.isBefore(issueEndTime)) {
+			|| isInvalidIssueTime(issueStartTime, issueEndTime)) {
 			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
+	}
+
+	/** 이벤트 기간의 날인지, 시작일과 종료일 포함 */
+	public boolean isOpenOn(LocalDate date) {
+		return !date.isBefore(startDate) && !date.isAfter(endDate);
+	}
+
+	/** 이벤트 값으로 만드는 그날 회차의 발급 시작이 아직 오지 않았는지 */
+	public boolean isBeforeIssueStart(LocalDateTime koreanNow) {
+		return koreanNow.toLocalTime().isBefore(issueStartTime);
+	}
+
+	/** 이미 있는 회차와 종료일을 보지 않고, 이벤트 값으로 회차를 만들 수 있는 첫 날짜 */
+	public LocalDate findEarliestDateToCreate(LocalDateTime koreanNow) {
+		LocalDate today = koreanNow.toLocalDate();
+		LocalDate earliest = isBeforeIssueStart(koreanNow) ? today : today.plusDays(1);
+		return earliest.isBefore(startDate) ? startDate : earliest;
+	}
+
+	/**
+	 * 그날의 회차, 정하지 않은 값은 이벤트 값
+	 * 이벤트 날짜를 첫날로 세어 사용 일수의 마지막 날 23:59:59까지 사용
+	 */
+	public NewCoupon toNewCoupon(NewPromotionCoupon coupon) {
+		LocalDate eventDate = coupon.eventDate();
+		LocalTime startTime = Objects.requireNonNullElse(coupon.issueStartTime(), issueStartTime);
+		LocalTime endTime = Objects.requireNonNullElse(coupon.issueEndTime(), issueEndTime);
+		if (!isOpenOn(eventDate) || isInvalidIssueTime(startTime, endTime)) {
+			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
+		}
+		Instant issueStartAt = CouponTime.fromKoreanTime(eventDate.atTime(startTime));
+		LocalDate lastUsableDate = eventDate.plusDays(Objects.requireNonNullElse(coupon.usableDays(), usableDays) - 1L);
+		return new NewCoupon(
+			id,
+			eventDate,
+			Objects.requireNonNullElse(coupon.name(), couponName),
+			Objects.requireNonNullElse(coupon.discountType(), discountType),
+			Objects.requireNonNullElse(coupon.discountValue(), discountValue),
+			coupon.minPaymentPrice() != null ? coupon.minPaymentPrice() : minPaymentPrice,
+			coupon.maxDiscountAmount() != null ? coupon.maxDiscountAmount() : maxDiscountAmount,
+			issueStartAt,
+			CouponTime.fromKoreanTime(eventDate.atTime(endTime)),
+			issueStartAt,
+			CouponTime.fromKoreanTime(lastUsableDate.atTime(LAST_SECOND_OF_DAY)),
+			Objects.requireNonNullElse(coupon.isActive(), true),
+			Objects.requireNonNullElse(coupon.totalQuantity(), totalQuantity));
+	}
+
+	// 이벤트의 발급 시각 열은 초 단위로 반올림해 23:59:59.9가 읽을 수 없는 24:00:00이 되므로 소수 초도 거절
+	private static boolean isInvalidIssueTime(LocalTime start, LocalTime end) {
+		return start.getNano() != 0 || end.getNano() != 0
+			|| start.isBefore(Coupon.EARLIEST_EVENT_ISSUE_START) || !start.isBefore(end);
 	}
 
 	private static boolean isInvalidName(String value) {

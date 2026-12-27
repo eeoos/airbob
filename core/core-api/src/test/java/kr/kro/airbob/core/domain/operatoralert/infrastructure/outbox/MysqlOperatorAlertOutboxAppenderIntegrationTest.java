@@ -272,12 +272,12 @@ class MysqlOperatorAlertOutboxAppenderIntegrationTest {
 	}
 
 	private OperatorAlertRequestedV1 event(UUID occurrenceUid) {
-		return OperatorAlertRequestedV1.create(
+		return OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_OPERATION_QUARANTINED,
 			SUBJECT_UID,
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
 			OperatorAlertSourcePosition.none(),
-			occurrenceUid);
+			null, null, occurrenceUid);
 	}
 
 	@Configuration(proxyBeanMethods = false)

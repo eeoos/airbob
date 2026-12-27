@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon.repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +21,18 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long> {
 	Optional<Promotion> findByIdForUpdate(
 		@Param("id")
 		Long id);
+
+	@Query("""
+		select p.id
+		from Promotion p
+		where p.isActive = true
+		  and p.startDate <= :date
+		  and p.endDate >= :date
+		order by p.id
+		""")
+	List<Long> findActiveIdsOpenOn(
+		@Param("date")
+		LocalDate date);
 
 	List<Promotion> findAllByOrderByDisplayOrderAscIdDesc();
 

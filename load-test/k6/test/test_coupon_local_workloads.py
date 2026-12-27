@@ -7,7 +7,7 @@ import unittest
 COUPON = Path(__file__).resolve().parents[1] / 'coupon'
 sys.path.insert(0, str(COUPON))
 from local_workloads import evaluate, load_plan, prepare_plan, shown, summarize_delays
-from run_local_e2e import answers, epoch_ms, summarize_fault
+from run_local_e2e import Measurement, answers, epoch_ms, summarize_fault
 
 
 def spike(**overrides):
@@ -356,6 +356,30 @@ class FaultTest(unittest.TestCase):
         self.assertEqual(epoch_ms('1970-01-01T00:00:01.234567891Z'), 1235)
         self.assertEqual(summarize_delays(list(range(1, 101))), {'count': 100, 'p50': 50, 'p95': 95, 'p99': 99, 'max': 100})
         self.assertEqual(summarize_delays([]), {'count': 0, 'p50': None, 'p95': None, 'p99': None, 'max': None})
+
+
+class RejectingStack:
+    """재고 준비를 그 오류 코드로 거절하는 앱"""
+
+    def __init__(self, code):
+        self.code = code
+
+    def http(self, method, path, body=None, session=None):
+        raise ValueError(f'{method} {path} → 409 {{"result":"ERROR","data":null,"error":{{"code":"{self.code}"}}}}')
+
+
+class StockPreparationTest(unittest.TestCase):
+    def prepare(self, code):
+        measurement = Measurement(RejectingStack(code), None, None)
+        measurement.sessions = {1: 'admin'}
+        measurement.prepare_stock(7)
+
+    def test_stock_prepared_first_by_the_app_is_accepted(self):
+        self.prepare('CP009')
+
+    def test_other_preparation_rejections_stop_the_run(self):
+        with self.assertRaisesRegex(ValueError, 'CP010'):
+            self.prepare('CP010')
 
 
 if __name__ == '__main__':

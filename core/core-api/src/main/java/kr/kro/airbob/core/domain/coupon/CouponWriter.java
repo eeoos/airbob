@@ -36,7 +36,8 @@ public class CouponWriter {
 		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
 			if (cause instanceof ConstraintViolationException violation && violation.getErrorCode() == 1062) {
 				String constraint = violation.getConstraintName();
-				return "uk_coupon_event_date".equals(constraint) || "coupon.uk_coupon_event_date".equals(constraint);
+				return "uk_coupon_promotion_event_date".equals(constraint)
+					|| "coupon.uk_coupon_promotion_event_date".equals(constraint);
 			}
 		}
 		return false;

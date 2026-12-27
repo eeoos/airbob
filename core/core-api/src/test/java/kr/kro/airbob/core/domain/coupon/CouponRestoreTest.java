@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import kr.kro.airbob.ContainerContextTest;
@@ -17,6 +19,7 @@ import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
 import kr.kro.airbob.core.domain.member.Member;
 import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.PromotionFixture;
 
 /**
  * 예약 취소 시 쿠폰 복원, 취소 보상(취소 실패) 시 재사용 라운드트립 검증.
@@ -36,6 +39,8 @@ class CouponRestoreTest extends ContainerContextTest {
 	private MemberCouponRepository memberCouponRepository;
 	@Autowired
 	private MemberRepository memberRepository;
+	@Autowired
+	private JdbcTemplate jdbc;
 
 	private Member member;
 	private Coupon coupon;
@@ -49,6 +54,8 @@ class CouponRestoreTest extends ContainerContextTest {
 		member = memberRepository
 			.save(Member.builder().email("u@test.com").nickname("u").password("synthetic-password-hash").build());
 		coupon = couponRepository.save(Coupon.builder()
+			.promotionId(PromotionFixture.insert(jdbc))
+			.eventDate(LocalDate.of(2025, 1, 1))
 			.name("10% 할인")
 			.discountType(DiscountType.PERCENTAGE)
 			.discountValue(10)

@@ -31,12 +31,6 @@ import tools.jackson.databind.node.ObjectNode;
 @DisplayName("쿠폰 캠페인 관리 명세의 HTTP·MySQL 계약")
 class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
 
-	// 이벤트 날짜가 2027년 1월 1일인 캠페인을 만들 수 있는 시각과 그날 한국 시간 낮 12시
-	private static final Instant BEFORE_EVENT = Instant.parse("2026-12-25T00:00:00Z");
-	private static final String EVENT_DATE = "2027-01-01";
-	private static final String EVENT_NOON = "2027-01-01T12:00:00+09:00";
-	private static final String ONLY_EVENT_DATE = "?from=2027-01-01&to=2027-01-01";
-
 	@MockitoSpyBean
 	private CouponIssuanceStore store;
 	@Autowired
@@ -48,7 +42,8 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	void rejectsZeroMaxDiscountAmount(String discountType, int discountValue) {
 		ObjectNode request = campaign().put("discount_type", discountType).put("discount_value", discountValue);
 
-		Response rejected = requestCreation(request.deepCopy().put("max_discount_amount", 0));
+		Response rejected = requestCoupon(createPromotion(promotion()),
+			request.deepCopy().put("max_discount_amount", 0));
 
 		assertThat(rejected.outcome()).isEqualTo("400/C001");
 		assertThat(rejected.errorFields()).containsExactly("max_discount_amount");
@@ -127,7 +122,9 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	void acceptsSameDiscountConditionsAfterStart() {
 		long couponId = createOpen(percentageCampaign());
 
-		ObjectNode request = percentageCampaign().put("name", "새 이름");
+		ObjectNode request = mapper.createObjectNode().put("name", "새 이름").put("discount_type", "PERCENTAGE")
+			.put("discount_value", 30).put("max_discount_amount", 10000).put("min_payment_price", 50000)
+			.put("usable_from", ISSUE_START.toString()).put("usable_until", USABLE_UNTIL.toString());
 
 		assertThat(update(couponId, request.toString()).outcome()).isEqualTo("200/");
 		assertThat(listed(couponId).get("name").asString()).isEqualTo("새 이름");
@@ -136,9 +133,9 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"{\"name\":\"새 이름\",\"is_active\":false}",
-		"{\"name\":\"새 이름\",\"issue_start_at\":\"2027-01-04T00:00:00Z\"}",
-		"{\"name\":\"새 이름\",\"issue_start_at\":\"2027-01-11T00:00:00Z\"}",
-		"{\"name\":\"새 이름\",\"issue_end_at\":\"2027-01-21T00:00:00Z\"}",
+		"{\"name\":\"새 이름\",\"issue_start_at\":\"2027-01-04T16:00:00Z\"}",
+		"{\"name\":\"새 이름\",\"issue_start_at\":\"2027-01-05T04:00:00Z\"}",
+		"{\"name\":\"새 이름\",\"issue_end_at\":\"2027-01-05T14:59:59.999999Z\"}",
 		"{\"name\":\"새 이름\",\"total_quantity\":20}",
 		"{\"name\":\"새 이름\",\"total_quantity\":5}"
 	})
@@ -156,7 +153,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 	@ParameterizedTest
 	@ValueSource(strings = {"\"is_active\":true", "\"issue_start_at\":\"2027-01-05T00:00:00Z\"",
-		"\"issue_start_at\":\"2027-01-05T09:00:00.0000004+09:00\"", "\"issue_end_at\":\"2027-01-20T00:00:00Z\"",
+		"\"issue_start_at\":\"2027-01-05T09:00:00.0000004+09:00\"", "\"issue_end_at\":\"2027-01-05T14:59:59Z\"",
 		"\"total_quantity\":10"})
 	@DisplayName("발급이 시작된 캠페인에 기존과 같은 활성 여부·발급 기간·총수량을 새 이름과 함께 보내면 이름만 바뀐다")
 	void ignoresSameIssuanceValueAfterStart(String sameValue) {
@@ -193,7 +190,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	@DisplayName("발급 종료를 아직 오지 않은 시각으로 앞당기면 그 1마이크로초 전까지 발급하고, 정각부터 404(CP001)이며 목록에서 빠진다")
 	void issuesUntilEarlierIssueEnd() {
 		long couponId = createOpen(campaign());
-		Instant earlierEnd = DURING_ISSUE.plus(1, ChronoUnit.DAYS);
+		Instant earlierEnd = DURING_ISSUE.plus(1, ChronoUnit.HOURS);
 
 		assertThat(update(couponId, "{\"issue_end_at\":\"" + earlierEnd + "\"}").outcome()).isEqualTo("200/");
 
@@ -290,40 +287,46 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 	@ParameterizedTest
 	@ValueSource(strings = {"{\"min_payment_price\":0}", "{\"discount_type\":\"PERCENTAGE\",\"discount_value\":100}",
-		"{\"usable_until\":\"2027-01-20T00:00:00Z\"}"})
-	@DisplayName("최소 결제 금액 0, 할인율 100, 발급 종료와 같은 사용 종료는 경계값으로 받는다")
-	void acceptsBoundaryValuesOnCreation(String fields) {
-		assertThat(requestCreation(campaignWith(fields)).status()).isEqualTo(201);
+		"{\"usable_until\":\"2027-01-05T14:59:59Z\"}"})
+	@DisplayName("시작 전 캠페인의 최소 결제 금액 0, 할인율 100, 발급 종료와 같은 사용 종료는 경계값으로 받는다")
+	void acceptsBoundaryValuesOnUpdate(String body) {
+		assertThat(update(create(campaign()), body).outcome()).isEqualTo("200/");
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"{\"issue_start_at\":\"2027-01-01T00:00:00Z\"}",
-		"{\"issue_end_at\":\"2027-01-05T00:00:00Z\"}", "{\"usable_from\":\"2027-01-31T00:00:00Z\"}",
-		"{\"usable_until\":\"2027-01-19T23:59:59Z\"}"})
-	@DisplayName("발급 시작이 현재와 같거나, 발급·사용 기간의 시작과 종료가 같거나, 사용 종료가 발급 종료보다 이르면 400(CP013)이고 만들지 않는다")
-	void rejectsInvalidPeriodOnCreation(String fields) {
-		assertThat(requestCreation(campaignWith(fields)).outcome()).isEqualTo("400/CP013");
+	@ValueSource(strings = {"{\"issue_end_at\":\"2027-01-05T00:00:00Z\"}",
+		"{\"usable_from\":\"2027-01-31T14:59:59Z\"}", "{\"usable_until\":\"2027-01-05T14:59:58Z\"}"})
+	@DisplayName("시작 전 캠페인의 발급·사용 기간의 시작과 종료를 같게 하거나 사용 종료를 발급 종료보다 앞당기면 400(CP013)이고 바뀌지 않는다")
+	void rejectsInvalidPeriodOnUpdate(String body) {
+		long couponId = create(campaign());
+		Map<String, Object> before = row(couponId);
 
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
+		assertThat(update(couponId, body).outcome()).isEqualTo("400/CP013");
+
+		assertThat(row(couponId)).isEqualTo(before);
 	}
 
 	@Test
 	@DisplayName("시작 전 캠페인의 발급 시작을 현재 시각으로 바꾸면 400(CP013)이고 발급 시작은 그대로다")
 	void rejectsIssueStartMovedToNow() {
 		long couponId = createPrepared(campaign());
+		Instant anHourBeforeStart = ISSUE_START.minus(1, ChronoUnit.HOURS);
+		moveTo(anHourBeforeStart);
 
-		assertThat(update(couponId, "{\"issue_start_at\":\"" + BEFORE_START + "\"}").outcome())
+		assertThat(update(couponId, "{\"issue_start_at\":\"" + anHourBeforeStart + "\"}").outcome())
 			.isEqualTo("400/CP013");
 
 		assertThat(listed(couponId).get("issue_start_at").asString()).isEqualTo(ISSUE_START.toString());
 	}
 
 	@ParameterizedTest
-	@CsvSource({"2027-01-05T00:30:00+09:00, 2027-01-04T15:30:00Z",
+	@CsvSource({"2027-01-05T01:30:00+09:00, 2027-01-04T16:30:00Z",
 		"2027-01-05T00:00:00.1234567Z, 2027-01-05T00:00:00.123457Z"})
 	@DisplayName("오프셋이 붙거나 마이크로초보다 세밀한 발급 시작은 마이크로초로 반올림한 UTC 시각으로 목록에 나온다")
 	void showsIssueStartInRoundedUtc(String sent, String shown) {
-		long couponId = createPrepared(campaign().put("issue_start_at", sent));
+		long couponId = createPrepared(campaign());
+
+		assertThat(update(couponId, "{\"issue_start_at\":\"" + sent + "\"}").outcome()).isEqualTo("200/");
 
 		assertThat(listed(couponId).get("issue_start_at").asString()).isEqualTo(shown);
 	}
@@ -342,7 +345,8 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	@Test
 	@DisplayName("시작 전 캠페인에 이름만 보내면 이름만 바뀌고 나머지 설정은 그대로다")
 	void updatesOnlySentField() {
-		long couponId = createPrepared(percentageCampaign().put("description", "안내"));
+		long couponId = createPrepared(percentageCampaign());
+		assertThat(update(couponId, "{\"description\":\"안내\"}").outcome()).isEqualTo("200/");
 		ObjectNode expected = ((ObjectNode)listed(couponId)).put("name", "새 이름");
 
 		assertThat(update(couponId, "{\"name\":\"새 이름\"}").outcome()).isEqualTo("200/");
@@ -436,10 +440,23 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
+	@DisplayName("꺼진 이벤트의 회차는 재고 준비가 409(CP010)이고, 발급 시작 전에 이벤트를 켜면 200이다")
+	void preparesOnlyWhilePromotionIsActive() {
+		long promotionId = createPromotion(promotion());
+		uploadPromotionImage(promotionId, promotionImage());
+		long couponId = createCoupon(promotionId, campaign());
+
+		assertThat(prepare(couponId).outcome()).isEqualTo("409/CP010");
+
+		changePromotion(promotionId, "{\"is_active\":true}");
+		assertThat(prepare(couponId).outcome()).isEqualTo("200/");
+	}
+
+	@Test
 	@DisplayName("발급 시작을 늦추면 원래 시작 시각에는 409(CP005)이고 새 시작 시각부터 발급한다")
 	void opensAtPostponedIssueStart() {
 		long couponId = createPrepared(campaign());
-		Instant postponed = ISSUE_START.plus(1, ChronoUnit.DAYS);
+		Instant postponed = ISSUE_START.plus(1, ChronoUnit.HOURS);
 
 		assertThat(update(couponId, "{\"issue_start_at\":\"" + postponed + "\"}").outcome()).isEqualTo("200/");
 
@@ -677,133 +694,40 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertIssuesExactly(couponId, 3);
 	}
 
-	@Test
-	@DisplayName("이벤트 날짜를 정해 만들면 201과 ID를 받고, 그 날짜의 이벤트 캠페인 조회에 그 ID가 나온다")
-	void createsEventCampaign() {
-		moveTo(BEFORE_EVENT);
-
-		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON));
-
-		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).containsExactly(couponId);
-	}
-
-	@Test
-	@DisplayName("이벤트 날짜를 생략하거나 null로 보내면 같은 날 여러 개 만들어지고, 이벤트 캠페인 조회에는 나오지 않는다")
-	void createsOrdinaryCampaignsWithoutEventDate() {
-		moveTo(BEFORE_EVENT);
-
-		assertThat(requestCreation(campaign().put("issue_start_at", EVENT_NOON)).status()).isEqualTo(201);
-		assertThat(requestCreation(campaign().put("issue_start_at", EVENT_NOON).putNull("event_date")).status())
-			.isEqualTo(201);
-
-		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).isEmpty();
+	@ParameterizedTest
+	@ValueSource(strings = {"2027-01-05T01:00:00+09:00", "2027-01-04T16:00:00Z", "2027-01-05T23:59:58.999999+09:00"})
+	@DisplayName("발급 시작은 한국 시간으로 이벤트 날짜의 01시부터 발급 종료 직전까지 옮길 수 있다")
+	void movesIssueStartWithinEventDate(String issueStartAt) {
+		assertThat(update(create(campaign()), "{\"issue_start_at\":\"" + issueStartAt + "\"}").outcome())
+			.isEqualTo("200/");
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"2027-02-30", "2027-1-1", "2027-01-01T00:00:00Z", ""})
-	@DisplayName("이벤트 날짜를 YYYY-MM-DD 날짜로 읽을 수 없으면 400(C004)과 그 필드이고 만들지 않는다")
-	void rejectsUnreadableEventDate(String eventDate) {
-		Response response = requestCreation(campaign().put("event_date", eventDate));
-
-		assertThat(response.outcome()).isEqualTo("400/C004");
-		assertThat(response.errorFields()).containsExactly("event_date");
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
-	}
-
-	@ParameterizedTest
-	@ValueSource(strings = {"2027-01-01T01:00:00+09:00", "2026-12-31T16:00:00Z", "2027-01-01T23:59:59.999999+09:00"})
-	@DisplayName("이벤트 캠페인은 한국 시간으로 이벤트 날짜의 01시부터 그날이 끝나기 직전까지 발급을 시작할 수 있다")
-	void acceptsIssueStartWithinEventDate(String issueStartAt) {
-		moveTo(BEFORE_EVENT);
-
-		assertThat(requestCreation(eventCampaign(EVENT_DATE, issueStartAt)).outcome()).isEqualTo("201/");
-	}
-
-	@ParameterizedTest
-	@ValueSource(strings = {"2027-01-01T00:59:59+09:00", "2027-01-01T00:59:59.999999+09:00",
-		"2027-01-02T00:00:00+09:00", "2027-01-01T16:00:00Z", "2026-12-31T12:00:00+09:00"})
-	@DisplayName("발급 시작이 한국 시간으로 이벤트 날짜의 01시 전이거나 다른 날이면 400(CP013)이고 만들지 않는다")
+	@ValueSource(strings = {"2027-01-05T00:59:59+09:00", "2027-01-05T00:59:59.999999+09:00",
+		"2027-01-06T00:00:00+09:00", "2027-01-05T16:00:00Z", "2027-01-04T12:00:00+09:00"})
+	@DisplayName("발급 시작을 한국 시간으로 이벤트 날짜의 01시 전이나 다른 날로 옮기면 400(CP013)이고 함께 보낸 이름도 바뀌지 않는다")
 	void rejectsIssueStartOutsideEventDate(String issueStartAt) {
-		moveTo(BEFORE_EVENT);
-
-		assertThat(requestCreation(eventCampaign(EVENT_DATE, issueStartAt)).outcome()).isEqualTo("400/CP013");
-
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
-	}
-
-	@Test
-	@DisplayName("한국 시간으로 9999년을 넘는 이벤트 날짜는 발급 시작과 같은 날이어도 400(CP013)이고 만들지 않는다")
-	void rejectsEventDateBeyondStorableYear() {
-		ObjectNode request = eventCampaign("+10000-01-01", "9999-12-31T16:00:00Z")
-			.put("issue_end_at", "9999-12-31T17:00:00Z").put("usable_until", "9999-12-31T17:00:00Z");
-
-		assertThat(requestCreation(request).outcome()).isEqualTo("400/CP013");
-
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon", Long.class)).isZero();
-	}
-
-	@Test
-	@DisplayName("이벤트 캠페인의 발급 시작을 다른 날로 옮기면 400(CP013)이고 함께 보낸 이름도 바뀌지 않으며, 같은 날 안에서는 옮길 수 있다")
-	void movesIssueStartOnlyWithinEventDate() {
-		moveTo(BEFORE_EVENT);
-		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON));
+		long couponId = create(campaign());
 		Map<String, Object> before = row(couponId);
 
-		assertThat(update(couponId, "{\"name\":\"새 이름\",\"issue_start_at\":\"2027-01-02T12:00:00+09:00\"}").outcome())
-			.isEqualTo("400/CP013");
-		assertThat(row(couponId)).isEqualTo(before);
+		assertThat(update(couponId, """
+			{"name":"새 이름","issue_start_at":"%s","issue_end_at":"2027-01-10T00:00:00Z"}""".formatted(issueStartAt))
+			.outcome()).isEqualTo("400/CP013");
 
-		assertThat(update(couponId, "{\"issue_start_at\":\"2027-01-01T14:00:00+09:00\"}").outcome())
-			.isEqualTo("200/");
+		assertThat(row(couponId)).isEqualTo(before);
 	}
 
 	@Test
 	@DisplayName("설정 수정에 이벤트 날짜를 보내면 등록되지 않은 필드로 400(C001)이고 이름과 이벤트 날짜는 그대로다")
 	void rejectsEventDateChange() {
-		moveTo(BEFORE_EVENT);
-		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON));
+		long couponId = create(campaign());
 		Map<String, Object> before = row(couponId);
 
-		Response response = update(couponId, "{\"name\":\"새 이름\",\"event_date\":\"2027-01-02\"}");
+		Response response = update(couponId, "{\"name\":\"새 이름\",\"event_date\":\"2027-01-06\"}");
 
 		assertThat(response.outcome()).isEqualTo("400/C001");
 		assertThat(response.errorFields()).containsExactly("event_date");
 		assertThat(row(couponId)).isEqualTo(before);
-	}
-
-	@Test
-	@DisplayName("비활성 캠페인이라도 이미 있는 이벤트 날짜로 만들면 409(CP019)이고 그 날짜에는 처음 것만 남는다")
-	void rejectsSecondCampaignOfEventDate() {
-		moveTo(BEFORE_EVENT);
-		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON).put("is_active", false));
-
-		assertThat(requestCreation(eventCampaign(EVENT_DATE, EVENT_NOON)).outcome()).isEqualTo("409/CP019");
-
-		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).containsExactly(couponId);
-	}
-
-	@Test
-	@DisplayName("두 관리자가 같은 이벤트 날짜로 동시에 만들면 한 명은 201, 다른 한 명은 409(CP019)다")
-	void createsOneCampaignWhenRequestedTogether() {
-		moveTo(BEFORE_EVENT);
-
-		assertThat(callTogether(() -> requestCreation(eventCampaign(EVENT_DATE, EVENT_NOON)),
-			() -> requestCreation(eventCampaign(EVENT_DATE, EVENT_NOON))))
-			.extracting(Response::outcome).containsExactlyInAnyOrder("201/", "409/CP019");
-
-		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).hasSize(1);
-	}
-
-	@Test
-	@DisplayName("이벤트 캠페인을 시작 전에 지우면 같은 이벤트 날짜로 다시 만들 수 있다")
-	void createsAgainAfterDeletingEventCampaign() {
-		moveTo(BEFORE_EVENT);
-		long deleted = create(eventCampaign(EVENT_DATE, EVENT_NOON));
-		assertThat(delete(deleted).outcome()).isEqualTo("200/");
-
-		long couponId = create(eventCampaign(EVENT_DATE, EVENT_NOON));
-
-		assertThat(ids(getDailyCoupons(ONLY_EVENT_DATE), "id")).containsExactly(couponId).doesNotContain(deleted);
 	}
 
 	/** Redis에서는 닫혔지만 답을 받지 못해 DB를 바꾸지 않음 */
@@ -825,10 +749,6 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 			.map(memberId -> issue(memberId, couponId).outcome()).toList();
 		assertThat(outcomes.subList(0, quantity)).containsOnly("201/");
 		assertThat(outcomes.getLast()).isEqualTo("409/CP002");
-	}
-
-	private ObjectNode campaignWith(String fields) {
-		return campaign().setAll((ObjectNode)mapper.readTree(fields));
 	}
 
 	// 유리·불리를 모두 만들 수 있게 최대 할인액과 최소 결제 금액을 둔 정률 캠페인

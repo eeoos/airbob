@@ -46,15 +46,38 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRep
 		@Param("now")
 		LocalDateTime now);
 
-	List<Coupon> findAllByEventDateBetweenOrderByEventDate(LocalDate from, LocalDate to);
+	List<Coupon> findAllByPromotionIdAndEventDateBetweenOrderByEventDate(Long promotionId, LocalDate from,
+		LocalDate to);
 
-	Optional<Coupon> findByEventDate(LocalDate eventDate);
+	Optional<Coupon> findByPromotionIdAndEventDate(Long promotionId, LocalDate eventDate);
 
-	/** 그날부터(그날 포함)의 이벤트 날짜, 오름차순 */
-	@Query("select c.eventDate from Coupon c where c.eventDate >= :from order by c.eventDate")
+	/** 이벤트의 그날부터(그날 포함)의 회차 날짜, 오름차순 */
+	@Query("""
+		select c.eventDate
+		from Coupon c
+		where c.promotionId = :promotionId
+		  and c.eventDate >= :from
+		order by c.eventDate
+		""")
 	List<LocalDate> findEventDatesFrom(
+		@Param("promotionId")
+		Long promotionId,
 		@Param("from")
 		LocalDate from);
+
+	@Query("""
+		select count(c) > 0
+		from Coupon c
+		where c.promotionId = :promotionId
+		  and (c.eventDate < :startDate or c.eventDate > :endDate)
+		""")
+	boolean existsOutsidePeriod(
+		@Param("promotionId")
+		Long promotionId,
+		@Param("startDate")
+		LocalDate startDate,
+		@Param("endDate")
+		LocalDate endDate);
 
 	@Lock(LockModeType.PESSIMISTIC_READ)
 	@Query("select c from Coupon c where c.id = :id")

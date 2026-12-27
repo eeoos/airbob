@@ -5,9 +5,11 @@ import java.time.LocalTime;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionDetail;
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionItem;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -41,7 +43,7 @@ public class PromotionResponseDto {
 		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm:ss") LocalTime issueStartTime,
 		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm:ss") LocalTime issueEndTime,
 		Integer usableDays) {
-		public static PromotionInfo from(PromotionDetail promotion) {
+		public static PromotionInfo from(PromotionItem promotion) {
 			return new PromotionInfo(
 				promotion.id(),
 				promotion.name(),
@@ -63,9 +65,18 @@ public class PromotionResponseDto {
 		}
 	}
 
+	/** 목록의 한 건과 같은 칸에 적용이 시작되는 날짜를 더한 응답 */
+	public record PromotionDetailInfo(
+		@JsonUnwrapped PromotionInfo promotion,
+		LocalDate appliesFrom) {
+		public static PromotionDetailInfo from(PromotionDetail detail) {
+			return new PromotionDetailInfo(PromotionInfo.from(detail.promotion()), detail.appliesFrom());
+		}
+	}
+
 	public record PromotionInfos(
 		List<PromotionInfo> infos) {
-		public static PromotionInfos from(List<PromotionDetail> promotions) {
+		public static PromotionInfos from(List<PromotionItem> promotions) {
 			return new PromotionInfos(promotions.stream().map(PromotionInfo::from).toList());
 		}
 	}

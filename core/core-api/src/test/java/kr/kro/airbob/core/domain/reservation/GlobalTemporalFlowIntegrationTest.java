@@ -86,6 +86,7 @@ import kr.kro.airbob.core.support.context.UserInfo;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.PromotionFixture;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -345,6 +346,8 @@ class GlobalTemporalFlowIntegrationTest extends ContainerContextTest {
 
 	private long issueFullDiscountCoupon(long discountAmount) {
 		Coupon coupon = couponRepository.save(Coupon.builder()
+			.promotionId(PromotionFixture.insert(jdbc))
+			.eventDate(LocalDate.of(2025, 1, 1))
 			.name("전액 할인")
 			.discountType(DiscountType.FIXED_AMOUNT)
 			.discountValue(Math.toIntExact(discountAmount))

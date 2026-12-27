@@ -3,6 +3,7 @@ package kr.kro.airbob.core.support.messaging.event;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -99,7 +100,28 @@ class IntegrationEventStoredJsonTest {
 					"PAYMENT_OPERATION.events",
 					2,
 					15L,
-					OperatorAlertSummaryCode.PROVIDER_RESULT_UNKNOWN)),
+					OperatorAlertSummaryCode.PROVIDER_RESULT_UNKNOWN,
+					null,
+					null)),
+			// 2026-12-26에 이벤트 ID와 날짜를 더한 알림, 다른 알림에는 두 칸이 없음
+			Arguments.of(
+				"OPERATOR_ALERT_REQUESTED",
+				"{\"alert_uid\":\"5b0c8f2e-9d4a-4b7e-8c1f-2a3d4e5f6a7b\",\"kind\":\"DAILY_COUPON_NOT_PREPARED\","
+					+ "\"subject_uid\":\"7e19fa7d-a8dc-4096-8c75-e84f43e5b639\","
+					+ "\"source_topic\":null,\"source_partition\":null,\"source_offset\":null,"
+					+ "\"summary_code\":\"DAILY_COUPON_NOT_PREPARED\",\"promotion_id\":7,\"event_date\":\"2026-12-28\"}",
+				OperatorAlertRequestedV1.DESCRIPTOR,
+				OperatorAlertRequestedV1.class,
+				new OperatorAlertRequestedV1(
+					UUID.fromString("5b0c8f2e-9d4a-4b7e-8c1f-2a3d4e5f6a7b"),
+					OperatorAlertKind.DAILY_COUPON_NOT_PREPARED,
+					operationUid,
+					null,
+					null,
+					null,
+					OperatorAlertSummaryCode.DAILY_COUPON_NOT_PREPARED,
+					7L,
+					LocalDate.of(2026, 12, 28))),
 			// 2026-12-23에 더한 메시지, 토픽에 남은 메시지를 다음 배포가 읽음
 			Arguments.of(
 				"COUPON_ISSUE_CONFIRMED",

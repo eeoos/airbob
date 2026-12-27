@@ -32,9 +32,9 @@ class CouponWriterTest {
 	private CouponWriter couponWriter;
 
 	@Test
-	@DisplayName("이벤트 날짜 유일 키 위반은 원인 예외를 이은 COUPON_EVENT_DATE_DUPLICATE로 바꾼다")
+	@DisplayName("한 이벤트의 날짜 유일 키 위반은 원인 예외를 이은 COUPON_EVENT_DATE_DUPLICATE로 바꾼다")
 	void translatesDuplicateEventDateWithItsCause() {
-		DataIntegrityViolationException failure = violation(1062, "coupon.uk_coupon_event_date");
+		DataIntegrityViolationException failure = violation(1062, "coupon.uk_coupon_promotion_event_date");
 		given(couponRepository.save(coupon)).willThrow(failure);
 
 		assertThatThrownBy(() -> couponWriter.create(coupon))

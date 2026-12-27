@@ -44,6 +44,10 @@ public class SlackOperatorAlertGateway implements OperatorAlertGateway {
 				.append("\nsource_partition=").append(alert.sourcePartition())
 				.append("\nsource_offset=").append(alert.sourceOffset());
 		}
+		if (alert.promotionId() != null) {
+			message.append("\npromotion_id=").append(alert.promotionId())
+				.append("\nevent_date=").append(alert.eventDate());
+		}
 		return message.toString();
 	}
 }

@@ -14,18 +14,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import kr.kro.airbob.core.domain.coupon.daily.DailyCouponEventScheduler;
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionCouponScheduler;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 쿠폰 전용 Redis가 0시부터 멈췄다 살아난 뒤의 이벤트 캠페인
+ * 쿠폰 전용 Redis가 0시부터 멈췄다 살아난 뒤의 오늘 회차
  * Redis를 죽이므로 자기 컨테이너 사용, 시각은 Redis가 살아 있을 때만 옮길 수 있음
  */
-@DisplayName("발급 저장소 장애 중 매일 여는 쿠폰 이벤트 명세의 HTTP·MySQL·Redis 계약")
-class DailyCouponEventOutageIntegrationTest extends CouponApiScenarioSupport {
+@DisplayName("발급 저장소가 멈췄던 날의 회차 준비")
+class PromotionCouponOpeningOutageIntegrationTest extends CouponApiScenarioSupport {
 
 	private static final CouponRedisContainer REDIS_CONTAINER = new CouponRedisContainer();
 	private static final CouponRedisFixture REDIS;
@@ -36,9 +36,10 @@ class DailyCouponEventOutageIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Autowired
-	private DailyCouponEventScheduler scheduler;
+	private PromotionCouponScheduler scheduler;
 	@Autowired
 	private CouponIssuanceStore store;
+	private long promotionId;
 
 	@DynamicPropertySource
 	static void couponRedis(DynamicPropertyRegistry registry) {
@@ -63,46 +64,46 @@ class DailyCouponEventOutageIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
-	@DisplayName("0시부터 멈춘 발급 저장소가 오전 6시에 살아나면 다음 확인에서 만들어 둔 오늘 캠페인을 준비해 공개한다")
-	void preparesCampaignAfterStoreRecovers() {
+	@DisplayName("0시부터 멈춘 발급 저장소가 오전 6시에 살아나면 다음 확인에서 만들어 둔 오늘 회차를 준비해 공개한다")
+	void preparesCouponAfterStoreRecovers() {
 		long couponId = failPreparationAtMidnight();
 
 		moveTo(Instant.parse("2026-12-27T21:00:00Z"));
-		scheduler.openTodayEvent();
+		scheduler.openTodayCoupons();
 
-		assertThat(ids(getDailyCoupons("?from=2026-12-28&to=2026-12-28"), "id")).containsExactly(couponId);
+		assertThat(ids(getCoupons(promotionId, "?from=2026-12-28&to=2026-12-28"), "id")).containsExactly(couponId);
 		assertThat(listed(couponId).get("issuance_status").asString()).isEqualTo("UPCOMING");
 	}
 
 	@Test
-	@DisplayName("발급 시작까지 준비하지 못한 캠페인은 저장소가 살아나도 열지 않고, 다음 날의 캠페인은 연다")
+	@DisplayName("발급 시작까지 준비하지 못한 회차는 저장소가 살아나도 열지 않고, 다음 날의 회차는 연다")
 	void skipsDayNotPreparedUntilStart() {
 		long couponId = failPreparationAtMidnight();
 
 		moveTo(Instant.parse("2026-12-28T03:00:00Z"));
-		scheduler.openTodayEvent();
+		scheduler.openTodayCoupons();
 		assertThat(listed(couponId).isMissingNode()).isTrue();
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
 
 		moveTo(Instant.parse("2026-12-28T15:03:00Z"));
-		scheduler.openTodayEvent();
-		JsonNode tomorrow = getDailyCoupons("?from=2026-12-29&to=2026-12-29").data().at("/infos/0");
+		scheduler.openTodayCoupons();
+		JsonNode tomorrow = getCoupons(promotionId, "?from=2026-12-29&to=2026-12-29").data().at("/infos/0");
 		assertThat(listed(tomorrow.get("id").asLong()).get("issuance_status").asString()).isEqualTo("UPCOMING");
 	}
 
-	/** 이벤트를 켠 뒤 Redis가 멈춘 채 한국 시간 12월 28일 0시의 확인을 마치고 Redis를 되살림, 준비하지 못한 캠페인의 ID */
+	/** 이벤트를 켠 뒤 Redis가 멈춘 채 한국 시간 12월 28일 0시의 확인을 마치고 Redis를 되살림, 준비하지 못한 회차의 ID */
 	private long failPreparationAtMidnight() {
 		moveTo(Instant.parse("2026-12-27T15:03:00Z"));
-		assertThat(updatePolicy("{\"enabled\":true}").status()).isEqualTo(200);
+		promotionId = createActivePromotion(promotion());
 		REDIS_CONTAINER.killRedis();
 		try {
-			scheduler.openTodayEvent();
+			scheduler.openTodayCoupons();
 		} finally {
 			REDIS_CONTAINER.startRedis();
 		}
 		awaitConnected();
-		JsonNode campaign = getDailyCoupons("?from=2026-12-28&to=2026-12-28").data().at("/infos/0");
-		assertThat(campaign.get("stock_prepared").asBoolean()).isFalse();
-		return campaign.get("id").asLong();
+		JsonNode coupon = getCoupons(promotionId, "?from=2026-12-28&to=2026-12-28").data().at("/infos/0");
+		assertThat(coupon.get("stock_prepared").asBoolean()).isFalse();
+		return coupon.get("id").asLong();
 	}
 }

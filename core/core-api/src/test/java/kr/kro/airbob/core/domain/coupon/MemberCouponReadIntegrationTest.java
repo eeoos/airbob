@@ -44,6 +44,7 @@ import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
 import kr.kro.airbob.core.support.cursor.util.CursorEncoder;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
+import kr.kro.airbob.testsupport.PromotionFixture;
 import tools.jackson.databind.ObjectMapper;
 
 @ContainerDataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
@@ -420,11 +421,12 @@ class MemberCouponReadIntegrationTest {
 	private void insertCoupon(long id, String name, boolean active, LocalDateTime usableFrom,
 		LocalDateTime usableUntil) {
 		jdbc.update("""
-			INSERT INTO coupon (id, name, discount_type, discount_value, min_payment_price,
+			INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, min_payment_price,
 				issue_start_at, issue_end_at, usable_from, usable_until, is_active, total_quantity,
 				created_at, updated_at)
-			VALUES (?, ?, 'FIXED_AMOUNT', 10000, 50000, ?, ?, ?, ?, ?, 10, ?, ?)
-			""", id, name, NOW.minusDays(1), NOW.plusDays(1), usableFrom, usableUntil, active, NOW, NOW);
+			VALUES (?, ?, '2026-01-01', ?, 'FIXED_AMOUNT', 10000, 50000, ?, ?, ?, ?, ?, 10, ?, ?)
+			""", id, PromotionFixture.insert(jdbc), name, NOW.minusDays(1), NOW.plusDays(1), usableFrom, usableUntil,
+			active, NOW, NOW);
 	}
 
 	private void insertOwned(long id, long memberId, long couponId, boolean used, LocalDateTime createdAt) {

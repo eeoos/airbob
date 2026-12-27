@@ -1,11 +1,9 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
-import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
@@ -16,12 +14,10 @@ import static org.springframework.restdocs.payload.PayloadDocumentation.requestF
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -41,8 +37,6 @@ import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.coupon.CouponPatch;
 import kr.kro.airbob.core.domain.coupon.CouponService;
 import kr.kro.airbob.core.domain.coupon.CouponStockPreparationService;
-import kr.kro.airbob.core.domain.coupon.DiscountType;
-import kr.kro.airbob.core.domain.coupon.NewCoupon;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -56,13 +50,6 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 	private static final String TIME = "YYYY-MM-DDTHH:mm:ss(소수 초 1~9자리 선택)에 Z 또는 ±HH:MM을 붙인 문자열. "
 		+ "UTC로 바꾸고 마이크로초로 반올림해 검증·저장, UTC 1000~9999년";
 	private static final String UNCHANGED = "생략하거나 null이면 유지";
-	private static final String VALID_CREATE = """
-		{"name":"겨울 여행 할인","discount_type":"FIXED_AMOUNT","discount_value":1000,
-		"issue_start_at":"2027-01-01T00:00:00Z","issue_end_at":"2027-01-31T00:00:00Z",
-		"usable_from":"2027-01-01T00:00:00Z","usable_until":"2027-02-28T00:00:00Z",
-		"is_active":true,"total_quantity":100}""";
-	// UTF-16 코드 단위로 255자(이모지 하나는 2자)
-	private static final String NAME_OF_255_UNITS = "😀".repeat(127) + "가";
 
 	@Autowired
 	private CouponService couponService;
@@ -75,7 +62,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 	}
 
 	private static PathParametersSnippet couponIdParameter() {
-		return pathParameters(parameterWithName("couponId").description("캠페인 ID. 생성 응답의 data.id나 캠페인 목록의 id"));
+		return pathParameters(parameterWithName("couponId").description("회차 ID. 회차 만들기 응답의 data.id나 회차 조회의 id"));
 	}
 
 	static Stream<Arguments> unreadableValues() {
@@ -92,201 +79,9 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 			Arguments.of("true·false가 아닌 활성 여부", "{\"is_active\":\"yes\"}", "is_active"));
 	}
 
-	private static String fieldErrorSituation() {
-		return "필수 9개(이름·할인 종류·할인 값·시각 4개·활성 여부·전체 수량) 누락·null, 이름 공백만·255자 초과, 설명 255자 초과, "
-			+ "할인 값·전체 수량·최대 할인액이 1 미만, 최소 결제 금액 음수, error.data에 그 필드(길이는 UTF-16 코드 단위)";
-	}
-
 	private static String unreadableSituation() {
 		return "값을 그 형으로 읽지 못함(오프셋 없거나 표기가 다른 시각, 정의되지 않았거나 숫자·소문자인 할인 종류, "
 			+ "32비트를 넘거나 정수가 아닌 숫자, true·false로 읽히지 않는 활성 여부), error.data에 그 필드";
-	}
-
-	@Nested
-	@DisplayName("쿠폰 생성")
-	class CreateCouponTest {
-
-		static Stream<Arguments> serviceErrors() {
-			return Stream.of(Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
-				ErrorType.COUPON_INVALID_CONFIGURATION,
-				"필드 사이 조건 위반: 정률 할인 값이 100 초과, 기간 순서 위반, 발급 시작이 현재 이후가 아님, 시각이 UTC 1000~9999년 밖(마이크로초 반올림 포함), 발급 시작이 한국 시간으로 event_date의 01:00:00부터 그날 끝까지가 아님"),
-				Arguments.of(new CoreException(ErrorType.COUPON_EVENT_DATE_DUPLICATE),
-					ErrorType.COUPON_EVENT_DATE_DUPLICATE,
-					"event_date가 같은 캠페인이 이미 있음(비활성·종료된 캠페인 포함). 만들지 않음"));
-		}
-
-		static Stream<Arguments> invalidFields() {
-			return Stream.of(
-				Arguments.of("빈 이름", VALID_CREATE.replace("겨울 여행 할인", ""), "name"),
-				Arguments.of("공백만 있는 이름", VALID_CREATE.replace("겨울 여행 할인", "   "), "name"),
-				Arguments.of("UTF-16 256자 이름", VALID_CREATE.replace("겨울 여행 할인", "😀".repeat(128)), "name"),
-				Arguments.of("256자 설명", VALID_CREATE.replace("{", "{\"description\":\"" + "설".repeat(256) + "\","),
-					"description"),
-				Arguments.of("0인 할인 값", VALID_CREATE.replace("\"discount_value\":1000", "\"discount_value\":0"),
-					"discount_value"),
-				Arguments.of("음수 할인 값", VALID_CREATE.replace("\"discount_value\":1000", "\"discount_value\":-1"),
-					"discount_value"),
-				Arguments.of("0인 전체 수량", VALID_CREATE.replace("\"total_quantity\":100", "\"total_quantity\":0"),
-					"total_quantity"),
-				Arguments.of("음수 최소 결제 금액", VALID_CREATE.replace("{", "{\"min_payment_price\":-1,"),
-					"min_payment_price"),
-				Arguments.of("음수 최대 할인액", VALID_CREATE.replace("{", "{\"max_discount_amount\":-1,"),
-					"max_discount_amount"),
-				Arguments.of("0인 정액 쿠폰 최대 할인액", VALID_CREATE.replace("{", "{\"max_discount_amount\":0,"),
-					"max_discount_amount"),
-				Arguments.of("0인 정률 쿠폰 최대 할인액",
-					VALID_CREATE.replace("\"FIXED_AMOUNT\",\"discount_value\":1000",
-						"\"PERCENTAGE\",\"discount_value\":10,\"max_discount_amount\":0"),
-					"max_discount_amount"),
-				Arguments.of("null 활성 여부", VALID_CREATE.replace("\"is_active\":true", "\"is_active\":null"),
-					"is_active"),
-				Arguments.of("발급 시작 누락", VALID_CREATE.replace("\"issue_start_at\":\"2027-01-01T00:00:00Z\",", ""),
-					"issue_start_at"));
-		}
-
-		@Test
-		@DisplayName("오프셋이 있는 시각을 UTC로 바꿔 캠페인을 만들고 201과 캠페인 ID를 Location 헤더 없이 응답한다")
-		void createsCoupon() throws Exception {
-			given(couponService.createCoupon(any())).willReturn(101L);
-
-			mockMvc
-				.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(
-					"""
-						{"name":"겨울 여행 할인","description":"숙박 예약 할인 쿠폰","discount_type":"PERCENTAGE","discount_value":10,
-						"min_payment_price":10000,"max_discount_amount":5000,"issue_start_at":"2027-01-01T09:00:00.123456+09:00",
-						"issue_end_at":"2027-01-31T00:00:00Z","usable_from":"2027-01-01T00:00:00Z","usable_until":"2027-02-28T00:00:00Z",
-						"is_active":true,"total_quantity":100,"event_date":"2027-01-01"}"""))
-				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
-				.andExpect(jsonPath("$.data.id").value(is(101)))
-				.andExpect(header().doesNotExist("Location"))
-				.andDo(documentHandler(sessionCookie(),
-					requestFields(
-						fieldWithPath("name").description("쿠폰 이름. 공백만은 불가, 최대 255자(UTF-16 코드 단위라 이모지는 2자)"),
-						fieldWithPath("description").optional().type(JsonFieldType.STRING)
-							.description("쿠폰 안내. 최대 255자(UTF-16 코드 단위), 생략·null이면 없음"),
-						fieldWithPath("discount_type").description("할인 종류. FIXED_AMOUNT(정액)·PERCENTAGE(정률)"),
-						fieldWithPath("discount_value").description("할인 값. 정액은 원 단위 양수, 정률은 1~100"),
-						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
-							.description("할인 전 숙박 금액의 하한. 지정하면 0 이상, 생략·null·0이면 하한 없음"),
-						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
-							.description("정률 할인액 상한. 지정하면 1 이상(정액 쿠폰도), 생략·null이면 상한 없음, 정액에는 적용하지 않음"),
-						fieldWithPath("issue_start_at").description("발급 시작(포함). 현재보다 미래, 발급 종료보다 이전. " + TIME),
-						fieldWithPath("issue_end_at").description("발급 종료(제외). " + TIME),
-						fieldWithPath("usable_from").description("사용 시작(포함). 사용 종료보다 이전. " + TIME),
-						fieldWithPath("usable_until").description("사용 종료(제외). 발급 종료와 같거나 이후. " + TIME),
-						fieldWithPath("is_active").description("캠페인 활성 여부. 재고 준비·발급·사용에는 true가 필요"),
-						fieldWithPath("total_quantity").description("전체 수량. 양수, 무제한(null)은 만들 수 없음"),
-						fieldWithPath("event_date").optional().type(JsonFieldType.STRING).description(
-							"매일 여는 이벤트 캠페인의 한국 날짜(YYYY-MM-DD). 한 날짜에 하나뿐이고 만든 뒤에는 바꿀 수 없음, 발급 시작은 한국 시간으로 이 날짜의 01:00:00 이후 그날 안. 생략·null이면 일반 캠페인")),
-					successResponse(fieldWithPath("id").description("만든 캠페인 ID. 재고 준비·수정·삭제 경로의 couponId에 사용"))));
-
-			then(couponService).should().createCoupon(new NewCoupon("겨울 여행 할인", "숙박 예약 할인 쿠폰",
-				DiscountType.PERCENTAGE, 10, 10000, 5000, Instant.parse("2027-01-01T00:00:00.123456Z"),
-				Instant.parse("2027-01-31T00:00:00Z"), Instant.parse("2027-01-01T00:00:00Z"),
-				Instant.parse("2027-02-28T00:00:00Z"), true, 100, LocalDate.parse("2027-01-01")));
-		}
-
-		@ParameterizedTest(name = "[{index}] {0}")
-		@ValueSource(strings = {"",
-			",\"description\":null,\"min_payment_price\":null,\"max_discount_amount\":null,\"event_date\":null"})
-		@DisplayName("선택 값 4개는 생략하든 명시적 null로 보내든 null로 넘긴다")
-		void passesOmittedOrNullOptionalValuesAsNull(String optionalFields) throws Exception {
-			given(couponService.createCoupon(any())).willReturn(101L);
-
-			mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
-				{"name":"겨울 여행 할인","discount_type":"FIXED_AMOUNT","discount_value":1000,
-				"issue_start_at":"2027-01-01T00:00:00Z","issue_end_at":"2027-01-31T00:00:00Z",
-				"usable_from":"2027-01-01T00:00:00Z","usable_until":"2027-02-28T00:00:00Z",
-				"is_active":true,"total_quantity":100""" + optionalFields + "}"))
-				.andExpect(status().isCreated());
-
-			then(couponService).should().createCoupon(new NewCoupon("겨울 여행 할인", null, DiscountType.FIXED_AMOUNT,
-				1000, null, null, Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-01-31T00:00:00Z"),
-				Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-02-28T00:00:00Z"), true, 100, null));
-		}
-
-		@Test
-		@DisplayName("빈 본문은 서비스 호출 없이 400(C001)과 필수 9개 필드 항목으로 거절한다")
-		void rejectsEmptyBodyWithEveryRequiredField() throws Exception {
-			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{}"))
-				.andExpect(jsonPath("$.error.data[*].field").value(contains("discount_type", "discount_value",
-					"is_active", "issue_end_at", "issue_start_at", "name", "total_quantity", "usable_from",
-					"usable_until"))),
-				ErrorType.INVALID_INPUT_VALUE, fieldErrorSituation());
-
-			then(couponService).shouldHaveNoInteractions();
-		}
-
-		@ParameterizedTest(name = "{0}")
-		@MethodSource("invalidFields")
-		@DisplayName("필드 하나만 보고 판정하는 조건을 어기면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
-		void rejectsInvalidField(String label, String body, String field) throws Exception {
-			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body))
-				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
-				.andExpect(jsonPath("$.error.data[0].field").value(is(field))),
-				ErrorType.INVALID_INPUT_VALUE, fieldErrorSituation());
-
-			then(couponService).shouldHaveNoInteractions();
-		}
-
-		@Test
-		@DisplayName("이름은 UTF-16 코드 단위로 255자(이모지 127개와 한 글자)까지 받는다")
-		void acceptsNameOf255Utf16Units() throws Exception {
-			given(couponService.createCoupon(any())).willReturn(101L);
-
-			mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(VALID_CREATE.replace("겨울 여행 할인", NAME_OF_255_UNITS)))
-				.andExpect(status().isCreated());
-
-			then(couponService).should().createCoupon(new NewCoupon(NAME_OF_255_UNITS, null, DiscountType.FIXED_AMOUNT,
-				1000, null, null, Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-01-31T00:00:00Z"),
-				Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-02-28T00:00:00Z"), true, 100, null));
-		}
-
-		@ParameterizedTest(name = "{0}")
-		@MethodSource("kr.kro.airbob.core.api.controller.v1.coupon.CouponAdminControllerTest#unreadableValues")
-		@DisplayName("시각·할인 종류·숫자·활성 여부를 그 형으로 읽지 못하면 바꿔 받지 않고 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
-		void rejectsUnreadableValue(String label, String body, String field) throws Exception {
-			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(body)).andExpect(jsonPath("$.error.data[0].field").value(is(field))),
-				ErrorType.INVALID_TYPE_VALUE, unreadableSituation());
-
-			then(couponService).shouldHaveNoInteractions();
-		}
-
-		@ParameterizedTest
-		@ValueSource(strings = {"2027-02-30", "2027-1-1", "2027-01-01T00:00:00Z", ""})
-		@DisplayName("이벤트 날짜를 YYYY-MM-DD 날짜로 읽지 못하면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
-		void rejectsUnreadableEventDate(String eventDate) throws Exception {
-			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(VALID_CREATE.replace("{", "{\"event_date\":\"" + eventDate + "\",")))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("event_date"))),
-				ErrorType.INVALID_TYPE_VALUE, "event_date가 YYYY-MM-DD 날짜가 아님(없는 날짜 포함), error.data에 그 필드");
-
-			then(couponService).shouldHaveNoInteractions();
-		}
-
-		@Test
-		@DisplayName("본문이 JSON null이면 서비스 호출 없이 400(C001)으로 거절한다")
-		void rejectsNullBody() throws Exception {
-			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("null")), ErrorType.INVALID_INPUT_VALUE, "본문 null");
-
-			then(couponService).shouldHaveNoInteractions();
-		}
-
-		@ParameterizedTest(name = "{2}")
-		@MethodSource("serviceErrors")
-		@DisplayName("서비스가 거절한 설정을 상태와 코드로 응답한다")
-		void writesServiceErrors(CoreException exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(couponService).createCoupon(any());
-
-			documentError(mockMvc.perform(post(COUPONS).cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content(VALID_CREATE)), expected, situation);
-		}
 	}
 
 	@Nested
@@ -298,7 +93,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 					ErrorType.COUPON_INVALID_CONFIGURATION,
-					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 기존과 다른 issue_start_at이 현재 이후가 아님(보내지 않거나 기존과 같으면 확인하지 않음), 시각이 UTC 1000~9999년 밖, 이벤트 캠페인의 발급 시작을 이벤트 날짜의 01:00:00부터 그날 끝까지(한국 시간)를 벗어나게 바꿈"),
+					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 기존과 다른 issue_start_at이 현재 이후가 아님(보내지 않거나 기존과 같으면 확인하지 않음), 시각이 UTC 1000~9999년 밖, 발급 시작을 이벤트 날짜의 01:00:00부터 그날 끝까지(한국 시간)를 벗어나게 바꿈"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
 					"발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"),
@@ -579,7 +374,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_PREPARED), ErrorType.COUPON_ALREADY_PREPARED,
 					"이미 준비함. 다시 불러도 소비된 재고를 채우지 않음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED),
-					ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED, "미준비 상태인데 비활성, 발급 시작 시각 도달, 발급 내역 있음"),
+					ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED, "미준비 상태인데 비활성, 이벤트가 꺼져 있음, 발급 시작 시각 도달, 발급 내역 있음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 					ErrorType.COUPON_INVALID_CONFIGURATION,
 					"전체 수량 등 설정이 준비할 수 없는 값"),

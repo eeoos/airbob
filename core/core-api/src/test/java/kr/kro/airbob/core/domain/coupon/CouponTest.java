@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.coupon;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -27,8 +28,8 @@ class CouponTest {
 		var start = OffsetDateTime.parse("2027-01-01T00:30:00.123456+09:00").toInstant();
 		var end = start.plusSeconds(600);
 		var until = start.plusSeconds(86400);
-		var coupon = Coupon.of(new NewCoupon("UTC coupon", null, DiscountType.FIXED_AMOUNT,
-			1000, null, null, start, end, start, until, true, 10, null));
+		var coupon = Coupon.of(new NewCoupon(1L, LocalDate.of(2027, 1, 1), "UTC coupon", DiscountType.FIXED_AMOUNT,
+			1000, null, null, start, end, start, until, true, 10));
 		assertThat(coupon.getIssueStartAt()).isEqualTo("2026-12-31T15:30:00.123456");
 		assertThat(coupon.getIssueEndAt().toInstant(ZoneOffset.UTC)).isEqualTo(end);
 		assertThat(coupon.getUsableFrom().toInstant(ZoneOffset.UTC)).isEqualTo(start);

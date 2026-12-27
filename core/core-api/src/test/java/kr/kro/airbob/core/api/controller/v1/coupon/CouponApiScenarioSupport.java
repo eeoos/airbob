@@ -8,10 +8,9 @@ import static org.mockito.BDDMockito.willReturn;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,7 +22,6 @@ import java.util.function.Supplier;
 import java.util.stream.LongStream;
 import java.util.stream.StreamSupport;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -66,7 +64,6 @@ import tools.jackson.databind.node.ObjectNode;
  * 세션 필터와 관리자 필터를 실제로 거치고, 캠페인 상태는 관리 API와 발급 API로만 만듦
  * 쿠폰이 읽는 세 시각(DB 시각, 애플리케이션 시각, 쿠폰 Redis 시각)을 함께 고정해 발급 전·중·종료와 경계 시각을 재현
  * 테스트마다 쿠폰·이벤트·회원 행과 발급 정보를 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
- * 이벤트 기본값은 마이그레이션이 넣은 값으로 시작
  * 확정된 발급은 Kafka를 거치지 않고 바로 저장, 저장 전의 상태나 Kafka가 필요한 테스트는 publisher의 동작을 바꿈
  */
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
@@ -77,9 +74,8 @@ import tools.jackson.databind.node.ObjectNode;
 abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	static final String ADMIN_COUPONS = "/api/v1/admin/coupons";
-	static final String DAILY_COUPONS = "/api/v1/admin/daily-coupons";
-	static final String POLICY = DAILY_COUPONS + "/policy";
 	static final String ADMIN_PROMOTIONS = "/api/v1/admin/promotions";
+	static final String PROMOTION_COUPONS = ADMIN_PROMOTIONS + "/{promotionId}/coupons";
 	static final String CAMPAIGNS = "/api/v1/coupons";
 	static final String MY_COUPONS = "/api/v1/members/me/coupons";
 
@@ -88,12 +84,12 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	static final long ADMIN = 40L;
 	static final long MISSING_COUPON_ID = 999_999L;
 
-	// 기본 캠페인의 일정과 그 전·중의 시각
+	// 기본 캠페인의 일정과 그 전·중의 시각, 한국 시간으로 1월 5일 9시부터 그날 23시 59분 59초까지 발급하고 1월 31일까지 사용
 	static final Instant BEFORE_START = Instant.parse("2027-01-01T00:00:00Z");
 	static final Instant ISSUE_START = Instant.parse("2027-01-05T00:00:00Z");
-	static final Instant DURING_ISSUE = Instant.parse("2027-01-10T00:00:00Z");
-	static final Instant ISSUE_END = Instant.parse("2027-01-20T00:00:00Z");
-	static final Instant USABLE_UNTIL = Instant.parse("2027-01-31T00:00:00Z");
+	static final Instant DURING_ISSUE = Instant.parse("2027-01-05T03:00:00Z");
+	static final Instant ISSUE_END = Instant.parse("2027-01-05T14:59:59Z");
+	static final Instant USABLE_UNTIL = Instant.parse("2027-01-31T14:59:59Z");
 
 	@Autowired
 	JdbcTemplate jdbc;
@@ -116,7 +112,6 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	private final Set<Long> signedIn = ConcurrentHashMap.newKeySet();
 	private volatile Instant now;
 	private volatile AtomicInteger overlap;
-	private Map<String, Object> migratedPolicy;
 
 	/** 하위 클래스가 @DynamicPropertySource 메서드에서 불러, 앱이 붙을 쿠폰 Redis를 정함 */
 	static void registerCouponRedis(DynamicPropertyRegistry registry, CouponRedisContainer container) {
@@ -147,19 +142,6 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		saveOnPublish();
 	}
 
-	// 이벤트 기본값은 마이그레이션이 넣은 한 행뿐이라 비우지 않고, 처음 값을 기억했다가 되돌림
-	@BeforeEach
-	void rememberMigratedPolicy() {
-		migratedPolicy = jdbc.queryForMap("SELECT * FROM daily_coupon_policy");
-	}
-
-	@AfterEach
-	void restoreMigratedPolicy() {
-		jdbc.update("REPLACE INTO daily_coupon_policy VALUES ("
-			+ String.join(", ", Collections.nCopies(migratedPolicy.size(), "?")) + ")",
-			migratedPolicy.values().toArray());
-	}
-
 	/** 발행한 발급을 그 자리에서 저장, 201을 받은 쿠폰이 바로 쿠폰함에 나옴 */
 	void saveOnPublish() {
 		willAnswer(call -> {
@@ -188,6 +170,10 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		redis().fixTime(instant);
 	}
 
+	void moveToKoreanTime(String koreanTime) {
+		moveTo(OffsetDateTime.parse(koreanTime + "+09:00").toInstant());
+	}
+
 	void insertMember(long id, String role) {
 		jdbc.update("""
 			INSERT INTO member (id, nickname, status, role, email, password, created_at, updated_at)
@@ -203,29 +189,34 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return ids;
 	}
 
-	/** 조건을 모두 지킨 생성 본문, 선택 필드 셋은 없음 */
+	/** 기본 캠페인의 회차 만들기 본문, 최소 결제 금액과 최대 할인액은 없음 */
 	ObjectNode campaign() {
-		return mapper.createObjectNode().put("name", "겨울 여행 할인").put("discount_type", "FIXED_AMOUNT")
-			.put("discount_value", 1000).put("issue_start_at", ISSUE_START.toString())
-			.put("issue_end_at", ISSUE_END.toString()).put("usable_from", ISSUE_START.toString())
-			.put("usable_until", USABLE_UNTIL.toString()).put("is_active", true).put("total_quantity", 10);
+		return mapper.createObjectNode().put("event_date", "2027-01-05").put("name", "겨울 여행 할인")
+			.put("discount_type", "FIXED_AMOUNT").put("discount_value", 1000).put("total_quantity", 10)
+			.put("issue_start_time", "09:00").put("issue_end_time", "23:59:59").put("usable_days", 27)
+			.put("is_active", true);
 	}
 
-	/** 이벤트 날짜와 발급 시작을 정한 생성 본문, 나머지는 기본 캠페인과 같음 */
-	ObjectNode eventCampaign(String eventDate, String issueStartAt) {
-		return campaign().put("event_date", eventDate).put("issue_start_at", issueStartAt);
+	Response requestCoupon(long promotionId, JsonNode body) {
+		return call(ADMIN, json(MockMvcRequestBuilders.post(PROMOTION_COUPONS, promotionId), body.toString()));
 	}
 
-	Response requestCreation(JsonNode body) {
-		return call(ADMIN, json(MockMvcRequestBuilders.post(ADMIN_COUPONS), body.toString()));
-	}
-
-	long create(JsonNode body) {
-		Response response = requestCreation(body);
+	long createCoupon(long promotionId, JsonNode body) {
+		Response response = requestCoupon(promotionId, body);
 		if (response.status() != 201) {
-			throw new AssertionError("Campaign creation failed: " + response);
+			throw new AssertionError("Promotion coupon creation failed: " + response);
 		}
 		return response.data().get("id").asLong();
+	}
+
+	/** 이벤트 날짜만 정한 만들기 본문 */
+	ObjectNode couponOn(String eventDate) {
+		return mapper.createObjectNode().put("event_date", eventDate);
+	}
+
+	/** 켜진 새 이벤트의 회차, 부를 때마다 이벤트가 달라 같은 날짜로 여러 개 만들 수 있음 */
+	long create(JsonNode body) {
+		return createCoupon(createActivePromotion(promotion()), body);
 	}
 
 	Response prepare(long couponId) {
@@ -279,17 +270,9 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return call(memberId, MockMvcRequestBuilders.get(CAMPAIGNS + query));
 	}
 
-	/** 관리자의 이벤트 캠페인 조회 */
-	Response getDailyCoupons(String query) {
-		return call(ADMIN, MockMvcRequestBuilders.get(DAILY_COUPONS + query));
-	}
-
-	Response getPolicy() {
-		return call(ADMIN, MockMvcRequestBuilders.get(POLICY));
-	}
-
-	Response updatePolicy(String body) {
-		return call(ADMIN, json(MockMvcRequestBuilders.patch(POLICY), body));
+	/** 관리자의 회차 조회 */
+	Response getCoupons(long promotionId, String query) {
+		return call(ADMIN, MockMvcRequestBuilders.get(PROMOTION_COUPONS + query, promotionId));
 	}
 
 	/** 조건을 모두 지킨 하루 100장짜리 이벤트 생성 본문, 선택 필드 다섯은 없음 */
@@ -312,6 +295,16 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return response.data().get("id").asLong();
 	}
 
+	/** 이미지를 올리고 켠 이벤트 */
+	long createActivePromotion(JsonNode body) {
+		long promotionId = createPromotion(body);
+		if (uploadPromotionImage(promotionId, promotionImage()).status() != 200) {
+			throw new AssertionError("Promotion image upload failed: " + promotionId);
+		}
+		changePromotion(promotionId, "{\"is_active\":true}");
+		return promotionId;
+	}
+
 	/** 관리자의 이벤트 상세 조회 */
 	Response getPromotion(long promotionId) {
 		return call(ADMIN, MockMvcRequestBuilders.get(ADMIN_PROMOTIONS + "/{id}", promotionId));
@@ -319,6 +312,14 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	Response updatePromotion(long promotionId, String body) {
 		return call(ADMIN, json(MockMvcRequestBuilders.patch(ADMIN_PROMOTIONS + "/{id}", promotionId), body));
+	}
+
+	/** 성공해야 하는 이벤트 수정 */
+	void changePromotion(long promotionId, String body) {
+		Response response = updatePromotion(promotionId, body);
+		if (response.status() != 200) {
+			throw new AssertionError("Promotion update failed: " + response);
+		}
 	}
 
 	Response uploadPromotionImage(long promotionId, MockMultipartFile image) {

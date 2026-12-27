@@ -16,40 +16,47 @@ import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 import jakarta.validation.Payload;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import kr.kro.airbob.core.domain.coupon.Coupon;
 import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
-import kr.kro.airbob.core.domain.coupon.daily.DailyCouponPolicy;
-import kr.kro.airbob.core.domain.coupon.daily.DailyCouponPolicyPatch;
-import kr.kro.airbob.core.domain.coupon.daily.DailyCouponQueryService;
+import kr.kro.airbob.core.domain.coupon.promotion.NewPromotionCoupon;
+import kr.kro.airbob.core.domain.coupon.promotion.Promotion;
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionCouponService;
 import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public class DailyCouponRequestDto {
+public class PromotionCouponRequestDto {
 
-	// 보낸 값에만 필드 단위 규칙을 적용해 400(C001), 생략·null은 유지라 통과
-	// 기존 값과 합친 기본값의 조건(정률 100 이하, 발급 시작 01시 이후, 시작이 종료보다 앞, 발급 시각은 초 단위)은 도메인이 400(CP013)
-	public record PolicyUpdate(
-		Boolean enabled,
-		@NotBlankWhenPresent @Size(max = DailyCouponPolicy.NAME_MAX_LENGTH) String name,
+	// 필드 하나만 보고 판정하는 규칙은 여기서 400(C001), 이벤트 날짜를 뺀 생략·null은 이벤트 값을 쓰므로 통과
+	// 이벤트 값과 합친 회차의 조건(기간 안의 날짜, 정률 100 이하, 발급 시작 01시 이후이고 종료보다 앞이며 미래)은 도메인이 400(CP013)
+	// 길이는 UTF-16 코드 단위
+	public record Create(
+		@NotNull LocalDate eventDate,
+		@NotBlankWhenPresent @Size(max = Coupon.TEXT_MAX_LENGTH) String name,
 		DiscountType discountType,
 		@Positive Integer discountValue,
 		@Positive Integer maxDiscountAmount,
 		@PositiveOrZero Integer minPaymentPrice,
 		@Positive Integer totalQuantity,
 		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm[:ss]") LocalTime issueStartTime,
-		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm[:ss]") LocalTime issueEndTime) {
-		public DailyCouponPolicyPatch toPatch() {
-			return new DailyCouponPolicyPatch(enabled, name, discountType, discountValue, maxDiscountAmount,
-				minPaymentPrice, totalQuantity, issueStartTime, issueEndTime);
+		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm[:ss]") LocalTime issueEndTime,
+		@Min(1) @Max(Promotion.MAX_USABLE_DAYS) Integer usableDays,
+		Boolean isActive) {
+		public NewPromotionCoupon toNewPromotionCoupon() {
+			return new NewPromotionCoupon(eventDate, name, discountType, discountValue, maxDiscountAmount,
+				minPaymentPrice, totalQuantity, issueStartTime, issueEndTime, usableDays, isActive);
 		}
 	}
 
-	/** 이벤트 캠페인을 조회하는 이벤트 날짜의 기간, 두 날 포함 */
+	/** 회차를 조회하는 이벤트 날짜의 기간, 두 날 포함 */
 	@ValidPeriod
 	public record Period(
 		LocalDate from,
@@ -100,7 +107,7 @@ public class DailyCouponRequestDto {
 					return List.of();
 				}
 				long days = ChronoUnit.DAYS.between(from, to) + 1;
-				return days >= 1 && days <= DailyCouponQueryService.MAX_PERIOD_DAYS ? List.of() : List.of("from", "to");
+				return days >= 1 && days <= PromotionCouponService.MAX_PERIOD_DAYS ? List.of() : List.of("from", "to");
 			}
 		}
 	}

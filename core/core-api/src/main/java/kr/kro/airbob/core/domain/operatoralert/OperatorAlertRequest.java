@@ -10,11 +10,14 @@ import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertKind;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSummaryCode;
 
+/** 이벤트 ID와 이벤트 날짜는 회차 준비 실패 알림에만 있고 다른 알림은 null */
 public record OperatorAlertRequest(
 	OperatorAlertKind kind,
 	UUID subjectUid,
 	OperatorAlertSummaryCode summaryCode,
 	OperatorAlertSourcePosition sourcePosition,
+	Long promotionId,
+	LocalDate eventDate,
 	UUID occurrenceUid) {
 	public OperatorAlertRequest {
 		Objects.requireNonNull(kind, "kind must not be null");
@@ -22,6 +25,11 @@ public record OperatorAlertRequest(
 		Objects.requireNonNull(summaryCode, "summaryCode must not be null");
 		Objects.requireNonNull(sourcePosition, "sourcePosition must not be null");
 		Objects.requireNonNull(occurrenceUid, "occurrenceUid must not be null");
+	}
+
+	public OperatorAlertRequest(OperatorAlertKind kind, UUID subjectUid, OperatorAlertSummaryCode summaryCode,
+		OperatorAlertSourcePosition sourcePosition, UUID occurrenceUid) {
+		this(kind, subjectUid, summaryCode, sourcePosition, null, null, occurrenceUid);
 	}
 
 	public static OperatorAlertRequest paymentManualReview(UUID operationUid, int manualReviewCount) {
@@ -137,16 +145,20 @@ public record OperatorAlertRequest(
 		return couponIssuanceStopped(OperatorAlertSummaryCode.COUPON_ISSUE_STORE_UNAVAILABLE, "", startedAt);
 	}
 
-	/** 같은 날 여러 번 남겨도 알림이 하나이도록 이벤트 날짜로만 구분 */
-	public static OperatorAlertRequest dailyCouponNotPrepared(LocalDate eventDate) {
+	/** 같은 날 여러 번 남겨도 이벤트마다 알림이 하나이도록 이벤트와 이벤트 날짜로만 구분 */
+	public static OperatorAlertRequest dailyCouponNotPrepared(Long promotionId, LocalDate eventDate) {
+		Objects.requireNonNull(promotionId, "promotionId must not be null");
 		Objects.requireNonNull(eventDate, "eventDate must not be null");
-		UUID eventUid = deterministicUid(OperatorAlertKind.DAILY_COUPON_NOT_PREPARED + ":" + eventDate);
+		UUID couponUid = deterministicUid(
+			OperatorAlertKind.DAILY_COUPON_NOT_PREPARED + ":" + promotionId + ":" + eventDate);
 		return new OperatorAlertRequest(
 			OperatorAlertKind.DAILY_COUPON_NOT_PREPARED,
-			eventUid,
+			couponUid,
 			OperatorAlertSummaryCode.DAILY_COUPON_NOT_PREPARED,
 			OperatorAlertSourcePosition.none(),
-			eventUid);
+			promotionId,
+			eventDate,
+			couponUid);
 	}
 
 	/** 풀렸다가 다시 생긴 원인은 새 알림이어야 하므로 시작 시각까지 넣어 구분 */

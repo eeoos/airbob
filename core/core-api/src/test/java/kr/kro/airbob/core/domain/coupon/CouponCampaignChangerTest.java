@@ -8,6 +8,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionReader;
 import kr.kro.airbob.core.domain.coupon.redis.CouponCampaignClosing;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
@@ -39,11 +41,13 @@ class CouponCampaignChangerTest {
 	private CouponWriter couponWriter;
 	@Mock
 	private CouponIssuanceStore store;
+	@Mock
+	private PromotionReader promotionReader;
 	private CouponCampaignChanger changer;
 
 	@BeforeEach
 	void createChanger() {
-		changer = new CouponCampaignChanger(couponReader, couponWriter, store);
+		changer = new CouponCampaignChanger(couponReader, couponWriter, promotionReader, store);
 		given(couponReader.readDatabaseNow()).willReturn(NOW);
 	}
 
@@ -93,7 +97,8 @@ class CouponCampaignChangerTest {
 	}
 
 	private static Coupon campaign(LocalDateTime preparedAt, boolean active) {
-		return Coupon.builder().id(1L).name("coupon").discountType(DiscountType.FIXED_AMOUNT).discountValue(1000)
+		return Coupon.builder().id(1L).promotionId(1L).eventDate(LocalDate.of(2026, 10, 9)).name("coupon")
+			.discountType(DiscountType.FIXED_AMOUNT).discountValue(1000)
 			.totalQuantity(10).isActive(active).issueStartAt(NOW.plusHours(1)).issueEndAt(NOW.plusHours(2))
 			.usableFrom(NOW).usableUntil(NOW.plusDays(1)).stockPreparedAt(preparedAt).build();
 	}

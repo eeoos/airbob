@@ -4,13 +4,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 /**
- * 새 쿠폰 캠페인
- * 시각은 API가 받은 Instant이고 엔티티가 UTC로 바꿔 저장
- * 이벤트 날짜는 매일 여는 이벤트의 한국 날짜, 이벤트가 아닌 일반 캠페인이면 null
+ * 새 회차, 이벤트 날짜는 한국 날짜
+ * 시각은 이벤트 날짜와 한국 시각으로 계산한 Instant이고 엔티티가 UTC로 바꿔 저장
  */
 public record NewCoupon(
+	Long promotionId,
+	LocalDate eventDate,
 	String name,
-	String description,
 	DiscountType discountType,
 	Integer discountValue,
 	Integer minPaymentPrice,
@@ -20,6 +20,5 @@ public record NewCoupon(
 	Instant usableFrom,
 	Instant usableUntil,
 	Boolean isActive,
-	Integer totalQuantity,
-	LocalDate eventDate) {
+	Integer totalQuantity) {
 }

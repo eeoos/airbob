@@ -70,7 +70,7 @@ class AdminPathAccessOrderIntegrationTest extends ContainerContextTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"GET:/api/v1/admin/coupons", "DELETE:/api/v1/admin/members/1/role",
+	@ValueSource(strings = {"GET:/api/v1/admin/coupon-issuance/rebuild", "DELETE:/api/v1/admin/members/1/role",
 		"PUT:/api/v1/admin/payment-operations/manual-review"})
 	@DisplayName("관리자가 아닌 회원은 관리자 경로에 지원하지 않는 메서드로 요청해도 405 대신 403(M006)을 받는다")
 	void rejectsMemberBeforeMethodCheck(String target) throws Exception {
@@ -82,7 +82,7 @@ class AdminPathAccessOrderIntegrationTest extends ContainerContextTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"GET:/api/v1/admin/coupons", "DELETE:/api/v1/admin/members/1/role"})
+	@ValueSource(strings = {"GET:/api/v1/admin/coupon-issuance/rebuild", "DELETE:/api/v1/admin/members/1/role"})
 	@DisplayName("관리자는 관리자 경로의 지원하지 않는 메서드에 405(C002)와 Allow 헤더를 받는다")
 	void tellsAdminAboutUnsupportedMethod(String target) throws Exception {
 		MockHttpServletResponse response = call(ADMIN, target);

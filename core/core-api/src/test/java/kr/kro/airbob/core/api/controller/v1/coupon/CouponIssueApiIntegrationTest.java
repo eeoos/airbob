@@ -3,7 +3,6 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -241,7 +240,7 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 
 		@ParameterizedTest
 		@CsvSource({"2027-01-04T23:59:59.999999Z, 409/CP005", "2027-01-05T00:00:00Z, 201/",
-			"2027-01-19T23:59:59.999999Z, 201/", "2027-01-20T00:00:00Z, 404/CP001"})
+			"2027-01-05T14:59:58.999999Z, 201/", "2027-01-05T14:59:59Z, 404/CP001"})
 		@DisplayName("발급 시작 정각부터 종료 1마이크로초 전까지만 발급하고, 그 전은 409(CP005), 종료 정각부터는 404(CP001)다")
 		void issuesOnlyDuringIssuancePeriod(Instant now, String outcome) {
 			long couponId = createPrepared(campaign());
@@ -267,7 +266,7 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 		}
 
 		@ParameterizedTest
-		@ValueSource(strings = {"2027-01-01T00:00:00Z", "2027-01-10T00:00:00Z", "2027-01-20T00:00:00Z"})
+		@ValueSource(strings = {"2027-01-01T00:00:00Z", "2027-01-05T03:00:00Z", "2027-01-05T14:59:59Z"})
 		@DisplayName("비활성이거나 재고를 준비하지 않은 캠페인은 회원과 관리자 모두에게 없는 캠페인과 같은 404(CP001)다")
 		void hidesInactiveAndUnpreparedCampaign(Instant now) {
 			long unprepared = create(campaign());
@@ -344,13 +343,13 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 		}
 
 		@Test
-		@DisplayName("하루 전에 격리된 발급만 남아 있으면 멈추지 않고 201이다")
+		@DisplayName("오래전에 격리된 발급만 남아 있으면 멈추지 않고 201이다")
 		void ignoresOldQuarantinedIssue() {
 			long couponId = createOpen(campaign());
 			assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 			quarantine(waitingIssue(MEMBER));
 
-			moveTo(DURING_ISSUE.plus(Duration.ofDays(1)));
+			moveTo(ISSUE_END.minusSeconds(1));
 
 			assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 		}
@@ -358,7 +357,7 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 		@Test
 		@DisplayName("저장이 밀려 멈춘 동안에도 매진·중복은 409(CP002·CP003), 없는 캠페인은 404(CP001), 시작 전은 409(CP005)다")
 		void keepsSettledAnswersWhileStopped() {
-			long upcoming = createPrepared(campaign().put("issue_start_at", "2027-01-11T00:00:00Z"));
+			long upcoming = createPrepared(campaign().put("issue_start_time", "13:00"));
 			long soldOut = createOpen(campaign().put("total_quantity", 1));
 			assertThat(issue(MEMBER, soldOut).status()).isEqualTo(201);
 			moveTo(DURING_ISSUE.plusSeconds(31));

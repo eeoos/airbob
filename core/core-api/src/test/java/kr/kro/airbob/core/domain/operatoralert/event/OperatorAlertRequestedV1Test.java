@@ -21,13 +21,13 @@ class OperatorAlertRequestedV1Test {
 
 	@Test
 	void containsOnlyAllowlistedIdentifiersAndUsesStableSubjectRouting() {
-		OperatorAlertRequestedV1 event = OperatorAlertRequestedV1.create(
+		OperatorAlertRequestedV1 event = OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_OPERATION_QUARANTINED,
 			SUBJECT_UID,
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
 			new OperatorAlertSourcePosition(
 				PaymentOperationExecutionRequestedV1.TOPIC, 2, 41L),
-			OCCURRENCE_UID);
+			null, null, OCCURRENCE_UID);
 
 		assertThat(event.descriptor()).isEqualTo(OperatorAlertRequestedV1.DESCRIPTOR);
 		assertThat(event.aggregateId()).isEqualTo(event.alertUid().toString());
@@ -176,16 +176,18 @@ class OperatorAlertRequestedV1Test {
 			"EVIL.events",
 			0,
 			1L,
-			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED))
+			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
+			null,
+			null))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 
 	private OperatorAlertRequestedV1 event(UUID occurrenceUid) {
-		return OperatorAlertRequestedV1.create(
+		return OperatorAlertRequestedV1.of(
 			OperatorAlertKind.PAYMENT_OPERATION_QUARANTINED,
 			SUBJECT_UID,
 			OperatorAlertSummaryCode.MESSAGE_PROCESSING_FAILED,
 			OperatorAlertSourcePosition.none(),
-			occurrenceUid);
+			null, null, occurrenceUid);
 	}
 }
