@@ -284,7 +284,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
-	@DisplayName("Redis가 멈춘 동안 이벤트를 끄면 503(CP012)이고 켜진 채이며, 살아난 뒤 다시 끄면 200이고 발급은 404(CP001)다")
+	@DisplayName("Redis가 멈춘 동안 이벤트를 끄면 503(CP012)이고 켜진 채이며, 살아난 뒤 다시 끄면 200이고 발급은 404(CP001)다. 회차가 없는 이벤트는 멈춘 동안에도 끄고 지울 수 있다")
 	void turnsOffPromotionAfterRedisRecovers() {
 		long couponId = createOpen(campaign());
 		long promotionId = promotionOf(couponId);
@@ -297,6 +297,8 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 			assertThat(getPromotion(promotionId).data().get("is_active").asBoolean()).isTrue();
 			// 준비된 회차가 없으면 멈출 발급도 없음
 			assertThat(updatePromotion(withoutPrepared, "{\"is_active\":false}").outcome()).isEqualTo("200/");
+			assertThat(deletePromotion(withoutPrepared).outcome()).isEqualTo("200/");
+			assertThat(getPromotion(withoutPrepared).outcome()).isEqualTo("404/CP020");
 		} finally {
 			REDIS_CONTAINER.startRedis();
 		}

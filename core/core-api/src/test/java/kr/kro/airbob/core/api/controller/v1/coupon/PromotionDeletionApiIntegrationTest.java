@@ -202,10 +202,6 @@ class PromotionDeletionApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 		return id;
 	}
 
-	private Response deletePromotion(long promotionId) {
-		return call(ADMIN, MockMvcRequestBuilders.delete(ADMIN_PROMOTIONS + "/{id}", promotionId));
-	}
-
 	/** 저장소에 남은 파일의 키, 올린 파일에서 지운 파일을 뺀 것 */
 	private List<String> storedFiles() {
 		ArgumentCaptor<String> uploaded = ArgumentCaptor.forClass(String.class);

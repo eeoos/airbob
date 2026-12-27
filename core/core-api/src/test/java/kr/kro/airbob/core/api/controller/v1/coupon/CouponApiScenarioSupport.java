@@ -324,6 +324,10 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		}
 	}
 
+	Response deletePromotion(long promotionId) {
+		return call(ADMIN, MockMvcRequestBuilders.delete(ADMIN_PROMOTIONS + "/{id}", promotionId));
+	}
+
 	/** 회차를 여는 이벤트를 끔 */
 	void turnOffPromotionOf(long couponId) {
 		changePromotion(promotionOf(couponId), "{\"is_active\":false}");
