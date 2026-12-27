@@ -256,6 +256,59 @@ class ResponseTests(unittest.TestCase):
                          ' · 대체 모델이 실행돼 비용은 Console에서 확인')
 
 
+class SubscriptionTests(unittest.TestCase):
+    RESULT = {'is_error': False, 'duration_ms': 274207, 'stop_reason': 'tool_use', 'result': '원문',
+              'structured_output': {'summary': '지적 없음'},
+              'modelUsage': {'claude-opus-5-5': {'inputTokens': 1000, 'outputTokens': 200}}}
+
+    def run_claude(self, returncode=0, **changes):
+        ran = SimpleNamespace(returncode=returncode, stdout=json.dumps({**self.RESULT, **changes}), stderr='')
+        with mock.patch.object(claude_review.subprocess, 'run', return_value=ran) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            return claude_review.review_on_subscription('지시', '요청'), run
+
+    def test_one_claude_run_with_the_same_settings_and_nothing_local(self):
+        environ = dict(PATH='/bin', ANTHROPIC_API_KEY='key', ANTHROPIC_AUTH_TOKEN='token',
+                       CLAUDE_CODE_EFFORT_LEVEL='low', GITHUB_TOKEN='github')
+        prompts = []
+        ran = SimpleNamespace(returncode=0, stdout=json.dumps(self.RESULT), stderr='')
+
+        def run(command, **kwargs):
+            prompts.append(Path(command[command.index('--system-prompt-file') + 1]).read_text())
+            return ran
+        with mock.patch.dict('os.environ', environ, clear=True), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(claude_review.subprocess, 'run', side_effect=run) as called:
+            claude_review.review_on_subscription('지시', '요청')
+        command, kwargs = called.call_args.args[0], called.call_args.kwargs
+        option = lambda name: command[command.index(name) + 1]
+        self.assertEqual(command[:2], ['claude', '-p'])
+        self.assertEqual((option('--model'), option('--effort')), (claude_review.MODEL, claude_review.EFFORT))
+        self.assertEqual(json.loads(option('--json-schema')), claude_review.SCHEMA)
+        self.assertEqual((option('--tools'), option('--setting-sources')), ('', ''))
+        self.assertIn('--strict-mcp-config', command)
+        # 구독 로그인을 읽지 않는 옵션
+        self.assertNotIn('--bare', command)
+        self.assertEqual((prompts, kwargs['input']), (['지시'], '요청'))
+        self.assertNotEqual(Path(kwargs['cwd']).resolve(), Path.cwd().resolve())
+        # 구독이나 추론 수준보다 먼저 쓰이는 값과 GitHub 토큰은 넘기지 않음
+        self.assertEqual(kwargs['env'], dict(PATH='/bin', DISABLE_PROMPT_CACHING='1',
+                                             CLAUDE_CODE_MAX_OUTPUT_TOKENS=str(claude_review.MAX_TOKENS)))
+
+    def test_the_result_reads_like_an_api_response_without_a_price(self):
+        response, _ = self.run_claude()
+        self.assertEqual(claude_review.summary_of(response), '지적 없음')
+        self.assertEqual(claude_review.usage_details(response.usage, subscription=True),
+                         '토큰: claude-opus-5-5 입력 1,000 / 출력 200 · 구독 한도 사용')
+
+    def test_a_failed_run_or_an_empty_review_is_not_a_review(self):
+        for changes in (dict(returncode=1), dict(is_error=True)):
+            with self.subTest(changes), self.assertRaisesRegex(RuntimeError, 'claude -p failed.*원문'):
+                self.run_claude(**changes)
+        for changes in (dict(structured_output={'summary': ' '}), dict(structured_output=None), dict(structured_output=None, result='')):
+            with self.subTest(changes), self.assertRaises((RuntimeError, ValueError)):
+                claude_review.summary_of(self.run_claude(**changes)[0])
+
+
 class CommentTests(unittest.TestCase):
     def test_the_comment_starts_with_the_marker_and_names_the_commit_and_run(self):
         body = claude_review.comment_body('지적 없음', 'a' * 40, '123/1', '모델: m')
@@ -297,11 +350,11 @@ class IdentityTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
-    def run_main(self, response, post, log, skipped=None):
+    def run_main(self, response, post, log, skipped=None, extra=(), token='token'):
         build = dict(side_effect=claude_review.ReviewSkipped(skipped)) if skipped else dict(return_value=('지시', '요청', []))
         argv = ['claude_review.py', '--base', 'a' * 40, '--head', 'b' * 40, '--criteria', 'c' * 40,
-                '--pr', '223', '--repository', 'eeoos/airbob']
-        with mock.patch('sys.argv', argv), mock.patch.dict('os.environ', {'GITHUB_TOKEN': 'token'}, clear=True), \
+                '--pr', '223', '--repository', 'eeoos/airbob', *extra]
+        with mock.patch('sys.argv', argv), mock.patch.dict('os.environ', {'GITHUB_TOKEN': token}, clear=True), \
                 mock.patch.object(pr_report, 'Repo'), \
                 mock.patch.object(claude_review, 'build_request', **build) as build, \
                 mock.patch.object(claude_review, 'pull_request_text', return_value=('제목', '본문')), \
@@ -348,6 +401,24 @@ class MainTests(unittest.TestCase):
         self.assertEqual((method, url), ('POST', 'https://api.github.com/repos/eeoos/airbob/issues/223/comments'))
         self.assertIn('리뷰 본문', payload['body'])
         self.assertIn('토큰 정보를 읽지 못함', payload['body'])
+
+    def test_a_subscription_review_is_logged_and_posted_without_calling_the_api(self):
+        log, post = io.StringIO(), mock.Mock()
+        with mock.patch.object(claude_review, 'review_on_subscription', return_value=message('{"summary": "구독 리뷰"}')):
+            self.run_main(None, post, log, extra=['--subscription'])
+        self.assertIn(f'{claude_review.MARKER}\n구독 리뷰\n', log.getvalue())
+        body = post.call_args.args[2]['body']
+        self.assertIn('구독 리뷰', body)
+        self.assertIn('실행: 로컬(구독)', body)
+        self.assertIn('구독 한도 사용', body)
+        self.assertNotIn('추정 비용', body)
+
+    def test_a_subscription_review_needs_the_github_token(self):
+        # 토큰이 없으면 PR 제목과 설명이 빠진 요청이 되고 댓글도 달 수 없음
+        with mock.patch.object(claude_review, 'review_on_subscription') as review, \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_main(None, mock.Mock(), io.StringIO(), extra=['--subscription'], token='')
+        review.assert_not_called()
 
 
 if __name__ == '__main__':
