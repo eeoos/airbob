@@ -266,8 +266,7 @@ final class CouponIssuanceScripts {
 
 	/**
 	 * 판정 순서가 곧 응답의 우선순위
-	 * 이벤트가 꺼진 캠페인은 시각과 회원을 보지 않고 발급이 끝난 캠페인처럼 답함
-	 * 바꾸는 중(closed)이면 꺼짐 표시가 옛 값일 수 있어, 시작 전에는 DB로 판정하는 것이 먼저
+	 * 이벤트가 꺼진 캠페인은 바꾸는 중이어도 시각과 회원을 보지 않고 발급이 끝난 캠페인처럼 답함
 	 */
 	private static final String ISSUE = """
 		local ready, campaign, members, returned = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
@@ -284,10 +283,13 @@ final class CouponIssuanceScripts {
 		end
 		local starts_at, ends_at = tonumber(fields[1]), tonumber(fields[2])
 		local total, last, closed, suspended = tonumber(fields[3]), tonumber(fields[4]), fields[5], fields[6]
+		if suspended then
+			return {'ENDED', now}
+		end
 		if closed and now < starts_at then
 			return {'DATABASE_REQUIRED', now}
 		end
-		if suspended or now >= ends_at then
+		if now >= ends_at then
 			return {'ENDED', now}
 		end
 		if now < starts_at then

@@ -168,12 +168,12 @@ class CouponIssueScriptIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("3. 이벤트가 꺼진 캠페인을 바꾸는 중이면 시작 전에는 DB로 판정하고, 시작 시각부터는 종료로 답한다")
-	void requiresTheDatabaseForSuspendedCampaignClosedBeforeStart() {
+	@DisplayName("3. 이벤트가 꺼진 캠페인은 바꾸는 중이어도 시작 전과 시작 뒤에 모두 종료로 답한다")
+	void answersEndedForSuspendedCampaignBeingChanged() {
 		redis.changeCampaign(COUPON, "suspended", "1");
 		redis.changeCampaign(COUPON, "closed", "1");
 
-		assertRejected(START.minus(ONE_MICRO), MEMBER, Result.DATABASE_REQUIRED);
+		assertRejected(START.minus(ONE_MICRO), MEMBER, Result.ENDED);
 		assertRejected(START, MEMBER, Result.ENDED);
 	}
 

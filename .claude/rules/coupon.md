@@ -25,7 +25,7 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - Keep the judgment and confirmation in one Lua script. Do not split it into several commands or fall back to
   another Redis.
 - A confirmed, sold-out, duplicate, not-started, or ended answer runs no MySQL query. MySQL is read only when the campaign
-  has no issuance information in Redis, or is closed before its start.
+  has no issuance information in Redis, or is closed before its start while not suspended.
 - 201 means the broker acked the issue. An issue confirmed after a `CP015` answer is still published. Do not block
   the request thread on the result.
 - Answer 503 `CP012` only when the issue certainly did not happen (rejected before sending, an error reply, or MySQL down
