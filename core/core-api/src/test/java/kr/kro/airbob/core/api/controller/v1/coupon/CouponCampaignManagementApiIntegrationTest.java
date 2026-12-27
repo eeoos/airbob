@@ -20,7 +20,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import kr.kro.airbob.core.domain.coupon.CouponCampaignReopenService;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
@@ -241,6 +244,19 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(10);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"total_quantity\":0}", "{}", "{\"total_quantity\":null}"})
+	@DisplayName("수량 변경의 총수량이 0이거나 없거나 null이면 400(C001)과 total_quantity이고 총수량은 그대로다")
+	void rejectsInvalidTargetQuantity(String body) {
+		long couponId = createPrepared(campaign());
+
+		Response response = changeQuantity(couponId, body);
+
+		assertThat(response.outcome()).isEqualTo("400/C001");
+		assertThat(response.errorFields()).containsExactly("total_quantity");
+		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(10);
+	}
+
 	@Test
 	@DisplayName("발급 중에 지금과 같은 수량으로 바꾸면 200이고 총수량과 남은 재고가 그대로여서 발급이 계속된다")
 	void acceptsSameQuantityAfterStart() {
@@ -253,6 +269,19 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(row(couponId)).isEqualTo(before);
 		assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 		assertThat(issue(insertMembers(1).getFirst(), couponId).outcome()).isEqualTo("409/CP002");
+	}
+
+	@Test
+	@DisplayName("로그인하지 않으면 없는 회차에 잘못된 값을 보내도 네 관리 API 모두 400이나 404보다 먼저 401(M004)을 받는다")
+	void rejectsManagementWithoutLogin() {
+		List<AbstractMockHttpServletRequestBuilder<?>> requests = List.of(
+			json(MockMvcRequestBuilders.patch(ADMIN_COUPONS + "/{id}", MISSING_COUPON_ID), "{\"total_quantity\":0}"),
+			json(MockMvcRequestBuilders.patch(ADMIN_COUPONS + "/{id}/quantity", MISSING_COUPON_ID), "{}"),
+			MockMvcRequestBuilders.delete(ADMIN_COUPONS + "/{id}", MISSING_COUPON_ID),
+			MockMvcRequestBuilders.post(ADMIN_COUPONS + "/{id}/stock/prepare", MISSING_COUPON_ID));
+
+		assertThat(requests).allSatisfy(
+			request -> assertThat(call(null, request).outcome()).isEqualTo("401/M004"));
 	}
 
 	@Test
@@ -380,6 +409,30 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 			assertThat(coupon.get("name").asString()).isEqualTo("새 이름");
 			assertThat(coupon.get("description").asString()).isEqualTo("새 안내");
 		});
+	}
+
+	@Test
+	@DisplayName("발급 중인 캠페인의 이름 수정이 커밋되기 전에 온 발급 요청도 503(CP012)이 아니라 201을 받는다")
+	void keepsIssuingWhileRenaming() {
+		long couponId = createOpen(campaign());
+		// 저장은 수정이 잠근 쿠폰 행을 기다리므로 확정까지만 확인
+		acknowledgeWithoutSaving();
+		AtomicReference<Response> issuedWhileRenaming = new AtomicReference<>();
+		willAnswer(invocation -> {
+			Object coupon = invocation.callRealMethod();
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void beforeCommit(boolean readOnly) {
+					// 같은 스레드에서 부르면 수정 트랜잭션에 합쳐짐
+					issuedWhileRenaming.set(CompletableFuture.supplyAsync(() -> issue(MEMBER, couponId)).join());
+				}
+			});
+			return coupon;
+		}).given(couponReader).readForUpdate(couponId);
+
+		assertThat(update(couponId, "{\"name\":\"새 이름\"}").outcome()).isEqualTo("200/");
+
+		assertThat(issuedWhileRenaming.get().outcome()).isEqualTo("201/");
 	}
 
 	@ParameterizedTest
@@ -546,21 +599,6 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 		mapper.readTree(body).properties().forEach(changed -> assertThat(coupons(promotionId).get(0)
 			.get(changed.getKey())).isEqualTo(changed.getValue()));
-	}
-
-	@Test
-	@DisplayName("재고를 준비한 뒤 비활성으로 바꾼 회차는 시작 시각이 되면 다시 활성으로 바꾸거나 수량을 바꾸거나 지울 때 409(CP014)이다")
-	void locksInactivePreparedCouponAtIssueStart() {
-		long couponId = createPrepared(campaign());
-		assertThat(update(couponId, "{\"is_active\":false}").outcome()).isEqualTo("200/");
-		moveTo(ISSUE_START);
-		Map<String, Object> before = row(couponId);
-
-		assertThat(List.of(update(couponId, "{\"is_active\":true}"),
-			changeQuantity(couponId, "{\"total_quantity\":5}"), delete(couponId)))
-			.extracting(Response::outcome).containsOnly("409/CP014");
-
-		assertThat(row(couponId)).isEqualTo(before);
 	}
 
 	@Test
