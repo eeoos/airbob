@@ -276,9 +276,11 @@ API의 형식과 오류는 [쿠폰 API 안내](../api/coupons.md#관리자-이�
 발급 시작까지 준비하지 못한 회차는 회원의 목록에 나오지 않고, 원인이 풀려도 앱이 스스로 늦게 열지 않는다. 다음 날의 회차는 평소대로
 만든다. 그날 늦게라도 열려면 관리자가 발급 시작을 늦춘다.
 
-1. 쿠폰 전용 Redis와 MySQL이 살아났는지 먼저 본다.
+1. 쿠폰 전용 Redis와 MySQL이 살아났는지 먼저 본다. Redis가 기록을 잃고 다시 떴으면 재고 준비는 되지만 발급은 모두 `503/CP012`다.
+   `redis-cli EXISTS ready`가 0이거나 알림 `COUPON_ISSUE_RECORDS_LOST`가 왔으면 [재건](#재건)부터 한다.
 2. `GET /api/v1/admin/promotions/{promotionId}/coupons`로 오늘 회차를 찾는다. `stock_prepared`가 참이면 이미 준비된 회차라 할 일이 없다.
-   회차가 없으면 `POST` 같은 경로에 오늘 날짜와 지금보다 늦은 `issue_start_time`을 보내 만들고 4번으로 간다.
+   회차가 없으면 `POST` 같은 경로에 오늘 날짜와 지금보다 늦은 `issue_start_time`을 보내 만들고 4번으로 간다. 새 시작이 이벤트의
+   발급 종료와 같거나 늦으면 그보다 늦은 `issue_end_time`도 함께 보낸다. 빠뜨리면 `400/CP013`이다.
 3. `PATCH /api/v1/admin/coupons/{couponId}`로 `issue_start_at`을 오늘 안의 미래 시각으로 바꾼다. 한국 시간 15시면
    `{"issue_start_at":"2026-12-28T15:00:00+09:00"}`이다. 발급 종료보다 일러야 하므로, 종료가 이미 지났거나 가까우면 `issue_end_at`도
    함께 늦춘다. 종료도 오늘 안이어야 하고 `usable_until`보다 늦을 수 없다. 어기면 `400/CP013`이다.
