@@ -152,6 +152,32 @@ class CouponIssueScriptIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("3. 이벤트가 꺼진 캠페인은 시작 전이거나 이미 받았거나 매진됐거나 저장이 밀려도 종료로 답한다")
+	void answersEndedForSuspendedCampaign() {
+		redis.addMember(COUPON, HOLDER, "1:" + micros(START) + ":S");
+		redis.changeCampaign(COUPON, "last", "1");
+		redis.changeCampaign(COUPON, "suspended", "1");
+
+		assertRejected(START.minus(ONE_MICRO), MEMBER, Result.ENDED);
+		assertRejected(NOW, MEMBER, Result.ENDED);
+		assertRejected(NOW, HOLDER, Result.ENDED);
+
+		redis.changeCampaign(COUPON, "last", "10");
+		redis.addPending("8:1:1:1", START);
+		assertRejected(NOW, MEMBER, Result.ENDED);
+	}
+
+	@Test
+	@DisplayName("3. 이벤트가 꺼진 캠페인은 바꾸는 중이어도 시작 전과 시작 뒤에 모두 종료로 답한다")
+	void answersEndedForSuspendedCampaignBeingChanged() {
+		redis.changeCampaign(COUPON, "suspended", "1");
+		redis.changeCampaign(COUPON, "closed", "1");
+
+		assertRejected(START.minus(ONE_MICRO), MEMBER, Result.ENDED);
+		assertRejected(START, MEMBER, Result.ENDED);
+	}
+
+	@Test
 	@DisplayName("4. 시작 1마이크로초 전에는 시작 전으로 답하고, 시작 시각 정각부터 확정한다")
 	void startsAtTheExactStart() {
 		assertRejected(START.minus(ONE_MICRO), MEMBER, Result.NOT_STARTED);

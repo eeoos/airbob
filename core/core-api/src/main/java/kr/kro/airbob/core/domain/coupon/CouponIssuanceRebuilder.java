@@ -5,18 +5,22 @@ import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import kr.kro.airbob.core.domain.coupon.promotion.Promotion;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceTerms;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRebuildStore;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
+import kr.kro.airbob.core.domain.coupon.repository.PromotionRepository;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -28,15 +32,16 @@ public class CouponIssuanceRebuilder {
 
 	private static final int LOAD_SIZE = 1_000;
 
+	private final PromotionRepository promotionRepository;
 	private final CouponRepository couponRepository;
 	private final MemberCouponRepository memberCouponRepository;
 	private final CouponIssueQuarantineRepository quarantineRepository;
 	private final CouponRebuildStore store;
 
-	/** 활성이고 재고가 준비됐으며 발급이 끝나지 않은 캠페인 */
+	/** 발급 기록이 있어야 하는 캠페인, 꺼진 이벤트의 캠페인 포함 */
 	@Transactional(readOnly = true)
 	public List<CouponIssuanceTerms> findCampaigns() {
-		return couponRepository.findAllListedAt(couponRepository.findDatabaseUtcNow()).stream()
+		return couponRepository.findAllNeedingIssuanceRecordAt(couponRepository.findDatabaseUtcNow()).stream()
 			.map(CouponIssuanceTerms::from)
 			.toList();
 	}
@@ -48,18 +53,20 @@ public class CouponIssuanceRebuilder {
 	}
 
 	/**
-	 * 쿠폰 행과 격리 기록을 잠근 채 올려, 그사이의 설정 변경과 격리 처리는 되살린 기록에 이어서 반영됨
-	 * 그사이 발급하지 않게 된 캠페인은 올리지 않음
+	 * 이벤트 행, 쿠폰 행, 격리 기록을 차례로 잠근 채 올려, 그사이의 끄기·켜기와 설정 변경, 격리 처리는 되살린 기록에 이어서 반영됨
+	 * 잠금을 기다리는 사이 저장된 발급까지 올리도록 READ_COMMITTED 사용
+	 * 그사이 발급하지 않게 된 캠페인은 올리지 않고, 꺼진 이벤트의 캠페인은 켤 때 이어서 발급하도록 꺼진 채 올림
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void rebuild(long couponId) {
+		Optional<Promotion> promotion = promotionRepository.findByCouponIdForShare(couponId);
 		couponRepository.findByIdForUpdate(couponId)
-			.filter(coupon -> coupon.isListedAt(couponRepository.findDatabaseUtcNow()))
+			.filter(coupon -> coupon.needsIssuanceRecordAt(couponRepository.findDatabaseUtcNow()))
 			.filter(coupon -> store.startLoading(couponId))
-			.ifPresent(coupon -> load(CouponIssuanceTerms.from(coupon)));
+			.ifPresent(coupon -> load(CouponIssuanceTerms.from(coupon), !promotion.orElseThrow().isActive()));
 	}
 
-	private void load(CouponIssuanceTerms terms) {
+	private void load(CouponIssuanceTerms terms, boolean suspended) {
 		long couponId = terms.couponId();
 		List<CouponIssueQuarantine> quarantines = quarantineRepository.findAllByCouponIdForUpdate(couponId);
 		List<CouponIssueId> saved = memberCouponRepository.findIssueIdsByCouponId(couponId);
@@ -74,7 +81,7 @@ public class CouponIssuanceRebuilder {
 		forEachPart(saved, part -> store.loadIssues(couponId, part, true));
 		forEachPart(quarantined, part -> store.loadIssues(couponId, part, false));
 		forEachPart(findGaps(usedNumbers, lastNumber), part -> store.loadReturned(couponId, part));
-		store.finishLoading(terms, lastNumber, quarantined.size(), saved.size() + quarantined.size());
+		store.finishLoading(terms, suspended, lastNumber, quarantined.size(), saved.size() + quarantined.size());
 	}
 
 	/** 회원마다 한 건, 이미 저장된 쿠폰이 있는 회원의 격리 기록은 제외 */

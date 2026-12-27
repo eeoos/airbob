@@ -240,6 +240,35 @@ class CouponIssueStatusApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 	}
 
 	@Nested
+	@DisplayName("이벤트가 꺼진 캠페인")
+	class InactivePromotionTest {
+
+		@Test
+		@DisplayName("받자마자 이벤트가 꺼져도 저장되기 전에 SAVING, 저장된 뒤에 SAVED이고 쿠폰함에 한 장 나온다")
+		void answersSavingThenSavedAfterTurnedOff() {
+			long couponId = createOpen(campaign());
+			assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+			turnOffPromotionOf(couponId);
+			assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
+
+			assertThat(issueStatus(MEMBER, couponId)).isEqualTo("SAVING");
+			saveWaiting();
+
+			assertThat(issueStatus(MEMBER, couponId)).isEqualTo("SAVED");
+			assertThat(ids(getMyCoupons(MEMBER, ""), "coupon_id")).containsExactly(couponId);
+		}
+
+		@Test
+		@DisplayName("받은 적 없는 회원은 404(CP001)가 아니라 NOT_ISSUED다")
+		void answersNotIssuedAfterTurnedOff() {
+			long couponId = createOpen(campaign());
+			turnOffPromotionOf(couponId);
+
+			assertThat(issueStatus(MEMBER, couponId)).isEqualTo("NOT_ISSUED");
+		}
+	}
+
+	@Nested
 	@DisplayName("결과를 알 수 없는 경우")
 	class UnknownTest {
 

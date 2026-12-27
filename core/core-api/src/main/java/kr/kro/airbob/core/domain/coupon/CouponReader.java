@@ -41,9 +41,10 @@ public class CouponReader {
 		return couponRepository.findDatabaseUtcNow();
 	}
 
-	/** 캠페인 목록에 나오는 캠페인, 아니면 있는 캠페인이어도 없는 캠페인과 같은 오류 */
-	public Coupon readListed(Long couponId, LocalDateTime now) {
-		return couponRepository.findById(couponId).filter(coupon -> coupon.isListedAt(now))
+	/** 회원에게 보이는 캠페인(이벤트가 켜짐, 활성, 재고 준비됨, 종료 전), 아니면 있는 캠페인이어도 없는 캠페인과 같은 오류 */
+	public Coupon readVisible(Long couponId, LocalDateTime now) {
+		return couponRepository.findByIdInActivePromotion(couponId)
+			.filter(coupon -> coupon.needsIssuanceRecordAt(now))
 			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
 	}
 
@@ -76,6 +77,11 @@ public class CouponReader {
 	public Coupon readForUpdate(Long couponId) {
 		return couponRepository.findByIdForUpdate(couponId)
 			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
+	}
+
+	/** 이벤트를 켜고 끌 때 발급을 멈출 회차(활성, 재고 준비됨, 종료 전)의 ID, ID 순서 */
+	public List<Long> readUnendedIds(Long promotionId) {
+		return couponRepository.findUnendedIdsByPromotionId(promotionId, readDatabaseNow());
 	}
 
 	public long countIssued(Long couponId) {

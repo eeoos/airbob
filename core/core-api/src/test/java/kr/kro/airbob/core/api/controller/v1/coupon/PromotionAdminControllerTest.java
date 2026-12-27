@@ -299,7 +299,9 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 					"수정한 뒤의 이벤트가 " + CANNOT_OPEN + ". 함께 보낸 값도 바뀌지 않음"),
 				Arguments.of(ErrorType.PROMOTION_IMAGE_REQUIRED, "이미지가 없는 이벤트를 켬. 함께 보낸 값도 바뀌지 않음"),
 				Arguments.of(ErrorType.PROMOTION_PERIOD_EXCLUDES_COUPON,
-					"이미 만든 회차가 기간 밖에 남게 시작일이나 종료일을 바꿈. 함께 보낸 값도 바뀌지 않음"));
+					"이미 만든 회차가 기간 밖에 남게 시작일이나 종료일을 바꿈. 함께 보낸 값도 바뀌지 않음"),
+				Arguments.of(ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
+					"재고를 준비한 회차가 있는 이벤트를 켜거나 끄는데 발급 저장소에서 발급이 멈춘 것을 확인하지 못함. 함께 보낸 값도 바뀌지 않음"));
 		}
 
 		@Test
@@ -323,7 +325,8 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 						optionalField("start_date", JsonFieldType.STRING, "이벤트를 여는 첫 한국 날짜(YYYY-MM-DD)"),
 						optionalField("end_date", JsonFieldType.STRING,
 							"이벤트를 여는 마지막 한국 날짜(YYYY-MM-DD, 포함). 상시 이벤트로 바꾸려면 9999-12-31"),
-						optionalField("is_active", JsonFieldType.BOOLEAN, "이벤트의 켜짐 여부. 켜려면 이미지가 있어야 함"),
+						optionalField("is_active", JsonFieldType.BOOLEAN,
+							"이벤트의 켜짐 여부. 켜려면 이미지가 있어야 함. 끄면 회차의 발급이 멈추고, 켜면 이어서 발급"),
 						optionalField("display_order", JsonFieldType.NUMBER, "노출 순서. 0 이상, 겹쳐도 됨"),
 						optionalField("discount_type", JsonFieldType.STRING, "할인 종류. FIXED_AMOUNT(정액)·PERCENTAGE(정률)"),
 						optionalField("discount_value", JsonFieldType.NUMBER, "할인 값. 1 이상, 수정 뒤 할인 종류가 정률이면 100 이하"),

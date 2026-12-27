@@ -304,16 +304,16 @@ class CouponControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND,
-					"캠페인이 없거나 캠페인 목록에 나오지 않는 상태(비활성, 발급 종료, 재고 미준비). 이미 발급받았어도 목록에서 빠지면 이 코드"),
+					"캠페인이 없거나 회원에게 보이지 않는 상태(이벤트가 꺼짐, 비활성, 발급 종료, 재고 미준비). 이미 발급받았어도 이 코드"),
 				Arguments.of(new CoreException(ErrorType.COUPON_SOLD_OUT), ErrorType.COUPON_SOLD_OUT,
 					"남은 재고가 없음. 품절로 표시"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_ISSUED), ErrorType.COUPON_ALREADY_ISSUED,
 					"이미 발급받음(사용·복원 뒤에도). 아직 저장 중일 수 있으므로 발급 결과 확인 API로 확인"),
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_ISSUABLE), ErrorType.COUPON_NOT_ISSUABLE,
-					"목록에 나오는 캠페인이 아직 발급 시작 전"),
+					"회원에게 보이는 캠페인이 아직 발급 시작 전"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"발급이 잠시 멈춤(발급 저장소나 데이터베이스 장애, 30초 넘게 밀린 저장, 발급 기록 유실, 발급 종료를 앞당기는 중). 이 요청으로는 발급되지 않음. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"),
+					"발급이 잠시 멈춤(발급 저장소나 데이터베이스 장애, 30초 넘게 밀린 저장, 발급 기록 유실, 발급 종료를 앞당기거나 이벤트를 켜고 끄는 중). 이 요청으로는 발급되지 않음. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN),
 					ErrorType.COUPON_ISSUE_RESULT_UNKNOWN,
 					"2초 안에 발급 결과를 알 수 없음. 발급됐을 수 있으므로 실패로 표시하지 않고 발급 결과 확인 API로 확인"));
@@ -394,7 +394,8 @@ class CouponControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(ErrorType.COUPON_NOT_FOUND, "캠페인이 없거나 회원에게 보이지 않는 상태(비활성, 재고 미준비). 발급이 끝난 캠페인은 해당하지 않음"),
+				Arguments.of(ErrorType.COUPON_NOT_FOUND,
+					"캠페인이 없거나 회원에게 보이지 않는 상태(비활성, 재고 미준비). 발급이 끝났거나 이벤트가 꺼진 캠페인은 해당하지 않음"),
 				Arguments.of(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN,
 					"발급됐는지 알 수 없음(발급 저장소나 데이터베이스 장애, 발급 기록 유실). 발급 안 됨으로 표시하지 않음. Retry-After 없음"));
 		}

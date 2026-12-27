@@ -100,17 +100,19 @@ public class CouponRebuildStore {
 
 	/**
 	 * 캠페인 설정과 번호를 마지막에 올림, 적재 완료 표시가 있으면 이때부터 발급
+	 * @param suspended 이벤트가 꺼져 있는지, true면 기록을 되살려도 이벤트를 켤 때까지 발급하지 않음
 	 * @param lastNumber 1번부터 총수량까지의 번호 가운데 쓰인 가장 큰 번호, 없으면 0
 	 * @throws IllegalStateException 올린 회원 기록이 그사이 사라짐
 	 */
-	public void finishLoading(CouponIssuanceTerms terms, int lastNumber, int unsavedCount, int memberCount) {
+	public void finishLoading(CouponIssuanceTerms terms, boolean suspended, int lastNumber, int unsavedCount,
+		int memberCount) {
 		long couponId = terms.couponId();
 		Long finished = client.execute(FINISH_LOADING,
 			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
 				CouponRedisKeys.ENDS, CouponRedisKeys.STOPS),
 			Long.toString(couponId), Integer.toString(terms.totalQuantity()), toMicros(terms.issueStartAt()),
 			toMicros(terms.issueEndAt()), Integer.toString(lastNumber), Integer.toString(unsavedCount),
-			Integer.toString(memberCount));
+			Integer.toString(memberCount), Boolean.toString(suspended));
 		if (finished == 0) {
 			throw new IllegalStateException(
 				"Loaded coupon issues disappeared from the coupon Redis. couponId=" + couponId);

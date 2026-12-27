@@ -25,7 +25,7 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - Keep the judgment and confirmation in one Lua script. Do not split it into several commands or fall back to
   another Redis.
 - A confirmed, sold-out, duplicate, not-started, or ended answer runs no MySQL query. MySQL is read only when the campaign
-  has no issuance information in Redis, or is closed before its start.
+  has no issuance information in Redis, or is closed before its start while not suspended.
 - 201 means the broker acked the issue. An issue confirmed after a `CP015` answer is still published. Do not block
   the request thread on the result.
 - Answer 503 `CP012` only when the issue certainly did not happen (rejected before sending, an error reply, or MySQL down
@@ -41,9 +41,23 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 
 ## Campaign changes
 
-- An earlier `issue_end_at` is the way to stop a started campaign.
+- Turning the event off stops all of its campaigns and can be undone. An earlier `issue_end_at` stops one started
+  campaign for good.
 - Close the campaign in Redis before changing MySQL, then reopen it from the stored values. Do not change MySQL
-  first: an unfavorable change could commit after issuance started.
+  first: an unfavorable change could commit after issuance started. Turning an event on or off follows the same order,
+  so no issue is confirmed after the admin receives 200.
+- Lock the event row, then the campaign rows in ID order, then the quarantine rows. Turning an event on or off takes the
+  event `FOR UPDATE`; preparing, changing, reopening and rebuilding a campaign take it `FOR SHARE`, because an event read
+  without a lock could reopen a campaign after the event was turned off. The 5-second job skips locked rows. Saving
+  issues never touches the event row.
+- A transaction that waits for these locks and then reads issues without locking runs in `READ_COMMITTED`; otherwise it
+  misses issues saved while it waited.
+- In the campaign hash, `closed` means "being changed" and `suspended` means "the event is off". Turning an event off
+  keeps the issuance records: removing them would need a rebuild to turn it on again.
+- Every close writes a new value to `closed`, and an open or a removal works only on the value it read under the row locks.
+  A timed-out command can run after another app closed the campaign again, so do not open or remove one without that check.
+- A campaign of a turned-off event still needs its issuance records, so a rebuild restores it as suspended, but it is
+  not visible to members: without records its issue request is 404 `CP001` and leaves no alert.
 
 ## Daily event
 

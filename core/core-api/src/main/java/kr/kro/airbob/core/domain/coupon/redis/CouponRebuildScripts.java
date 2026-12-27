@@ -85,7 +85,7 @@ final class CouponRebuildScripts {
 		""";
 
 	/** 올린 회원 기록이 그대로일 때만 캠페인을 엶, 올리는 도중 다시 잃었으면 받은 회원이 또 받음 */
-	static final String FINISH_LOADING = "#!lua\n" + RESOLVE_STOP
+	static final String FINISH_LOADING = "#!lua\n" + RESOLVE_STOP + CouponIssuanceScripts.MARK_SUSPENDED
 		+ """
 			local campaign, members, ends, stops = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
 			local coupon_id, total, starts_at, ends_at = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
@@ -94,6 +94,7 @@ final class CouponRebuildScripts {
 				return 0
 			end
 			redis.call('HSET', campaign, 'total', total, 'start', starts_at, 'end', ends_at, 'last', last, 'unsaved', unsaved)
+			mark_suspended(campaign, ARGV[8])
 			redis.call('ZADD', ends, ends_at, coupon_id)
 			resolve_stop(stops, 'CAMPAIGN_RECORDS_MISSING:' .. coupon_id)
 			return 1

@@ -33,7 +33,13 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRep
 		@Param("id")
 		Long id);
 
-	/** 활성이고 재고가 준비됐으며 발급이 끝나지 않은 캠페인 */
+	/** 켜진 이벤트의 회차, 이벤트가 꺼졌으면 없는 회차처럼 빈 값 */
+	@Query("select c from Coupon c join Promotion p on p.id = c.promotionId where c.id = :id and p.isActive = true")
+	Optional<Coupon> findByIdInActivePromotion(
+		@Param("id")
+		Long id);
+
+	/** 활성이고 재고가 준비됐으며 발급이 끝나지 않은 캠페인, 꺼진 이벤트의 캠페인 포함 */
 	@Query("""
 		select c
 		from Coupon c
@@ -42,7 +48,23 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRep
 		  and c.issueEndAt > :now
 		order by c.id
 		""")
-	List<Coupon> findAllListedAt(
+	List<Coupon> findAllNeedingIssuanceRecordAt(
+		@Param("now")
+		LocalDateTime now);
+
+	/** 이벤트의 회차 가운데 활성이고 재고가 준비됐으며 발급이 끝나지 않은 것, ID 순서 */
+	@Query("""
+		select c.id
+		from Coupon c
+		where c.promotionId = :promotionId
+		  and c.isActive = true
+		  and c.stockPreparedAt is not null
+		  and c.issueEndAt > :now
+		order by c.id
+		""")
+	List<Long> findUnendedIdsByPromotionId(
+		@Param("promotionId")
+		Long promotionId,
 		@Param("now")
 		LocalDateTime now);
 

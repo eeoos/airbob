@@ -3,12 +3,14 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willCallRealMethod;
 import static org.mockito.BDDMockito.willReturn;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -33,6 +35,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import kr.kro.airbob.core.domain.coupon.CouponCampaignReopenService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueId;
 import kr.kro.airbob.core.domain.coupon.CouponIssueRepublishService;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
@@ -61,6 +64,8 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	private CouponIssuanceStore store;
 	@Autowired
 	private CouponIssueRepublishService republishService;
+	@Autowired
+	private CouponCampaignReopenService reopenService;
 	@Autowired
 	private KafkaListenerEndpointRegistry listeners;
 
@@ -275,6 +280,53 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
+	@DisplayName("Redis가 멈춘 동안 이벤트를 끄면 503(CP012)이고 켜진 채이며, 살아난 뒤 다시 끄면 200이고 발급은 404(CP001)다")
+	void turnsOffPromotionAfterRedisRecovers() {
+		long couponId = createOpen(campaign());
+		long promotionId = promotionOf(couponId);
+		long withoutPrepared = createActivePromotion(promotion());
+		REDIS_CONTAINER.killRedis();
+		try {
+			awaitDisconnected();
+
+			assertThat(updatePromotion(promotionId, "{\"is_active\":false}").outcome()).isEqualTo("503/CP012");
+			assertThat(getPromotion(promotionId).data().get("is_active").asBoolean()).isTrue();
+			// 준비된 회차가 없으면 멈출 발급도 없음
+			assertThat(updatePromotion(withoutPrepared, "{\"is_active\":false}").outcome()).isEqualTo("200/");
+		} finally {
+			REDIS_CONTAINER.startRedis();
+		}
+		awaitConnected();
+
+		assertThat(updatePromotion(promotionId, "{\"is_active\":false}").outcome()).isEqualTo("200/");
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
+	}
+
+	@Test
+	@DisplayName("켜는 수정이 저장된 직후 Redis가 멈추면 200이고 켜져 있으며, 살아난 뒤 주기 작업이 발급을 다시 연다")
+	void reopensPromotionTurnedOnJustBeforeOutage() {
+		long couponId = createOpen(campaign());
+		long promotionId = promotionOf(couponId);
+		changePromotion(promotionId, "{\"is_active\":false}");
+		willAnswer(call -> {
+			REDIS_CONTAINER.killRedis();
+			return call.callRealMethod();
+		}).given(store).open(any(), anyBoolean());
+		try {
+			assertThat(updatePromotion(promotionId, "{\"is_active\":true}").outcome()).isEqualTo("200/");
+			assertThat(getPromotion(promotionId).data().get("is_active").asBoolean()).isTrue();
+		} finally {
+			REDIS_CONTAINER.startRedis();
+		}
+		awaitConnected();
+		willCallRealMethod().given(store).open(any(), anyBoolean());
+
+		assertThat(issue(MEMBER, couponId).status()).isNotEqualTo(201);
+		reopenService.reopenClosed();
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("201/");
+	}
+
+	@Test
 	@DisplayName("Redis가 멈춰 있어도 캠페인 목록과 쿠폰함은 200이고, 저장된 쿠폰과 남은 캠페인이 그대로 나온다")
 	void showsListsWhileRedisIsDown() {
 		long couponId = createOpen(campaign());
@@ -318,6 +370,33 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 		assertThat(issue(ADMIN, couponId).outcome()).isEqualTo("409/CP002");
 		assertThat(rebuild().body().at("/error/data/reason").asString()).isEqualTo("NOTHING_TO_REBUILD");
+	}
+
+	@Test
+	@DisplayName("이벤트를 끈 채 기록을 잃었으면 재건한 뒤에도 404(CP001)이고, 켜면 저장된 70명을 세어 남은 30장만 발급한다")
+	void keepsCampaignSuspendedAfterRebuilding() {
+		Instant duringIssue = Instant.parse("2099-01-05T03:00:00Z");
+		long couponId = createPrepared(campaign().put("event_date", "2099-01-05").put("total_quantity", 100));
+		moveTo(duringIssue);
+		List<Long> holders = insertMembers(70);
+		assertThat(holders.stream().map(memberId -> issue(memberId, couponId).outcome())).containsOnly("201/");
+		saveWaiting();
+		turnOffPromotionOf(couponId);
+		REDIS.clear();
+		assertThat(issue(OTHER, couponId).outcome()).isEqualTo("503/CP012");
+		REDIS.changeStopStart("RECORDS_LOST", REDIS.time().minusSeconds(15));
+		// 새 브로커에서 처음 읽는 커밋 위치는 재건의 확인 제한 3초를 넘길 수 있음
+		await().atMost(Duration.ofSeconds(30)).until(() -> rebuild().status() == 200);
+		moveTo(duringIssue);
+
+		assertThat(issue(OTHER, couponId).outcome()).isEqualTo("404/CP001");
+		changePromotion(promotionOf(couponId), "{\"is_active\":true}");
+
+		assertThat(issue(holders.getFirst(), couponId).outcome()).isEqualTo("409/CP003");
+		List<String> outcomes = insertMembers(31).stream().map(memberId -> issue(memberId, couponId).outcome())
+			.toList();
+		assertThat(Collections.frequency(outcomes, "201/")).isEqualTo(30);
+		assertThat(Collections.frequency(outcomes, "409/CP002")).isEqualTo(1);
 	}
 
 	/** 판정하는 스레드가 명령을 보내고 답을 기다릴 때까지 */

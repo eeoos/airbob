@@ -322,6 +322,16 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		}
 	}
 
+	/** 회차를 여는 이벤트를 끔 */
+	void turnOffPromotionOf(long couponId) {
+		changePromotion(promotionOf(couponId), "{\"is_active\":false}");
+	}
+
+	/** 회차를 여는 이벤트의 ID */
+	long promotionOf(long couponId) {
+		return jdbc.queryForObject("SELECT promotion_id FROM coupon WHERE id = ?", Long.class, couponId);
+	}
+
 	Response uploadPromotionImage(long promotionId, MockMultipartFile image) {
 		return call(ADMIN, MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", promotionId).file(image));
 	}

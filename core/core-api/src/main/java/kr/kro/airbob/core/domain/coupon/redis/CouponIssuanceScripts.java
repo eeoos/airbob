@@ -133,6 +133,7 @@ final class CouponIssuanceScripts {
 
 	/**
 	 * 새 발급을 막고 시작 여부와 발급 유무를 함께 반환
+	 * closed에 닫을 때마다 다른 값을 적어, 앞서 보낸 열기나 제거가 늦게 실행돼도 효과가 없게 함
 	 * 발급 정보가 없으면 시작 전에만 닫힌 채 생성, 시작된 뒤에 빈 정보를 만들면 이미 준 번호를 다시 줌
 	 */
 	private static final String CLOSE = """
@@ -145,28 +146,55 @@ final class CouponIssuanceScripts {
 			end
 			redis.call('HSET', campaign, 'total', total, 'start', starts_at, 'end', ends_at, 'last', 0, 'unsaved', 0)
 		end
-		redis.call('HSET', campaign, 'closed', 1)
+		redis.call('HSET', campaign, 'closed', ARGV[5])
 		redis.call('SADD', closed, coupon_id)
 		return {started and 1 or 0, redis.call('EXISTS', members)}
 		""";
 
-	/** 설정을 바꾸고 열기, 닫은 뒤 발급 정보가 사라졌으면 재건할 때까지 만들지 않음 */
-	static final String OPEN = """
-		#!lua
+	/** 이벤트가 꺼졌는지 적는 조각, 켜져 있으면 필드를 두지 않아 이 필드를 모르던 앱이 만든 캠페인도 켜진 것으로 봄 */
+	static final String MARK_SUSPENDED = """
+		local function mark_suspended(campaign, suspended)
+			if suspended == 'true' then
+				redis.call('HSET', campaign, 'suspended', 1)
+			else
+				redis.call('HDEL', campaign, 'suspended')
+			end
+		end
+		""";
+
+	static final String READ_CLOSING = """
+		#!lua flags=no-writes
+		return redis.call('HGET', KEYS[1], 'closed')
+		""";
+
+	/**
+	 * 설정을 바꾸고 열기, 열기를 보낸 뒤 다시 닫혔으면 아무것도 하지 않음
+	 * 닫은 뒤 발급 정보가 사라졌거나 재건됐으면 닫힌 목록에서만 제거
+	 */
+	static final String OPEN = "#!lua\n" + MARK_SUSPENDED + """
 		local campaign, closed, ends = KEYS[1], KEYS[2], KEYS[3]
 		local coupon_id, total, starts_at, ends_at = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
-		if redis.call('EXISTS', campaign) == 1 then
+		local closing = redis.call('HGET', campaign, 'closed')
+		if closing and closing ~= ARGV[6] then
+			return
+		end
+		if closing then
 			redis.call('HSET', campaign, 'total', total, 'start', starts_at, 'end', ends_at)
+			mark_suspended(campaign, ARGV[5])
 			redis.call('HDEL', campaign, 'closed')
 			redis.call('ZADD', ends, ends_at, coupon_id)
 		end
 		redis.call('SREM', closed, coupon_id)
 		""";
 
-	/** 캠페인의 모든 키와 목록 항목 제거 */
+	/** 캠페인의 모든 키와 목록 항목 제거, 제거를 보낸 뒤 다시 닫혔거나 열렸으면 아무것도 하지 않음 */
 	static final String REMOVE = """
 		#!lua flags=allow-oom
-		redis.call('UNLINK', KEYS[1], KEYS[2], KEYS[3])
+		local campaign = KEYS[1]
+		if redis.call('EXISTS', campaign) == 1 and redis.call('HGET', campaign, 'closed') ~= ARGV[2] then
+			return
+		end
+		redis.call('UNLINK', campaign, KEYS[2], KEYS[3])
 		redis.call('SREM', KEYS[4], ARGV[1])
 		redis.call('ZREM', KEYS[5], ARGV[1])
 		""";
@@ -253,7 +281,10 @@ final class CouponIssuanceScripts {
 		end
 		""";
 
-	/** 판정 순서가 곧 응답의 우선순위 */
+	/**
+	 * 판정 순서가 곧 응답의 우선순위
+	 * 이벤트가 꺼진 캠페인은 바꾸는 중이어도 시각과 회원을 보지 않고 발급이 끝난 캠페인처럼 답함
+	 */
 	private static final String ISSUE = """
 		local ready, campaign, members, returned = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
 		local pending, publish_due, stops = KEYS[5], KEYS[6], KEYS[7]
@@ -263,12 +294,15 @@ final class CouponIssuanceScripts {
 			record_stop(stops, 'RECORDS_LOST')
 			return {'NOT_READY', now}
 		end
-		local fields = redis.call('HMGET', campaign, 'start', 'end', 'total', 'last', 'closed')
+		local fields = redis.call('HMGET', campaign, 'start', 'end', 'total', 'last', 'closed', 'suspended')
 		if not fields[1] then
 			return {'DATABASE_REQUIRED', now}
 		end
 		local starts_at, ends_at = tonumber(fields[1]), tonumber(fields[2])
-		local total, last, closed = tonumber(fields[3]), tonumber(fields[4]), fields[5]
+		local total, last, closed, suspended = tonumber(fields[3]), tonumber(fields[4]), fields[5], fields[6]
+		if suspended then
+			return {'ENDED', now}
+		end
 		if closed and now < starts_at then
 			return {'DATABASE_REQUIRED', now}
 		end
