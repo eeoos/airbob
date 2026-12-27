@@ -1,9 +1,11 @@
 package kr.kro.airbob.core.domain.coupon;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import kr.kro.airbob.core.domain.coupon.promotion.Promotion;
@@ -104,6 +106,19 @@ public class CouponCampaignChanger {
 			throw new CoreException(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED);
 		}
 		coupon.markStockPrepared(now);
+	}
+
+	/**
+	 * 이벤트를 켜거나 끄는 동안 그 이벤트의 회차를 모두 닫고 닫은 회차의 ID를 반환
+	 * 이벤트 행을 FOR UPDATE로 잠근 트랜잭션에서 불러, 닫을 회차를 정한 뒤 새 회차가 준비되지 않음
+	 * 회차 행은 ID 순서로 하나씩 잠그고, 모두 잠근 뒤에 닫음
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<Long> closePromotion(Long promotionId) {
+		List<CouponIssuanceTerms> campaigns = couponReader.readUnendedIds(promotionId).stream()
+			.map(couponId -> CouponIssuanceTerms.from(couponReader.readForUpdate(couponId))).toList();
+		campaigns.forEach(this::close);
+		return campaigns.stream().map(CouponIssuanceTerms::couponId).toList();
 	}
 
 	private void apply(Coupon coupon, CouponPatch patch, LocalDateTime now) {

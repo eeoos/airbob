@@ -38,10 +38,10 @@ public class CouponIssuanceRebuilder {
 	private final CouponIssueQuarantineRepository quarantineRepository;
 	private final CouponRebuildStore store;
 
-	/** 활성이고 재고가 준비됐으며 발급이 끝나지 않은 캠페인 */
+	/** 발급 기록이 있어야 하는 캠페인, 꺼진 이벤트의 캠페인 포함 */
 	@Transactional(readOnly = true)
 	public List<CouponIssuanceTerms> findCampaigns() {
-		return couponRepository.findAllListedAt(couponRepository.findDatabaseUtcNow()).stream()
+		return couponRepository.findAllNeedingIssuanceRecordAt(couponRepository.findDatabaseUtcNow()).stream()
 			.map(CouponIssuanceTerms::from)
 			.toList();
 	}
@@ -61,7 +61,7 @@ public class CouponIssuanceRebuilder {
 	public void rebuild(long couponId) {
 		Optional<Promotion> promotion = promotionRepository.findByCouponIdForShare(couponId);
 		couponRepository.findByIdForUpdate(couponId)
-			.filter(coupon -> coupon.isListedAt(couponRepository.findDatabaseUtcNow()))
+			.filter(coupon -> coupon.needsIssuanceRecordAt(couponRepository.findDatabaseUtcNow()))
 			.filter(coupon -> store.startLoading(couponId))
 			.ifPresent(coupon -> load(CouponIssuanceTerms.from(coupon), !promotion.orElseThrow().isActive()));
 	}

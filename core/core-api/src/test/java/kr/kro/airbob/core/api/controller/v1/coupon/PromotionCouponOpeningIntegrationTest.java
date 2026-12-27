@@ -676,6 +676,23 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		assertThat(second.get("usable_until").asString()).isEqualTo("2027-01-01T14:59:59Z");
 	}
 
+	@Test
+	@DisplayName("받은 뒤 이벤트를 꺼도 쿠폰은 AVAILABLE이고, 최소 결제 금액을 채운 견적에서 할인된다")
+	void usesCouponAfterPromotionIsTurnedOff() {
+		moveToKoreanTime(TODAY + "T00:03:00");
+		long promotionId = createActivePromotion(promotion().put("min_payment_price", 100_000));
+		check();
+		long couponId = coupon(promotionId, TODAY).get("id").asLong();
+		moveToKoreanTime(TODAY + "T12:00:00");
+		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
+		long accommodationId = publishAccommodation(50_000L);
+
+		changePromotion(promotionId, TURN_OFF);
+
+		assertThat(owned(MEMBER, couponId).get("status").asString()).isEqualTo("AVAILABLE");
+		assertDiscounted(requestQuote(accommodationId, couponId));
+	}
+
 	private void check() {
 		scheduler.openTodayCoupons();
 	}

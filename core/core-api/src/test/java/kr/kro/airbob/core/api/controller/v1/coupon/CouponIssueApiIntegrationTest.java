@@ -79,8 +79,10 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 
 		@Test
 		@Timeout(20)
-		@DisplayName("데이터베이스 연결을 하나도 얻을 수 없어도 발급·중복·매진에 답한다")
+		@DisplayName("데이터베이스 연결을 하나도 얻을 수 없어도 발급·중복·매진과 꺼진 이벤트의 요청에 답한다")
 		void answersWithoutDatabase() throws Exception {
+			long suspended = createPrepared(campaign());
+			turnOffPromotionOf(suspended);
 			long couponId = createOpen(campaign().put("total_quantity", 1));
 			List<Connection> borrowed = new ArrayList<>();
 			try {
@@ -91,6 +93,7 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 				assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 				assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("409/CP003");
 				assertThat(issue(OTHER, couponId).outcome()).isEqualTo("409/CP002");
+				assertThat(issue(MEMBER, suspended).outcome()).isEqualTo("404/CP001");
 			} finally {
 				for (Connection connection : borrowed) {
 					connection.close();
@@ -283,6 +286,21 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 		}
 
 		@Test
+		@DisplayName("꺼진 이벤트의 캠페인은 시작 전이든 발급 중이든, 이미 받은 회원에게도 없는 캠페인과 같은 404(CP001)다")
+		void hidesCampaignOfInactivePromotion() {
+			long upcoming = createPrepared(campaign().put("issue_start_time", "13:00"));
+			long open = createOpen(campaign());
+			assertThat(issue(MEMBER, open).status()).isEqualTo(201);
+			turnOffPromotionOf(upcoming);
+			turnOffPromotionOf(open);
+			Response missing = issue(MEMBER, MISSING_COUPON_ID);
+
+			assertThat(missing.outcome()).isEqualTo("404/CP001");
+			assertThat(List.of(issue(MEMBER, upcoming), issue(OTHER, upcoming), issue(MEMBER, open),
+				issue(OTHER, open))).containsOnly(missing);
+		}
+
+		@Test
 		@DisplayName("설정을 바꾸느라 닫힌 시작 전 캠페인은 503(CP012)이 아니라 409(CP005)다")
 		void answersNotStartedWhileClosed() {
 			long couponId = createPrepared(campaign());
@@ -379,6 +397,20 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 
 			assertThat(redis().stops()).containsOnlyKeys("CAMPAIGN_RECORDS_MISSING:" + missing);
 			assertThat(issue(MEMBER, healthy).status()).isEqualTo(201);
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"2027-01-01T00:00:00Z", "2027-01-05T03:00:00Z"})
+		@DisplayName("꺼진 이벤트의 캠페인은 발급 정보가 없어도 503(CP012)이나 409(CP005)가 아니라 404(CP001)이고, 멈춘 원인을 기록하지 않는다")
+		void hidesCampaignOfInactivePromotionWithoutIssuanceInformation(Instant now) {
+			long couponId = createPrepared(campaign());
+			turnOffPromotionOf(couponId);
+			redis().deleteCampaign(couponId);
+			moveTo(now);
+
+			assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
+
+			assertThat(redis().stops()).isEmpty();
 		}
 
 		@Test

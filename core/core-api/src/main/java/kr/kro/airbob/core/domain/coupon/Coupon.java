@@ -202,9 +202,9 @@ public class Coupon extends BaseEntity {
 		this.issueEndAt = end;
 	}
 
-	// 캠페인 목록과 같은 조건(활성, 재고 준비됨, 종료 전)
-	// 목록에 없는 캠페인은 발급에서도 없는 캠페인과 같게 다룸
-	public boolean isListedAt(LocalDateTime now) {
+	// 쿠폰 전용 Redis에 발급 기록이 있어야 하는 캠페인(활성, 재고 준비됨, 종료 전)
+	// 이벤트를 다시 켜면 이어서 발급하므로 꺼진 이벤트의 캠페인도 해당, 회원에게 보이려면 이벤트도 켜져 있어야 함
+	public boolean needsIssuanceRecordAt(LocalDateTime now) {
 		return isIssuancePrepared() && now.isBefore(issueEndAt);
 	}
 

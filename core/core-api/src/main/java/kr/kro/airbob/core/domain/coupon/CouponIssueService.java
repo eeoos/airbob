@@ -110,7 +110,7 @@ public class CouponIssueService {
 		LocalDateTime now = CouponTime.toUtc(judgedAt);
 		Coupon coupon;
 		try {
-			coupon = couponReader.readListed(couponId, now);
+			coupon = couponReader.readVisible(couponId, now);
 		} catch (DataAccessException | TransactionException failure) {
 			// 이유를 찾지 못해도 발급되지 않은 것은 분명함
 			log.warn("The reason for a rejected issue was not read. couponId={}, failure={}", couponId,

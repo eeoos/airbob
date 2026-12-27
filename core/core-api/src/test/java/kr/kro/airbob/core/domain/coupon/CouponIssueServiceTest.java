@@ -149,7 +149,7 @@ class CouponIssueServiceTest {
 		willAnswer(call -> {
 			Thread.sleep(3_000);
 			return null;
-		}).given(couponReader).readListed(eq(COUPON), any());
+		}).given(couponReader).readVisible(eq(COUPON), any());
 
 		assertUnknownAtTwoSeconds();
 	}
@@ -159,7 +159,7 @@ class CouponIssueServiceTest {
 	@DisplayName("거절 이유를 찾을 DB가 멈췄어도 발급되지 않은 것은 분명하므로 멈췄다고 답한다")
 	void answersStoppedWhenDatabaseIsDown(RuntimeException failure) {
 		given(store.issue(COUPON, MEMBER)).willReturn(DATABASE_REQUIRED);
-		willThrow(failure).given(couponReader).readListed(eq(COUPON), any());
+		willThrow(failure).given(couponReader).readVisible(eq(COUPON), any());
 
 		assertThat(awaitFailure()).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_ISSUANCE_UNAVAILABLE));
@@ -175,7 +175,7 @@ class CouponIssueServiceTest {
 	void answersStoppedWhenMissingCampaignIsNotRecorded() {
 		LocalDateTime now = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
 		given(store.issue(COUPON, MEMBER)).willReturn(DATABASE_REQUIRED);
-		given(couponReader.readListed(COUPON, now)).willReturn(
+		given(couponReader.readVisible(COUPON, now)).willReturn(
 			Coupon.builder().id(COUPON).issueStartAt(now.minusHours(1)).issueEndAt(now.plusHours(1)).build());
 		willThrow(new CouponRedisOutcomeUnknownException(null)).given(store)
 			.recordCampaignMissing(eq(COUPON), eq(NOW.plus(Duration.ofHours(1))));
