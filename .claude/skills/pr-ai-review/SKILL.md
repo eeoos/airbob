@@ -142,6 +142,21 @@ description: AI 코드 리뷰 절차. 코드가 바뀐 PR을 push하기 전에 C
    - Claude 지적을 고친 부분은 다시 Claude가 아니라 A.4의 Codex 재리뷰로 확인한다. 재리뷰를 할지, 언제 멈출지는 A.4의 기준을 따른다.
    - A.4의 기준으로 재리뷰가 멈추면 그 PR의 리뷰를 끝낸다. Claude를 다시 돌리지 않는다.
    - `claude-review` 라벨을 뗐다가 다시 붙여 다시 돌리는 것은 다음 경우뿐이다.
-     - 실행이 실패해 리뷰를 받지 못했을 때(미완료)
+     - 실행이 실패해 리뷰를 받지 못했을 때(미완료). 단 API 사용 한도로 거절됐으면 6번을 따른다.
      - 리뷰 뒤에 설계가 크게 바뀌었을 때(예: 구현 방식 교체)
      - 리뷰 과정 자체(이 스킬, 리뷰 기준, 리뷰 워크플로·스크립트)를 다듬는 PR에서 사용자가 원할 때
+6. **API 사용 한도로 거절되면 구독으로 돌린다.** 리뷰 실행의 로그에 API 사용 한도(usage limits) 400 오류가 있을 때만 쓴다. 라벨을 다시 붙이지 않고 로컬에서 한 번 돌린다.
+   - Claude 샌드박스 밖에서 백그라운드로 실행한다. 구독 로그인과 네트워크가 필요하고 5분쯤 걸린다.
+
+     ```
+     D="$(mktemp -d)"; PR=<번호>
+     BASE="$(gh api repos/eeoos/airbob/pulls/$PR --jq .base.sha)"; HEAD="$(gh api repos/eeoos/airbob/pulls/$PR --jq .head.sha)"
+     git fetch -q origin main "$BASE" "$HEAD" && git archive origin/main scripts/ci | tar -x -C "$D"
+     GITHUB_TOKEN="$(gh auth token)" python3 -B "$D/scripts/ci/claude_review.py" --subscription \
+       --base "$BASE" --head "$HEAD" --criteria "$(git rev-parse origin/main)" --pr "$PR" --repository eeoos/airbob
+     ```
+
+   - 라벨을 다시 붙인 것과 같이 지금의 PR과 `main`의 스크립트·기준으로 리뷰한다. 다른 점은 API 대신 로그인한 구독의 `claude -p`를 쓰는 것뿐이다.
+   - 스크립트가 리뷰 본문을 출력하고 PR 댓글로도 올린다. 댓글은 사용자 계정으로 달리고, 꼬리말에 "실행: 로컬(구독)"이 남는다. 판정은 B.2처럼 댓글이 아니라 명령의 출력으로 한다.
+   - 기록에는 비용 대신 "구독"과 시간, 토큰 수를 적는다. 한도로 거절된 실행은 따로 "미완료(API 사용 한도)"로 남긴다.
+   - 구독 한도에도 걸리면 미완료로 기록하고 사용자에게 묻는다.

@@ -13,6 +13,7 @@ Claude API는 워크로드 아이덴티티 페더레이션으로 접근: 실행�
 claude-code-action은 그 액션이 시작한 실행을 월 API 크레딧이 지원하지 않아 미사용
 
 로컬에서는 `--dry-run <file>`로 요청을 보내지 않고 파일에 씀
+API 사용 한도로 거절된 리뷰는 로컬에서 `--subscription`으로 다시 실행(.claude/skills/pr-ai-review B.6)
 """
 import argparse
 import json
@@ -20,6 +21,8 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import tempfile
+from types import SimpleNamespace
 import urllib.parse
 import urllib.request
 
@@ -206,7 +209,46 @@ def review(system, user_message, client=None):
         return stream.get_final_message()
 
 
-def usage_details(usage):
+def review_on_subscription(system, user_message):
+    """review()와 같은 요청을 로컬의 `claude -p`로 한 번 보내 로그인한 구독의 한도로 받은 메시지
+
+    로컬 규칙과 메모리가 섞이지 않게 도구와 설정을 끄고 임시 폴더에서 실행
+    """
+    # --effort보다 먼저 쓰이는 추론 수준과 리뷰에 필요 없는 GitHub 토큰 제외
+    excluded = ('CLAUDE_CODE_EFFORT_LEVEL', 'GITHUB_TOKEN')
+    environ = {name: value for name, value in os.environ.items() if name not in excluded}
+    environ.update(DISABLE_PROMPT_CACHING='1', CLAUDE_CODE_MAX_OUTPUT_TOKENS=str(MAX_TOKENS))
+    # 구독보다 먼저 쓰이는 인증(API 키, 클라우드 공급자, 페더레이션)이 있으면 claude.ai가 아닌 값
+    status = subprocess.run(['claude', 'auth', 'status', '--json'], env=environ, capture_output=True, text=True)
+    method = json.loads(status.stdout).get('authMethod')
+    if method != 'claude.ai':
+        raise RuntimeError(f'claude does not use the subscription login (authMethod {method})')
+    with tempfile.TemporaryDirectory() as directory:
+        prompt = Path(directory, 'system')
+        prompt.write_text(system)
+        ran = subprocess.run(
+            ['claude', '-p', '--model', MODEL, '--effort', EFFORT, '--system-prompt-file', str(prompt),
+             '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence',
+             '--output-format', 'json', '--json-schema', json.dumps(SCHEMA)],
+            cwd=directory, env=environ, input=user_message, capture_output=True, text=True)
+    result = json.loads(ran.stdout) if ran.stdout.startswith('{') else {}
+    if ran.returncode or result.get('is_error', True):
+        raise RuntimeError(f'claude -p failed (exit {ran.returncode}): '
+                           f'{result.get("result") or ran.stderr or ran.stdout}')
+    print(f'claude -p: {result["duration_ms"] / 60_000:.1f}분')
+    # 구조화 출력이 없으면 원문은 출력에만 남기고 빈 응답으로 넘겨, 사용량을 남긴 뒤 실패하게 함
+    output = result.get('structured_output')
+    if not output:
+        log_model_output('No structured output from claude -p:', result.get('result'))
+    text = json.dumps(output, ensure_ascii=False) if output else ''
+    attempts = [SimpleNamespace(type='message', model=model, input_tokens=used['inputTokens'],
+                                output_tokens=used['outputTokens'], cache_creation_input_tokens=None,
+                                cache_read_input_tokens=None) for model, used in result['modelUsage'].items()]
+    return SimpleNamespace(stop_reason=result.get('stop_reason'), content=[SimpleNamespace(type='text', text=text)],
+                           usage=SimpleNamespace(iterations=attempts))
+
+
+def usage_details(usage, subscription=False):
     """과금된 시도마다의 토큰과, MODEL만 실행됐을 때 PRICES로 계산한 추정 비용
 
     대체 모델로 넘어간 뒤에는 최상위 usage에 마지막 시도만 있고 `usage.iterations`에 모든 시도가 있음
@@ -225,6 +267,8 @@ def usage_details(usage):
         else:
             priced = False
     cost = f'추정 비용 ${usd:.2f}' if priced else '대체 모델이 실행돼 비용은 Console에서 확인'
+    if subscription:
+        cost = '구독 한도 사용'
     return f'토큰: {", ".join(parts)} · {cost}'
 
 
@@ -280,6 +324,8 @@ def main():
     parser.add_argument('--pr', required=True)
     parser.add_argument('--repository', required=True)
     parser.add_argument('--dry-run', metavar='FILE', help='write the request to FILE instead of sending it')
+    parser.add_argument('--subscription', action='store_true',
+                        help='review with the local `claude -p` login instead of the API (needs GITHUB_TOKEN)')
     args = parser.parse_args()
     scope.require_sha(args.base)
     scope.require_sha(args.head)
@@ -288,6 +334,10 @@ def main():
         raise ValueError('invalid pull request number or repository')
     run = f"{os.environ.get('GITHUB_RUN_ID', 'local')}/{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
     token = os.environ.get('GITHUB_TOKEN')
+    if args.subscription:
+        run = '로컬(구독)'
+        if not token:
+            parser.error('--subscription needs GITHUB_TOKEN to read the pull request and post the comment')
     title, body = pull_request_text(pr_comment.github(token) if token else None, args.repository, args.pr)
 
     try:
@@ -302,12 +352,15 @@ def main():
         if args.dry_run:
             Path(args.dry_run).write_text(f'# system\n\n{system}\n\n# user\n\n{user_message}\n')
             return
-        use_github_identity()
-        message = review(system, user_message)
+        if args.subscription:
+            message = review_on_subscription(system, user_message)
+        else:
+            use_github_identity()
+            message = review(system, user_message)
         # 이 시점에 응답은 이미 과금됨: 실패할 수 있는 일보다 먼저 사용량과 본문을 로그에 남김
         # 꼬리말 문제로 댓글이 막히지 않게 함
         try:
-            details = usage_details(message.usage)
+            details = usage_details(message.usage, args.subscription)
         except Exception as error:
             print(f'Could not read the usage: {error!r}')
             details = '토큰 정보를 읽지 못함'
