@@ -215,11 +215,15 @@ public class CouponIssuanceStore {
 		return new CouponCampaignClosing((Long)reply.get(0) == 1, (Long)reply.get(1) == 1);
 	}
 
-	/** 넘겨받은 설정으로 바꾸고 발급을 다시 엶, 발급 정보가 없으면 만들지 않음 */
-	public void open(CouponIssuanceTerms terms) {
+	/**
+	 * 넘겨받은 설정으로 바꾸고 다시 엶, 발급 정보가 없으면 만들지 않음
+	 * @param suspended 이벤트가 꺼져 있는지, true면 발급 기록을 둔 채 발급이 끝난 캠페인처럼 거절
+	 */
+	public void open(CouponIssuanceTerms terms, boolean suspended) {
 		client.execute(OPEN,
 			List.of(CouponRedisKeys.toCampaignKey(terms.couponId()), CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
-			toArguments(terms));
+			Stream.concat(Stream.of(toArguments(terms)), Stream.of(Boolean.toString(suspended)))
+				.toArray(String[]::new));
 	}
 
 	/** 캠페인의 발급 정보 제거, 저장 대기는 그대로라 확정된 발급은 끝까지 저장됨 */

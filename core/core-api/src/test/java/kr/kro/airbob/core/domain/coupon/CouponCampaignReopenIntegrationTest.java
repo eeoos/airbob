@@ -37,7 +37,7 @@ import kr.kro.airbob.testsupport.SharedContainers;
 
 /**
  * 설정을 바꾸다 어느 단계에서 실패해도, 닫힌 캠페인을 DB 값으로 다시 여는 작업
- * 관리자 API는 아직 이 순서를 쓰지 않으므로 앞 단계(닫기, DB 변경)를 직접 만듦
+ * 앞 단계(닫기, DB 변경)를 직접 만듦
  */
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @ActiveProfiles("test")
@@ -56,6 +56,7 @@ class CouponCampaignReopenIntegrationTest extends ContainerContextTest {
 
 	private Instant start;
 	private Instant end;
+	private long promotionId;
 
 	@DynamicPropertySource
 	static void couponRedis(DynamicPropertyRegistry registry) {
@@ -75,6 +76,7 @@ class CouponCampaignReopenIntegrationTest extends ContainerContextTest {
 		REDIS.markReady();
 		start = REDIS.time().plus(Duration.ofHours(1));
 		end = start.plus(Duration.ofHours(1));
+		promotionId = PromotionFixture.insert(jdbc);
 		jdbc.update(
 			"""
 				INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
@@ -82,7 +84,7 @@ class CouponCampaignReopenIntegrationTest extends ContainerContextTest {
 				VALUES (?, ?, '2026-01-01', '쿠폰', 'FIXED_AMOUNT', 1000, 1, 10, ?, ?, NOW(6), NOW(6) + INTERVAL 30 DAY, NOW(6), NOW(6),
 				NOW(6))
 				""",
-			COUPON, PromotionFixture.insert(jdbc), utc(start), utc(end));
+			COUPON, promotionId, utc(start), utc(end));
 		REDIS.createCampaign(COUPON, 10, start, end);
 	}
 
@@ -141,13 +143,35 @@ class CouponCampaignReopenIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
+	@DisplayName("이벤트를 끄거나 켜는 중이면 기다리지 않고 닫힌 채 두고, 끝난 뒤 바뀐 이벤트의 상태를 따른다")
+	void followsPromotionAfterItIsSwitched() throws SQLException {
+		store.close(terms(10));
+		start();
+
+		reopenWhile("UPDATE promotion SET is_active = 0 WHERE id = " + promotionId);
+		assertThat(store.issue(COUPON, 1).result()).isEqualTo(Result.ENDED);
+
+		store.close(terms(10));
+		reopenWhile("UPDATE promotion SET is_active = 1 WHERE id = " + promotionId);
+		assertIssuesExactly(10);
+	}
+
+	@Test
 	@DisplayName("다른 트랜잭션이 바꾸는 중이면 기다리지 않고 닫힌 채 두고, 끝난 뒤 바뀐 값으로 연다")
 	void skipsCampaignBeingChanged() throws SQLException {
 		store.close(terms(10));
-		try (Connection change = DriverManager.getConnection(SharedContainers.MYSQL.getJdbcUrl(),
+
+		reopenWhile("UPDATE coupon SET total_quantity = 5 WHERE id = " + COUPON);
+
+		assertIssuesExactly(5);
+	}
+
+	/** change를 커밋하기 전에 한 번, 커밋한 뒤에 한 번 다시 열기를 실행 */
+	private void reopenWhile(String change) throws SQLException {
+		try (Connection connection = DriverManager.getConnection(SharedContainers.MYSQL.getJdbcUrl(),
 			SharedContainers.MYSQL.getUsername(), SharedContainers.MYSQL.getPassword())) {
-			change.setAutoCommit(false);
-			change.createStatement().executeUpdate("UPDATE coupon SET total_quantity = 5 WHERE id = " + COUPON);
+			connection.setAutoCommit(false);
+			connection.createStatement().executeUpdate(change);
 
 			long startedAt = System.nanoTime();
 			reopenService.reopenClosed();
@@ -155,12 +179,10 @@ class CouponCampaignReopenIntegrationTest extends ContainerContextTest {
 			assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(5));
 			assertThat(REDIS.campaign(COUPON)).containsEntry("closed", "1").containsEntry("total", "10");
 			assertThat(store.readClosed()).containsExactly(COUPON);
-			change.commit();
+			connection.commit();
 		}
 
 		reopenService.reopenClosed();
-
-		assertIssuesExactly(5);
 	}
 
 	private void assertIssuesExactly(int total) {

@@ -150,13 +150,24 @@ final class CouponIssuanceScripts {
 		return {started and 1 or 0, redis.call('EXISTS', members)}
 		""";
 
+	/** 이벤트가 꺼졌는지 적는 조각, 켜져 있으면 필드를 두지 않아 이 필드를 모르던 앱이 만든 캠페인도 켜진 것으로 봄 */
+	static final String MARK_SUSPENDED = """
+		local function mark_suspended(campaign, suspended)
+			if suspended == 'true' then
+				redis.call('HSET', campaign, 'suspended', 1)
+			else
+				redis.call('HDEL', campaign, 'suspended')
+			end
+		end
+		""";
+
 	/** 설정을 바꾸고 열기, 닫은 뒤 발급 정보가 사라졌으면 재건할 때까지 만들지 않음 */
-	static final String OPEN = """
-		#!lua
+	static final String OPEN = "#!lua\n" + MARK_SUSPENDED + """
 		local campaign, closed, ends = KEYS[1], KEYS[2], KEYS[3]
 		local coupon_id, total, starts_at, ends_at = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
 		if redis.call('EXISTS', campaign) == 1 then
 			redis.call('HSET', campaign, 'total', total, 'start', starts_at, 'end', ends_at)
+			mark_suspended(campaign, ARGV[5])
 			redis.call('HDEL', campaign, 'closed')
 			redis.call('ZADD', ends, ends_at, coupon_id)
 		end
@@ -253,7 +264,11 @@ final class CouponIssuanceScripts {
 		end
 		""";
 
-	/** 판정 순서가 곧 응답의 우선순위 */
+	/**
+	 * 판정 순서가 곧 응답의 우선순위
+	 * 이벤트가 꺼진 캠페인은 시각과 회원을 보지 않고 발급이 끝난 캠페인처럼 답함
+	 * 바꾸는 중(closed)이면 꺼짐 표시가 옛 값일 수 있어, 시작 전에는 DB로 판정하는 것이 먼저
+	 */
 	private static final String ISSUE = """
 		local ready, campaign, members, returned = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
 		local pending, publish_due, stops = KEYS[5], KEYS[6], KEYS[7]
@@ -263,16 +278,16 @@ final class CouponIssuanceScripts {
 			record_stop(stops, 'RECORDS_LOST')
 			return {'NOT_READY', now}
 		end
-		local fields = redis.call('HMGET', campaign, 'start', 'end', 'total', 'last', 'closed')
+		local fields = redis.call('HMGET', campaign, 'start', 'end', 'total', 'last', 'closed', 'suspended')
 		if not fields[1] then
 			return {'DATABASE_REQUIRED', now}
 		end
 		local starts_at, ends_at = tonumber(fields[1]), tonumber(fields[2])
-		local total, last, closed = tonumber(fields[3]), tonumber(fields[4]), fields[5]
+		local total, last, closed, suspended = tonumber(fields[3]), tonumber(fields[4]), fields[5], fields[6]
 		if closed and now < starts_at then
 			return {'DATABASE_REQUIRED', now}
 		end
-		if now >= ends_at then
+		if suspended or now >= ends_at then
 			return {'ENDED', now}
 		end
 		if now < starts_at then

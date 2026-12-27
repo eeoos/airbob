@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -43,6 +44,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.coupon.CouponRebuildRejection.Reason;
@@ -51,6 +54,7 @@ import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssuePublisher;
 import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssueSavingProgress;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment.Result;
+import kr.kro.airbob.core.domain.coupon.redis.CouponIssueLookup;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRebuildStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -58,6 +62,7 @@ import kr.kro.airbob.core.support.error.ErrorType;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 import kr.kro.airbob.testsupport.PromotionFixture;
+import kr.kro.airbob.testsupport.SharedContainers;
 
 /**
  * 잃은 발급 기록의 재건
@@ -97,6 +102,8 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 	private KafkaListenerEndpointRegistry listeners;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 	@MockitoSpyBean
 	private CouponRebuildStore rebuildStore;
 
@@ -566,7 +573,7 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 			quarantine(issueMembers(COUPON, 1, 1).getFirst(), CouponIssueQuarantineStatus.QUARANTINED);
 			loseEveryRecord();
 			willThrow(new IllegalStateException("stopped")).willCallRealMethod().given(rebuildStore)
-				.finishLoading(any(), anyInt(), anyInt(), anyInt());
+				.finishLoading(any(), anyBoolean(), anyInt(), anyInt(), anyInt());
 			assertThatThrownBy(rebuildService::rebuild).isInstanceOf(IllegalStateException.class);
 			assertThat(REDIS.memberCount(COUPON)).isEqualTo(1);
 			jdbc.update("UPDATE coupon_issue_quarantine SET status = 'CANCELED'");
@@ -666,6 +673,27 @@ class CouponIssuanceRebuildIntegrationTest extends ContainerContextTest {
 			issueMembers(COUPON, 1, 1);
 			assertLockIsFree();
 			assertRejected(Reason.NOTHING_TO_REBUILD);
+		}
+
+		@Test
+		@DisplayName("이벤트를 끄는 중이면 끄기가 끝난 뒤에 되살려, 기다리는 사이 저장된 발급까지 담고 이벤트를 켤 때까지 발급하지 않는다")
+		void loadsAfterPromotionIsTurnedOff() {
+			openCampaign(COUPON, 5);
+			CouponIssueId savedLate = issueMembers(COUPON, 1, 1).getFirst();
+			loseEveryRecord();
+
+			CompletableFuture<Void> rebuild = new TransactionTemplate(transactionManager).execute(status -> {
+				jdbc.update("UPDATE promotion SET is_active = 0");
+				CompletableFuture<Void> waiting = CompletableFuture.runAsync(rebuildService::rebuild);
+				Awaitility.await().atMost(Duration.ofSeconds(10))
+					.until(() -> waiting.isDone() || SharedContainers.hasLockWaits());
+				assertThat(savingService.save(List.of(savedLate))).isEmpty();
+				return waiting;
+			});
+			rebuild.orTimeout(20, TimeUnit.SECONDS).join();
+
+			assertThat(store.find(COUPON, 1)).isEqualTo(CouponIssueLookup.SAVED);
+			assertThat(store.issue(COUPON, 2).result()).isEqualTo(Result.ENDED);
 		}
 
 		@Test

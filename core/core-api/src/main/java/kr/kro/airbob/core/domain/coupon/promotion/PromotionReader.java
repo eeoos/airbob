@@ -28,6 +28,12 @@ public class PromotionReader {
 			.orElseThrow(() -> new CoreException(ErrorType.PROMOTION_NOT_FOUND));
 	}
 
+	/** 회차를 바꾸는 동안 이벤트가 켜지거나 꺼지지 않게 회차의 이벤트 행을 FOR SHARE로 잠금 */
+	public Promotion readByCouponForShare(Long couponId) {
+		return promotionRepository.findByCouponIdForShare(couponId)
+			.orElseThrow(() -> new CoreException(ErrorType.COUPON_NOT_FOUND));
+	}
+
 	/** 켜져 있고 그날이 기간 안인 이벤트의 ID, 만든 순서 */
 	public List<Long> readActiveIdsOpenOn(LocalDate date) {
 		return promotionRepository.findActiveIdsOpenOn(date);

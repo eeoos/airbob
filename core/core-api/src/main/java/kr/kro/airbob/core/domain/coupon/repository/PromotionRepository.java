@@ -22,6 +22,28 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long> {
 		@Param("id")
 		Long id);
 
+	/**
+	 * 회차가 속한 이벤트의 행만 FOR SHARE로 잠금, 없는 회차면 빈 값
+	 * 이벤트를 찾는 하위 조회는 잠그지 않고 읽어 스냅숏을 먼저 만듦
+	 * 잠금을 기다리는 사이 커밋된 값을 이어서 잠그지 않고 읽을 트랜잭션은 READ_COMMITTED여야 함
+	 */
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("select p from Promotion p where p.id = (select c.promotionId from Coupon c where c.id = :couponId)")
+	Optional<Promotion> findByCouponIdForShare(
+		@Param("couponId")
+		Long couponId);
+
+	/** 다른 트랜잭션이 잡은 이벤트는 없는 이벤트처럼 빈 값 */
+	@Query(value = """
+		select *
+		from promotion
+		where id = (select promotion_id from coupon where id = :couponId)
+		for share skip locked
+		""", nativeQuery = true)
+	Optional<Promotion> findByCouponIdForShareSkipLocked(
+		@Param("couponId")
+		Long couponId);
+
 	@Query("""
 		select p.id
 		from Promotion p

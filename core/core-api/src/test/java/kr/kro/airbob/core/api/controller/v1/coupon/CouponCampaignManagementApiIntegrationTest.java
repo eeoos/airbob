@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willCallRealMethod;
 import static org.mockito.BDDMockito.willThrow;
@@ -731,7 +732,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 		moveTo(DURING_ISSUE);
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("503/CP012");
-		willCallRealMethod().given(store).open(any());
+		willCallRealMethod().given(store).open(any(), anyBoolean());
 		reopenService.reopenClosed();
 		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(5);
 		assertIssuesExactly(couponId, 5);
@@ -751,7 +752,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(update(couponId, "{\"issue_end_at\":\"" + DURING_ISSUE.minusSeconds(1) + "\"}").outcome())
 			.isEqualTo(saved ? "200/" : "503/CP012");
 
-		willCallRealMethod().given(store).open(any());
+		willCallRealMethod().given(store).open(any(), anyBoolean());
 		reopenService.reopenClosed();
 		assertThat(listed(couponId).isMissingNode()).isEqualTo(saved);
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo(saved ? "404/CP001" : "201/");
@@ -859,7 +860,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 	/** DB는 바꿨지만 Redis에서 다시 열지 못함 */
 	private void failToOpen() {
-		willThrow(new CouponRedisRejectedException("stopped", null)).given(store).open(any());
+		willThrow(new CouponRedisRejectedException("stopped", null)).given(store).open(any(), anyBoolean());
 	}
 
 	// 새 회원 quantity + 1명이 차례로 요청해 quantity명만 받고 마지막 회원은 매진

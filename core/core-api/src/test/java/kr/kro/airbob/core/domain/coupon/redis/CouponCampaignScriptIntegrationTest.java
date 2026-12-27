@@ -137,7 +137,7 @@ class CouponCampaignScriptIntegrationTest {
 			storeAt(START).issue(COUPON, MEMBER);
 			storeAt(START).close(TERMS);
 
-			storeAt(START).open(TERMS);
+			storeAt(START).open(TERMS, false);
 
 			assertThat(redis.campaign(COUPON)).isEqualTo(Map.of("total", "10", "start", micros(START), "end",
 				micros(END), "last", "1", "unsaved", "1"));
@@ -147,15 +147,63 @@ class CouponCampaignScriptIntegrationTest {
 		}
 
 		@Test
+		@DisplayName("이벤트를 끈 채 맞추면 기록을 둔 채 종료로 답하고, 켠 채 다시 맞추면 받은 회원과 번호를 이어서 발급한다")
+		void continuesIssuanceAfterSuspension() {
+			redis.createCampaign(COUPON, 10, START, END);
+			storeAt(START).issue(COUPON, MEMBER);
+			Map<String, String> issued = redis.campaign(COUPON);
+
+			storeAt(START).close(TERMS);
+			storeAt(START).open(TERMS, true);
+
+			assertThat(redis.campaign(COUPON)).containsAllEntriesOf(issued).containsEntry("suspended", "1")
+				.doesNotContainKey("closed");
+			assertThat(storeAt(START).readClosed()).isEmpty();
+			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.ENDED);
+			assertThat(storeAt(START).issue(COUPON, MEMBER + 1).result()).isEqualTo(Result.ENDED);
+
+			storeAt(START).close(TERMS);
+			storeAt(START).open(TERMS, false);
+
+			assertThat(redis.campaign(COUPON)).isEqualTo(issued);
+			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.ALREADY_ISSUED);
+			assertThat(storeAt(START).issue(COUPON, MEMBER + 1).issueId().orElseThrow().issueNumber()).isEqualTo(2);
+		}
+
+		@Test
 		@DisplayName("닫은 뒤 발급 정보가 사라졌으면 빈 정보로 열지 않는다")
 		void doesNotCreateCampaign() {
 			storeAt(BEFORE_START).close(TERMS);
 			redis.clear();
 			redis.markReady();
 
-			storeAt(START).open(TERMS);
+			storeAt(START).open(TERMS, false);
 
 			assertThat(redis.contents()).isEqualTo(Map.of("ready", "1"));
+		}
+	}
+
+	@Nested
+	@DisplayName("재건 끝내기")
+	class FinishLoadingTest {
+
+		@Test
+		@DisplayName("이벤트가 꺼진 캠페인은 기록을 되살려도 종료로 답하고, 켠 채 맞추면 되살린 회원과 번호를 이어서 발급한다")
+		void restoresSuspendedCampaign() {
+			CouponRebuildStore rebuildStore = new CouponRebuildStore(client);
+			rebuildStore.startLoading(COUPON);
+			rebuildStore.loadIssues(COUPON, List.of(new CouponIssueId(COUPON, MEMBER, 1, START)), true);
+
+			rebuildStore.finishLoading(TERMS, true, 1, 0, 1);
+
+			assertThat(redis.campaign(COUPON)).isEqualTo(Map.of("total", "10", "start", micros(START), "end",
+				micros(END), "last", "1", "unsaved", "0", "suspended", "1"));
+			assertThat(storeAt(START).issue(COUPON, MEMBER + 1).result()).isEqualTo(Result.ENDED);
+
+			storeAt(START).open(TERMS, false);
+
+			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.ALREADY_ISSUED);
+			assertThat(storeAt(START).issue(COUPON, MEMBER + 1).issueId().orElseThrow().issueNumber()).isEqualTo(2);
 		}
 	}
 
@@ -171,7 +219,7 @@ class CouponCampaignScriptIntegrationTest {
 				storeAt(START).issue(couponId, MEMBER);
 				redis.addReturned(couponId, 5);
 				CouponIssuanceTerms terms = new CouponIssuanceTerms(couponId, 10, START, END);
-				storeAt(START).open(terms);
+				storeAt(START).open(terms, false);
 				storeAt(START).close(terms);
 			}
 
@@ -194,7 +242,7 @@ class CouponCampaignScriptIntegrationTest {
 		@BeforeEach
 		void openCampaign() {
 			storeAt(BEFORE_START).close(TERMS);
-			storeAt(BEFORE_START).open(TERMS);
+			storeAt(BEFORE_START).open(TERMS, false);
 		}
 
 		@Test
@@ -202,7 +250,7 @@ class CouponCampaignScriptIntegrationTest {
 		void removesOnlyEndedCampaign() {
 			CouponIssuanceTerms other = new CouponIssuanceTerms(OTHER_COUPON, 10, START, END.plusSeconds(1));
 			storeAt(BEFORE_START).close(other);
-			storeAt(BEFORE_START).open(other);
+			storeAt(BEFORE_START).open(other, false);
 			storeAt(START).issue(OTHER_COUPON, MEMBER);
 			Map<String, Object> withoutEndedCampaign = redis.contents();
 			withoutEndedCampaign.remove("campaign:7");
@@ -249,7 +297,7 @@ class CouponCampaignScriptIntegrationTest {
 		void removesOthersBesideKeptCampaign() {
 			CouponIssuanceTerms other = new CouponIssuanceTerms(OTHER_COUPON, 10, START, END.plusSeconds(1));
 			storeAt(BEFORE_START).close(other);
-			storeAt(BEFORE_START).open(other);
+			storeAt(BEFORE_START).open(other, false);
 			storeAt(START).issue(COUPON, MEMBER);
 
 			storeAt(END.plusSeconds(1)).removeEnded();
@@ -267,7 +315,7 @@ class CouponCampaignScriptIntegrationTest {
 			storeAt(BEFORE_START).close(TERMS);
 
 			storeAt(END).removeEnded();
-			storeAt(END).open(new CouponIssuanceTerms(COUPON, 10, newStart, newEnd));
+			storeAt(END).open(new CouponIssuanceTerms(COUPON, 10, newStart, newEnd), false);
 
 			CouponIssueJudgment judgment = storeAt(newStart).issue(COUPON, MEMBER);
 			assertThat(judgment.result()).isEqualTo(Result.CONFIRMED);

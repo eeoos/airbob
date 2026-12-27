@@ -18,6 +18,7 @@ public record CouponIssueJudgment(Result result, Instant judgedAt, Optional<Coup
 		NOT_READY,
 		/** 발급 정보가 없거나 시작 전에 닫혀 있어 DB로 판정 */
 		DATABASE_REQUIRED,
+		/** 발급 기간이 끝났거나 이벤트가 꺼짐 */
 		ENDED,
 		NOT_STARTED,
 		ALREADY_ISSUED,
