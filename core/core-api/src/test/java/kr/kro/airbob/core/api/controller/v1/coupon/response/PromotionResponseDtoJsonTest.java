@@ -35,7 +35,7 @@ class PromotionResponseDtoJsonTest {
 
 	@Test
 	@DisplayName("목록은 상시 이벤트의 종료일을 9999-12-31로, 안내가 없는 이벤트의 description을 null로 반환한다")
-	void listContractHasPerpetualAndLimitedPromotions() throws Exception {
+	void includesPerpetualAndLimitedPromotions() throws Exception {
 		assertContract("promotions.json", PromotionResponseDto.PublicPromotionInfos.from(List.of(
 			promotion(PERPETUAL),
 			new PublicPromotion(9L, "새해 쿠폰", null, "https://cdn.example.com/promotions/9/new-year.png",
@@ -44,7 +44,7 @@ class PromotionResponseDtoJsonTest {
 
 	@Test
 	@DisplayName("상세는 오늘 회차의 세 상태와 회차가 없는 날, 끝난 이벤트를 구분하고 없는 값은 null로 반환한다")
-	void detailContractHasEveryCouponState() throws Exception {
+	void includesEveryCouponState() throws Exception {
 		assertContract("promotion-details.json", Map.of(
 			"UPCOMING", detail(PERPETUAL, coupon(0, ISSUE_START.minusHours(1)), NEXT_ISSUE_START),
 			"OPEN", detail(PERPETUAL, coupon(99, ISSUE_START), NEXT_ISSUE_START),

@@ -317,7 +317,7 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 		}
 
 		@Test
-		@DisplayName("쉬는 회차가 여러 날 이어져도 SQL 수는 하루일 때와 같다")
+		@DisplayName("쉬는 회차가 하루든 열흘이든 SQL은 이벤트와 회차를 한 번씩 읽는 두 번이다")
 		void readsCouponsOnce() {
 			moveToKoreanTime("2026-12-28T00:03:00");
 			long oneDay = createActivePromotion(promotion());
@@ -326,8 +326,8 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			LocalDate.parse("2026-12-28").datesUntil(LocalDate.parse("2027-01-07"))
 				.forEach(date -> createCoupon(tenDays, couponOn(date.toString()).put("is_active", false)));
 
-			assertThat(countSql(() -> assertShown(tenDays, null, "2027-01-07T03:00:00Z")))
-				.isEqualTo(countSql(() -> assertShown(oneDay, null, "2026-12-29T03:00:00Z")));
+			assertThat(countSql(() -> assertShown(oneDay, null, "2026-12-29T03:00:00Z"))).isEqualTo(2);
+			assertThat(countSql(() -> assertShown(tenDays, null, "2027-01-07T03:00:00Z"))).isEqualTo(2);
 		}
 
 		/** 상세의 오늘 회차 상태와 다음에 열리는 시각, 없어야 하면 null */
@@ -338,6 +338,7 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			assertThat(response.data().get("next_issue_start_at").asString(null)).isEqualTo(nextIssueStartAt);
 		}
 
+		/** 요청 하나가 보낸 SQL 수, 현재 시각은 테스트가 고정해 세지 않음 */
 		private long countSql(Runnable request) {
 			Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 			boolean enabled = statistics.isStatisticsEnabled();
