@@ -72,13 +72,16 @@ class PromotionSwitchApiIntegrationTest extends SharedRedisCouponApiScenarioSupp
 	class TurnOffTest {
 
 		@Test
-		@DisplayName("발급 중에 끄면 200이고 그 이벤트의 발급은 404(CP001), 다른 이벤트의 발급은 201이다")
+		@DisplayName("발급 중에 끄면 200이고 그 이벤트는 회원 목록에서 빠지고 상세는 404(CP020), 발급은 404(CP001), 다른 이벤트는 그대로 나오고 발급은 201이다")
 		void stopsOnlyItsOwnCoupons() {
 			long couponId = createPreparedCoupon("2027-01-05", 10);
 			long other = createOpen(campaign());
+			assertThat(ids(viewPromotions(MEMBER), "id")).contains(promotionId);
 
 			assertThat(updatePromotion(promotionId, TURN_OFF).outcome()).isEqualTo("200/");
 
+			assertThat(ids(viewPromotions(MEMBER), "id")).containsExactly(promotionOf(other));
+			assertThat(viewPromotion(MEMBER, promotionId).outcome()).isEqualTo("404/CP020");
 			assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
 			assertThat(issue(MEMBER, other).outcome()).isEqualTo("201/");
 		}

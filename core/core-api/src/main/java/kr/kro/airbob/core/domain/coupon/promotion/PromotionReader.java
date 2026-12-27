@@ -22,6 +22,12 @@ public class PromotionReader {
 			.orElseThrow(() -> new CoreException(ErrorType.PROMOTION_NOT_FOUND));
 	}
 
+	/** 회원에게 보이는 켜진 이벤트, 꺼졌으면 없는 이벤트와 같은 오류 */
+	public Promotion readActive(Long promotionId) {
+		return promotionRepository.findById(promotionId).filter(Promotion::isActive)
+			.orElseThrow(() -> new CoreException(ErrorType.PROMOTION_NOT_FOUND));
+	}
+
 	/** 수정용으로 이벤트 행을 FOR UPDATE로 잠금 */
 	public Promotion readForUpdate(Long promotionId) {
 		return promotionRepository.findByIdForUpdate(promotionId)
@@ -37,6 +43,11 @@ public class PromotionReader {
 	/** 켜져 있고 그날이 기간 안인 이벤트의 ID, 만든 순서 */
 	public List<Long> readActiveIdsOpenOn(LocalDate date) {
 		return promotionRepository.findActiveIdsOpenOn(date);
+	}
+
+	/** 켜져 있고 종료일이 그날이거나 그 뒤인 이벤트, 노출 순서대로이고 순서가 같으면 나중에 만든 이벤트가 먼저 */
+	public List<Promotion> readActiveNotEndedOn(LocalDate date) {
+		return promotionRepository.findAllActiveNotEndedOn(date);
 	}
 
 	/** 꺼졌거나 끝난 이벤트까지 노출 순서대로, 순서가 같으면 나중에 만든 이벤트가 먼저 */

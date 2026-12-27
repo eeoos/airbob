@@ -72,7 +72,7 @@ class PromotionCouponOpeningOutageIntegrationTest extends CouponApiScenarioSuppo
 		scheduler.openTodayCoupons();
 
 		assertThat(ids(getCoupons(promotionId, "?from=2026-12-28&to=2026-12-28"), "id")).containsExactly(couponId);
-		assertThat(listed(couponId).get("issuance_status").asString()).isEqualTo("UPCOMING");
+		assertUpcoming(couponId);
 	}
 
 	@Test
@@ -82,13 +82,13 @@ class PromotionCouponOpeningOutageIntegrationTest extends CouponApiScenarioSuppo
 
 		moveTo(Instant.parse("2026-12-28T03:00:00Z"));
 		scheduler.openTodayCoupons();
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(todayCoupon(promotionId).isNull()).isTrue();
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
 
 		moveTo(Instant.parse("2026-12-28T15:03:00Z"));
 		scheduler.openTodayCoupons();
 		JsonNode tomorrow = getCoupons(promotionId, "?from=2026-12-29&to=2026-12-29").data().at("/infos/0");
-		assertThat(listed(tomorrow.get("id").asLong()).get("issuance_status").asString()).isEqualTo("UPCOMING");
+		assertUpcoming(tomorrow.get("id").asLong());
 	}
 
 	@Test
@@ -101,9 +101,14 @@ class PromotionCouponOpeningOutageIntegrationTest extends CouponApiScenarioSuppo
 			.isEqualTo("200/");
 		scheduler.openTodayCoupons();
 
-		assertThat(listed(couponId).at("/issuance_status").asString()).isEqualTo("UPCOMING");
+		assertUpcoming(couponId);
 		moveToKoreanTime("2026-12-28T15:00:00");
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("201/");
+	}
+
+	private void assertUpcoming(long couponId) {
+		assertThat(todayCoupon(promotionId).at("/id").asLong()).isEqualTo(couponId);
+		assertThat(todayCoupon(promotionId).at("/issuance_status").asString()).isEqualTo("UPCOMING");
 	}
 
 	/** 이벤트를 켠 뒤 Redis가 멈춘 채 한국 시간 12월 28일 0시의 확인을 마치고 Redis를 되살림, 준비하지 못한 회차의 ID */

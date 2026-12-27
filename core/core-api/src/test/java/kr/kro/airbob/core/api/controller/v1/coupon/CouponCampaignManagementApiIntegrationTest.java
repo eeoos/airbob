@@ -144,7 +144,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		"{\"name\":\"새 이름\",\"total_quantity\":20}",
 		"{\"name\":\"새 이름\",\"total_quantity\":5}"
 	})
-	@DisplayName("발급이 시작된 캠페인의 활성 여부·발급 시작·총수량을 바꾸거나 발급 종료를 늦추면 409(CP014)이고 발급은 계속된다")
+	@DisplayName("발급이 시작된 캠페인의 활성 여부·발급 시작·총수량을 바꾸거나 발급 종료를 늦추면 409(CP014)이고 회원 상세에 그대로 나오며 발급은 계속된다")
 	void rejectsIssuanceChangeAfterStart(String body) {
 		long couponId = createOpen(campaign());
 		Map<String, Object> before = row(couponId);
@@ -152,7 +152,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(update(couponId, body).outcome()).isEqualTo("409/CP014");
 
 		assertThat(row(couponId)).isEqualTo(before);
-		assertThat(listed(couponId).isMissingNode()).isFalse();
+		assertThat(todayCoupon(promotionOf(couponId)).at("/id").asLong()).isEqualTo(couponId);
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 	}
 
@@ -174,7 +174,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
-	@DisplayName("발급 중에 발급 종료를 방금 지난 시각으로 앞당기면 새 발급은 404(CP001)이고 목록에서 빠지며, 이미 받은 쿠폰은 저장되기 전이었어도 쓸 수 있는 상태로 나온다")
+	@DisplayName("발급 중에 발급 종료를 방금 지난 시각으로 앞당기면 새 발급은 404(CP001)이고 회원 상세에서 빠지며, 이미 받은 쿠폰은 저장되기 전이었어도 쓸 수 있는 상태로 나온다")
 	void stopsIssuanceByMovingIssueEndEarlier() {
 		long couponId = createOpen(campaign());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
@@ -185,7 +185,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 		assertThat(response.outcome()).isEqualTo("200/");
 		assertThat(issue(insertMembers(1).getFirst(), couponId).outcome()).isEqualTo("404/CP001");
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(todayCoupon(promotionOf(couponId)).isNull()).isTrue();
 		saveWaiting();
 		assertThat(owned(MEMBER, couponId).get("status").asString()).isEqualTo("AVAILABLE");
 		assertThat(owned(OTHER, couponId).get("status").asString()).isEqualTo("AVAILABLE");
@@ -463,10 +463,10 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(prepare(couponId).outcome()).isEqualTo("200/");
 
 		moveTo(ISSUE_START.minusNanos(1000));
-		assertThat(listed(couponId).get("issuance_status").asString()).isEqualTo("UPCOMING");
+		assertThat(todayCoupon(promotionOf(couponId)).at("/issuance_status").asString()).isEqualTo("UPCOMING");
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("409/CP005");
 		moveTo(ISSUE_START);
-		assertThat(listed(couponId).get("issuance_status").asString()).isEqualTo("OPEN");
+		assertThat(todayCoupon(promotionOf(couponId)).at("/issuance_status").asString()).isEqualTo("OPEN");
 		assertIssuesExactly(couponId, 3);
 	}
 
@@ -535,26 +535,30 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
-	@DisplayName("준비된 캠페인을 시작 전에 지우면 목록에서 빠지고, 그 뒤의 발급과 삭제는 404(CP001)다")
+	@DisplayName("준비된 회차를 시작 전에 지우면 회차 조회와 회원 상세에서 빠지고, 그 뒤의 발급과 삭제는 404(CP001)다")
 	void deletesPreparedCampaignBeforeStart() {
 		long couponId = createPrepared(campaign());
+		long promotionId = promotionOf(couponId);
+		moveTo(ISSUE_START.minusNanos(1000));
+		assertThat(todayCoupon(promotionId).at("/id").asLong()).isEqualTo(couponId);
 
 		assertThat(delete(couponId).outcome()).isEqualTo("200/");
 
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(ids(getCoupons(promotionId, "?from=2027-01-05&to=2027-01-05"), "id")).isEmpty();
+		assertThat(todayCoupon(promotionId).isNull()).isTrue();
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
 		assertThat(delete(couponId).outcome()).isEqualTo("404/CP001");
 	}
 
 	@Test
-	@DisplayName("발급이 없어도 발급 시작 시각 정각부터 삭제는 409(CP014)이고 캠페인은 목록에 그대로 나온다")
+	@DisplayName("발급이 없어도 발급 시작 시각 정각부터 삭제는 409(CP014)이고 회차는 회원 상세에 그대로 나온다")
 	void rejectsDeletionAtIssueStart() {
 		long couponId = createPrepared(campaign());
 		moveTo(ISSUE_START);
 
 		assertThat(delete(couponId).outcome()).isEqualTo("409/CP014");
 
-		assertThat(listed(couponId).isMissingNode()).isFalse();
+		assertThat(todayCoupon(promotionOf(couponId)).at("/id").asLong()).isEqualTo(couponId);
 	}
 
 	@Test
@@ -740,7 +744,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
-	@DisplayName("발급 종료를 앞당기는 수정이 저장 전이나 뒤에 실패해도, 저절로 다시 열려 목록과 발급이 같은 종료를 따른다")
+	@DisplayName("발급 종료를 앞당기는 수정이 저장 전이나 뒤에 실패해도, 저절로 다시 열려 회원 상세와 발급이 같은 종료를 따른다")
 	void followsSavedIssueEndWhenMovingItFailed(boolean saved) {
 		long couponId = createOpen(campaign());
 		if (saved) {
@@ -754,7 +758,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 		willCallRealMethod().given(store).open(any(), anyBoolean());
 		reopenService.reopenClosed();
-		assertThat(listed(couponId).isMissingNode()).isEqualTo(saved);
+		assertThat(todayCoupon(promotionOf(couponId)).isNull()).isEqualTo(saved);
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo(saved ? "404/CP001" : "201/");
 	}
 

@@ -327,7 +327,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
-	@DisplayName("Redis가 멈춰 있어도 캠페인 목록과 쿠폰함은 200이고, 저장된 쿠폰과 남은 캠페인이 그대로 나온다")
+	@DisplayName("Redis가 멈춰 있어도 이벤트 목록과 상세, 캠페인 목록, 쿠폰함은 200이고, 저장된 쿠폰과 남은 회차가 그대로 나온다")
 	void showsListsWhileRedisIsDown() {
 		long couponId = createOpen(campaign());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
@@ -336,6 +336,8 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 		try {
 			awaitDisconnected();
 
+			assertThat(ids(viewPromotions(MEMBER), "id")).containsExactly(promotionOf(couponId));
+			assertThat(todayCoupon(promotionOf(couponId)).at("/issuance_status").asString()).isEqualTo("OPEN");
 			assertThat(listed(couponId).get("issuance_status").asString()).isEqualTo("OPEN");
 			assertThat(owned(MEMBER, couponId).get("status").asString()).isEqualTo("AVAILABLE");
 		} finally {

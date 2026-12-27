@@ -88,6 +88,11 @@ public class CouponReader {
 		return memberCouponRepository.countByCouponId(couponId);
 	}
 
+	/** 저장하는 트랜잭션이 함께 올려 둔 발급 수, 회원이 볼 발급 상태에 쓰며 보유 쿠폰 행을 세지 않음 */
+	public int countSaved(Long couponId) {
+		return couponRepository.findSavedCount(couponId).orElse(0);
+	}
+
 	public Slice<CouponCampaignProjection> readCampaigns(
 		LocalDateTime now, CursorRequest.CouponCampaignCursorPageRequest request) {
 		return couponRepository.findCampaignsWithCursor(
@@ -97,6 +102,11 @@ public class CouponReader {
 	/** 이벤트 날짜가 두 날 사이(두 날 포함)인 이벤트의 회차, 이벤트 날짜 오름차순 */
 	public List<Coupon> readPromotionCoupons(Long promotionId, LocalDate from, LocalDate to) {
 		return couponRepository.findAllByPromotionIdAndEventDateBetweenOrderByEventDate(promotionId, from, to);
+	}
+
+	/** 이벤트 날짜가 그날이거나 그 뒤인 이벤트의 회차, 활성 여부와 재고 준비 여부는 보지 않음 */
+	public List<Coupon> readPromotionCouponsFrom(Long promotionId, LocalDate from) {
+		return couponRepository.findAllByPromotionIdAndEventDateGreaterThanEqual(promotionId, from);
 	}
 
 	/** 이벤트의 그날 회차, 활성 여부와 재고 준비 여부는 보지 않음 */

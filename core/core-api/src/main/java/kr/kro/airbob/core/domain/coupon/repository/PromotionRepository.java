@@ -56,6 +56,17 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long> {
 		@Param("date")
 		LocalDate date);
 
+	@Query("""
+		select p
+		from Promotion p
+		where p.isActive = true
+		  and p.endDate >= :date
+		order by p.displayOrder, p.id desc
+		""")
+	List<Promotion> findAllActiveNotEndedOn(
+		@Param("date")
+		LocalDate date);
+
 	List<Promotion> findAllByOrderByDisplayOrderAscIdDesc();
 
 	@Query("select max(p.displayOrder) from Promotion p")

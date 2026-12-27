@@ -76,6 +76,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	static final String ADMIN_COUPONS = "/api/v1/admin/coupons";
 	static final String ADMIN_PROMOTIONS = "/api/v1/admin/promotions";
 	static final String PROMOTION_COUPONS = ADMIN_PROMOTIONS + "/{promotionId}/coupons";
+	static final String PROMOTIONS = "/api/v1/promotions";
 	static final String CAMPAIGNS = "/api/v1/coupons";
 	static final String MY_COUPONS = "/api/v1/members/me/coupons";
 
@@ -340,6 +341,25 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	MockMultipartFile promotionImage() {
 		return new MockMultipartFile("image", "promotion.png", MediaType.IMAGE_PNG_VALUE,
 			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
+	}
+
+	/** 회원이 보는 이벤트 목록 */
+	Response viewPromotions(Long memberId) {
+		return call(memberId, MockMvcRequestBuilders.get(PROMOTIONS));
+	}
+
+	/** 회원이 보는 이벤트 상세 */
+	Response viewPromotion(Long memberId, long promotionId) {
+		return call(memberId, MockMvcRequestBuilders.get(PROMOTIONS + "/{id}", promotionId));
+	}
+
+	/** 회원이 보는 이벤트 상세의 오늘 회차, 없으면 null 노드 */
+	JsonNode todayCoupon(long promotionId) {
+		Response response = viewPromotion(MEMBER, promotionId);
+		if (response.status() != 200) {
+			throw new AssertionError("Promotion detail failed: " + response);
+		}
+		return response.data().get("coupon");
 	}
 
 	Response getMyCoupons(long memberId, String query) {

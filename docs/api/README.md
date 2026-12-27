@@ -7,7 +7,7 @@ Airbob V1 API의 요청·응답 구조는 [API 문서](https://api.airbob.cloud/
 | API별 요청·응답 필드, 매개변수, 예시, 오류 | [API 문서](https://api.airbob.cloud/docs/index.html) |
 | 인증·회원·숙소 작성·예약 달력·이미지·공통 규칙 | [사용 규칙](conventions.md) |
 | 견적부터 예약·결제·취소까지 | [예약과 결제](reservation-payment.md) |
-| 쿠폰 조회·발급·관리 | [쿠폰](coupons.md) |
+| 쿠폰 이벤트·쿠폰 조회·발급·관리 | [쿠폰](coupons.md) |
 | 리뷰 작성·목록·평점·이미지 | [리뷰](reviews.md) |
 | 위시리스트 생성·저장 여부·메모·페이지 조회 | [위시리스트](wishlists.md) |
 | 최근 본 숙소 기록·보관 기간·조회·삭제 | [최근 본 숙소](recently-viewed.md) |
