@@ -142,6 +142,50 @@ description: AI 코드 리뷰 절차. 코드가 바뀐 PR을 push하기 전에 C
    - Claude 지적을 고친 부분은 다시 Claude가 아니라 A.4의 Codex 재리뷰로 확인한다. 재리뷰를 할지, 언제 멈출지는 A.4의 기준을 따른다.
    - A.4의 기준으로 재리뷰가 멈추면 그 PR의 리뷰를 끝낸다. Claude를 다시 돌리지 않는다.
    - `claude-review` 라벨을 뗐다가 다시 붙여 다시 돌리는 것은 다음 경우뿐이다.
-     - 실행이 실패해 리뷰를 받지 못했을 때(미완료)
+     - 실행이 실패해 리뷰를 받지 못했을 때(미완료). 단 API 사용 한도로 거절됐으면 6번을 따른다.
      - 리뷰 뒤에 설계가 크게 바뀌었을 때(예: 구현 방식 교체)
      - 리뷰 과정 자체(이 스킬, 리뷰 기준, 리뷰 워크플로·스크립트)를 다듬는 PR에서 사용자가 원할 때
+6. **API 사용 한도로 거절되면 구독으로 돌린다.** 리뷰 실행의 로그에 API 사용 한도(usage limits) 400 오류가 있을 때만 쓴다. 라벨을 다시 붙이지 않고 로컬에서 `claude -p`로 한 번 돌린다. `claude -p`는 로그인한 구독의 한도를 쓴다.
+   - 요청은 `main`의 `claude_review.py --dry-run`으로 만들고, 모델·추론 수준·출력 형식도 그 스크립트의 값을 쓴다. 그래서 GitHub Actions에서 돌 때와 같은 자료와 기준으로 리뷰한다.
+   - Claude 샌드박스 밖에서, 백그라운드로 실행한다. 구독 로그인과 네트워크가 필요하고 5분쯤 걸린다.
+
+   ```
+   D="$(mktemp -d)"; mkdir "$D/empty"; PR=<번호>
+   git fetch -q origin main && git archive origin/main scripts/ci | tar -x -C "$D"
+   HEAD_SHA="$(gh api repos/eeoos/airbob/pulls/$PR --jq .head.sha)"
+   GITHUB_TOKEN="$(gh auth token)" python3 -B "$D/scripts/ci/claude_review.py" \
+     --base "$(gh api repos/eeoos/airbob/pulls/$PR --jq .base.sha)" --head "$HEAD_SHA" \
+     --criteria "$(git rev-parse origin/main)" --pr "$PR" --repository eeoos/airbob --dry-run "$D/request.md"
+   python3 -B - "$D" <<'EOF'
+   import json, sys
+   from pathlib import Path
+   d = Path(sys.argv[1]); sys.path.insert(0, str(d / 'scripts/ci'))
+   import claude_review as c
+   system, user = (d / 'request.md').read_text().removeprefix('# system\n\n').split('\n\n# user\n\n', 1)
+   for name, text in dict(system=system, user=user, model=c.MODEL, effort=c.EFFORT, schema=json.dumps(c.SCHEMA)).items():
+       (d / name).write_text(text)
+   EOF
+   (cd "$D/empty" && env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN DISABLE_PROMPT_CACHING=1 \
+     CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000 claude -p --model "$(cat "$D/model")" --effort "$(cat "$D/effort")" \
+     --system-prompt-file "$D/system" --tools "" --setting-sources "" --strict-mcp-config \
+     --no-session-persistence --output-format json --json-schema "$(cat "$D/schema")" \
+     < "$D/user" > "$D/result.json")
+   python3 -B - "$D" "$HEAD_SHA" <<'EOF'
+   import json, sys
+   from pathlib import Path
+   d = Path(sys.argv[1]); sys.path.insert(0, str(d / 'scripts/ci'))
+   import claude_review as c
+   r = json.loads((d / 'result.json').read_text())
+   if r['is_error']:
+       sys.exit(f"실패: {r.get('result')}")
+   tokens = ', '.join(f"{m} 입력 {u['inputTokens']:,} / 출력 {u['outputTokens']:,}" for m, u in r['modelUsage'].items())
+   body = c.comment_body(r['structured_output']['summary'], sys.argv[2], '로컬(구독)', f'토큰: {tokens}')
+   (d / 'comment.md').write_text(body)
+   print(f"{r['duration_ms'] / 60000:.1f}분, {tokens}\n{d / 'comment.md'}\n\n{body}")
+   EOF
+   ```
+
+   - 도구와 로컬 설정을 끄고 빈 폴더에서 실행한다. 로컬 규칙과 메모리가 섞이면 리뷰 조건이 달라지기 때문이다. `--bare`는 구독 로그인을 읽지 않으므로 쓰지 않는다.
+   - 판정은 방금 만든 `comment.md`로 한다. 같은 파일을 `gh api -X POST repos/eeoos/airbob/issues/<번호>/comments -F body=@<파일>`로 PR에 올린다. 댓글은 사용자 계정으로 달리고, 꼬리말의 "실행: 로컬(구독)"이 Actions 실행과 구분해 준다.
+   - 기록에는 비용 대신 "구독"과 시간, 토큰 수를 적는다. 한도로 거절된 실행은 따로 "미완료(API 사용 한도)"로 남긴다.
+   - 구독 한도에도 걸리면 미완료로 기록하고 사용자에게 묻는다.
