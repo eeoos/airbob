@@ -10,11 +10,11 @@
 
 ## 2. 관리자의 이벤트 삭제
 
-- [ ] 2.1 "꺼져 있고 회차가 없는 이벤트만 지울 수 있다", "없는 이벤트를 지우려 하면 거절한다", "활성 ADMIN만 이벤트를 관리한다"의 실패 테스트를 쓰고 삭제 API와 `CP023`, `CP024`를 더한다(design 4, 5, 7). 같은 작업에서 REST Docs 테스트, `coupon.adoc`, `docs/api/coupons.md`에 경로와 거절 조건을 적는다. 검증: 세 요구사항의 시나리오와 `ApiDocumentationCoverageTest` 통과
-- [ ] 2.2 "이벤트를 지우면 이미지 파일도 지운다"의 실패 테스트를 쓰고 커밋된 뒤 파일을 지운다(design 6). 검증: 세 시나리오 통과, 커밋이 실패하면 파일을 지우지 않음
-- [ ] 2.3 "삭제와 겹친 요청은 먼저 처리된 쪽을 따른다"를 실제 MySQL의 행 잠금으로 겹쳐 확인한다(design 5, 6). 바로 통과하면 삭제가 이벤트를 잠그지 않고 읽도록 잠시 바꿔 실패하는지 보고 되돌린다. 검증: 세 시나리오 통과. 이미지 업로드는 삭제가 먼저 끝난 경우와 업로드가 먼저 끝난 경우를 각각 만들어 확인함
-- [ ] 2.4 5분 확인 도중에 이벤트가 지워진 경우의 실패 테스트를 `PromotionCouponSchedulerTest`에 쓰고 `HANDLED_BY_OTHERS`에 `PROMOTION_NOT_FOUND`를 더한다(design 5). 검증: 알림 단계를 부르지 않고 다음 이벤트를 이어서 처리함
-- [ ] 2.5 `docs/operations/coupon-issuance-operations.md`의 "매일 여는 이벤트" 표에 지우기를, `docs/architecture/code-structure.md`에 삭제 흐름을 적고, `openspec/specs/promotion-management/spec.md`의 Purpose에 지우기를 넣는다. 검증: `openspec validate --specs --strict` 통과
+- [x] 2.1 "꺼져 있고 회차가 없는 이벤트만 지울 수 있다", "없는 이벤트를 지우려 하면 거절한다", "활성 ADMIN만 이벤트를 관리한다"의 실패 테스트를 쓰고 삭제 API와 `CP023`, `CP024`를 더한다(design 4, 5, 7). 같은 작업에서 REST Docs 테스트, `coupon.adoc`, `docs/api/coupons.md`에 경로와 거절 조건을 적는다. 검증: 세 요구사항의 시나리오와 `ApiDocumentationCoverageTest` 통과
+- [x] 2.2 "이벤트를 지우면 이미지 파일도 지운다"의 실패 테스트를 쓰고 커밋된 뒤 파일을 지운다(design 6). 검증: 세 시나리오 통과, 커밋이 실패하면 파일을 지우지 않음
+- [x] 2.3 "삭제와 겹친 요청은 먼저 처리된 쪽을 따른다"를 실제 MySQL의 행 잠금으로 겹쳐 확인한다(design 5, 6). 바로 통과하면 삭제가 이벤트를 잠그지 않고 읽도록 잠시 바꿔 실패하는지 보고 되돌린다. 검증: 세 시나리오 통과. 이미지 업로드는 삭제가 먼저 끝난 경우와 업로드가 먼저 끝난 경우를 각각 만들어 확인함
+- [x] 2.4 5분 확인 도중에 이벤트가 지워진 경우의 실패 테스트를 `PromotionCouponSchedulerTest`에 쓰고 `HANDLED_BY_OTHERS`에 `PROMOTION_NOT_FOUND`를 더한다(design 5). 검증: 알림 단계를 부르지 않고 다음 이벤트를 이어서 처리함
+- [x] 2.5 `docs/operations/coupon-issuance-operations.md`의 "매일 여는 이벤트" 표에 지우기를, `docs/architecture/code-structure.md`에 삭제 흐름을 적고, `openspec/specs/promotion-management/spec.md`의 Purpose에 지우기를 넣는다. 검증: `openspec validate --specs --strict` 통과
 - [ ] 2.6 전체 빌드를 확인한다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
 
 ## Workflow follow-up

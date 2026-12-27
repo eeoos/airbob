@@ -170,6 +170,7 @@ reservation·payment는 자기 트랜잭션 안에서 `CouponUsageManager`(사�
 회차의 발급 상태는 도메인 레코드 `PublicPromotionCoupon`이 계산하고, 보유 상태는 `MemberCouponRepositoryImpl`의 `CASE` 식 하나가 정해 목록의 상태와 필터가 함께 쓴다. 발급 지표 기록기는 `core.domain.coupon.monitoring`에, 이벤트(`Promotion`)와 이벤트가 날마다 여는 회차의 만들기는 `core.domain.coupon.promotion`에 둔다. 회차 자체는 `Coupon`이다.
 회원과 비회원의 이벤트 목록과 상세는 `PromotionQueryService`가 MySQL만 읽어 답하고, 다음에 열리는 시각은 `Promotion`이 계산한다.
 이벤트를 켜고 끄는 `PromotionService`는 자기 트랜잭션 안에서 `CouponCampaignChanger`로 회차를 모두 닫고, 커밋된 뒤 `CouponCampaignSynchronizer`로 맞춘다.
+이벤트의 삭제도 `PromotionService`가 맡는다. 자기 트랜잭션에서 이벤트 행을 잠근 뒤 꺼졌는지와 회차가 없는지를 확인해 지우고, 커밋된 뒤 `S3ImageUploader`로 이미지 파일을 지운다. 회차가 없는 이벤트만 지우므로 쿠폰 전용 Redis는 부르지 않는다.
 이벤트의 주기 작업 `PromotionCouponScheduler`는 이벤트마다 만들기와 알림의 `PromotionCouponOpeningService`, 재고 준비의 `CouponStockPreparationService`를 차례로 부른다.
 reservation은 Business(`ReservationQuoteService`, `ReservationCheckoutService`, `ReservationHoldCommandService`, `ReservationQueryService`, 만료·견적 정리 서비스)와 Implement가 `core.domain.reservation`에 있다.
 날짜 재고(`inventory`), 예약 기간·보유·결제 시도 정책(`policy`), 체크아웃 멱등성(`idempotency`), review가 쓰는 포트(`port`)는 하위 패키지로 둔다. 자세한 경계는 위 "reservation의 경계"를 본다.
