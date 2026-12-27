@@ -90,7 +90,7 @@ public class PromotionCouponOpeningService {
 		if (coupon.isPresent()) {
 			return coupon.filter(Coupon::awaitsStockPreparation).map(Coupon::getIssueStartAt);
 		}
-		return Optional.of(CouponTime.toUtc(CouponTime.fromKoreanTime(today.atTime(promotion.getIssueStartTime()))));
+		return Optional.of(promotion.calculateIssueStartAt(today));
 	}
 
 	private static LocalDate toKoreanDate(LocalDateTime utc) {

@@ -242,12 +242,12 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		long special = createCoupon(promotionId, couponOn("2027-01-01").put("total_quantity", 500));
 
 		check();
-		assertThat(listed(special).isMissingNode()).isTrue();
+		assertThat(todayCoupon(promotionId).get("id").asLong()).isNotEqualTo(special);
 
 		checkAt("2027-01-01T00:03:00");
 		assertThat(coupon(promotionId, "2027-01-01").get("id").asLong()).isEqualTo(special);
-		assertThat(listed(special).get("issuance_status").asString()).isEqualTo("UPCOMING");
-		assertThat(listed(special).get("total_quantity").asInt()).isEqualTo(500);
+		assertUpcoming(coupon(promotionId, "2027-01-01"));
+		assertThat(todayCoupon(promotionId).get("total_quantity").asInt()).isEqualTo(500);
 	}
 
 	@Test
@@ -259,7 +259,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 
 		for (String time : List.of("T00:03:00", "T11:30:00", "T12:03:00")) {
 			checkAt(TOMORROW + time);
-			assertThat(listed(resting).isMissingNode()).isTrue();
+			assertThat(todayCoupon(promotionId).isNull()).isTrue();
 		}
 		assertThat(coupon(promotionId, TOMORROW).get("id").asLong()).isEqualTo(resting);
 
@@ -277,7 +277,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		assertThat(update(couponId, TURN_OFF).status()).isEqualTo(200);
 		check();
 
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(todayCoupon(promotionId).isNull()).isTrue();
 		assertThat(coupon(promotionId, TODAY).get("id").asLong()).isEqualTo(couponId);
 	}
 
@@ -325,17 +325,20 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
-	@DisplayName("바꾼 이벤트 값은 이미 만든 오늘 회차를 바꾸지 않고 다음 날의 회차부터 적용한다")
+	@DisplayName("바꾼 이벤트 이름은 바로 회원 상세에 나오고, 회차의 값은 이미 만든 오늘 회차를 바꾸지 않고 다음 날의 회차부터 적용한다")
 	void appliesChangedValuesFromNextCoupon() {
 		long promotionId = openToday();
 		JsonNode today = coupon(promotionId, TODAY);
 
-		changePromotion(promotionId, """
-			{"coupon_name":"새 쿠폰","discount_type":"FIXED_AMOUNT","discount_value":5000,"max_discount_amount":7000,
-			"min_payment_price":30000,"total_quantity":200,"issue_start_time":"10:00","issue_end_time":"18:00",
-			"usable_days":7}""");
+		changePromotion(promotionId,
+			"""
+				{"name":"새 이벤트","coupon_name":"새 쿠폰","discount_type":"FIXED_AMOUNT","discount_value":5000,"max_discount_amount":7000,
+				"min_payment_price":30000,"total_quantity":200,"issue_start_time":"10:00","issue_end_time":"18:00",
+				"usable_days":7}""");
 		check();
 		assertThat(coupon(promotionId, TODAY)).isEqualTo(today);
+		assertThat(viewPromotion(MEMBER, promotionId).data().get("name").asString()).isEqualTo("새 이벤트");
+		assertThat(todayCoupon(promotionId).get("total_quantity").asInt()).isEqualTo(100);
 
 		checkAt(TOMORROW + "T00:03:00");
 		JsonNode tomorrow = coupon(promotionId, TOMORROW);
@@ -407,7 +410,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
-	@DisplayName("확인이 이벤트 행을 먼저 잠그면 끄기는 만들기가 끝난 뒤에 끝나고, 그 뒤에는 새로 만들지 않는다")
+	@DisplayName("확인이 이벤트 행을 먼저 잠그면 끄기는 만들기가 끝난 뒤에 끝나고, 그 뒤에는 새로 만들지 않으며 회원 상세는 404(CP020)다")
 	void createsNothingAfterTurningOffCompletes() {
 		moveToKoreanTime(TODAY + "T00:03:00");
 		long promotionId = createActivePromotion(promotion());
@@ -420,6 +423,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		check();
 
 		assertThat(eventDates(promotionId)).isEqualTo(datesWhenTurnedOff.get());
+		assertThat(viewPromotion(MEMBER, promotionId).outcome()).isEqualTo("404/CP020");
 	}
 
 	@Test
@@ -456,7 +460,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		long promotionId = createActivePromotion(promotion());
 		long couponId = createCoupon(promotionId, couponOn(TODAY).put("is_active", false));
 		check();
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(todayCoupon(promotionId).isNull()).isTrue();
 
 		assertThat(update(couponId, TURN_ON).status()).isEqualTo(200);
 		check();
@@ -728,10 +732,13 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 			.toList();
 	}
 
-	/** 재고가 준비돼 회원의 캠페인 목록에 시작 전으로 나옴 */
+	/** 재고가 준비돼 회원의 이벤트 상세에 시작 전인 오늘 회차로 나옴 */
 	private void assertUpcoming(JsonNode coupon) {
 		assertThat(coupon.get("stock_prepared").asBoolean()).isTrue();
-		assertThat(listed(coupon.get("id").asLong()).at("/issuance_status").asString()).isEqualTo("UPCOMING");
+		long couponId = coupon.get("id").asLong();
+		JsonNode shown = todayCoupon(promotionOf(couponId));
+		assertThat(shown.at("/id").asLong()).isEqualTo(couponId);
+		assertThat(shown.at("/issuance_status").asString()).isEqualTo("UPCOMING");
 	}
 
 	/** 2박 10만 원에서 10% 할인된 견적 */

@@ -201,6 +201,8 @@ class SessionAuthFilterPublicPathTest {
 	@CsvSource({
 		"GET, /api/v1/accommodations/42",
 		"HEAD, /api/v1/accommodations/42",
+		"GET, /api/v1/promotions",
+		"GET, /api/v1/promotions/7",
 		"GET, /api/v1/coupons"})
 	@DisplayName("공개 GET 경로에서 세션 저장소가 실패하면 쿠키 없는 요청처럼 넘기고 로그에 세션 ID를 남기지 않는다")
 	@ExtendWith(OutputCaptureExtension.class)
@@ -226,6 +228,8 @@ class SessionAuthFilterPublicPathTest {
 		"/api/v1/accommodations/42/reviews",
 		"/api/v1/search/accommodations",
 		"/api/v1/common-codes/AMENITY",
+		"/api/v1/promotions",
+		"/api/v1/promotions/7",
 		"/api/v1/coupons"})
 	@DisplayName("공개 GET 경로의 HEAD 요청도 GET처럼 익명으로 필터 체인에 전달한다")
 	void passesAnonymousHeadOnPublicGetPaths(String path) throws Exception {

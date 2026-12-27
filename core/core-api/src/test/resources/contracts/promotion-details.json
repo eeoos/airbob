@@ -1,0 +1,94 @@
+{
+  "UPCOMING": {
+    "id": 7,
+    "name": "매일 정오 쿠폰",
+    "description": "매일 정오에 100장을 드립니다.",
+    "image_url": "https://cdn.example.com/promotions/7/noon.png",
+    "start_date": "2026-12-25",
+    "end_date": "9999-12-31",
+    "coupon": {
+      "id": 101,
+      "name": "고객 감사 쿠폰",
+      "discount_type": "PERCENTAGE",
+      "discount_value": 10,
+      "min_payment_price": 50000,
+      "max_discount_amount": 20000,
+      "issue_start_at": "2026-12-28T03:00:00Z",
+      "issue_end_at": "2026-12-28T14:59:59Z",
+      "usable_from": "2026-12-28T03:00:00Z",
+      "usable_until": "2027-01-03T14:59:59Z",
+      "total_quantity": 100,
+      "event_date": "2026-12-28",
+      "issuance_status": "UPCOMING"
+    },
+    "next_issue_start_at": "2026-12-29T03:00:00Z"
+  },
+  "OPEN": {
+    "id": 7,
+    "name": "매일 정오 쿠폰",
+    "description": "매일 정오에 100장을 드립니다.",
+    "image_url": "https://cdn.example.com/promotions/7/noon.png",
+    "start_date": "2026-12-25",
+    "end_date": "9999-12-31",
+    "coupon": {
+      "id": 101,
+      "name": "고객 감사 쿠폰",
+      "discount_type": "PERCENTAGE",
+      "discount_value": 10,
+      "min_payment_price": 50000,
+      "max_discount_amount": 20000,
+      "issue_start_at": "2026-12-28T03:00:00Z",
+      "issue_end_at": "2026-12-28T14:59:59Z",
+      "usable_from": "2026-12-28T03:00:00Z",
+      "usable_until": "2027-01-03T14:59:59Z",
+      "total_quantity": 100,
+      "event_date": "2026-12-28",
+      "issuance_status": "OPEN"
+    },
+    "next_issue_start_at": "2026-12-29T03:00:00Z"
+  },
+  "SOLD_OUT": {
+    "id": 7,
+    "name": "매일 정오 쿠폰",
+    "description": "매일 정오에 100장을 드립니다.",
+    "image_url": "https://cdn.example.com/promotions/7/noon.png",
+    "start_date": "2026-12-25",
+    "end_date": "9999-12-31",
+    "coupon": {
+      "id": 101,
+      "name": "고객 감사 쿠폰",
+      "discount_type": "PERCENTAGE",
+      "discount_value": 10,
+      "min_payment_price": 50000,
+      "max_discount_amount": 20000,
+      "issue_start_at": "2026-12-28T03:00:00Z",
+      "issue_end_at": "2026-12-28T14:59:59Z",
+      "usable_from": "2026-12-28T03:00:00Z",
+      "usable_until": "2027-01-03T14:59:59Z",
+      "total_quantity": 100,
+      "event_date": "2026-12-28",
+      "issuance_status": "SOLD_OUT"
+    },
+    "next_issue_start_at": "2026-12-29T03:00:00Z"
+  },
+  "NO_COUPON": {
+    "id": 7,
+    "name": "매일 정오 쿠폰",
+    "description": "매일 정오에 100장을 드립니다.",
+    "image_url": "https://cdn.example.com/promotions/7/noon.png",
+    "start_date": "2026-12-25",
+    "end_date": "9999-12-31",
+    "coupon": null,
+    "next_issue_start_at": "2026-12-29T03:00:00Z"
+  },
+  "ENDED": {
+    "id": 7,
+    "name": "매일 정오 쿠폰",
+    "description": "매일 정오에 100장을 드립니다.",
+    "image_url": "https://cdn.example.com/promotions/7/noon.png",
+    "start_date": "2026-12-25",
+    "end_date": "2026-12-27",
+    "coupon": null,
+    "next_issue_start_at": null
+  }
+}

@@ -53,6 +53,7 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueRepublishService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueSaver;
+import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment.Result;
@@ -445,20 +446,25 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		}
 
 		@Test
-		@DisplayName("가운데 번호가 격리됐거나 취소돼 비어 있으면 나머지 99건이 저장됐어도 목록에 OPEN으로 나오고, 채워지면 SOLD_OUT이다")
+		@DisplayName("가운데 번호가 격리됐거나 취소돼 비어 있으면 나머지 99건이 저장됐어도 목록과 회원 상세에 OPEN으로 나오고, 채워지면 SOLD_OUT이다")
 		void listsCampaignAsOpenUntilEveryNumberIsSaved() {
 			moveTo(REDIS.time());
 			openCampaign(100);
 			saveIssues(49);
 			CouponIssueId issueId = quarantine(confirm(MISSING_MEMBER), CouponIssueQuarantineCause.MEMBER_NOT_FOUND);
 			saveIssues(50);
-			assertThat(listed(COUPON).get("issuance_status").asString()).isEqualTo("OPEN");
+			assertShownStatus("OPEN");
 
 			assertThat(cancel(quarantineId(issueId), "없는 회원").outcome()).isEqualTo("200/");
-			assertThat(listed(COUPON).get("issuance_status").asString()).isEqualTo("OPEN");
+			assertShownStatus("OPEN");
 
 			saveIssues(1);
-			assertThat(listed(COUPON).get("issuance_status").asString()).isEqualTo("SOLD_OUT");
+			assertShownStatus("SOLD_OUT");
+		}
+
+		private void assertShownStatus(String status) {
+			assertThat(listed(COUPON).get("issuance_status").asString()).isEqualTo(status);
+			assertThat(todayCoupon(promotionOf(COUPON)).at("/issuance_status").asString()).isEqualTo(status);
 		}
 
 		@Test
@@ -891,9 +897,10 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 			"""
 				INSERT INTO coupon (id, promotion_id, event_date, name, discount_type, discount_value, is_active, total_quantity, issue_start_at,
 				issue_end_at, usable_from, usable_until, stock_prepared_at, created_at, updated_at)
-				VALUES (?, ?, '2026-01-01', '쿠폰', 'FIXED_AMOUNT', 1000, 1, ?, ?, ?, ?, ? + INTERVAL 30 DAY, ?, NOW(6), NOW(6))
+				VALUES (?, ?, ?, '쿠폰', 'FIXED_AMOUNT', 1000, 1, ?, ?, ?, ?, ? + INTERVAL 30 DAY, ?, NOW(6), NOW(6))
 				""",
-			COUPON, PromotionFixture.insert(jdbc), total, toUtc(start), toUtc(end), toUtc(start), toUtc(end),
+			COUPON, PromotionFixture.insert(jdbc), CouponTime.toKoreanTime(toUtc(now)).toLocalDate(), total,
+			toUtc(start), toUtc(end), toUtc(start), toUtc(end),
 			toUtc(start));
 		REDIS.createCampaign(COUPON, total, start, end);
 	}

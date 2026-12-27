@@ -94,7 +94,7 @@ class PromotionImageApiIntegrationTest extends SharedRedisCouponApiScenarioSuppo
 	}
 
 	@Test
-	@DisplayName("이미지 없이 켜면 409(CP021)이고 함께 보낸 이름도 바뀌지 않으며, 이미지를 올리면 켤 수 있다")
+	@DisplayName("이미지 없이 켜면 409(CP021)이고 함께 보낸 이름도 바뀌지 않으며, 이미지를 올리면 켤 수 있고 회원 목록에 나온다")
 	void requiresImageToActivate() {
 		long id = createPromotion(promotion());
 		JsonNode before = getPromotion(id).data();
@@ -110,6 +110,7 @@ class PromotionImageApiIntegrationTest extends SharedRedisCouponApiScenarioSuppo
 		assertThat(activated.status()).isEqualTo(200);
 		assertThat(activated.data().get("is_active").asBoolean()).isTrue();
 		assertThat(getPromotion(id).data().get("is_active").asBoolean()).isTrue();
+		assertThat(ids(viewPromotions(MEMBER), "id")).containsExactly(id);
 	}
 
 	private String imageUrl(Response response) {

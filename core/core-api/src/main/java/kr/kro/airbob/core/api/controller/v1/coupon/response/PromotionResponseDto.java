@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.api.controller.v1.coupon.response;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -7,9 +8,14 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
+import kr.kro.airbob.core.domain.coupon.CouponIssuanceStatus;
+import kr.kro.airbob.core.domain.coupon.CouponTime;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionDetail;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionItem;
+import kr.kro.airbob.core.domain.coupon.promotion.PublicPromotion;
+import kr.kro.airbob.core.domain.coupon.promotion.PublicPromotionCoupon;
+import kr.kro.airbob.core.domain.coupon.promotion.PublicPromotionDetail;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -78,6 +84,78 @@ public class PromotionResponseDto {
 		List<PromotionInfo> infos) {
 		public static PromotionInfos from(List<PromotionItem> promotions) {
 			return new PromotionInfos(promotions.stream().map(PromotionInfo::from).toList());
+		}
+	}
+
+	/** 회원과 비회원에게 보이는 이벤트 */
+	public record PublicPromotionInfo(
+		Long id,
+		String name,
+		String description,
+		String imageUrl,
+		LocalDate startDate,
+		LocalDate endDate) {
+		public static PublicPromotionInfo from(PublicPromotion promotion) {
+			return new PublicPromotionInfo(
+				promotion.id(),
+				promotion.name(),
+				promotion.description(),
+				promotion.imageUrl(),
+				promotion.startDate(),
+				promotion.endDate());
+		}
+	}
+
+	public record PublicPromotionInfos(
+		List<PublicPromotionInfo> infos) {
+		public static PublicPromotionInfos from(List<PublicPromotion> promotions) {
+			return new PublicPromotionInfos(promotions.stream().map(PublicPromotionInfo::from).toList());
+		}
+	}
+
+	/** 회원과 비회원에게 보이는 오늘 회차 */
+	public record PublicCouponInfo(
+		Long id,
+		String name,
+		DiscountType discountType,
+		Integer discountValue,
+		Integer minPaymentPrice,
+		Integer maxDiscountAmount,
+		Instant issueStartAt,
+		Instant issueEndAt,
+		Instant usableFrom,
+		Instant usableUntil,
+		Integer totalQuantity,
+		LocalDate eventDate,
+		CouponIssuanceStatus issuanceStatus) {
+		public static PublicCouponInfo from(PublicPromotionCoupon coupon) {
+			return new PublicCouponInfo(
+				coupon.id(),
+				coupon.name(),
+				coupon.discountType(),
+				coupon.discountValue(),
+				coupon.minPaymentPrice(),
+				coupon.maxDiscountAmount(),
+				CouponTime.toInstant(coupon.issueStartAt()),
+				CouponTime.toInstant(coupon.issueEndAt()),
+				CouponTime.toInstant(coupon.usableFrom()),
+				CouponTime.toInstant(coupon.usableUntil()),
+				coupon.totalQuantity(),
+				coupon.eventDate(),
+				coupon.issuanceStatus());
+		}
+	}
+
+	/** 목록의 한 건과 같은 칸에 오늘 회차와 다음에 열리는 시각을 더한 응답, 둘 다 없으면 null */
+	public record PublicPromotionDetailInfo(
+		@JsonUnwrapped PublicPromotionInfo promotion,
+		PublicCouponInfo coupon,
+		Instant nextIssueStartAt) {
+		public static PublicPromotionDetailInfo from(PublicPromotionDetail detail) {
+			return new PublicPromotionDetailInfo(
+				PublicPromotionInfo.from(detail.promotion()),
+				detail.coupon() == null ? null : PublicCouponInfo.from(detail.coupon()),
+				CouponTime.toInstant(detail.nextIssueStartAt()));
 		}
 	}
 }

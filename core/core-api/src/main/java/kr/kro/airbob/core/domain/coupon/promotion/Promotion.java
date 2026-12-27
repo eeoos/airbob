@@ -4,7 +4,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -187,6 +192,34 @@ public class Promotion extends BaseEntity {
 	/** 이벤트 값으로 만드는 그날 회차의 발급 시작이 아직 오지 않았는지 */
 	public boolean isBeforeIssueStart(LocalDateTime koreanNow) {
 		return koreanNow.toLocalTime().isBefore(issueStartTime);
+	}
+
+	/** 이벤트 값으로 만드는 그날 회차의 발급 시작(UTC) */
+	public LocalDateTime calculateIssueStartAt(LocalDate date) {
+		return CouponTime.toUtc(CouponTime.fromKoreanTime(date.atTime(issueStartTime)));
+	}
+
+	/**
+	 * 그날부터(그날 포함) 가장 먼저 열릴 회차의 발급 시작(UTC), 기간 안에 열릴 회차가 없으면 빈 값
+	 * 회차가 있는 날은 그 회차의 시각, 없는 날은 이벤트의 발급 시작이고 비활성 회차의 날과 발급 시작이 지난 날은 제외
+	 * @param from 오늘이거나 그 뒤의 한국 날짜, 회차가 없는 첫날에서 끝나 기간이 길어도 회차 수만큼만 확인
+	 * @param coupons 그날부터의 이 이벤트의 회차 모두
+	 */
+	public Optional<LocalDateTime> findNextIssueStart(LocalDate from, List<Coupon> coupons, LocalDateTime now) {
+		Map<LocalDate, Coupon> couponsByDate = coupons.stream()
+			.collect(Collectors.toMap(Coupon::getEventDate, Function.identity()));
+		LocalDate first = from.isBefore(startDate) ? startDate : from;
+		for (LocalDate date = first; isOpenOn(date); date = date.plusDays(1)) {
+			Coupon coupon = couponsByDate.get(date);
+			if (coupon != null && !coupon.getIsActive()) {
+				continue;
+			}
+			LocalDateTime issueStartAt = coupon != null ? coupon.getIssueStartAt() : calculateIssueStartAt(date);
+			if (now.isBefore(issueStartAt)) {
+				return Optional.of(issueStartAt);
+			}
+		}
+		return Optional.empty();
 	}
 
 	/** 이미 있는 회차와 종료일을 보지 않고, 이벤트 값으로 회차를 만들 수 있는 첫 날짜 */

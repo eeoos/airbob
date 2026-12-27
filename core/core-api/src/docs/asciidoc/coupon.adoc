@@ -2,10 +2,63 @@
 == 쿠폰
 
 쿠폰 이벤트는 기간의 한국 날짜마다 회차를 하나씩 연다. 회차 하나가 쿠폰 하나이고, 아래에서 캠페인이라고 적은 것도 회차다.
-캠페인 조회는 로그인 없이 할 수 있다. 내 쿠폰 조회·발급·발급 결과 확인은 로그인이 필요하며, 회원은 세션 쿠키로 정하고 요청에 회원 ID를 넣지 않는다.
+이벤트와 캠페인 조회는 로그인 없이 할 수 있다. 내 쿠폰 조회·발급·발급 결과 확인은 로그인이 필요하며, 회원은 세션 쿠키로 정하고 요청에 회원 ID를 넣지 않는다.
 관리 API(``/api/v1/admin/coupons/**``), 이벤트와 회차 관리 API(``/api/v1/admin/promotions/**``)와 발급 복구 API(``/api/v1/admin/coupon-issuance/**``)는 활성 ADMIN 회원만 호출할 수 있다.
 쿠폰의 시각은 모두 UTC로 저장·비교하며, 요청에는 ``YYYY-MM-DDTHH:mm:ss``(소수 초 1~9자리 선택)에 ``Z``나 ``+09:00`` 같은 오프셋을 붙인 문자열을 보내고 응답은 UTC(``Z``)로 받는다. 이벤트와 회차 만들기의 발급 시각만 날짜와 오프셋이 없는 한국 시각이다(<<promotion-admin-create-promotion>>, <<promotion-coupon-admin-create-coupon>>).
 관리 API는 문서의 형식으로 보낸다. 정수 필드의 소수·지수, 할인 종류의 숫자·소문자, 오프셋 없는 캠페인 시각은 바꿔 받지 않고 400(``C004``)이다(<<overview-json-body>>).
+
+[[promotion-get-promotions]]
+=== 진행 중인 이벤트 목록 조회
+
+`GET /api/v1/promotions`
+
+켜져 있고 종료일이 오늘(한국 날짜)보다 이르지 않은 이벤트를 모두 조회한다. 페이지를 나누지 않는다. 시작일 전인 이벤트와 오늘 회차가 매진됐거나 없는 이벤트도 나온다. 로그인 여부와 관계없이 같은 목록이다.
+이벤트의 노출 순서대로이고, 순서가 같으면 나중에 만든 이벤트가 먼저다. 보일 이벤트가 없으면 ``infos``는 빈 목록이다.
+상시 이벤트의 ``end_date``는 ``9999-12-31``이다. 화면은 이 날짜를 종료일로 보여 주지 않는다.
+
+.요청
+include::{snippets}/promotion/get-promotions/http-request.adoc[]
+
+.응답
+include::{snippets}/promotion/get-promotions/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/promotion/get-promotions/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/promotion/get-promotions/common-errors.adoc[]
+
+.오류
+include::{snippets}/promotion/get-promotions/error-codes.adoc[]
+
+[[promotion-get-promotion]]
+=== 진행 중인 이벤트 상세 조회
+
+`GET /api/v1/promotions/{promotionId}`
+
+이벤트와 오늘(한국 날짜) 회차, 다음에 열리는 시각을 조회한다. 로그인 여부와 관계없이 같은 응답이며, 본인이 이미 받았는지는 알려 주지 않는다.
+``coupon``은 오늘 회차가 활성이고 재고 준비를 마쳤으며 발급 종료 전일 때만 있고 아니면 ``null``이다. 발급은 ``coupon.id``로 <<coupon-issue-coupon,요청한다>>.
+``OPEN``이어도 발급 성공을 보장하지 않는다. 마지막 쿠폰이 발급된 뒤에도 저장될 때까지 잠깐 ``OPEN``으로 보이며, 그때 발급을 요청하면 409(`CP002`)다.
+``next_issue_start_at``은 ``coupon`` 다음에 가장 먼저 열릴 회차의 발급 시작이고, ``coupon``이 ``null``이면 지금부터 가장 먼저 열릴 회차의 발급 시작이다. 쉬는 날은 건너뛴다. 이벤트 기간 안에 더 열릴 회차가 없으면 ``null``이다.
+종료일이 지난 켜진 이벤트는 200이고 ``coupon``과 ``next_issue_start_at``이 모두 ``null``이다. 꺼진 이벤트는 ADMIN에게도 없는 이벤트와 같은 404(`CP020`)다.
+
+.요청
+include::{snippets}/promotion/get-promotion/http-request.adoc[]
+
+.경로 매개변수
+include::{snippets}/promotion/get-promotion/path-parameters.adoc[]
+
+.응답
+include::{snippets}/promotion/get-promotion/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/promotion/get-promotion/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/promotion/get-promotion/common-errors.adoc[]
+
+.오류
+include::{snippets}/promotion/get-promotion/error-codes.adoc[]
 
 [[coupon-get-coupon-campaigns]]
 === 쿠폰 캠페인 조회
@@ -259,7 +312,7 @@ include::{snippets}/coupon-admin/delete-coupon/error-codes.adoc[]
 
 활성이고 발급 시작 전이며 발급 내역이 없는 캠페인을 전체 수량만큼 발급할 수 있게 준비한다. 요청 본문은 없다.
 이미 준비했으면 409(`CP009`)이고, 다시 불러도 이미 발급한 수량이 다시 채워지지 않는다. 이벤트가 꺼져 있으면 409(`CP010`)다.
-켜진 이벤트의 오늘 회차는 앱이 준비하므로 부르지 않아도 된다. 날이 되기 전에 준비하면 그때부터 회원의 캠페인 목록에 ``UPCOMING``으로 나온다.
+켜진 이벤트의 오늘 회차는 앱이 준비하므로 부르지 않아도 된다. 날이 되기 전에 준비하면 그때부터 회원의 캠페인 목록에 ``UPCOMING``으로 나온다. <<promotion-get-promotion,이벤트 상세>>에는 이벤트 날짜가 되어야 나온다.
 
 .요청
 include::{snippets}/coupon-admin/prepare-stock/http-request.adoc[]

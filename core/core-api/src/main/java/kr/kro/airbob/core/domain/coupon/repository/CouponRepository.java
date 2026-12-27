@@ -71,7 +71,15 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRep
 	List<Coupon> findAllByPromotionIdAndEventDateBetweenOrderByEventDate(Long promotionId, LocalDate from,
 		LocalDate to);
 
+	List<Coupon> findAllByPromotionIdAndEventDateGreaterThanEqual(Long promotionId, LocalDate from);
+
 	Optional<Coupon> findByPromotionIdAndEventDate(Long promotionId, LocalDate eventDate);
+
+	/** 저장된 발급이 없는 회차는 행이 없어 빈 값 */
+	@Query("select s.savedCount from CouponSavedCount s where s.couponId = :couponId")
+	Optional<Integer> findSavedCount(
+		@Param("couponId")
+		Long couponId);
 
 	/** 이벤트의 그날부터(그날 포함)의 회차 날짜, 오름차순 */
 	@Query("""
