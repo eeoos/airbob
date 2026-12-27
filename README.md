@@ -147,7 +147,7 @@ flowchart LR
 
 - [Lua 스크립트](core/core-api/src/main/java/kr/kro/airbob/core/domain/coupon/redis/CouponIssuanceScripts.java) 하나가 발급 기간, 중복, 매진을 판정하고 발급 번호, 회원 기록, 저장 대기를 함께 씁니다. 매진과 중복은 MySQL에 닿지 않습니다.
 - [발급 서비스](core/core-api/src/main/java/kr/kro/airbob/core/domain/coupon/CouponIssueService.java)는 Kafka가 메시지를 받은 뒤에 201로 답합니다. 저장되기 전에 앱이나 Redis, Kafka 하나가 죽어도 저장 대기나 메시지가 남아 이어서 저장합니다.
-- MySQL은 회원·쿠폰 유니크 제약과 캠페인별 발급 번호 유니크 제약으로 중복과 초과를 마지막으로 막습니다. 저장할 수 없는 발급은 버리지 않고 격리해 관리자가 처리합니다.
+- MySQL은 회원·쿠폰 유니크 제약과 회차별 발급 번호 유니크 제약으로 중복과 초과를 마지막으로 막습니다. 저장할 수 없는 발급은 버리지 않고 격리해 관리자가 처리합니다.
 
 #### 실패와 "모름"을 구분하기
 

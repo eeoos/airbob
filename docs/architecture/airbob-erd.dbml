@@ -280,12 +280,12 @@ Table coupon_saved_count {
   coupon_id bigint [pk, not null]
   saved_count int [not null]
 
-  Note: '캠페인별로 저장된 발급 수. 캠페인 목록의 매진 표시에 쓴다. 발급한 적 없는 캠페인에는 행이 없다.'
+  Note: '회차별로 저장된 발급 수. 이벤트 상세의 매진 표시에 쓴다. 발급한 적 없는 회차에는 행이 없다.'
 }
 
 Table coupon_issue_quarantine {
   id bigint [pk, increment, not null]
-  coupon_id bigint [not null, note: 'coupon.id 논리 참조. 없는 캠페인의 발급도 담아 DB 외래키 없음.']
+  coupon_id bigint [not null, note: 'coupon.id 논리 참조. 없는 회차의 발급도 담아 DB 외래키 없음.']
   member_id bigint [not null, note: 'member.id 논리 참조. 없는 회원의 발급도 담아 DB 외래키 없음.']
   issue_number int [not null]
   issued_at datetime(6) [not null]
@@ -320,7 +320,7 @@ Table member_coupon {
   created_by bigint
   updated_by bigint
   used_at datetime(6)
-  issue_number int [not null, note: '캠페인 안에서 1부터 총수량까지의 발급 번호']
+  issue_number int [not null, note: '회차 안에서 1부터 총수량까지의 발급 번호']
   issued_at datetime(6) [not null, note: '발급이 확정된 시각. created_at은 저장한 시각.']
 
   indexes {
