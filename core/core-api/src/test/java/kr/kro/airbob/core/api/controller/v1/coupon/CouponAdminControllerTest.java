@@ -93,10 +93,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 					ErrorType.COUPON_INVALID_CONFIGURATION,
-					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 기존과 다른 issue_start_at이 현재 이후가 아님(보내지 않거나 기존과 같으면 확인하지 않음), 시각이 UTC 1000~9999년 밖, 발급 시작을 이벤트 날짜의 01:00:00부터 그날 끝까지(한국 시간)를 벗어나게 바꿈"),
+					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 기존과 다른 issue_start_at이 현재 이후가 아님(보내지 않거나 기존과 같으면 확인하지 않음), 시각이 UTC 1000~9999년 밖, 발급 시작이나 발급 종료를 이벤트 날짜의 01:00:00부터 그날 끝까지(한국 시간)를 벗어나게 바꿈"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"),
+					"재고를 준비한 캠페인의 발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
 					"준비된 캠페인의 시작 전 수정이나 발급 종료 앞당기기인데 발급 저장소가 응답하지 않음. 설정은 바뀌지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 원래 설정으로 저절로 다시 열릴 수 있음"));
@@ -253,7 +253,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"발급 시작 뒤이거나 발급 내역이 있는데 다른 수량으로 바꿈"),
+					"재고를 준비한 캠페인의 발급 시작 뒤이거나 발급 내역이 있는데 다른 수량으로 바꿈"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
 					"준비된 캠페인인데 발급 저장소가 응답하지 않음. 수량은 바뀌지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 원래 수량으로 저절로 다시 열릴 수 있음"));
@@ -327,7 +327,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 					"캠페인이 없거나 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"발급 시작 뒤이거나 발급 내역이 있음"),
+					"재고를 준비한 캠페인의 발급 시작 뒤이거나 발급 내역이 있음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
 					"준비된 캠페인인데 발급 저장소가 응답하지 않음. 지워지지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 저절로 다시 열릴 수 있음"));

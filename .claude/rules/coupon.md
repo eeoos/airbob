@@ -47,7 +47,8 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 
 ## Daily event
 
-- A day whose campaign is not prepared by its issue start is skipped. Do not prepare or open it late.
+- The app never opens a day late by itself. A campaign not prepared by its issue start stays closed until an admin moves
+  its `issue_start_at` later on the same day.
 - Deleting today's campaign while the event is on recreates it, until the event's issue start. A rest day is an
   inactive campaign on that date.
 
