@@ -268,7 +268,7 @@ class SubscriptionTests(unittest.TestCase):
             return claude_review.review_on_subscription('지시', '요청'), run
 
     def test_one_claude_run_with_the_same_settings_and_nothing_local(self):
-        environ = dict(PATH='/bin', ANTHROPIC_API_KEY='key', ANTHROPIC_AUTH_TOKEN='token',
+        environ = dict(PATH='/bin', ANTHROPIC_API_KEY='key', ANTHROPIC_PROFILE='profile', CLAUDE_CODE_USE_BEDROCK='1',
                        CLAUDE_CODE_EFFORT_LEVEL='low', GITHUB_TOKEN='github')
         prompts = []
         ran = SimpleNamespace(returncode=0, stdout=json.dumps(self.RESULT), stderr='')
@@ -304,9 +304,11 @@ class SubscriptionTests(unittest.TestCase):
         for changes in (dict(returncode=1), dict(is_error=True)):
             with self.subTest(changes), self.assertRaisesRegex(RuntimeError, 'claude -p failed.*원문'):
                 self.run_claude(**changes)
-        for changes in (dict(structured_output={'summary': ' '}), dict(structured_output=None), dict(structured_output=None, result='')):
-            with self.subTest(changes), self.assertRaises((RuntimeError, ValueError)):
-                claude_review.summary_of(self.run_claude(**changes)[0])
+        with self.assertRaisesRegex(RuntimeError, 'empty summary'):
+            claude_review.summary_of(self.run_claude(structured_output={'summary': ' '})[0])
+        # 원문이 같은 모양의 JSON이어도 구조화 출력이 없으면 리뷰가 아님
+        with self.assertRaisesRegex(RuntimeError, 'no structured output.*미완료'):
+            self.run_claude(structured_output=None, result='{"summary": "미완료"}')
 
 
 class CommentTests(unittest.TestCase):
