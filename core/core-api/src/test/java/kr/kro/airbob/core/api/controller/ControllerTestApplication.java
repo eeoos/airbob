@@ -24,7 +24,6 @@ import kr.kro.airbob.core.api.security.SessionAuthFilter;
 import kr.kro.airbob.core.domain.auth.SessionAuthenticationService;
 import kr.kro.airbob.core.domain.auth.SessionReader;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
-import kr.kro.airbob.core.support.cursor.resolver.CouponCampaignCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.ReviewCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.util.CursorDecoder;
@@ -47,6 +46,5 @@ import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
 	SessionAuthFilter.class,
 	SessionAuthenticationService.class, SessionReader.class, SessionRedisRepository.class, ClockConfiguration.class,
 	AdminAuthFilter.class, QueryCountInterceptor.class, CurrentMemberIdArgumentResolver.class, CursorDecoder.class,
-	CursorParamArgumentResolver.class, CouponCampaignCursorParamArgumentResolver.class,
-	ReviewCursorParamArgumentResolver.class})
+	CursorParamArgumentResolver.class, ReviewCursorParamArgumentResolver.class})
 public class ControllerTestApplication {}

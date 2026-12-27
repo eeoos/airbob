@@ -2,10 +2,13 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.BDDMockito.willThrow;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.hibernate.SessionFactory;
@@ -107,6 +110,7 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			long couponId = createPreparedCoupon(promotionId, campaign().put("total_quantity", 100)
 				.put("discount_type", "PERCENTAGE").put("discount_value", 10).put("max_discount_amount", 20000)
 				.put("min_payment_price", 50000));
+			assertThat(update(couponId, "{\"usable_from\":\"2027-01-05T01:00:00Z\"}").status()).isEqualTo(200);
 			moveTo(DURING_ISSUE);
 			insertMembers(30).forEach(memberId -> assertThat(issue(memberId, couponId).status()).isEqualTo(201));
 
@@ -118,12 +122,23 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 				"start_date":"2026-12-25","end_date":"9999-12-31",
 				"coupon":{"id":%d,"name":"겨울 여행 할인","discount_type":"PERCENTAGE","discount_value":10,
 				"min_payment_price":50000,"max_discount_amount":20000,"issue_start_at":"2027-01-05T00:00:00Z",
-				"issue_end_at":"2027-01-05T14:59:59Z","usable_from":"2027-01-05T00:00:00Z",
+				"issue_end_at":"2027-01-05T14:59:59Z","usable_from":"2027-01-05T01:00:00Z",
 				"usable_until":"2027-01-31T14:59:59Z","total_quantity":100,"event_date":"2027-01-05",
 				"issuance_status":"OPEN"},
 				"next_issue_start_at":"2027-01-06T03:00:00Z"}
 				""".formatted(promotionId, imageUrl(promotionId), couponId)));
 			assertThat(issue(MEMBER, response.data().at("/coupon/id").asLong()).status()).isEqualTo(201);
+		}
+
+		@Test
+		@DisplayName("관리자가 설명을 비우면 목록과 상세의 description은 null이 아니라 빈 문자열이다")
+		void showsClearedDescriptionAsEmptyString() {
+			long promotionId = createActivePromotion(promotion().put("description", "매일 100장을 드립니다."));
+
+			assertThat(updatePromotion(promotionId, "{\"description\":\"\"}").status()).isEqualTo(200);
+
+			assertThat(List.of(viewPromotions(MEMBER).data().at("/infos/0"), viewPromotion(MEMBER, promotionId).data()))
+				.extracting(shown -> shown.get("description").asString(null)).containsOnly("");
 		}
 
 		@Test
@@ -221,6 +236,20 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			assertThat(status(promotionId)).isEqualTo("SOLD_OUT");
 		}
 
+		@Test
+		@DisplayName("보유 쿠폰 행이 아니라 저장된 발급 수로 매진을 정하고, 앱의 시각이 발급 시작 전이어도 DB 시각을 따른다")
+		void usesSavedCountAndDatabaseClock() {
+			long promotionId = createActivePromotion(promotion());
+			long couponId = createPreparedCoupon(promotionId, campaign().put("total_quantity", 2));
+			moveTo(DURING_ISSUE);
+			willReturn(LocalDateTime.ofInstant(ISSUE_START.minusSeconds(1), ZoneOffset.UTC)).given(timeProvider).now();
+			assertThat(status(promotionId)).isEqualTo("OPEN");
+
+			jdbc.update("INSERT INTO coupon_saved_count (coupon_id, saved_count) VALUES (?, 2)", couponId);
+
+			assertThat(status(promotionId)).isEqualTo("SOLD_OUT");
+		}
+
 		private String status(long promotionId) {
 			return todayCoupon(promotionId).get("issuance_status").asString();
 		}
@@ -308,12 +337,16 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 		}
 
 		@Test
-		@DisplayName("발급 시작이 한국 시간 새벽이라 UTC 날짜가 하루 앞서도 한국 날짜의 발급 시작이다")
+		@DisplayName("발급 시작이 한국 시간 새벽이라 UTC 날짜가 하루 앞서도 한국 날짜의 발급 시작이고, 준비한 회차의 event_date는 한국 날짜다")
 		void showsEarlyMorningStart() {
 			moveToKoreanTime("2026-12-28T00:03:00");
 			long promotionId = createActivePromotion(promotion().put("issue_start_time", "01:00"));
 
 			assertShown(promotionId, null, "2026-12-27T16:00:00Z");
+			createPreparedCoupon(promotionId, couponOn("2026-12-28"));
+			JsonNode coupon = todayCoupon(promotionId);
+			assertThat(coupon.get("issue_start_at").asString()).isEqualTo("2026-12-27T16:00:00Z");
+			assertThat(coupon.get("event_date").asString()).isEqualTo("2026-12-28");
 		}
 
 		@Test

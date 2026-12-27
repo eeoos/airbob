@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 
 import kr.kro.airbob.core.api.security.CurrentMemberIdArgumentResolver;
-import kr.kro.airbob.core.support.cursor.resolver.CouponCampaignCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.CursorParamArgumentResolver;
 import kr.kro.airbob.core.support.cursor.resolver.ReviewCursorParamArgumentResolver;
 import kr.kro.airbob.core.support.monitoring.QueryCountInterceptor;
@@ -25,17 +24,15 @@ class WebMvcConfigurationCursorResolverTest {
 		CurrentMemberIdArgumentResolver memberResolver = mock(CurrentMemberIdArgumentResolver.class);
 		CursorParamArgumentResolver cursorResolver = mock(CursorParamArgumentResolver.class);
 		ReviewCursorParamArgumentResolver reviewCursorResolver = mock(ReviewCursorParamArgumentResolver.class);
-		CouponCampaignCursorParamArgumentResolver campaignCursorResolver = mock(
-			CouponCampaignCursorParamArgumentResolver.class);
 		WebMvcConfiguration config = new WebMvcConfiguration(
 			memberResolver,
-			List.of(cursorResolver, reviewCursorResolver, campaignCursorResolver),
+			List.of(cursorResolver, reviewCursorResolver),
 			mock(QueryCountInterceptor.class));
 		List<HandlerMethodArgumentResolver> resolvers = new ArrayList<>();
 
 		config.addArgumentResolvers(resolvers);
 
 		assertThat(resolvers)
-			.containsExactly(cursorResolver, reviewCursorResolver, campaignCursorResolver, memberResolver);
+			.containsExactly(cursorResolver, reviewCursorResolver, memberResolver);
 	}
 }

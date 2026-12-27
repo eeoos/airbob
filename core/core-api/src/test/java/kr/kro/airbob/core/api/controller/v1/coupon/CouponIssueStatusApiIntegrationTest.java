@@ -125,7 +125,7 @@ class CouponIssueStatusApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 			saveWaiting();
 
 			Response response = call(MEMBER, MockMvcRequestBuilders
-				.get(CAMPAIGNS + "/{id}/issue?member_id={other}&memberId={other}", couponId, OTHER, OTHER));
+				.get(COUPONS + "/{id}/issue?member_id={other}&memberId={other}", couponId, OTHER, OTHER));
 
 			assertThat(response.status()).isEqualTo(200);
 			assertThat(response.data().get("status").asString()).isEqualTo("NOT_ISSUED");
@@ -338,14 +338,14 @@ class CouponIssueStatusApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 		@Test
 		@DisplayName("로그인하지 않으면 없는 캠페인이어도 404보다 먼저 401(M004)이다")
 		void rejectsAnonymousBeforeExistence() {
-			assertThat(call(null, MockMvcRequestBuilders.get(CAMPAIGNS + "/{id}/issue", MISSING_COUPON_ID)).outcome())
+			assertThat(call(null, MockMvcRequestBuilders.get(COUPONS + "/{id}/issue", MISSING_COUPON_ID)).outcome())
 				.isEqualTo("401/M004");
 		}
 
 		@Test
 		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)이고 couponId를 알려 준다")
 		void rejectsNonNumericId() {
-			Response response = call(MEMBER, MockMvcRequestBuilders.get(CAMPAIGNS + "/abc/issue"));
+			Response response = call(MEMBER, MockMvcRequestBuilders.get(COUPONS + "/abc/issue"));
 
 			assertThat(response.outcome()).isEqualTo("400/C004");
 			assertThat(response.errorFields()).containsExactly("couponId");

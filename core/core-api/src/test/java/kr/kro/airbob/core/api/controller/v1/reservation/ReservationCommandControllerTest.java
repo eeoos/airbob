@@ -202,7 +202,7 @@ class ReservationCommandControllerTest extends ControllerDocsTest {
 						fieldWithPath("guest_count")
 							.description("예약 인원. 1 이상의 JSON 정수, 숙소의 최대 수용 인원 이하"),
 						fieldWithPath("coupon_id").optional().type(JsonFieldType.NUMBER)
-							.description("보유 쿠폰의 캠페인 ID(내 쿠폰 목록의 coupon_id). 1 이상, 쓰지 않으면 생략·null")),
+							.description("보유 쿠폰의 회차 ID(내 쿠폰 목록의 coupon_id). 1 이상, 쓰지 않으면 생략·null")),
 					successResponse(
 						fieldWithPath("quote_uid").description("견적 UID. 체크아웃 요청에 보냄"),
 						fieldWithPath("accommodation_id").description("숙소 ID"),
