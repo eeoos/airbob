@@ -131,6 +131,17 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 		}
 
 		@Test
+		@DisplayName("관리자가 설명을 비우면 목록과 상세의 description은 null이 아니라 빈 문자열이다")
+		void showsClearedDescriptionAsEmptyString() {
+			long promotionId = createActivePromotion(promotion().put("description", "매일 100장을 드립니다."));
+
+			assertThat(updatePromotion(promotionId, "{\"description\":\"\"}").status()).isEqualTo(200);
+
+			assertThat(List.of(viewPromotions(MEMBER).data().at("/infos/0"), viewPromotion(MEMBER, promotionId).data()))
+				.extracting(shown -> shown.get("description").asString(null)).containsOnly("");
+		}
+
+		@Test
 		@DisplayName("오늘 회차가 없거나 준비되지 않았거나 비활성이면 200이고 coupon은 null이다")
 		void hidesCouponThatIsNotOpen() {
 			long withoutCoupon = createActivePromotion(promotion());
