@@ -301,7 +301,7 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 				Arguments.of(ErrorType.PROMOTION_PERIOD_EXCLUDES_COUPON,
 					"이미 만든 회차가 기간 밖에 남게 시작일이나 종료일을 바꿈. 함께 보낸 값도 바뀌지 않음"),
 				Arguments.of(ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"재고를 준비한 회차가 있는 이벤트를 켜거나 끄는데 발급 저장소가 응답하지 않아 발급을 멈추지 못함. 함께 보낸 값도 바뀌지 않음"));
+					"재고를 준비한 회차가 있는 이벤트를 켜거나 끄는데 발급 저장소에서 발급이 멈춘 것을 확인하지 못함. 함께 보낸 값도 바뀌지 않음"));
 		}
 
 		@Test
