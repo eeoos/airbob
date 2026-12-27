@@ -104,6 +104,17 @@ class CouponCampaignChangerTest {
 		then(store).should(never()).open(any());
 	}
 
+	@Test
+	@DisplayName("재고를 준비한 뒤 비활성으로 바꾼 캠페인도 발급 시작 시각이 되면 발급 저장소를 부르지 않고 시작된 캠페인으로 거절한다")
+	void locksInactivePreparedCampaignAtIssueStartWithoutStore() {
+		given(couponReader.readDatabaseNow()).willReturn(NOW.plusHours(1));
+		given(couponReader.readForUpdate(1L)).willReturn(campaign(NOW.minusDays(1), false));
+
+		assertLocked(() -> changer.delete(1L));
+
+		then(store).shouldHaveNoInteractions();
+	}
+
 	private static void assertLocked(ThrowingCallable change) {
 		assertThatThrownBy(change).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType()).isEqualTo(ErrorType.COUPON_CONFIGURATION_LOCKED));
