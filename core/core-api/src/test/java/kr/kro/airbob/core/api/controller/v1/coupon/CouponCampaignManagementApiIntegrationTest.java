@@ -771,9 +771,29 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		long couponId = create(campaign());
 		Map<String, Object> before = row(couponId);
 
+		assertThat(update(couponId, "{\"name\":\"새 이름\",\"issue_start_at\":\"" + issueStartAt + "\"}").outcome())
+			.isEqualTo("400/CP013");
+
+		assertThat(row(couponId)).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("발급 종료는 한국 시간으로 이벤트 날짜의 23:59:59.999999까지 늦출 수 있다")
+	void movesIssueEndToEndOfEventDate() {
+		assertThat(update(create(campaign()), "{\"issue_end_at\":\"2027-01-05T23:59:59.999999+09:00\"}").outcome())
+			.isEqualTo("200/");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"2027-01-06T00:00:00+09:00", "2027-01-05T23:59:59.9999995+09:00", "2027-01-20T00:00:00Z"})
+	@DisplayName("발급 종료를 한국 시간으로 이벤트 날짜의 다음 날 0시나 그 뒤로 늦추면 400(CP013)이고 함께 보낸 사용 종료도 바뀌지 않는다")
+	void rejectsIssueEndAfterEventDate(String issueEndAt) {
+		long couponId = create(campaign());
+		Map<String, Object> before = row(couponId);
+
 		assertThat(update(couponId, """
-			{"name":"새 이름","issue_start_at":"%s","issue_end_at":"2027-01-10T00:00:00Z"}""".formatted(issueStartAt))
-			.outcome()).isEqualTo("400/CP013");
+			{"issue_end_at":"%s","usable_until":"%s"}""".formatted(issueEndAt, issueEndAt)).outcome())
+			.isEqualTo("400/CP013");
 
 		assertThat(row(couponId)).isEqualTo(before);
 	}
