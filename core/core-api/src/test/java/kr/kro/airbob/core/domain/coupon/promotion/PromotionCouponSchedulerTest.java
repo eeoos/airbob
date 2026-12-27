@@ -130,6 +130,21 @@ class PromotionCouponSchedulerTest {
 	}
 
 	@Test
+	@DisplayName("확인 도중에 관리자가 지운 이벤트는 실패로 보지 않고 다음 이벤트를 이어서 연다")
+	void ignoresPromotionDeletedDuringCheck() {
+		given(openingService.getPromotionIdsToOpen()).willReturn(List.of(PROMOTION, OTHER_PROMOTION));
+		willThrow(new CoreException(ErrorType.PROMOTION_NOT_FOUND)).given(openingService).createTodayCoupon(PROMOTION);
+		given(openingService.getCouponIdToPrepare(PROMOTION)).willReturn(Optional.empty());
+		given(openingService.getCouponIdToPrepare(OTHER_PROMOTION)).willReturn(Optional.of(COUPON));
+
+		scheduler.openTodayCoupons();
+
+		then(openingService).should(never()).alertIfNotPrepared(PROMOTION);
+		then(openingService).should().createTodayCoupon(OTHER_PROMOTION);
+		then(preparationService).should().prepare(COUPON);
+	}
+
+	@Test
 	@DisplayName("앱이 뜨면 바로, 그 뒤 5분 간격으로 쿠폰 전용 스케줄러에서 돈다")
 	void runsEveryFiveMinutesOnCouponScheduler() throws NoSuchMethodException {
 		Scheduled task = PromotionCouponScheduler.class.getMethod("openTodayCoupons").getAnnotation(Scheduled.class);

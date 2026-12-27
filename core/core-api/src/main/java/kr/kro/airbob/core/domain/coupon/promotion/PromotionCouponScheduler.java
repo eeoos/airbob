@@ -24,9 +24,9 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class PromotionCouponScheduler {
 
-	/** 다른 앱이나 관리자가 먼저 준비했거나 바꿔서 할 일이 없어진 결과 */
+	/** 다른 앱이나 관리자가 먼저 준비했거나 바꿨거나 지워서 할 일이 없어진 결과 */
 	private static final Set<ErrorType> HANDLED_BY_OTHERS = EnumSet.of(ErrorType.COUPON_ALREADY_PREPARED,
-		ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED, ErrorType.COUPON_NOT_FOUND);
+		ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED, ErrorType.COUPON_NOT_FOUND, ErrorType.PROMOTION_NOT_FOUND);
 
 	private final PromotionCouponOpeningService openingService;
 	private final CouponStockPreparationService preparationService;
