@@ -15,7 +15,7 @@
 - [x] 2.3 "삭제와 겹친 요청은 먼저 처리된 쪽을 따른다"를 실제 MySQL의 행 잠금으로 겹쳐 확인한다(design 5, 6). 바로 통과하면 삭제가 이벤트를 잠그지 않고 읽도록 잠시 바꿔 실패하는지 보고 되돌린다. 검증: 세 시나리오 통과. 이미지 업로드는 삭제가 먼저 끝난 경우와 업로드가 먼저 끝난 경우를 각각 만들어 확인함
 - [x] 2.4 5분 확인 도중에 이벤트가 지워진 경우의 실패 테스트를 `PromotionCouponSchedulerTest`에 쓰고 `HANDLED_BY_OTHERS`에 `PROMOTION_NOT_FOUND`를 더한다(design 5). 검증: 알림 단계를 부르지 않고 다음 이벤트를 이어서 처리함
 - [x] 2.5 `docs/operations/coupon-issuance-operations.md`의 "매일 여는 이벤트" 표에 지우기를, `docs/architecture/code-structure.md`에 삭제 흐름을 적고, `openspec/specs/promotion-management/spec.md`의 Purpose에 지우기를 넣는다. 검증: `openspec validate --specs --strict` 통과
-- [ ] 2.6 전체 빌드를 확인한다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
+- [x] 2.6 전체 빌드를 확인한다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
 
 ## Workflow follow-up
 
