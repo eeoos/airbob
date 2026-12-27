@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -63,7 +64,8 @@ class PromotionResponseDtoJsonTest {
 	private PromotionResponseDto.PublicPromotionDetailInfo detail(LocalDate endDate, PublicPromotionCoupon coupon,
 		LocalDateTime nextIssueStartAt) {
 		return PromotionResponseDto.PublicPromotionDetailInfo.from(
-			new PublicPromotionDetail(promotion(endDate), coupon, nextIssueStartAt));
+			new PublicPromotionDetail(promotion(endDate), Optional.ofNullable(coupon),
+				Optional.ofNullable(nextIssueStartAt)));
 	}
 
 	private PublicPromotion promotion(LocalDate endDate) {

@@ -154,8 +154,8 @@ public class PromotionResponseDto {
 		public static PublicPromotionDetailInfo from(PublicPromotionDetail detail) {
 			return new PublicPromotionDetailInfo(
 				PublicPromotionInfo.from(detail.promotion()),
-				detail.coupon() == null ? null : PublicCouponInfo.from(detail.coupon()),
-				CouponTime.toInstant(detail.nextIssueStartAt()));
+				detail.coupon().map(PublicCouponInfo::from).orElse(null),
+				detail.nextIssueStartAt().map(CouponTime::toInstant).orElse(null));
 		}
 	}
 }

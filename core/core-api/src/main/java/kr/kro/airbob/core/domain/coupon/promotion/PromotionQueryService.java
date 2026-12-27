@@ -3,6 +3,7 @@ package kr.kro.airbob.core.domain.coupon.promotion;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,13 +35,12 @@ public class PromotionQueryService {
 		LocalDate today = CouponTime.toKoreanTime(now).toLocalDate();
 		Promotion promotion = promotionReader.readActive(promotionId);
 		List<Coupon> coupons = couponReader.readPromotionCouponsFrom(promotionId, today);
-		PublicPromotionCoupon todayCoupon = coupons.stream()
+		Optional<PublicPromotionCoupon> todayCoupon = coupons.stream()
 			.filter(coupon -> coupon.getEventDate().equals(today) && coupon.needsIssuanceRecordAt(now))
 			.findFirst()
-			.map(coupon -> PublicPromotionCoupon.of(coupon, couponReader.countSaved(coupon.getId()), now))
-			.orElse(null);
-		LocalDate nextFrom = todayCoupon == null ? today : today.plusDays(1);
+			.map(coupon -> PublicPromotionCoupon.of(coupon, couponReader.countSaved(coupon.getId()), now));
+		LocalDate nextFrom = todayCoupon.isEmpty() ? today : today.plusDays(1);
 		return new PublicPromotionDetail(PublicPromotion.from(promotion), todayCoupon,
-			promotion.findNextIssueStart(nextFrom, coupons, now).orElse(null));
+			promotion.findNextIssueStart(nextFrom, coupons, now));
 	}
 }

@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -77,7 +78,8 @@ class PromotionControllerTest extends ControllerDocsTest {
 		@DisplayName("로그인 없이 이벤트와 오늘 회차, 다음에 열리는 시각을 응답한다")
 		void returnsPromotion() throws Exception {
 			given(promotionQueryService.getPromotion(7L))
-				.willReturn(new PublicPromotionDetail(promotion(), coupon(50000, 20000), ISSUE_START.plusDays(1)));
+				.willReturn(new PublicPromotionDetail(promotion(), Optional.of(coupon(50000, 20000)),
+					Optional.of(ISSUE_START.plusDays(1))));
 
 			mockMvc.perform(get(PROMOTION, 7))
 				.andExpect(status().isOk())
@@ -105,9 +107,9 @@ class PromotionControllerTest extends ControllerDocsTest {
 		@DisplayName("비어 있는 할인 조건, 없는 회차와 다음 시각은 null로 응답한다")
 		void returnsNullForMissingValues() throws Exception {
 			given(promotionQueryService.getPromotion(7L))
-				.willReturn(new PublicPromotionDetail(promotion(), coupon(null, null), null));
+				.willReturn(new PublicPromotionDetail(promotion(), Optional.of(coupon(null, null)), Optional.empty()));
 			given(promotionQueryService.getPromotion(9L))
-				.willReturn(new PublicPromotionDetail(promotion(), null, null));
+				.willReturn(new PublicPromotionDetail(promotion(), Optional.empty(), Optional.empty()));
 
 			mockMvc.perform(get(PROMOTION, 7))
 				.andExpect(status().isOk())

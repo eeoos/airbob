@@ -242,7 +242,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		long special = createCoupon(promotionId, couponOn("2027-01-01").put("total_quantity", 500));
 
 		check();
-		assertThat(todayCoupon(promotionId).get("id").asLong()).isNotEqualTo(special);
+		assertThat(coupon(promotionId, "2027-01-01").get("stock_prepared").asBoolean()).isFalse();
 
 		checkAt("2027-01-01T00:03:00");
 		assertThat(coupon(promotionId, "2027-01-01").get("id").asLong()).isEqualTo(special);
