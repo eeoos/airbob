@@ -404,15 +404,18 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	/**
 	 * 이벤트를 바꾸는 두 요청을 겹쳐 보내고 보낸 순서대로 응답을 반환
 	 * 두 요청이 모두 이벤트 행을 기다릴 때까지 그 행을 잡아, 잠그지 않고 읽는 요청은 옛 값을 읽은 채 진행
-	 * 10초 안에 둘 다 기다리지 않으면 테스트 실패
+	 * 첫 요청이 기다리는 것을 본 뒤 두 번째를 보내, 먼저 기다린 첫 요청이 먼저 처리됨
+	 * 10초 안에 차례로 기다리지 않으면 테스트 실패
 	 */
 	List<Response> callWhilePromotionLocked(long promotionId, Supplier<Response> first, Supplier<Response> second) {
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			List<Future<Response>> responses = new TransactionTemplate(transactionManager).execute(status -> {
 				jdbc.queryForObject("SELECT id FROM promotion WHERE id = ? FOR UPDATE", Long.class, promotionId);
-				List<Future<Response>> waiting = List.of(executor.submit(first::get), executor.submit(second::get));
+				Future<Response> firstResponse = executor.submit(first::get);
+				await().atMost(Duration.ofSeconds(10)).until(() -> SharedContainers.countLockWaits() == 1);
+				Future<Response> secondResponse = executor.submit(second::get);
 				await().atMost(Duration.ofSeconds(10)).until(() -> SharedContainers.countLockWaits() == 2);
-				return waiting;
+				return List.of(firstResponse, secondResponse);
 			});
 			return List.of(responses.get(0).get(10, TimeUnit.SECONDS), responses.get(1).get(10, TimeUnit.SECONDS));
 		} catch (Exception exception) {

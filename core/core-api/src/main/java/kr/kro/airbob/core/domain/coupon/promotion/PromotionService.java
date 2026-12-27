@@ -13,11 +13,12 @@ import kr.kro.airbob.core.domain.coupon.CouponCampaignChanger;
 import kr.kro.airbob.core.domain.coupon.CouponCampaignSynchronizer;
 import kr.kro.airbob.core.domain.coupon.CouponReader;
 import kr.kro.airbob.core.domain.coupon.CouponTime;
+import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
 
-/** 관리자의 이벤트 만들기, 조회, 수정 */
+/** 관리자의 이벤트 만들기, 조회, 수정, 삭제 */
 @Service
 @RequiredArgsConstructor
 public class PromotionService {
@@ -27,6 +28,7 @@ public class PromotionService {
 	private final CouponReader couponReader;
 	private final CouponCampaignChanger campaignChanger;
 	private final CouponCampaignSynchronizer campaignSynchronizer;
+	private final S3ImageUploader s3ImageUploader;
 	private final PlatformTransactionManager transactionManager;
 
 	@Transactional
@@ -66,6 +68,29 @@ public class PromotionService {
 		});
 		closedCouponIds.forEach(campaignSynchronizer::synchronizeAfterChange);
 		return detail;
+	}
+
+	/**
+	 * 꺼져 있고 회차가 없는 이벤트를 지움, 켜져 있으면 회차보다 먼저 거절
+	 * 이벤트 행을 먼저 잠가, 겹친 수정이나 회차 만들기, 이미지 업로드가 끝난 뒤의 상태로 판단
+	 * 기다리는 사이 커밋된 회차를 놓치지 않도록, 잠금을 얻기 전에 잠그지 않는 조회를 하지 않음
+	 * 이미지 파일은 삭제가 커밋된 뒤 지움(실패는 기록만), 커밋이 실패하거나 결과를 모르면 파일을 남김
+	 */
+	public void deletePromotion(Long promotionId) {
+		String imageUrl = new TransactionTemplate(transactionManager).execute(status -> {
+			Promotion promotion = promotionReader.readForUpdate(promotionId);
+			if (promotion.isActive()) {
+				throw new CoreException(ErrorType.PROMOTION_STILL_ACTIVE);
+			}
+			if (couponReader.existsByPromotionId(promotionId)) {
+				throw new CoreException(ErrorType.PROMOTION_HAS_COUPON);
+			}
+			promotionWriter.delete(promotion);
+			return promotion.getImageUrl();
+		});
+		if (imageUrl != null) {
+			s3ImageUploader.delete(imageUrl);
+		}
 	}
 
 	private PromotionDetail update(Promotion promotion, PromotionPatch patch) {

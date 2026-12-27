@@ -19,7 +19,10 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 관리자의 이벤트 만들기·조회·수정 시나리오, 이미지와 켜기는 PromotionImageApiIntegrationTest가 확인 */
+/**
+ * 관리자의 이벤트 만들기·조회·수정과 관리 API 전체의 권한 시나리오
+ * 이미지와 켜기는 PromotionImageApiIntegrationTest가, 삭제는 PromotionDeletionApiIntegrationTest가 확인
+ */
 @DisplayName("이벤트 관리 API")
 class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
 
@@ -444,7 +447,7 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
-	@DisplayName("일곱 API 모두 로그인하지 않으면 401(M004), 일반 회원이면 403(M006)으로 입력·대상 검사보다 먼저 거절하고 이벤트는 그대로다")
+	@DisplayName("여덟 API 모두 로그인하지 않으면 401(M004), 일반 회원이면 403(M006)으로 입력·대상 검사보다 먼저 거절하고 이벤트는 그대로다")
 	void rejectsNonAdminBeforeOtherChecks() {
 		long id = createPromotion(promotion());
 		JsonNode before = getPromotion(id).data();
@@ -454,6 +457,8 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 			() -> MockMvcRequestBuilders.get(ADMIN_PROMOTIONS + "/{id}", MISSING_PROMOTION_ID),
 			() -> json(MockMvcRequestBuilders.patch(ADMIN_PROMOTIONS + "/{id}", id),
 				"{\"name\":\"새 이름\",\"total_quantity\":0}"),
+			() -> MockMvcRequestBuilders.delete(ADMIN_PROMOTIONS + "/{id}", id),
+			() -> MockMvcRequestBuilders.delete(ADMIN_PROMOTIONS + "/{id}", MISSING_PROMOTION_ID),
 			() -> MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", id),
 			() -> MockMvcRequestBuilders.get(PROMOTION_COUPONS + "?to=2027-01-31", MISSING_PROMOTION_ID),
 			() -> json(MockMvcRequestBuilders.post(PROMOTION_COUPONS, id), "{}"));

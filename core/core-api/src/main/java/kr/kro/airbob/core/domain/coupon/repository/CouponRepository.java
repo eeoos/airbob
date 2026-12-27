@@ -75,6 +75,8 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
 	Optional<Coupon> findByPromotionIdAndEventDate(Long promotionId, LocalDate eventDate);
 
+	boolean existsByPromotionId(Long promotionId);
+
 	/** 저장된 발급이 없는 회차는 행이 없어 빈 값 */
 	@Query("select s.savedCount from CouponSavedCount s where s.couponId = :couponId")
 	Optional<Integer> findSavedCount(
