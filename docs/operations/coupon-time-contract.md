@@ -44,6 +44,9 @@ MySQL의 현재 시각을 한국 시간으로 바꿔 이벤트의 발급 시작 
 확정 시각 `member_coupon.issued_at`은 Redis의 시각이고 `created_at`은 저장한 시각이다. V53 이전의 발급은 두 값이 같다. 쿠폰함의
 정렬은 계속 `created_at`을 쓴다. Redis, MySQL, 앱의 시계가 어긋나면 시작·종료 순간에 목록의 표시와 발급 결과가 그만큼 다를 수 있다.
 
+이벤트를 끌 때 발급을 멈출 회차는 MySQL의 시각으로 고른다. MySQL의 시계가 Redis보다 빠르면, 발급이 끝나는 순간에 이벤트를 껐을 때 그
+회차는 200을 받은 뒤에도 두 시계의 차이만큼 더 발급될 수 있다. Redis의 시각으로는 아직 발급 기간 안이다.
+
 기존 JPA `hibernate.jdbc.time_zone=UTC` 설정과 테스트·실험 실행기의 JVM
 `-Duser.timezone=UTC` 설정을 유지한다.
 
