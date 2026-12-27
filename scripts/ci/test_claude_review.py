@@ -261,25 +261,23 @@ class SubscriptionTests(unittest.TestCase):
               'structured_output': {'summary': '지적 없음'},
               'modelUsage': {'claude-opus-5-5': {'inputTokens': 1000, 'outputTokens': 200}}}
 
-    def run_claude(self, returncode=0, **changes):
-        ran = SimpleNamespace(returncode=returncode, stdout=json.dumps({**self.RESULT, **changes}), stderr='')
-        with mock.patch.object(claude_review.subprocess, 'run', return_value=ran) as run, \
-                contextlib.redirect_stdout(io.StringIO()):
-            return claude_review.review_on_subscription('지시', '요청'), run
-
-    def test_one_claude_run_with_the_same_settings_and_nothing_local(self):
-        environ = dict(PATH='/bin', ANTHROPIC_API_KEY='key', ANTHROPIC_PROFILE='profile', CLAUDE_CODE_USE_BEDROCK='1',
-                       CLAUDE_CODE_EFFORT_LEVEL='low', GITHUB_TOKEN='github')
-        prompts = []
-        ran = SimpleNamespace(returncode=0, stdout=json.dumps(self.RESULT), stderr='')
+    def run_claude(self, returncode=0, auth='claude.ai', **changes):
+        self.calls, self.log = [], io.StringIO()
 
         def run(command, **kwargs):
-            prompts.append(Path(command[command.index('--system-prompt-file') + 1]).read_text())
-            return ran
-        with mock.patch.dict('os.environ', environ, clear=True), contextlib.redirect_stdout(io.StringIO()), \
-                mock.patch.object(claude_review.subprocess, 'run', side_effect=run) as called:
-            claude_review.review_on_subscription('지시', '요청')
-        command, kwargs = called.call_args.args[0], called.call_args.kwargs
+            if command[1:3] == ['auth', 'status']:
+                return SimpleNamespace(returncode=0, stdout=json.dumps({'authMethod': auth}), stderr='')
+            prompt = Path(command[command.index('--system-prompt-file') + 1]).read_text()
+            self.calls.append((command, kwargs, prompt))
+            return SimpleNamespace(returncode=returncode, stdout=json.dumps({**self.RESULT, **changes}), stderr='')
+        with mock.patch.object(claude_review.subprocess, 'run', side_effect=run), contextlib.redirect_stdout(self.log):
+            return claude_review.review_on_subscription('지시', '요청')
+
+    def test_one_claude_run_with_the_same_settings_and_nothing_local(self):
+        environ = dict(PATH='/bin', CLAUDE_CODE_EFFORT_LEVEL='low', GITHUB_TOKEN='github')
+        with mock.patch.dict('os.environ', environ, clear=True):
+            self.run_claude()
+        [(command, kwargs, prompt)] = self.calls
         option = lambda name: command[command.index(name) + 1]
         self.assertEqual(command[:2], ['claude', '-p'])
         self.assertEqual((option('--model'), option('--effort')), (claude_review.MODEL, claude_review.EFFORT))
@@ -288,14 +286,21 @@ class SubscriptionTests(unittest.TestCase):
         self.assertIn('--strict-mcp-config', command)
         # 구독 로그인을 읽지 않는 옵션
         self.assertNotIn('--bare', command)
-        self.assertEqual((prompts, kwargs['input']), (['지시'], '요청'))
+        self.assertEqual((prompt, kwargs['input']), ('지시', '요청'))
         self.assertNotEqual(Path(kwargs['cwd']).resolve(), Path.cwd().resolve())
-        # 구독이나 추론 수준보다 먼저 쓰이는 값과 GitHub 토큰은 넘기지 않음
+        # --effort보다 먼저 쓰이는 값과 GitHub 토큰은 넘기지 않음
         self.assertEqual(kwargs['env'], dict(PATH='/bin', DISABLE_PROMPT_CACHING='1',
                                              CLAUDE_CODE_MAX_OUTPUT_TOKENS=str(claude_review.MAX_TOKENS)))
 
+    def test_nothing_is_sent_unless_claude_uses_the_subscription_login(self):
+        # 2026-12-27에 claude auth status로 확인한 값: API 키, 클라우드 공급자, 페더레이션·토큰, 로그인 안 함
+        for auth in ('api_key', 'third_party', 'oauth_token', 'none'):
+            with self.subTest(auth), self.assertRaisesRegex(RuntimeError, f'subscription login.*{auth}'):
+                self.run_claude(auth=auth)
+            self.assertEqual(self.calls, [])
+
     def test_the_result_reads_like_an_api_response_without_a_price(self):
-        response, _ = self.run_claude()
+        response = self.run_claude()
         self.assertEqual(claude_review.summary_of(response), '지적 없음')
         self.assertEqual(claude_review.usage_details(response.usage, subscription=True),
                          '토큰: claude-opus-5-5 입력 1,000 / 출력 200 · 구독 한도 사용')
@@ -305,10 +310,15 @@ class SubscriptionTests(unittest.TestCase):
             with self.subTest(changes), self.assertRaisesRegex(RuntimeError, 'claude -p failed.*원문'):
                 self.run_claude(**changes)
         with self.assertRaisesRegex(RuntimeError, 'empty summary'):
-            claude_review.summary_of(self.run_claude(structured_output={'summary': ' '})[0])
+            claude_review.summary_of(self.run_claude(structured_output={'summary': ' '}))
+
+    def test_a_response_without_structured_output_keeps_its_usage_and_text_but_is_not_a_review(self):
         # 원문이 같은 모양의 JSON이어도 구조화 출력이 없으면 리뷰가 아님
-        with self.assertRaisesRegex(RuntimeError, 'no structured output.*미완료'):
-            self.run_claude(structured_output=None, result='{"summary": "미완료"}')
+        response = self.run_claude(structured_output=None, stop_reason='end_turn', result='{"summary": "미완료"}')
+        self.assertIn('입력 1,000 / 출력 200', claude_review.usage_details(response.usage, subscription=True))
+        self.assertIn('{"summary": "미완료"}', self.log.getvalue())
+        with self.assertRaisesRegex(RuntimeError, 'no text in the response .*end_turn'):
+            claude_review.summary_of(response)
 
 
 class CommentTests(unittest.TestCase):

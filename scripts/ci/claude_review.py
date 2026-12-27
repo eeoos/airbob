@@ -214,10 +214,15 @@ def review_on_subscription(system, user_message):
 
     로컬 규칙과 메모리가 섞이지 않게 도구와 설정을 끄고 임시 폴더에서 실행
     """
-    # 구독 로그인보다 먼저 쓰이는 인증과 공급자, --effort보다 먼저 쓰이는 추론 수준, 리뷰에 필요 없는 GitHub 토큰 제외
-    excluded = ('ANTHROPIC_', 'CLAUDE_CODE_USE_', 'CLAUDE_CODE_EFFORT_LEVEL', 'GITHUB_TOKEN')
-    environ = {name: value for name, value in os.environ.items() if not name.startswith(excluded)}
+    # --effort보다 먼저 쓰이는 추론 수준과 리뷰에 필요 없는 GitHub 토큰 제외
+    excluded = ('CLAUDE_CODE_EFFORT_LEVEL', 'GITHUB_TOKEN')
+    environ = {name: value for name, value in os.environ.items() if name not in excluded}
     environ.update(DISABLE_PROMPT_CACHING='1', CLAUDE_CODE_MAX_OUTPUT_TOKENS=str(MAX_TOKENS))
+    # 구독보다 먼저 쓰이는 인증(API 키, 클라우드 공급자, 페더레이션)이 있으면 claude.ai가 아닌 값
+    status = subprocess.run(['claude', 'auth', 'status', '--json'], env=environ, capture_output=True, text=True)
+    method = json.loads(status.stdout).get('authMethod')
+    if method != 'claude.ai':
+        raise RuntimeError(f'claude does not use the subscription login (authMethod {method})')
     with tempfile.TemporaryDirectory() as directory:
         prompt = Path(directory, 'system')
         prompt.write_text(system)
@@ -231,10 +236,11 @@ def review_on_subscription(system, user_message):
         raise RuntimeError(f'claude -p failed (exit {ran.returncode}): '
                            f'{result.get("result") or ran.stderr or ran.stdout}')
     print(f'claude -p: {result["duration_ms"] / 60_000:.1f}분')
+    # 구조화 출력이 없으면 원문은 출력에만 남기고 빈 응답으로 넘겨, 사용량을 남긴 뒤 실패하게 함
     output = result.get('structured_output')
     if not output:
-        raise RuntimeError(f'claude -p returned no structured output: {result.get("result")}')
-    text = json.dumps(output, ensure_ascii=False)
+        log_model_output('No structured output from claude -p:', result.get('result'))
+    text = json.dumps(output, ensure_ascii=False) if output else ''
     attempts = [SimpleNamespace(type='message', model=model, input_tokens=used['inputTokens'],
                                 output_tokens=used['outputTokens'], cache_creation_input_tokens=None,
                                 cache_read_input_tokens=None) for model, used in result['modelUsage'].items()]
