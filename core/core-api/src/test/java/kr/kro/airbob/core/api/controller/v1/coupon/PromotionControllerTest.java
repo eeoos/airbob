@@ -75,11 +75,11 @@ class PromotionControllerTest extends ControllerDocsTest {
 	class GetPromotionTest {
 
 		@Test
-		@DisplayName("로그인 없이 이벤트와 오늘 회차, 다음에 열리는 시각을 응답한다")
+		@DisplayName("로그인 없이 이벤트와 오늘 회차, 다음에 열리는 시각, 서버 시각을 응답한다")
 		void returnsPromotion() throws Exception {
 			given(promotionQueryService.getPromotion(7L))
 				.willReturn(new PublicPromotionDetail(promotion(), Optional.of(coupon(50000, 20000)),
-					Optional.of(ISSUE_START.plusDays(1))));
+					Optional.of(ISSUE_START.plusDays(1)), ISSUE_START.plusHours(1)));
 
 			mockMvc.perform(get(PROMOTION, 7))
 				.andExpect(status().isOk())
@@ -91,6 +91,7 @@ class PromotionControllerTest extends ControllerDocsTest {
 				.andExpect(jsonPath("$.data.coupon.event_date").value(is("2026-12-28")))
 				.andExpect(jsonPath("$.data.coupon.issuance_status").value(is("OPEN")))
 				.andExpect(jsonPath("$.data.next_issue_start_at").value(is("2026-12-29T03:00:00Z")))
+				.andExpect(jsonPath("$.data.server_time").value(is("2026-12-28T04:00:00Z")))
 				.andDo(documentHandler(
 					pathParameters(parameterWithName("promotionId").description("이벤트 ID")),
 					successResponse(promotionFields(""))
@@ -100,16 +101,19 @@ class PromotionControllerTest extends ControllerDocsTest {
 						.andWithPrefix("data.coupon.", couponFields())
 						.andWithPrefix("data.",
 							fieldWithPath("next_issue_start_at").optional().type(JsonFieldType.STRING).description(
-								"coupon 다음에(coupon이 null이면 지금부터) 가장 먼저 열릴 회차의 발급 시작 UTC 시각. 없으면 null"))));
+								"coupon 다음에(coupon이 null이면 지금부터) 가장 먼저 열릴 회차의 발급 시작 UTC 시각. 없으면 null"),
+							fieldWithPath("server_time").description(
+								"coupon과 issuance_status, next_issue_start_at을 정할 때 쓴 서버 UTC 시각. coupon이 null이어도 있음"))));
 		}
 
 		@Test
-		@DisplayName("비어 있는 할인 조건, 없는 회차와 다음 시각은 null로 응답한다")
+		@DisplayName("비어 있는 할인 조건, 없는 회차와 다음 시각은 null로 응답하고 서버 시각은 그대로 응답한다")
 		void returnsNullForMissingValues() throws Exception {
 			given(promotionQueryService.getPromotion(7L))
-				.willReturn(new PublicPromotionDetail(promotion(), Optional.of(coupon(null, null)), Optional.empty()));
+				.willReturn(new PublicPromotionDetail(promotion(), Optional.of(coupon(null, null)), Optional.empty(),
+					ISSUE_START));
 			given(promotionQueryService.getPromotion(9L))
-				.willReturn(new PublicPromotionDetail(promotion(), Optional.empty(), Optional.empty()));
+				.willReturn(new PublicPromotionDetail(promotion(), Optional.empty(), Optional.empty(), ISSUE_START));
 
 			mockMvc.perform(get(PROMOTION, 7))
 				.andExpect(status().isOk())
@@ -118,7 +122,8 @@ class PromotionControllerTest extends ControllerDocsTest {
 			mockMvc.perform(get(PROMOTION, 9))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.coupon").value(nullValue()))
-				.andExpect(jsonPath("$.data.next_issue_start_at").value(nullValue()));
+				.andExpect(jsonPath("$.data.next_issue_start_at").value(nullValue()))
+				.andExpect(jsonPath("$.data.server_time").value(is("2026-12-28T03:00:00Z")));
 		}
 
 		@Test

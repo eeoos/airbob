@@ -28,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 class PromotionResponseDtoJsonTest {
 
 	private static final LocalDateTime ISSUE_START = LocalDateTime.of(2026, 12, 28, 3, 0); // 한국 시간 12시
+	private static final LocalDateTime BEFORE_START = ISSUE_START.minusHours(1);
 	private static final LocalDateTime NEXT_ISSUE_START = ISSUE_START.plusDays(1);
 	private static final LocalDate PERPETUAL = LocalDate.of(9999, 12, 31);
 
@@ -44,14 +45,14 @@ class PromotionResponseDtoJsonTest {
 	}
 
 	@Test
-	@DisplayName("상세는 오늘 회차의 세 상태와 회차가 없는 날, 끝난 이벤트를 구분하고 없는 값은 null로 반환한다")
+	@DisplayName("상세는 오늘 회차의 세 상태와 회차가 없는 날, 끝난 이벤트를 구분하고 없는 값은 null로, 서버 시각은 언제나 반환한다")
 	void includesEveryCouponState() throws Exception {
 		assertContract("promotion-details.json", Map.of(
-			"UPCOMING", detail(PERPETUAL, coupon(0, ISSUE_START.minusHours(1)), NEXT_ISSUE_START),
-			"OPEN", detail(PERPETUAL, coupon(99, ISSUE_START), NEXT_ISSUE_START),
-			"SOLD_OUT", detail(PERPETUAL, coupon(100, ISSUE_START), NEXT_ISSUE_START),
-			"NO_COUPON", detail(PERPETUAL, null, NEXT_ISSUE_START),
-			"ENDED", detail(LocalDate.of(2026, 12, 27), null, null)));
+			"UPCOMING", detail(PERPETUAL, coupon(0, BEFORE_START), NEXT_ISSUE_START, BEFORE_START),
+			"OPEN", detail(PERPETUAL, coupon(99, ISSUE_START), NEXT_ISSUE_START, ISSUE_START),
+			"SOLD_OUT", detail(PERPETUAL, coupon(100, ISSUE_START), NEXT_ISSUE_START, ISSUE_START),
+			"NO_COUPON", detail(PERPETUAL, null, NEXT_ISSUE_START, ISSUE_START),
+			"ENDED", detail(LocalDate.of(2026, 12, 27), null, null, ISSUE_START)));
 	}
 
 	private void assertContract(String name, Object response) throws Exception {
@@ -62,10 +63,10 @@ class PromotionResponseDtoJsonTest {
 	}
 
 	private PromotionResponseDto.PublicPromotionDetailInfo detail(LocalDate endDate, PublicPromotionCoupon coupon,
-		LocalDateTime nextIssueStartAt) {
+		LocalDateTime nextIssueStartAt, LocalDateTime serverTime) {
 		return PromotionResponseDto.PublicPromotionDetailInfo.from(
 			new PublicPromotionDetail(promotion(endDate), Optional.ofNullable(coupon),
-				Optional.ofNullable(nextIssueStartAt)));
+				Optional.ofNullable(nextIssueStartAt), serverTime));
 	}
 
 	private PublicPromotion promotion(LocalDate endDate) {

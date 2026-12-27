@@ -7,9 +7,11 @@ import java.util.Optional;
  * 회원과 비회원이 보는 이벤트 하나
  * @param coupon 오늘 회차, 활성이고 재고 준비를 마쳤으며 발급 종료 전일 때만 있음
  * @param nextIssueStartAt coupon 다음에(coupon이 없으면 지금부터) 가장 먼저 열릴 회차의 발급 시작(UTC)
+ * @param serverTime coupon과 발급 상태, nextIssueStartAt을 정할 때 쓴 DB 시각(UTC)
  */
 public record PublicPromotionDetail(
 	PublicPromotion promotion,
 	Optional<PublicPromotionCoupon> coupon,
-	Optional<LocalDateTime> nextIssueStartAt) {
+	Optional<LocalDateTime> nextIssueStartAt,
+	LocalDateTime serverTime) {
 }

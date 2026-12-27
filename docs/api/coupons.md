@@ -10,12 +10,13 @@
 
 `start_date`와 `end_date`는 한국 날짜이고 종료일도 여는 날이다. 끝을 정하지 않은 상시 이벤트의 `end_date`는 `9999-12-31`이다. **화면은 이 날짜를 종료일로 보여 주지 않는다.**
 
-`GET /api/v1/promotions/{promotionId}`는 목록의 한 건과 같은 칸에 `coupon`과 `next_issue_start_at`을 더해 돌려준다.
+`GET /api/v1/promotions/{promotionId}`는 목록의 한 건과 같은 칸에 `coupon`, `next_issue_start_at`, `server_time`을 더해 돌려준다.
 
 | 필드 | 의미 |
 |---|---|
 | coupon | 오늘(한국 날짜) 회차다. 활성이고 재고 준비를 마쳤으며 발급 종료 전일 때만 있고 아니면 null이다. 발급은 `coupon.id`로 요청한다. |
 | next_issue_start_at | `coupon` 다음에 가장 먼저 열릴 회차의 발급 시작(UTC)이다. `coupon`이 null이면 지금부터 가장 먼저 열릴 회차의 발급 시작이다. 쉬는 날은 건너뛴다. 이벤트 기간 안에 더 열릴 회차가 없으면 null이다. |
+| server_time | 서버가 `coupon`, `issuance_status`, `next_issue_start_at`을 정할 때 쓴 시각(UTC)이다. `coupon`이나 `next_issue_start_at`이 null이어도 있다. |
 
 `coupon.total_quantity`는 전체 수량이며 남은 수량이 아니다. `coupon.event_date`는 회차를 여는 한국 날짜(`YYYY-MM-DD`)다. `coupon.issue_start_at`은 UTC라 날짜가 하루 앞설 수 있으니 이벤트 날짜로 쓰지 않는다.
 
@@ -38,6 +39,8 @@ OPEN은 발급 성공을 보장하지 않는다. 조회 후 다른 회원이 재
 | 둘 다 null | 더 열릴 회차가 없다. 종료일이 지난 이벤트도 상세는 200이다. |
 
 `next_issue_start_at`은 예정 시각이다. 관리자가 회차를 쉬거나 시각을 바꾸면 달라지고, 서버 장애로 준비하지 못하면 그 시각에 열리지 않을 수 있다. 시각이 되면 상세를 다시 조회해 `coupon`으로 확인한다.
+
+회원의 기기 시계는 틀릴 수 있으므로 남은 시간은 `server_time`을 기준으로 센다. `server_time`은 서버가 요청을 처리하기 시작한 시각이라 응답이 오는 시간만큼 이르다. 발급 요청은 상세와 다른 시계(쿠폰 전용 Redis)로 판정하므로, `server_time`으로 센 발급 시작에 맞춰 요청해도 두 시계의 차이만큼 409/CP005가 나올 수 있다. 이때는 잠시 뒤 다시 요청한다.
 
 이벤트의 `name`은 이벤트 화면의 제목이고 `coupon.name`은 쿠폰함에 나오는 쿠폰의 이름이다. 두 조회는 로그인 여부와 관계없이 같은 응답이라 본인이 이미 받았는지는 알려 주지 않는다. 만료된 세션 쿠키를 보내도 401이 아니다. 발급이 멈춰 있어도 두 조회는 그대로 나온다.
 
