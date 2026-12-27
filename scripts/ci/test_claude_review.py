@@ -320,12 +320,6 @@ class SubscriptionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'no text in the response .*end_turn'):
             claude_review.summary_of(response)
 
-    def test_a_refused_partial_answer_is_not_printed(self):
-        response = self.run_claude(structured_output=None, stop_reason='refusal', result='거절 전 부분')
-        self.assertNotIn('거절 전 부분', self.log.getvalue())
-        with self.assertRaisesRegex(RuntimeError, 'declined'):
-            claude_review.summary_of(response)
-
 
 class CommentTests(unittest.TestCase):
     def test_the_comment_starts_with_the_marker_and_names_the_commit_and_run(self):

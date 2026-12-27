@@ -150,14 +150,13 @@ description: AI 코드 리뷰 절차. 코드가 바뀐 PR을 push하기 전에 C
 
      ```
      D="$(mktemp -d)"; PR=<번호>
-     git fetch -q origin main "pull/$PR/head" && git archive origin/main scripts/ci | tar -x -C "$D"
+     BASE="$(gh api repos/eeoos/airbob/pulls/$PR --jq .base.sha)"; HEAD="$(gh api repos/eeoos/airbob/pulls/$PR --jq .head.sha)"
+     git fetch -q origin main "$BASE" "$HEAD" && git archive origin/main scripts/ci | tar -x -C "$D"
      GITHUB_TOKEN="$(gh auth token)" python3 -B "$D/scripts/ci/claude_review.py" --subscription \
-       --base "$(gh api repos/eeoos/airbob/pulls/$PR --jq .base.sha)" \
-       --head "$(gh api repos/eeoos/airbob/pulls/$PR --jq .head.sha)" \
-       --criteria "$(git rev-parse origin/main)" --pr "$PR" --repository eeoos/airbob
+       --base "$BASE" --head "$HEAD" --criteria "$(git rev-parse origin/main)" --pr "$PR" --repository eeoos/airbob
      ```
 
-   - 라벨을 다시 붙인 것과 같이 지금의 PR과 `main`의 스크립트·기준으로 리뷰한다. 다른 점은 API 대신 로그인한 구독의 `claude -p`를 쓰고, 안전상 거절돼도 다른 모델로 다시 시도하지 않는 것이다.
+   - 라벨을 다시 붙인 것과 같이 지금의 PR과 `main`의 스크립트·기준으로 리뷰한다. 다른 점은 API 대신 로그인한 구독의 `claude -p`를 쓰는 것뿐이다.
    - 스크립트가 리뷰 본문을 출력하고 PR 댓글로도 올린다. 댓글은 사용자 계정으로 달리고, 꼬리말에 "실행: 로컬(구독)"이 남는다. 판정은 B.2처럼 댓글이 아니라 명령의 출력으로 한다.
    - 기록에는 비용 대신 "구독"과 시간, 토큰 수를 적는다. 한도로 거절된 실행은 따로 "미완료(API 사용 한도)"로 남긴다.
    - 구독 한도에도 걸리면 미완료로 기록하고 사용자에게 묻는다.
