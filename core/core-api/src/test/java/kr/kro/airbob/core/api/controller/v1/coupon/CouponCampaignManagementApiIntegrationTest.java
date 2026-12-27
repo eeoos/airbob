@@ -20,12 +20,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import kr.kro.airbob.core.domain.coupon.CouponCampaignReopenService;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisOutcomeUnknownException;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 @DisplayName("쿠폰 캠페인 관리 명세의 HTTP·MySQL 계약")
@@ -240,6 +244,19 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(10);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"total_quantity\":0}", "{}", "{\"total_quantity\":null}"})
+	@DisplayName("수량 변경의 총수량이 0이거나 없거나 null이면 400(C001)과 total_quantity이고 총수량은 그대로다")
+	void rejectsInvalidTargetQuantity(String body) {
+		long couponId = createPrepared(campaign());
+
+		Response response = changeQuantity(couponId, body);
+
+		assertThat(response.outcome()).isEqualTo("400/C001");
+		assertThat(response.errorFields()).containsExactly("total_quantity");
+		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(10);
+	}
+
 	@Test
 	@DisplayName("발급 중에 지금과 같은 수량으로 바꾸면 200이고 총수량과 남은 재고가 그대로여서 발급이 계속된다")
 	void acceptsSameQuantityAfterStart() {
@@ -252,6 +269,19 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(row(couponId)).isEqualTo(before);
 		assertThat(issue(OTHER, couponId).status()).isEqualTo(201);
 		assertThat(issue(insertMembers(1).getFirst(), couponId).outcome()).isEqualTo("409/CP002");
+	}
+
+	@Test
+	@DisplayName("로그인하지 않으면 없는 회차에 잘못된 값을 보내도 네 관리 API 모두 400이나 404보다 먼저 401(M004)을 받는다")
+	void rejectsManagementWithoutLogin() {
+		List<AbstractMockHttpServletRequestBuilder<?>> requests = List.of(
+			json(MockMvcRequestBuilders.patch(ADMIN_COUPONS + "/{id}", MISSING_COUPON_ID), "{\"total_quantity\":0}"),
+			json(MockMvcRequestBuilders.patch(ADMIN_COUPONS + "/{id}/quantity", MISSING_COUPON_ID), "{}"),
+			MockMvcRequestBuilders.delete(ADMIN_COUPONS + "/{id}", MISSING_COUPON_ID),
+			MockMvcRequestBuilders.post(ADMIN_COUPONS + "/{id}/stock/prepare", MISSING_COUPON_ID));
+
+		assertThat(requests).allSatisfy(
+			request -> assertThat(call(null, request).outcome()).isEqualTo("401/M004"));
 	}
 
 	@Test
@@ -381,6 +411,30 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		});
 	}
 
+	@Test
+	@DisplayName("발급 중인 캠페인의 이름 수정이 커밋되기 전에 온 발급 요청도 503(CP012)이 아니라 201을 받는다")
+	void keepsIssuingWhileRenaming() {
+		long couponId = createOpen(campaign());
+		// 저장은 수정이 잠근 쿠폰 행을 기다리므로 확정까지만 확인
+		acknowledgeWithoutSaving();
+		AtomicReference<Response> issuedWhileRenaming = new AtomicReference<>();
+		willAnswer(invocation -> {
+			Object coupon = invocation.callRealMethod();
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void beforeCommit(boolean readOnly) {
+					// 같은 스레드에서 부르면 수정 트랜잭션에 합쳐짐
+					issuedWhileRenaming.set(CompletableFuture.supplyAsync(() -> issue(MEMBER, couponId)).join());
+				}
+			});
+			return coupon;
+		}).given(couponReader).readForUpdate(couponId);
+
+		assertThat(update(couponId, "{\"name\":\"새 이름\"}").outcome()).isEqualTo("200/");
+
+		assertThat(issuedWhileRenaming.get().outcome()).isEqualTo("201/");
+	}
+
 	@ParameterizedTest
 	@CsvSource({"/quantity, true, 6", "/quantity, true, 2", "/quantity, false, 2", "'', true, 2"})
 	@DisplayName("시작 전에 수량 변경이나 설정 수정으로 총수량을 바꾸면 준비 여부와 관계없이 바꾼 수량만큼만 발급한다")
@@ -500,6 +554,51 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(delete(couponId).outcome()).isEqualTo("409/CP014");
 
 		assertThat(listed(couponId).isMissingNode()).isFalse();
+	}
+
+	@Test
+	@DisplayName("준비하지 못한 채 시작 시각이 지난 회차는 재고 준비가 409(CP010)이고, 발급 시작을 그날의 미래로 늦추면 준비되어 새 시작 시각부터 총수량만큼 발급한다")
+	void opensUnpreparedCouponAtPostponedIssueStart() {
+		long couponId = create(campaign());
+		moveTo(DURING_ISSUE);
+		Instant postponed = DURING_ISSUE.plus(2, ChronoUnit.HOURS);
+		assertThat(prepare(couponId).outcome()).isEqualTo("409/CP010");
+
+		assertThat(update(couponId, "{\"issue_start_at\":\"" + postponed + "\"}").outcome()).isEqualTo("200/");
+		assertThat(prepare(couponId).outcome()).isEqualTo("200/");
+
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("409/CP005");
+		moveTo(postponed);
+		assertIssuesExactly(couponId, 10);
+	}
+
+	@Test
+	@DisplayName("준비하지 못한 회차는 시작 시각이 되어도 수량을 바꾸고 지울 수 있으며, 지우면 회차 조회에 나오지 않는다")
+	void changesQuantityAndDeletesUnpreparedCouponAfterIssueStart() {
+		long promotionId = createActivePromotion(promotion());
+		long couponId = createCoupon(promotionId, campaign());
+		moveTo(ISSUE_START);
+
+		assertThat(changeQuantity(couponId, "{\"total_quantity\":5}").outcome()).isEqualTo("200/");
+		assertThat(coupons(promotionId).at("/0/total_quantity").asInt()).isEqualTo(5);
+		assertThat(delete(couponId).outcome()).isEqualTo("200/");
+
+		assertThat(coupons(promotionId)).isEmpty();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"discount_value\":1}", "{\"is_active\":false}", "{\"total_quantity\":5}",
+		"{\"issue_end_at\":\"2027-01-05T14:59:59.999999Z\"}", "{\"usable_until\":\"2027-01-06T00:00:00Z\"}"})
+	@DisplayName("준비하지 못한 회차는 시작 시각이 지나도 발급이 시작된 회차에는 막는 설정까지 고칠 수 있다")
+	void updatesUnpreparedCouponAfterIssueStart(String body) {
+		long promotionId = createActivePromotion(promotion());
+		long couponId = createCoupon(promotionId, campaign());
+		moveTo(DURING_ISSUE);
+
+		assertThat(update(couponId, body).outcome()).isEqualTo("200/");
+
+		mapper.readTree(body).properties().forEach(changed -> assertThat(coupons(promotionId).get(0)
+			.get(changed.getKey())).isEqualTo(changed.getValue()));
 	}
 
 	@Test
@@ -710,9 +809,29 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		long couponId = create(campaign());
 		Map<String, Object> before = row(couponId);
 
+		assertThat(update(couponId, "{\"name\":\"새 이름\",\"issue_start_at\":\"" + issueStartAt + "\"}").outcome())
+			.isEqualTo("400/CP013");
+
+		assertThat(row(couponId)).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("발급 종료는 한국 시간으로 이벤트 날짜의 23:59:59.999999까지 늦출 수 있다")
+	void movesIssueEndToEndOfEventDate() {
+		assertThat(update(create(campaign()), "{\"issue_end_at\":\"2027-01-05T23:59:59.999999+09:00\"}").outcome())
+			.isEqualTo("200/");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"2027-01-06T00:00:00+09:00", "2027-01-05T23:59:59.9999995+09:00", "2027-01-20T00:00:00Z"})
+	@DisplayName("발급 종료를 한국 시간으로 이벤트 날짜의 다음 날 0시나 그 뒤로 늦추면 400(CP013)이고 함께 보낸 사용 종료도 바뀌지 않는다")
+	void rejectsIssueEndAfterEventDate(String issueEndAt) {
+		long couponId = create(campaign());
+		Map<String, Object> before = row(couponId);
+
 		assertThat(update(couponId, """
-			{"name":"새 이름","issue_start_at":"%s","issue_end_at":"2027-01-10T00:00:00Z"}""".formatted(issueStartAt))
-			.outcome()).isEqualTo("400/CP013");
+			{"issue_end_at":"%s","usable_until":"%s"}""".formatted(issueEndAt, issueEndAt)).outcome())
+			.isEqualTo("400/CP013");
 
 		assertThat(row(couponId)).isEqualTo(before);
 	}
@@ -755,6 +874,11 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	private ObjectNode percentageCampaign() {
 		return campaign().put("discount_type", "PERCENTAGE").put("discount_value", 30)
 			.put("max_discount_amount", 10000).put("min_payment_price", 50000);
+	}
+
+	/** 관리자 조회에 나오는, 기본 캠페인 날짜의 회차 목록 */
+	private JsonNode coupons(long promotionId) {
+		return getCoupons(promotionId, "?from=2027-01-05&to=2027-01-05").data().get("infos");
 	}
 
 	private Map<String, Object> row(long couponId) {

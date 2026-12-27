@@ -19,7 +19,7 @@ public class PromotionCouponWriter {
 
 	/**
 	 * 이벤트 값과 합친 회차를 저장
-	 * 발급이 시작된 회차는 준비도 삭제도 할 수 없어 그 이벤트 날짜를 막으므로, 저장하는 사이 시작된 것까지 저장 뒤에 확인해 되돌림
+	 * 발급 시작이 지난 회차는 관리자가 고치거나 지울 때까지 열리지 않은 채 그 이벤트 날짜를 막으므로, 저장하는 사이 지난 것까지 저장 뒤에 확인해 되돌림
 	 */
 	public Long create(Promotion promotion, NewPromotionCoupon newCoupon) {
 		Coupon coupon = Coupon.of(promotion.toNewCoupon(newCoupon));

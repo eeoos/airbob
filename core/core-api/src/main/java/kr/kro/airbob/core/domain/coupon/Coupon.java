@@ -189,7 +189,7 @@ public class Coupon extends BaseEntity {
 			|| isActive == null || issueStartAt == null || issueEndAt == null
 			|| !issueEndAt.isAfter(issueStartAt) || usableFrom == null || usableUntil == null
 			|| !usableUntil.isAfter(usableFrom) || usableUntil.isBefore(issueEndAt)
-			|| !startsOnEventDate()) {
+			|| !isIssuedWithinEventDate()) {
 			throw new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION);
 		}
 	}
@@ -247,10 +247,12 @@ public class Coupon extends BaseEntity {
 		return Math.min(discount, amount);
 	}
 
-	private boolean startsOnEventDate() {
+	// 발급 종료가 발급 시작보다 뒤인 것은 validateConfiguration이 먼저 확인
+	private boolean isIssuedWithinEventDate() {
 		LocalDateTime koreanStart = CouponTime.toKoreanTime(issueStartAt);
 		return koreanStart.toLocalDate().equals(eventDate)
-			&& !koreanStart.toLocalTime().isBefore(EARLIEST_EVENT_ISSUE_START);
+			&& !koreanStart.toLocalTime().isBefore(EARLIEST_EVENT_ISSUE_START)
+			&& CouponTime.toKoreanTime(issueEndAt).toLocalDate().equals(eventDate);
 	}
 
 	private static boolean exceedsTextLimit(String value) {

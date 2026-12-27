@@ -87,8 +87,8 @@ public class CouponCampaignChanger {
 		if (coupon.isStockPrepared()) {
 			throw new CoreException(ErrorType.COUPON_ALREADY_PREPARED);
 		}
-		if (!Boolean.TRUE.equals(coupon.getIsActive()) || isStarted(coupon, now)
-			|| !promotionReader.read(coupon.getPromotionId()).isActive()) {
+		if (!Boolean.TRUE.equals(coupon.getIsActive()) || !now.isBefore(coupon.getIssueStartAt())
+			|| isStarted(coupon, now) || !promotionReader.read(coupon.getPromotionId()).isActive()) {
 			throw new CoreException(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED);
 		}
 		coupon.validateConfiguration();
@@ -108,8 +108,10 @@ public class CouponCampaignChanger {
 		}
 	}
 
+	/** 재고를 준비한 적 없는 캠페인은 발급되지 않으므로, 시작 시각이 지나도 시작되지 않은 것으로 봄 */
 	private boolean isStarted(Coupon coupon, LocalDateTime now) {
-		return !now.isBefore(coupon.getIssueStartAt()) || couponReader.countIssued(coupon.getId()) != 0;
+		return (coupon.isStockPrepared() && !now.isBefore(coupon.getIssueStartAt()))
+			|| couponReader.countIssued(coupon.getId()) != 0;
 	}
 
 	/** 시작된 뒤에는 할 수 없는 변경, 재고를 준비하지 않은 캠페인은 발급되지 않으므로 닫지 않음 */

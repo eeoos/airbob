@@ -91,6 +91,21 @@ class PromotionCouponOpeningOutageIntegrationTest extends CouponApiScenarioSuppo
 		assertThat(listed(tomorrow.get("id").asLong()).get("issuance_status").asString()).isEqualTo("UPCOMING");
 	}
 
+	@Test
+	@DisplayName("발급 시작이 지난 뒤 저장소가 살아나면, 관리자가 발급 시작을 그날 안에서 늦춘 회차를 다음 확인에서 준비해 새 시작 시각부터 발급한다")
+	void opensCouponAtIssueStartPostponedByAdmin() {
+		long couponId = failPreparationAtMidnight();
+		moveToKoreanTime("2026-12-28T13:00:00");
+
+		assertThat(update(couponId, "{\"issue_start_at\":\"2026-12-28T15:00:00+09:00\"}").outcome())
+			.isEqualTo("200/");
+		scheduler.openTodayCoupons();
+
+		assertThat(listed(couponId).at("/issuance_status").asString()).isEqualTo("UPCOMING");
+		moveToKoreanTime("2026-12-28T15:00:00");
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("201/");
+	}
+
 	/** 이벤트를 켠 뒤 Redis가 멈춘 채 한국 시간 12월 28일 0시의 확인을 마치고 Redis를 되살림, 준비하지 못한 회차의 ID */
 	private long failPreparationAtMidnight() {
 		moveTo(Instant.parse("2026-12-27T15:03:00Z"));

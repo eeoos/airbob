@@ -65,6 +65,19 @@ class CouponCampaignChangerTest {
 	}
 
 	@Test
+	@DisplayName("발급 시작 시각이 된 캠페인은 발급 저장소를 부르지 않고 준비를 거절한다")
+	void rejectsPreparationAtIssueStartWithoutStore() {
+		given(couponReader.readDatabaseNow()).willReturn(NOW.plusHours(1));
+		given(couponReader.readForUpdate(1L)).willReturn(campaign(null, true));
+
+		assertThatThrownBy(() -> changer.prepareStock(1L)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType())
+				.isEqualTo(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED));
+
+		then(store).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("시작된 것을 닫은 뒤에 알았는데 다시 열지도 못하면, 닫힌 채 두고 시작된 캠페인으로 거절한다")
 	void rejectsStartedCampaignEvenWhenItCannotBeReopened() {
 		given(couponReader.readForUpdate(1L)).willReturn(campaign(NOW.minusDays(1), true));
@@ -89,6 +102,17 @@ class CouponCampaignChangerTest {
 		assertLocked(() -> changer.update(1L, activation));
 
 		then(store).should(never()).open(any());
+	}
+
+	@Test
+	@DisplayName("재고를 준비한 뒤 비활성으로 바꾼 캠페인도 발급 시작 시각이 되면 발급 저장소를 부르지 않고 시작된 캠페인으로 거절한다")
+	void locksInactivePreparedCampaignAtIssueStartWithoutStore() {
+		given(couponReader.readDatabaseNow()).willReturn(NOW.plusHours(1));
+		given(couponReader.readForUpdate(1L)).willReturn(campaign(NOW.minusDays(1), false));
+
+		assertLocked(() -> changer.delete(1L));
+
+		then(store).shouldHaveNoInteractions();
 	}
 
 	private static void assertLocked(ThrowingCallable change) {
