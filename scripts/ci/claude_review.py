@@ -236,9 +236,9 @@ def review_on_subscription(system, user_message):
         raise RuntimeError(f'claude -p failed (exit {ran.returncode}): '
                            f'{result.get("result") or ran.stderr or ran.stdout}')
     print(f'claude -p: {result["duration_ms"] / 60_000:.1f}분')
-    # 구조화 출력이 없으면 원문은 출력에만 남기고 빈 응답으로 넘겨, 사용량을 남긴 뒤 실패하게 함
+    # 구조화 출력이 없으면 원문은 출력에만 남기고(거절된 부분 답은 버림) 빈 응답으로 넘겨, 사용량을 남긴 뒤 실패하게 함
     output = result.get('structured_output')
-    if not output:
+    if not output and result.get('stop_reason') != 'refusal':
         log_model_output('No structured output from claude -p:', result.get('result'))
     text = json.dumps(output, ensure_ascii=False) if output else ''
     attempts = [SimpleNamespace(type='message', model=model, input_tokens=used['inputTokens'],
