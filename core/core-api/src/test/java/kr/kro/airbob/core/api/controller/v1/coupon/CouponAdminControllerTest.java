@@ -91,16 +91,16 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "회차가 없음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_INVALID_CONFIGURATION),
 					ErrorType.COUPON_INVALID_CONFIGURATION,
 					"보낸 값과 기존 값을 병합한 설정이 필드 사이 조건(정률 할인 값 100 이하, 기간 순서)에 맞지 않음, 기존과 다른 issue_start_at이 현재 이후가 아님(보내지 않거나 기존과 같으면 확인하지 않음), 시각이 UTC 1000~9999년 밖, 발급 시작이나 발급 종료를 이벤트 날짜의 01:00:00부터 그날 끝까지(한국 시간)를 벗어나게 바꿈"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"재고를 준비한 캠페인의 발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"),
+					"재고를 준비한 회차의 발급 시작 뒤나 발급 내역이 있는데 허용하지 않는 변경이 섞임: 할인 종류·발급 시작·활성 여부·전체 수량 변경, 발급 종료 늦추기, 회원에게 불리한 할인 조건·사용 기간. 함께 보낸 값도 바뀌지 않음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"준비된 캠페인의 시작 전 수정이나 발급 종료 앞당기기인데 발급 저장소가 응답하지 않음. 설정은 바뀌지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 원래 설정으로 저절로 다시 열릴 수 있음"));
+					"준비된 회차의 시작 전 수정이나 발급 종료 앞당기기인데 발급 저장소가 응답하지 않음. 설정은 바뀌지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 원래 설정으로 저절로 다시 열릴 수 있음"));
 		}
 
 		@Test
@@ -117,31 +117,31 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
 							.description("쿠폰 안내. 최대 255자(UTF-16 코드 단위), 빈 문자열이면 안내를 비움. " + UNCHANGED),
 						fieldWithPath("discount_type").optional().type(JsonFieldType.STRING)
-							.description("할인 종류. 재고를 준비한 캠페인의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
+							.description("할인 종류. 재고를 준비한 회차의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
 						fieldWithPath("discount_value").optional().type(JsonFieldType.NUMBER)
 							.description(
-								"할인 값. 병합한 할인 종류 기준으로 정액은 양수, 정률은 1~100. 재고를 준비한 캠페인은 발급 시작 뒤 올리기만. " + UNCHANGED),
+								"할인 값. 병합한 할인 종류 기준으로 정액은 양수, 정률은 1~100. 재고를 준비한 회차는 발급 시작 뒤 올리기만. " + UNCHANGED),
 						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
 							.description(
-								"할인 전 숙박 금액의 하한. 지정하면 0 이상, 0이면 하한 없음. 재고를 준비한 캠페인은 발급 시작 뒤 내리기만. " + UNCHANGED),
+								"할인 전 숙박 금액의 하한. 지정하면 0 이상, 0이면 하한 없음. 재고를 준비한 회차는 발급 시작 뒤 내리기만. " + UNCHANGED),
 						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
 							.description(
-								"정률 할인액 상한. 지정하면 1 이상, null로 상한을 없앨 수 없음. 재고를 준비한 캠페인은 발급 시작 뒤 올리기만, 없던 상한은 둘 수 없음. "
+								"정률 할인액 상한. 지정하면 1 이상, null로 상한을 없앨 수 없음. 재고를 준비한 회차는 발급 시작 뒤 올리기만, 없던 상한은 둘 수 없음. "
 									+ UNCHANGED),
 						fieldWithPath("issue_start_at").optional().type(JsonFieldType.STRING)
 							.description(
-								"발급 시작. 기존과 다른 값은 현재보다 미래여야 하고, 재고를 준비한 캠페인의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + TIME),
+								"발급 시작. 기존과 다른 값은 현재보다 미래여야 하고, 재고를 준비한 회차의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + TIME),
 						fieldWithPath("issue_end_at").optional().type(JsonFieldType.STRING)
-							.description("발급 종료. 재고를 준비한 캠페인은 발급 시작 뒤 앞당기기만, 이미 지난 시각도 발급 시작보다 뒤이면 받음. " + TIME),
+							.description("발급 종료. 재고를 준비한 회차는 발급 시작 뒤 앞당기기만, 이미 지난 시각도 발급 시작보다 뒤이면 받음. " + TIME),
 						fieldWithPath("usable_from").optional().type(JsonFieldType.STRING)
-							.description("사용 시작. 재고를 준비한 캠페인은 발급 시작 뒤 앞당기기만. " + TIME),
+							.description("사용 시작. 재고를 준비한 회차는 발급 시작 뒤 앞당기기만. " + TIME),
 						fieldWithPath("usable_until").optional().type(JsonFieldType.STRING)
-							.description("사용 종료. 발급 종료와 같거나 이후. 재고를 준비한 캠페인은 발급 시작 뒤 늦추기만. " + TIME),
+							.description("사용 종료. 발급 종료와 같거나 이후. 재고를 준비한 회차는 발급 시작 뒤 늦추기만. " + TIME),
 						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
-							.description("활성 여부. 재고를 준비한 캠페인의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
+							.description("활성 여부. 재고를 준비한 회차의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
 						fieldWithPath("total_quantity").optional().type(JsonFieldType.NUMBER)
 							.description(
-								"목표 전체 수량. 재고를 준비한 캠페인의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. 준비된 캠페인은 바뀐 수량까지만 발급. "
+								"목표 전체 수량. 재고를 준비한 회차의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. 준비된 회차는 바뀐 수량까지만 발급. "
 									+ UNCHANGED)),
 					emptySuccessResponse()));
 
@@ -232,10 +232,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		@DisplayName("회차 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(patch(COUPON, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{}")), ErrorType.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
+				.content("{}")), ErrorType.INVALID_TYPE_VALUE, "경로의 회차 ID가 숫자가 아님");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -256,13 +256,13 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "회차가 없음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"재고를 준비한 캠페인의 발급 시작 뒤이거나 발급 내역이 있는데 다른 수량으로 바꿈"),
+					"재고를 준비한 회차의 발급 시작 뒤이거나 발급 내역이 있는데 다른 수량으로 바꿈"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"준비된 캠페인인데 발급 저장소가 응답하지 않음. 수량은 바뀌지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 원래 수량으로 저절로 다시 열릴 수 있음"));
+					"준비된 회차인데 발급 저장소가 응답하지 않음. 수량은 바뀌지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 원래 수량으로 저절로 다시 열릴 수 있음"));
 		}
 
 		@Test
@@ -274,7 +274,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), couponIdParameter(),
 					requestFields(fieldWithPath("total_quantity")
-						.description("목표 전체 수량. 1 이상, 기존 수량에 더할 값이 아님. 준비된 캠페인은 바뀐 수량까지만 발급")),
+						.description("목표 전체 수량. 1 이상, 기존 수량에 더할 값이 아님. 준비된 회차는 바뀐 수량까지만 발급")),
 					emptySuccessResponse()));
 
 			then(couponService).should().changeQuantity(101L, 100);
@@ -314,10 +314,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		@DisplayName("회차 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(patch(QUANTITY, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"total_quantity\":100}")), ErrorType.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
+				.content("{\"total_quantity\":100}")), ErrorType.INVALID_TYPE_VALUE, "경로의 회차 ID가 숫자가 아님");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -330,17 +330,17 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND,
-					"캠페인이 없거나 이미 삭제함"),
+					"회차가 없거나 이미 삭제함"),
 				Arguments.of(new CoreException(ErrorType.COUPON_CONFIGURATION_LOCKED),
 					ErrorType.COUPON_CONFIGURATION_LOCKED,
-					"재고를 준비한 캠페인의 발급 시작 뒤이거나 발급 내역이 있음"),
+					"재고를 준비한 회차의 발급 시작 뒤이거나 발급 내역이 있음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
-					"준비된 캠페인인데 발급 저장소가 응답하지 않음. 지워지지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 저절로 다시 열릴 수 있음"));
+					"준비된 회차인데 발급 저장소가 응답하지 않음. 지워지지 않았으므로 잠시 뒤 다시 요청. 발급이 잠깐 멈췄다가 저절로 다시 열릴 수 있음"));
 		}
 
 		@Test
-		@DisplayName("캠페인을 지우고 data를 null로 응답한다")
+		@DisplayName("회차를 지우고 data를 null로 응답한다")
 		void deletesCoupon() throws Exception {
 			mockMvc.perform(delete(COUPON, 101).cookie(SESSION))
 				.andExpect(status().isOk())
@@ -360,11 +360,11 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		@DisplayName("회차 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(delete(COUPON, "abc").cookie(SESSION))
 				.andExpect(jsonPath("$.error.data[0].field").value(is("couponId"))),
-				ErrorType.INVALID_TYPE_VALUE, "경로의 캠페인 ID가 숫자가 아님");
+				ErrorType.INVALID_TYPE_VALUE, "경로의 회차 ID가 숫자가 아님");
 
 			then(couponService).shouldHaveNoInteractions();
 		}
@@ -376,7 +376,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "캠페인이 없음"),
+				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND, "회차가 없음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_PREPARED), ErrorType.COUPON_ALREADY_PREPARED,
 					"이미 준비함. 다시 불러도 소비된 재고를 채우지 않음"),
 				Arguments.of(new CoreException(ErrorType.COUPON_STOCK_PREPARATION_NOT_ALLOWED),
@@ -410,10 +410,10 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		@DisplayName("회차 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(post(PREPARE, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
-				"경로의 캠페인 ID가 숫자가 아님");
+				"경로의 회차 ID가 숫자가 아님");
 
 			then(couponStockPreparationService).shouldHaveNoInteractions();
 		}

@@ -308,12 +308,16 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 		}
 
 		@Test
-		@DisplayName("발급 시작이 한국 시간 새벽이라 UTC 날짜가 하루 앞서도 한국 날짜의 발급 시작이다")
+		@DisplayName("발급 시작이 한국 시간 새벽이라 UTC 날짜가 하루 앞서도 한국 날짜의 발급 시작이고, 준비한 회차의 event_date는 한국 날짜다")
 		void showsEarlyMorningStart() {
 			moveToKoreanTime("2026-12-28T00:03:00");
 			long promotionId = createActivePromotion(promotion().put("issue_start_time", "01:00"));
 
 			assertShown(promotionId, null, "2026-12-27T16:00:00Z");
+			createPreparedCoupon(promotionId, couponOn("2026-12-28"));
+			JsonNode coupon = todayCoupon(promotionId);
+			assertThat(coupon.get("issue_start_at").asString()).isEqualTo("2026-12-27T16:00:00Z");
+			assertThat(coupon.get("event_date").asString()).isEqualTo("2026-12-28");
 		}
 
 		@Test

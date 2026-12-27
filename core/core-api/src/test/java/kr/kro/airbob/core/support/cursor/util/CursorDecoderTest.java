@@ -12,11 +12,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorPayload;
 import kr.kro.airbob.core.support.cursor.dto.ReviewCursorData;
@@ -72,21 +70,6 @@ class CursorDecoderTest {
 	}
 
 	@Test
-	@DisplayName("캠페인 커서는 발급 시작 시각의 마이크로초를 보존하며 왕복 변환한다")
-	void roundTripsCampaignCursorData() {
-		CouponCampaignCursorData expected = new CouponCampaignCursorData(
-			29L,
-			LocalDateTime.of(2026, 8, 13, 15, 45, 0, 123456000));
-
-		String encoded = cursorEncoder.encode(expected);
-
-		assertThat(cursorDecoder.decode(encoded, CouponCampaignCursorData.class))
-			.isEqualTo(expected);
-		assertThat(new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8))
-			.isEqualTo("{\"id\":29,\"last_issue_start_at\":\"2026-08-13T15:45:00.123456\"}");
-	}
-
-	@Test
 	@DisplayName("커서가 없으면 첫 페이지로 처리한다")
 	void returnsNullWhenCursorIsAbsent() {
 		assertThat(cursorDecoder.decode(null, CursorData.class)).isNull();
@@ -122,33 +105,20 @@ class CursorDecoderTest {
 			new ReviewCursorData(23L, null, 4),
 			new ReviewCursorData(null, time, 4),
 			new ReviewCursorData(-1L, time, 4),
-			new ReviewCursorData(23L, time, null),
-			new CouponCampaignCursorData(29L, null),
-			new CouponCampaignCursorData(null, time),
-			new CouponCampaignCursorData(0L, time),
-			new CouponCampaignCursorData(-1L, time));
+			new ReviewCursorData(23L, time, null));
 	}
 
 	@ParameterizedTest
-	@MethodSource("invalidTypedCursorJson")
-	@DisplayName("리뷰와 캠페인 커서의 누락된 필수 값과 유효하지 않은 ID를 거부한다")
-	void rejectsInvalidTypedCursorWhenDecoding(String json, Class<? extends CursorPayload> type) {
-		assertBadRequestCursor(() -> cursorDecoder.decode(encodeJson(json), type));
-	}
-
-	private static Stream<Arguments> invalidTypedCursorJson() {
-		return Stream.of(
-			Arguments.of("{\"id\":23,\"last_rating\":4}", ReviewCursorData.class),
-			Arguments.of("{\"id\":29}", CouponCampaignCursorData.class),
-			Arguments.of(
-				"{\"last_issue_start_at\":\"2026-08-13T15:45:00\"}",
-				CouponCampaignCursorData.class),
-			Arguments.of(
-				"{\"id\":0,\"last_issue_start_at\":\"2026-08-13T15:45:00\"}",
-				CouponCampaignCursorData.class),
-			Arguments.of(
-				"{\"id\":-1,\"last_issue_start_at\":\"2026-08-13T15:45:00\"}",
-				CouponCampaignCursorData.class));
+	@ValueSource(strings = {
+		"{\"id\":23,\"last_rating\":4}",
+		"{\"id\":23,\"last_created_at\":\"2026-08-13T14:15:00\"}",
+		"{\"last_created_at\":\"2026-08-13T14:15:00\",\"last_rating\":4}",
+		"{\"id\":0,\"last_created_at\":\"2026-08-13T14:15:00\",\"last_rating\":4}",
+		"{\"id\":-1,\"last_created_at\":\"2026-08-13T14:15:00\",\"last_rating\":4}"
+	})
+	@DisplayName("리뷰 커서의 누락된 필수 값과 유효하지 않은 ID를 거부한다")
+	void rejectsInvalidReviewCursorWhenDecoding(String json) {
+		assertBadRequestCursor(() -> cursorDecoder.decode(encodeJson(json), ReviewCursorData.class));
 	}
 
 	@Test
@@ -200,8 +170,6 @@ class CursorDecoderTest {
 			encodeJson("{\"id\":17,\"last_created_at\":\"" + time + "\"}"), CursorData.class));
 		assertBadRequestCursor(() -> cursorDecoder.decode(
 			encodeJson("{\"id\":23,\"last_created_at\":\"" + time + "\",\"last_rating\":4}"), ReviewCursorData.class));
-		assertBadRequestCursor(() -> cursorDecoder.decode(
-			encodeJson("{\"id\":29,\"last_issue_start_at\":\"" + time + "\"}"), CouponCampaignCursorData.class));
 	}
 
 	@ParameterizedTest
@@ -269,20 +237,6 @@ class CursorDecoderTest {
 			LocalDateTime.of(2026, 8, 13, 12, 30)));
 
 		assertBadRequestCursor(() -> cursorDecoder.decode(cursor, ReviewCursorData.class));
-	}
-
-	@Test
-	@DisplayName("캠페인 커서는 일반 및 리뷰 커서와 서로 교환할 수 없다")
-	void rejectsCampaignCursorForOtherRequestsAndViceVersa() {
-		LocalDateTime time = LocalDateTime.of(2026, 8, 13, 12, 30);
-		String campaignCursor = cursorEncoder.encode(new CouponCampaignCursorData(29L, time));
-		String genericCursor = cursorEncoder.encode(new CursorData(17L, time));
-		String reviewCursor = cursorEncoder.encode(new ReviewCursorData(23L, time, 4));
-
-		assertBadRequestCursor(() -> cursorDecoder.decode(campaignCursor, CursorData.class));
-		assertBadRequestCursor(() -> cursorDecoder.decode(campaignCursor, ReviewCursorData.class));
-		assertBadRequestCursor(() -> cursorDecoder.decode(genericCursor, CouponCampaignCursorData.class));
-		assertBadRequestCursor(() -> cursorDecoder.decode(reviewCursor, CouponCampaignCursorData.class));
 	}
 
 	private String encodeJson(String json) {

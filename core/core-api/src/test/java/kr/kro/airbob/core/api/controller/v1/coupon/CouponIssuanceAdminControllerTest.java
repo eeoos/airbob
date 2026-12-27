@@ -126,11 +126,11 @@ class CouponIssuanceAdminControllerTest extends ControllerDocsTest {
 						"QUARANTINED·RETRYING·SAVED·CANCELING·CANCELED(대소문자 구분). 생략하거나 빈 값이면 모든 처리 상태, 바꾸면 cursor 없이 처음부터")),
 					successResponse(
 						fieldWithPath("infos[].id").description("다시 저장·취소 API의 quarantineId"),
-						fieldWithPath("infos[].coupon_id").description("캠페인 ID"),
+						fieldWithPath("infos[].coupon_id").description("회차 ID"),
 						fieldWithPath("infos[].member_id").description("발급받은 회원 ID. 회원이 없을 수도 있음"),
-						fieldWithPath("infos[].issue_number").description("캠페인 안에서 1부터 매긴 발급 번호"),
+						fieldWithPath("infos[].issue_number").description("회차 안에서 1부터 매긴 발급 번호"),
 						fieldWithPath("infos[].cause").description(
-							"저장할 수 없는 원인. UNREADABLE_MESSAGE(발급 메시지를 읽지 못함), MEMBER_NOT_FOUND(회원 없음), COUPON_NOT_FOUND(캠페인 없음), NUMBER_CONFLICT(다른 회원의 저장된 발급과 번호 겹침), OVER_TOTAL_QUANTITY(총수량을 넘는 번호)"),
+							"저장할 수 없는 원인. UNREADABLE_MESSAGE(발급 메시지를 읽지 못함), MEMBER_NOT_FOUND(회원 없음), COUPON_NOT_FOUND(회차 없음), NUMBER_CONFLICT(다른 회원의 저장된 발급과 번호 겹침), OVER_TOTAL_QUANTITY(총수량을 넘는 번호)"),
 						fieldWithPath("infos[].status").description(
 							"처리 상태. QUARANTINED(격리됨), RETRYING(격리가 풀려 저장을 기다림), SAVED(저장됨), CANCELING(취소 중), CANCELED(취소됨)"),
 						fieldWithPath("infos[].cancel_reason").optional().type(JsonFieldType.STRING)

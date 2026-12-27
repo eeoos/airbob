@@ -93,12 +93,6 @@ public class CouponReader {
 		return couponRepository.findSavedCount(couponId).orElse(0);
 	}
 
-	public Slice<CouponCampaignProjection> readCampaigns(
-		LocalDateTime now, CursorRequest.CouponCampaignCursorPageRequest request) {
-		return couponRepository.findCampaignsWithCursor(
-			now, request.lastId(), request.lastIssueStartAt(), PageRequest.of(0, request.size()));
-	}
-
 	/** 이벤트 날짜가 두 날 사이(두 날 포함)인 이벤트의 회차, 이벤트 날짜 오름차순 */
 	public List<Coupon> readPromotionCoupons(Long promotionId, LocalDate from, LocalDate to) {
 		return couponRepository.findAllByPromotionIdAndEventDateBetweenOrderByEventDate(promotionId, from, to);

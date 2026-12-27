@@ -23,7 +23,7 @@ import kr.kro.airbob.core.support.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 쿠폰 사용자 API, 캠페인·보유 쿠폰 조회와 선착순 발급, 발급 결과 확인
+ * 쿠폰 사용자 API, 보유 쿠폰 조회와 선착순 발급, 발급 결과 확인
  */
 @RestController
 @RequiredArgsConstructor
@@ -33,15 +33,6 @@ public class CouponController {
 	private final CouponQueryService couponQueryService;
 	private final CouponIssueService issueService;
 	private final CouponIssueStatusService issueStatusService;
-
-	@GetMapping("/v1/coupons")
-	public ApiResponse<CouponResponseDto.CouponInfos> getCouponCampaigns(
-		@CursorParam
-		CursorRequest.CouponCampaignCursorPageRequest request) {
-		CouponResponseDto.CouponInfos coupons = CouponResponseDto.CouponInfos
-			.from(couponQueryService.getCouponCampaigns(request));
-		return ApiResponse.success(coupons);
-	}
 
 	@GetMapping("/v1/members/me/coupons")
 	public ApiResponse<CouponResponseDto.MemberCouponInfos> getMyCoupons(

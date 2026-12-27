@@ -440,7 +440,7 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 			long couponId = createOpen(campaign());
 
 			Response response = call(MEMBER, json(
-				MockMvcRequestBuilders.post(CAMPAIGNS + "/{id}/issue?member_id={other}&memberId={other}", couponId,
+				MockMvcRequestBuilders.post(COUPONS + "/{id}/issue?member_id={other}&memberId={other}", couponId,
 					OTHER, OTHER),
 				"{\"member_id\":" + OTHER + "}"));
 
@@ -461,7 +461,7 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 		@Test
 		@DisplayName("로그인하지 않으면 없는 캠페인이어도 404보다 먼저 401(M004)이다")
 		void rejectsAnonymousBeforeExistence() {
-			assertThat(call(null, MockMvcRequestBuilders.post(CAMPAIGNS + "/{id}/issue", MISSING_COUPON_ID)).outcome())
+			assertThat(call(null, MockMvcRequestBuilders.post(COUPONS + "/{id}/issue", MISSING_COUPON_ID)).outcome())
 				.isEqualTo("401/M004");
 		}
 	}

@@ -13,10 +13,9 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
 import kr.kro.airbob.core.domain.coupon.Coupon;
-import kr.kro.airbob.core.domain.coupon.repository.querydsl.CouponRepositoryCustom;
 
 @Repository
-public interface CouponRepository extends JpaRepository<Coupon, Long>, CouponRepositoryCustom {
+public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
 	@Query(value = "select utc_timestamp(6)", nativeQuery = true)
 	LocalDateTime findDatabaseUtcNow();

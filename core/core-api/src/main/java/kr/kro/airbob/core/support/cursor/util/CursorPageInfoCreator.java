@@ -48,7 +48,7 @@ public class CursorPageInfoCreator {
 				ratingExtractor.apply(lastEntity)));
 	}
 
-	public <T> CursorResponse.PageInfo createPageInfo(
+	private <T> CursorResponse.PageInfo createPageInfo(
 		List<T> content,
 		boolean hasNext,
 		Function<T, ? extends CursorPayload> cursorFactory) {

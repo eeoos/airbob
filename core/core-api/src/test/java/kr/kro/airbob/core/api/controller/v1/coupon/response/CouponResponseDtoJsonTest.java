@@ -16,8 +16,6 @@ import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import org.springframework.core.io.ClassPathResource;
 
 import kr.kro.airbob.core.domain.coupon.Coupon;
-import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
-import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
 import kr.kro.airbob.core.domain.coupon.CouponIssueStatus;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
@@ -27,28 +25,13 @@ import tools.jackson.databind.ObjectMapper;
 
 @Tag("context")
 @JsonTest
-@DisplayName("쿠폰 캠페인·보유 쿠폰·발급 결과 프론트 공유 JSON 계약")
+@DisplayName("보유 쿠폰·발급 결과 프론트 공유 JSON 계약")
 class CouponResponseDtoJsonTest {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 8, 3, 0); // 한국 시간 12시
 
 	@Autowired
 	private ObjectMapper objectMapper;
-
-	@Test
-	@DisplayName("캠페인은 발급 상태와 발급·사용 기간을 구분하여 반환한다")
-	void campaignContractIncludesAllIssuanceStatesAndSeparatePeriods() throws Exception {
-		List<Coupon> campaigns = List.of(
-			coupon(10, "발급 예정 쿠폰").issueStartAt(NOW.plusHours(1)).eventDate(LocalDate.of(2026, 9, 8)).build(),
-			coupon(11, "발급 중 쿠폰").build(),
-			coupon(12, "매진 쿠폰").build());
-
-		assertContract("coupon-campaigns.json", new CouponResponseDto.CouponInfos(campaigns.stream()
-			.map(coupon -> CouponResponseDto.CouponInfo
-				.from(CouponCampaignPage.Item.of(campaign(coupon, coupon.getId() == 12 ? 10 : 9), NOW)))
-			.toList(),
-			new CursorResponse.PageInfo(false, null, campaigns.size())));
-	}
 
 	@Test
 	@DisplayName("보유 쿠폰은 매진·발급 종료와 무관하게 사용 상태를 반환한다")
@@ -94,13 +77,5 @@ class CouponResponseDtoJsonTest {
 			coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
 			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), status);
-	}
-
-	private CouponCampaignProjection campaign(Coupon coupon, int savedCount) {
-		return new CouponCampaignProjection(coupon.getId(), coupon.getName(), coupon.getDescription(),
-			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
-			coupon.getMaxDiscountAmount(), coupon.getIssueStartAt(), coupon.getIssueEndAt(),
-			coupon.getUsableFrom(), coupon.getUsableUntil(), coupon.getTotalQuantity(), savedCount,
-			coupon.getEventDate());
 	}
 }

@@ -20,7 +20,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -31,18 +30,18 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.restdocs.payload.FieldDescriptor;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
-import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
-import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
-import kr.kro.airbob.core.domain.coupon.CouponIssuanceStatus;
 import kr.kro.airbob.core.domain.coupon.CouponIssueService;
 import kr.kro.airbob.core.domain.coupon.CouponIssueStatus;
 import kr.kro.airbob.core.domain.coupon.CouponIssueStatusService;
@@ -52,7 +51,6 @@ import kr.kro.airbob.core.domain.coupon.MemberCouponFilterType;
 import kr.kro.airbob.core.domain.coupon.MemberCouponPage;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
 import kr.kro.airbob.core.domain.coupon.MemberCouponStatus;
-import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorPayload;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
@@ -65,9 +63,9 @@ import tools.jackson.databind.ObjectMapper;
 @DisplayName("쿠폰 API")
 class CouponControllerTest extends ControllerDocsTest {
 
-	private static final String CAMPAIGNS = "/api/v1/coupons";
+	private static final String COUPONS = "/api/v1/coupons";
 	private static final String MY_COUPONS = "/api/v1/members/me/coupons";
-	private static final String ISSUE = CAMPAIGNS + "/{couponId}/issue";
+	private static final String ISSUE = COUPONS + "/{couponId}/issue";
 
 	@Autowired
 	private CouponQueryService couponQueryService;
@@ -96,103 +94,18 @@ class CouponControllerTest extends ControllerDocsTest {
 			fieldWithPath(prefix + "usable_until").description("사용 종료 UTC 시각(제외)")};
 	}
 
-	@Nested
-	@DisplayName("쿠폰 캠페인 조회")
-	class GetCouponCampaignsTest {
+	@Test
+	@DisplayName("없앤 쿠폰 목록 주소는 로그인 여부와 관계없이 없는 주소와 같은 오류를 받는다")
+	void answersRetiredCouponListLikeMissingPath() throws Exception {
+		assertThat(outcome(get(COUPONS).cookie(SESSION))).isEqualTo(outcome(get("/api/v1/missing").cookie(SESSION)))
+			.startsWith("404 ");
+		assertThat(outcome(get(COUPONS))).isEqualTo(outcome(get("/api/v1/missing"))).startsWith("401 ");
+	}
 
-		@Test
-		@DisplayName("준비된 활성 캠페인을 발급 상태와 함께 응답하고 비어 있는 선택 값은 null로 응답한다")
-		void returnsCampaigns() throws Exception {
-			LocalDateTime upcomingStart = LocalDateTime.parse("2027-02-01T00:00:00");
-			LocalDateTime openStart = LocalDateTime.parse("2027-01-01T00:00:00.123456");
-			String nextCursor = encode(new CouponCampaignCursorData(101L, openStart));
-			given(
-				couponQueryService.getCouponCampaigns(new CursorRequest.CouponCampaignCursorPageRequest(2, null, null)))
-				.willReturn(new CouponCampaignPage(List.of(
-					new CouponCampaignPage.Item(new CouponCampaignProjection(102L, "겨울 여행 할인", "숙박 예약 할인 쿠폰",
-						DiscountType.PERCENTAGE, 10, 10000, 5000, upcomingStart, upcomingStart.plusDays(30),
-						upcomingStart,
-						upcomingStart.plusDays(60), 100, 0, LocalDate.parse("2027-02-01")),
-						CouponIssuanceStatus.UPCOMING),
-					new CouponCampaignPage.Item(new CouponCampaignProjection(101L, "첫 여행 할인", null,
-						DiscountType.FIXED_AMOUNT, 1000, null, null, openStart, openStart.plusDays(30), openStart,
-						openStart.plusDays(60), 50, 0, LocalDate.parse("2027-01-01")), CouponIssuanceStatus.OPEN)),
-					new CursorResponse.PageInfo(true, nextCursor, 2)));
-
-			mockMvc.perform(get(CAMPAIGNS).param("size", "2"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
-				.andExpect(jsonPath("$.data.infos[0].id").value(is(102)))
-				.andExpect(jsonPath("$.data.infos[0].issue_start_at").value(is("2027-02-01T00:00:00Z")))
-				.andExpect(jsonPath("$.data.infos[0].issuance_status").value(is("UPCOMING")))
-				.andExpect(jsonPath("$.data.infos[0].discount_type").value(is("PERCENTAGE")))
-				.andExpect(jsonPath("$.data.infos[0].discount_value").value(is(10)))
-				.andExpect(jsonPath("$.data.infos[0].max_discount_amount").value(is(5000)))
-				.andExpect(jsonPath("$.data.infos[0].event_date").value(is("2027-02-01")))
-				.andExpect(jsonPath("$.data.infos[1].event_date").value(is("2027-01-01")))
-				.andExpect(jsonPath("$.data.infos[1].issue_start_at").value(is("2027-01-01T00:00:00.123456Z")))
-				.andExpect(jsonPath("$.data.infos[1].description").value(nullValue()))
-				.andExpect(jsonPath("$.data.infos[1].min_payment_price").value(nullValue()))
-				.andExpect(jsonPath("$.data.infos[1].max_discount_amount").value(nullValue()))
-				.andExpect(jsonPath("$.data.infos[1].total_quantity").value(is(50)))
-				.andExpect(jsonPath("$.data.infos[1].issuance_status").value(is("OPEN")))
-				.andExpect(jsonPath("$.data.infos[0].has_remaining_stock").doesNotExist())
-				.andExpect(jsonPath("$.data.page_info.next_cursor").value(is(nextCursor)))
-				.andDo(documentHandler(queryParameters(cursorParameters()),
-					successResponse(fieldWithPath("infos[].id").description("캠페인 ID. 발급 API의 couponId"))
-						.andWithPrefix("data.", discountFields("infos[]."))
-						.andWithPrefix("data.",
-							fieldWithPath("infos[].issue_start_at").description("발급 시작 UTC 시각(포함). 목록 정렬 기준"),
-							fieldWithPath("infos[].issue_end_at").description("발급 종료 UTC 시각(제외)"),
-							fieldWithPath("infos[].total_quantity").description("전체 수량. 남은 수량이 아님"),
-							fieldWithPath("infos[].issuance_status").description(
-								"발급 상태. 시작 전이면 UPCOMING이 우선, 시작 후 total_quantity만큼 모두 저장되면 SOLD_OUT, 그 밖은 OPEN. 실제 발급은 다시 확인"),
-							fieldWithPath("infos[].event_date").description("회차를 여는 한국 날짜(YYYY-MM-DD)"))
-						.andWithPrefix("data.", pageInfoFields())));
-		}
-
-		@Test
-		@DisplayName("cursor를 마지막 캠페인의 ID와 발급 시작 시각으로 풀어 크기와 함께 넘긴다")
-		void passesDecodedCursor() throws Exception {
-			LocalDateTime issueStartAt = LocalDateTime.parse("2026-10-17T01:00:00.123456");
-			var request = new CursorRequest.CouponCampaignCursorPageRequest(5, 17L, issueStartAt);
-			given(couponQueryService.getCouponCampaigns(request))
-				.willReturn(new CouponCampaignPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
-
-			mockMvc.perform(get(CAMPAIGNS).param("size", "5")
-				.param("cursor", encode(new CouponCampaignCursorData(17L, issueStartAt))))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.infos").isArray())
-				.andExpect(jsonPath("$.data.infos").isEmpty())
-				.andExpect(jsonPath("$.data.page_info.has_next").value(is(false)))
-				.andExpect(jsonPath("$.data.page_info.next_cursor").value(nullValue()))
-				.andExpect(jsonPath("$.data.page_info.current_size").value(is(0)));
-
-			then(couponQueryService).should().getCouponCampaigns(request);
-		}
-
-		@Test
-		@DisplayName("cursor와 size를 생략하면 첫 페이지와 기본 크기로 넘긴다")
-		void passesDefaults() throws Exception {
-			var request = new CursorRequest.CouponCampaignCursorPageRequest(CURSOR_DEFAULT_SIZE, null, null);
-			given(couponQueryService.getCouponCampaigns(request))
-				.willReturn(new CouponCampaignPage(List.of(), new CursorResponse.PageInfo(false, null, 0)));
-
-			mockMvc.perform(get(CAMPAIGNS)).andExpect(status().isOk());
-
-			then(couponQueryService).should().getCouponCampaigns(request);
-		}
-
-		@Test
-		@DisplayName("내 쿠폰 목록의 cursor를 보내면 조회 없이 400(C010)으로 거절한다")
-		void rejectsMemberCouponCursor() throws Exception {
-			mockMvc.perform(get(CAMPAIGNS)
-				.param("cursor", encode(new CursorData(1L, LocalDateTime.parse("2026-10-17T01:00:00")))))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorType.CURSOR_DECODING_ERROR.getCode().name())));
-
-			then(couponQueryService).shouldHaveNoInteractions();
-		}
+	/** 상태와 본문 */
+	private String outcome(MockHttpServletRequestBuilder request) throws Exception {
+		MockHttpServletResponse response = mockMvc.perform(request).andReturn().getResponse();
+		return response.getStatus() + " " + response.getContentAsString();
 	}
 
 	@Nested
@@ -200,7 +113,7 @@ class CouponControllerTest extends ControllerDocsTest {
 	class GetMyCouponsTest {
 
 		@Test
-		@DisplayName("세션 회원이 발급받은 쿠폰을 캠페인 ID와 사용 상태로 응답하고 보유 내역 ID는 응답하지 않는다")
+		@DisplayName("세션 회원이 발급받은 쿠폰을 회차 ID와 사용 상태로 응답하고 보유 내역 ID는 응답하지 않는다")
 		void returnsMyCoupons() throws Exception {
 			LocalDateTime usableFrom = LocalDateTime.parse("2027-01-01T00:00:00");
 			LocalDateTime usedCreatedAt = LocalDateTime.parse("2026-12-20T03:00:00.654321");
@@ -235,7 +148,7 @@ class CouponControllerTest extends ControllerDocsTest {
 					queryParameters(cursorParameters()).and(parameterWithName("filterType").optional().description(
 						"AVAILABLE·CURRENT·HISTORY(대소문자 구분, 앞뒤 공백은 무시). 생략하거나 빈 값이면 모든 상태. 이름은 filter_type이 아님, 바꾸면 cursor 없이 처음부터")),
 					successResponse(fieldWithPath("infos[].coupon_id")
-						.description("캠페인 ID. 예약 견적의 coupon_id에 사용, 보유 내역 ID가 아님"))
+						.description("회차 ID. 예약 견적의 coupon_id에 사용, 보유 내역 ID가 아님"))
 						.andWithPrefix("data.", discountFields("infos[]."))
 						.andWithPrefix("data.", fieldWithPath("infos[].status").description(
 							"사용 상태. 위에서부터 적용: USED(사용 처리됨), EXPIRED(사용 종료 도달), UPCOMING(사용 시작 전), AVAILABLE. AVAILABLE도 금액 조건은 견적에서 다시 확인"))
@@ -285,13 +198,15 @@ class CouponControllerTest extends ControllerDocsTest {
 			then(couponQueryService).should().getMyCoupons(MEMBER_ID, request, null);
 		}
 
-		@Test
-		@DisplayName("캠페인 목록의 cursor를 보내면 조회 없이 400(C010)으로 거절한다")
-		void rejectsCampaignCursor() throws Exception {
-			mockMvc.perform(get(MY_COUPONS).cookie(SESSION)
-				.param("cursor", encode(new CouponCampaignCursorData(1L, LocalDateTime.parse("2026-10-17T01:00:00")))))
+		@ParameterizedTest(name = "{0}={1}")
+		@CsvSource({"size, 51, C001", "cursor, abc, C010"})
+		@DisplayName("size가 50을 넘으면 400(C001), cursor를 풀 수 없으면 400(C010)과 그 매개변수로 조회 없이 거절한다")
+		void rejectsInvalidPage(String parameter, String value, String code) throws Exception {
+			mockMvc.perform(get(MY_COUPONS).cookie(SESSION).param(parameter, value))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error.code").value(is(ErrorType.CURSOR_DECODING_ERROR.getCode().name())));
+				.andExpect(jsonPath("$.error.code").value(is(code)))
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is(parameter)));
 
 			then(couponQueryService).shouldHaveNoInteractions();
 		}
@@ -304,13 +219,13 @@ class CouponControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_FOUND), ErrorType.COUPON_NOT_FOUND,
-					"캠페인이 없거나 회원에게 보이지 않는 상태(이벤트가 꺼짐, 비활성, 발급 종료, 재고 미준비). 이미 발급받았어도 이 코드"),
+					"회차가 없거나 회원에게 보이지 않는 상태(이벤트가 꺼짐, 비활성, 발급 종료, 재고 미준비). 이미 발급받았어도 이 코드"),
 				Arguments.of(new CoreException(ErrorType.COUPON_SOLD_OUT), ErrorType.COUPON_SOLD_OUT,
 					"남은 재고가 없음. 품절로 표시"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ALREADY_ISSUED), ErrorType.COUPON_ALREADY_ISSUED,
 					"이미 발급받음(사용·복원 뒤에도). 아직 저장 중일 수 있으므로 발급 결과 확인 API로 확인"),
 				Arguments.of(new CoreException(ErrorType.COUPON_NOT_ISSUABLE), ErrorType.COUPON_NOT_ISSUABLE,
-					"회원에게 보이는 캠페인이 아직 발급 시작 전"),
+					"회원에게 보이는 회차가 아직 발급 시작 전"),
 				Arguments.of(new CoreException(ErrorType.COUPON_ISSUANCE_UNAVAILABLE),
 					ErrorType.COUPON_ISSUANCE_UNAVAILABLE,
 					"발급이 잠시 멈춤(발급 저장소나 데이터베이스 장애, 30초 넘게 밀린 저장, 발급 기록 유실, 발급 종료를 앞당기거나 이벤트를 켜고 끄는 중). 이 요청으로는 발급되지 않음. Retry-After 없음, 품절로 표시하지 말고 지연을 두고 제한적으로 재시도"),
@@ -329,7 +244,7 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andExpect(header().doesNotExist("Location"))
 				.andDo(documentHandler(sessionCookie(),
-					pathParameters(parameterWithName("couponId").description("발급할 캠페인 ID. 캠페인 목록의 id")),
+					pathParameters(parameterWithName("couponId").description("발급할 회차 ID. 이벤트 상세의 coupon.id")),
 					emptySuccessResponse()));
 
 			then(couponIssueService).should().issue(101L, MEMBER_ID);
@@ -362,10 +277,10 @@ class CouponControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		@DisplayName("회차 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(post(ISSUE, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
-				"경로의 캠페인 ID가 숫자가 아님");
+				"경로의 회차 ID가 숫자가 아님");
 
 			then(couponIssueService).shouldHaveNoInteractions();
 		}
@@ -395,7 +310,7 @@ class CouponControllerTest extends ControllerDocsTest {
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
 				Arguments.of(ErrorType.COUPON_NOT_FOUND,
-					"캠페인이 없거나 회원에게 보이지 않는 상태(비활성, 재고 미준비). 발급이 끝났거나 이벤트가 꺼진 캠페인은 해당하지 않음"),
+					"회차가 없거나 회원에게 보이지 않는 상태(비활성, 재고 미준비). 발급이 끝났거나 이벤트가 꺼진 회차는 해당하지 않음"),
 				Arguments.of(ErrorType.COUPON_ISSUE_RESULT_UNKNOWN,
 					"발급됐는지 알 수 없음(발급 저장소나 데이터베이스 장애, 발급 기록 유실). 발급 안 됨으로 표시하지 않음. Retry-After 없음"));
 		}
@@ -410,7 +325,7 @@ class CouponControllerTest extends ControllerDocsTest {
 				.andExpect(
 					content().json("{\"result\":\"SUCCESS\",\"data\":{\"status\":\"SAVING\"},\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(),
-					pathParameters(parameterWithName("couponId").description("확인할 캠페인 ID. 캠페인 목록의 id")),
+					pathParameters(parameterWithName("couponId").description("확인할 회차 ID. 이벤트 상세의 coupon.id")),
 					successResponse(fieldWithPath("status").description(
 						"발급 상태. SAVED(저장됨, 쿠폰함에 나옴), SAVING(발급이 확정됐고 저장을 기다림), NOT_ISSUED(발급되지 않음)"))));
 		}
@@ -426,10 +341,10 @@ class CouponControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("캠페인 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		@DisplayName("회차 ID가 숫자가 아니면 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
 			documentError(mockMvc.perform(get(ISSUE, "abc").cookie(SESSION)), ErrorType.INVALID_TYPE_VALUE,
-				"경로의 캠페인 ID가 숫자가 아님");
+				"경로의 회차 ID가 숫자가 아님");
 
 			then(couponIssueStatusService).shouldHaveNoInteractions();
 		}
