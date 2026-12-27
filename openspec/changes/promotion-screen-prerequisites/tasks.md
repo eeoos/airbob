@@ -5,8 +5,8 @@
 ## 1. 이벤트 상세의 서버 시각과 관리자 회차 조회의 저장된 발급 수
 
 - [x] 1.1 "상세는 회차의 상태를 정한 서버 시각을 알려 준다"의 실패 테스트를 쓰고 `server_time`을 더한다(design 1). 같은 작업에서 계약 JSON `promotion-details.json`, REST Docs 필드 설명, `coupon.adoc`, `docs/api/coupons.md`(필드의 뜻과 시작 직후의 `CP005`), `docs/operations/coupon-time-contract.md`의 시각 표를 맞춘다. 검증: 두 시나리오와 `PromotionResponseDtoJsonTest` 통과, 앱의 시각을 DB와 다르게 둔 테스트에서 `server_time`이 DB 시각임, 상세의 SQL 수는 그대로임
-- [ ] 1.2 "회차 조회는 저장된 발급 수를 알려 준다"와 "발급 저장소가 멈춰도 회차를 조회할 수 있다"의 실패 테스트를 쓰고 `saved_count`를 더한다(design 2, 3). 격리 시나리오는 `CouponIssueQuarantineApiIntegrationTest`에, 저장소 중단은 `CouponIssueOutageApiIntegrationTest`에 둔다. 같은 작업에서 회차 응답 전체를 비교하는 기존 테스트, REST Docs 필드 설명, `coupon.adoc`, `docs/api/coupons.md`를 맞추고, `.claude/rules/coupon.md`의 Lists에 관리자 회차 조회도 Redis를 읽지 않는다고 적는다. 검증: 두 요구사항의 시나리오 통과, 기간을 보낸 조회의 SQL이 회차가 1개일 때와 31개일 때 똑같이 세 번임
-- [ ] 1.3 전체 빌드를 확인한다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
+- [x] 1.2 "회차 조회는 저장된 발급 수를 알려 준다"와 "발급 저장소가 멈춰도 회차를 조회할 수 있다"의 실패 테스트를 쓰고 `saved_count`를 더한다(design 2, 3). 격리 시나리오는 `CouponIssueQuarantineApiIntegrationTest`에, 저장소 중단은 `CouponIssueOutageApiIntegrationTest`에 둔다. 같은 작업에서 회차 응답 전체를 비교하는 기존 테스트, REST Docs 필드 설명, `coupon.adoc`, `docs/api/coupons.md`를 맞추고, `.claude/rules/coupon.md`의 Lists에 관리자 회차 조회도 Redis를 읽지 않는다고 적는다. 검증: 두 요구사항의 시나리오 통과, 기간을 보낸 조회의 SQL이 회차가 1개일 때와 31개일 때 똑같이 세 번임
+- [x] 1.3 전체 빌드를 확인한다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
 
 ## 2. 관리자의 이벤트 삭제
 
