@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -91,10 +92,15 @@ class PromotionSwitchApiIntegrationTest extends SharedRedisCouponApiScenarioSupp
 			Queue<Long> members = new ConcurrentLinkedQueue<>(insertMembers(600));
 			Set<Long> issued = ConcurrentHashMap.newKeySet();
 			AtomicBoolean turnedOff = new AtomicBoolean();
+			Queue<String> outcomesAfterTurnedOff = new ConcurrentLinkedQueue<>();
 			Runnable requests = () -> {
-				while (!turnedOff.get() && !members.isEmpty()) {
+				while (outcomesAfterTurnedOff.size() < 10 && !members.isEmpty()) {
 					long memberId = members.remove();
-					if (issue(memberId, couponId).status() == 201) {
+					boolean sentAfterTurnedOff = turnedOff.get();
+					Response response = issue(memberId, couponId);
+					if (sentAfterTurnedOff) {
+						outcomesAfterTurnedOff.add(response.outcome());
+					} else if (response.status() == 201) {
 						issued.add(memberId);
 					}
 				}
@@ -104,13 +110,10 @@ class PromotionSwitchApiIntegrationTest extends SharedRedisCouponApiScenarioSupp
 			await().atMost(Duration.ofSeconds(10)).until(() -> issued.size() >= 20);
 
 			assertThat(updatePromotion(promotionId, TURN_OFF).outcome()).isEqualTo("200/");
-
-			// 요청이 이어지는 동안 꺼졌고, 그 뒤에 보낼 회원이 남아 있음
-			assertThat(members).hasSizeGreaterThan(20);
-			assertThat(Stream.generate(members::remove).limit(10).map(memberId -> issue(memberId, couponId).outcome()))
-				.containsOnly("404/CP001");
 			turnedOff.set(true);
 			running.forEach(request -> request.orTimeout(10, TimeUnit.SECONDS).join());
+
+			assertThat(outcomesAfterTurnedOff).hasSizeGreaterThanOrEqualTo(10).containsOnly("404/CP001");
 			saveWaiting();
 			assertThat(
 				jdbc.queryForList("SELECT member_id FROM member_coupon WHERE coupon_id = ?", Long.class, couponId))
@@ -293,10 +296,18 @@ class PromotionSwitchApiIntegrationTest extends SharedRedisCouponApiScenarioSupp
 		@DisplayName("이벤트를 끄는 중이면 회차 수정은 끄기가 끝날 때까지 기다렸다가 200이고 회차는 발급하지 않는다")
 		void keepsCouponSuspendedWhenUpdatedWhilePromotionIsTurnedOff() {
 			long couponId = createPreparedCoupon("2027-01-05", 10);
+			AtomicReference<CompletableFuture<Response>> updating = new AtomicReference<>();
+			// 끄기가 이벤트 행만 잠갔을 때 수정을 겹쳐, 수정이 회차 행부터 잠그면 끄기와 서로 기다리게 함
+			willAnswer(call -> {
+				updating.set(CompletableFuture.supplyAsync(() -> update(couponId, "{\"discount_value\":2000}")));
+				await().atMost(Duration.ofSeconds(10)).until(SharedContainers::hasLockWaits);
+				assertThat(redis().campaign(couponId)).doesNotContainKey("closed");
+				return call.callRealMethod();
+			}).given(couponReader).readUnendedIds(promotionId);
 
-			Response response = callWhileTurningOff(() -> update(couponId, "{\"discount_value\":2000}"), () -> {});
+			assertThat(updatePromotion(promotionId, TURN_OFF).outcome()).isEqualTo("200/");
 
-			assertThat(response.outcome()).isEqualTo("200/");
+			assertThat(updating.get().orTimeout(20, TimeUnit.SECONDS).join().outcome()).isEqualTo("200/");
 			moveTo(DURING_ISSUE);
 			assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
 		}
