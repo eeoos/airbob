@@ -94,8 +94,8 @@ class PromotionSwitchApiIntegrationTest extends SharedRedisCouponApiScenarioSupp
 			AtomicBoolean turnedOff = new AtomicBoolean();
 			Queue<String> outcomesAfterTurnedOff = new ConcurrentLinkedQueue<>();
 			Runnable requests = () -> {
-				while (outcomesAfterTurnedOff.size() < 10 && !members.isEmpty()) {
-					long memberId = members.remove();
+				Long memberId;
+				while (outcomesAfterTurnedOff.size() < 10 && (memberId = members.poll()) != null) {
 					boolean sentAfterTurnedOff = turnedOff.get();
 					Response response = issue(memberId, couponId);
 					if (sentAfterTurnedOff) {

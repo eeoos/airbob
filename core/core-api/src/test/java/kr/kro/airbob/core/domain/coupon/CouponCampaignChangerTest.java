@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -90,6 +91,18 @@ class CouponCampaignChangerTest {
 		assertLocked(() -> changer.delete(1L));
 
 		then(couponWriter).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("꺼진 이벤트의 캠페인은 시작된 것을 닫은 뒤에 알아 거절해도, 꺼진 채 다시 열어 발급하지 않는다")
+	void reopensCampaignOfTurnedOffPromotionAsSuspendedWhenRejected() {
+		given(promotionReader.readByCouponForShare(1L)).willReturn(Promotion.builder().id(1L).isActive(false).build());
+		given(couponReader.readForUpdate(1L)).willReturn(campaign(NOW.minusDays(1), true));
+		given(store.close(any())).willReturn(new CouponCampaignClosing(true, false));
+
+		assertLocked(() -> changer.delete(1L));
+
+		then(store).should().open(any(), eq(true));
 	}
 
 	@Test
