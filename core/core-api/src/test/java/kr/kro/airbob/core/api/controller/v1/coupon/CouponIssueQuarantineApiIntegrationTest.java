@@ -226,6 +226,31 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		}
 
 		@Test
+		@DisplayName("100장 가운데 99건이 저장되고 한 건이 격리돼 있으면 관리자의 회차 조회에서 saved_count는 99이고, 다시 저장되면 100이다")
+		void countsQuarantinedIssueAfterItIsSaved() {
+			openCampaign(100);
+			startListener();
+			CouponIssueId issueId = quarantineByConsumer(MISSING_MEMBER);
+			saveIssues(99);
+			assertSavedCount(99);
+
+			insertMember(MISSING_MEMBER, "MEMBER");
+			assertThat(retry(quarantineId(issueId)).outcome()).isEqualTo("200/");
+			awaitStatus(issueId, "SAVED");
+
+			assertSavedCount(100);
+		}
+
+		/** 관리자의 회차 조회에 나오는 저장된 발급 수, 회차의 날짜는 테스트를 돌리는 날 */
+		private void assertSavedCount(int expected) {
+			String eventDate = jdbc.queryForObject("SELECT event_date FROM coupon WHERE id = ?", String.class, COUPON);
+			Response response = getCoupons(promotionOf(COUPON), "?from=" + eventDate + "&to=" + eventDate);
+			assertThat(response.status()).isEqualTo(200);
+			assertThat(ids(response, "id")).containsExactly(COUPON);
+			assertThat(response.data().at("/infos/0/saved_count").asInt(-1)).isEqualTo(expected);
+		}
+
+		@Test
 		@DisplayName("그사이 매진되고 발급 기간이 끝났어도 다시 저장한다")
 		void savesIssueAfterCampaignEnded() {
 			openCampaign(1);

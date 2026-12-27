@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.StreamSupport;
 
@@ -13,7 +14,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+
+import kr.kro.airbob.core.domain.coupon.promotion.PromotionCouponService;
 
 /** 관리자가 이벤트의 회차를 날짜로 조회하는 시나리오 */
 @DisplayName("회차 조회 API")
@@ -21,6 +25,9 @@ class PromotionCouponListingApiIntegrationTest extends SharedRedisCouponApiScena
 
 	// 한국 시간으로 12월 28일 0시, UTC로는 아직 27일
 	private static final Instant TODAY = Instant.parse("2026-12-27T15:00:00Z");
+
+	@Autowired
+	private PromotionCouponService promotionCouponService;
 
 	private long promotionId;
 
@@ -82,6 +89,61 @@ class PromotionCouponListingApiIntegrationTest extends SharedRedisCouponApiScena
 	}
 
 	@Test
+	@DisplayName("총수량이 100인 회차에 저장된 발급이 100건, 30건, 없음이면 saved_count는 100, 30, 0이고 total_quantity는 모두 100이다")
+	void showsSavedCountOfEachCoupon() {
+		moveToKoreanTime("2026-12-27T09:00:00");
+		long yesterday = createOn("2026-12-27", true);
+		long today = createOn("2026-12-28", true);
+		createOn("2026-12-29", true);
+		assertThat(List.of(prepare(yesterday), prepare(today))).extracting(Response::status).containsOnly(200);
+		moveToKoreanTime("2026-12-27T13:00:00");
+		issueToNewMembers(yesterday, 100);
+		moveToKoreanTime("2026-12-28T13:00:00");
+		issueToNewMembers(today, 30);
+
+		Response response = getCoupons(promotionId, "?from=2026-12-27&to=2026-12-29");
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(texts(response, "event_date")).containsExactly("2026-12-27", "2026-12-28", "2026-12-29");
+		assertThat(texts(response, "saved_count")).containsExactly("100", "30", "0");
+		assertThat(texts(response, "total_quantity")).containsOnly("100");
+	}
+
+	@Test
+	@DisplayName("두 회원이 201을 받았어도 한 건만 저장됐으면 saved_count는 1이고, 나머지가 저장되면 2다")
+	void countsOnlySavedIssues() {
+		acknowledgeWithoutSaving();
+		long today = createOn("2026-12-28", true);
+		assertThat(prepare(today).status()).isEqualTo(200);
+		moveToKoreanTime("2026-12-28T13:00:00");
+		assertThat(List.of(issue(MEMBER, today), issue(OTHER, today))).extracting(Response::status).containsOnly(201);
+
+		saveWaiting(MEMBER);
+		Response oneSaved = getCoupons(promotionId, "");
+		saveWaiting(OTHER);
+		Response allSaved = getCoupons(promotionId, "");
+
+		assertThat(List.of(oneSaved, allSaved)).extracting(Response::status).containsOnly(200);
+		assertThat(texts(oneSaved, "saved_count")).containsExactly("1");
+		assertThat(texts(allSaved, "saved_count")).containsExactly("2");
+	}
+
+	@Test
+	@DisplayName("기간을 보낸 조회의 SQL은 회차가 하나든 서른하나든 이벤트, 회차, 저장된 발급 수를 한 번씩 읽는 세 번이다")
+	void readsSavedCountsOnce() {
+		LocalDate from = LocalDate.parse("2026-12-28");
+		LocalDate to = LocalDate.parse("2027-01-27");
+		from.datesUntil(to.plusDays(1)).forEach(date -> createOn(date.toString(), true));
+		long oneCoupon = createActivePromotion(promotion());
+		createCoupon(oneCoupon, couponOn("2026-12-28"));
+
+		assertThat(countSql(() -> assertThat(promotionCouponService.getCoupons(oneCoupon, from, to)).hasSize(1)))
+			.isEqualTo(3);
+		assertThat(countSql(() -> assertThat(promotionCouponService.getCoupons(promotionId, from, to)).hasSize(31)))
+			.isEqualTo(3);
+	}
+
+	@Test
 	@DisplayName("발급이 끝난 회차도 그 날짜로 조회하면 고친 설정과 함께 나온다")
 	void showsEndedCouponWithItsSettings() {
 		long couponId = createOn("2026-12-28", true);
@@ -95,7 +157,7 @@ class PromotionCouponListingApiIntegrationTest extends SharedRedisCouponApiScena
 					"discount_type":"PERCENTAGE","discount_value":10,"min_payment_price":50000,"max_discount_amount":null,
 					"issue_start_at":"2026-12-28T03:00:00Z","issue_end_at":"2026-12-28T14:59:59Z",
 					"usable_from":"2026-12-28T03:00:00Z","usable_until":"2026-12-28T14:59:59Z","total_quantity":100,
-					"is_active":true,"stock_prepared":false}"""
+					"saved_count":0,"is_active":true,"stock_prepared":false}"""
 					.formatted(couponId)));
 	}
 
@@ -161,6 +223,12 @@ class PromotionCouponListingApiIntegrationTest extends SharedRedisCouponApiScena
 	/** 그 날짜의 회차, 활성 여부를 뺀 값은 이벤트 값 */
 	private long createOn(String eventDate, boolean active) {
 		return createCoupon(promotionId, couponOn(eventDate).put("is_active", active));
+	}
+
+	/** 쿠폰을 받은 적 없는 새 회원 count명에게 발급하고 저장 */
+	private void issueToNewMembers(long couponId, int count) {
+		assertThat(insertMembers(count).stream().map(memberId -> issue(memberId, couponId).outcome()))
+			.containsOnly("201/");
 	}
 
 	private List<String> texts(Response response, String field) {

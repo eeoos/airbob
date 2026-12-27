@@ -187,7 +187,7 @@ class PromotionCouponAdminControllerTest extends ControllerDocsTest {
 	class GetCouponsTest {
 
 		@Test
-		@DisplayName("기간의 회차를 활성·재고 준비 여부와 함께 응답하고 비어 있는 선택 값은 null로 응답한다")
+		@DisplayName("기간의 회차를 저장된 발급 수, 활성·재고 준비 여부와 함께 응답하고 비어 있는 선택 값은 null로 응답한다")
 		void returnsCoupons() throws Exception {
 			LocalDateTime firstStart = LocalDateTime.parse("2026-12-28T03:00:00");
 			LocalDateTime secondStart = LocalDateTime.parse("2027-01-01T03:00:00");
@@ -195,16 +195,17 @@ class PromotionCouponAdminControllerTest extends ControllerDocsTest {
 				.willReturn(List.of(
 					new PromotionCoupon(101L, LocalDate.parse("2026-12-28"), "고객 감사 쿠폰", null,
 						DiscountType.PERCENTAGE, 10, 50000, 20000, firstStart, firstStart.plusHours(11), firstStart,
-						firstStart.plusHours(11), 100, true, true),
+						firstStart.plusHours(11), 100, 70, true, true),
 					new PromotionCoupon(98L, LocalDate.parse("2027-01-01"), "새해 쿠폰", "새해 첫날 쿠폰",
 						DiscountType.FIXED_AMOUNT, 5000, null, null, secondStart, secondStart.plusHours(11),
-						secondStart, secondStart.plusDays(7), 50, false, false)));
+						secondStart, secondStart.plusDays(7), 50, 0, false, false)));
 
 			mockMvc.perform(get(COUPONS, 7).cookie(SESSION).param("from", "2026-12-28").param("to", "2027-01-27"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.infos[*].id").value(contains(101, 98)))
 				.andExpect(jsonPath("$.data.infos[*].event_date").value(contains("2026-12-28", "2027-01-01")))
+				.andExpect(jsonPath("$.data.infos[*].saved_count").value(contains(70, 0)))
 				.andExpect(jsonPath("$.data.infos[*].is_active").value(contains(true, false)))
 				.andExpect(jsonPath("$.data.infos[*].stock_prepared").value(contains(true, false)))
 				.andExpect(jsonPath("$.data.infos[0].description").value(nullValue()))
@@ -238,6 +239,8 @@ class PromotionCouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("infos[].usable_from").description("사용 시작 UTC 시각(포함)"),
 						fieldWithPath("infos[].usable_until").description("사용 종료 UTC 시각(제외)"),
 						fieldWithPath("infos[].total_quantity").description("전체 수량. 남은 수량이 아님"),
+						fieldWithPath("infos[].saved_count")
+							.description("지금까지 저장된 발급 수. 없으면 0. 저장되기 전이거나 격리된 발급은 세지 않음"),
 						fieldWithPath("infos[].is_active").description("회차 활성 여부"),
 						fieldWithPath("infos[].stock_prepared")
 							.description("재고 준비 여부. false면 회원의 이벤트 상세에 나오지 않고 발급되지 않음"))));

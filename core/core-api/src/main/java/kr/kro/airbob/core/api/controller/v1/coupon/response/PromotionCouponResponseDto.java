@@ -31,6 +31,7 @@ public class PromotionCouponResponseDto {
 		Instant usableFrom,
 		Instant usableUntil,
 		Integer totalQuantity,
+		int savedCount,
 		Boolean isActive,
 		boolean stockPrepared) {
 		public static CouponInfo from(PromotionCoupon coupon) {
@@ -48,6 +49,7 @@ public class PromotionCouponResponseDto {
 				CouponTime.toInstant(coupon.usableFrom()),
 				CouponTime.toInstant(coupon.usableUntil()),
 				coupon.totalQuantity(),
+				coupon.savedCount(),
 				coupon.isActive(),
 				coupon.stockPrepared());
 		}

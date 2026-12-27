@@ -41,6 +41,6 @@ public class PromotionQueryService {
 			.map(coupon -> PublicPromotionCoupon.of(coupon, couponReader.countSaved(coupon.getId()), now));
 		LocalDate nextFrom = todayCoupon.isEmpty() ? today : today.plusDays(1);
 		return new PublicPromotionDetail(PublicPromotion.from(promotion), todayCoupon,
-			promotion.findNextIssueStart(nextFrom, coupons, now));
+			promotion.findNextIssueStart(nextFrom, coupons, now), now);
 	}
 }

@@ -3,7 +3,9 @@ package kr.kro.airbob.core.domain.coupon;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -91,6 +93,15 @@ public class CouponReader {
 	/** 저장하는 트랜잭션이 함께 올려 둔 발급 수, 회원이 볼 발급 상태에 쓰며 보유 쿠폰 행을 세지 않음 */
 	public int countSaved(Long couponId) {
 		return couponRepository.findSavedCount(couponId).orElse(0);
+	}
+
+	/** 여러 회차의 저장된 발급 수를 한 번에 읽어 회차 ID별로 반환, 저장된 발급이 없는 회차는 0 */
+	public Map<Long, Integer> countSavedByCouponId(List<Long> couponIds) {
+		Map<Long, Integer> savedCounts = new HashMap<>();
+		couponIds.forEach(couponId -> savedCounts.put(couponId, 0));
+		couponRepository.findSavedCounts(couponIds)
+			.forEach(saved -> savedCounts.put(saved.getCouponId(), saved.getSavedCount()));
+		return savedCounts;
 	}
 
 	/** 이벤트 날짜가 두 날 사이(두 날 포함)인 이벤트의 회차, 이벤트 날짜 오름차순 */

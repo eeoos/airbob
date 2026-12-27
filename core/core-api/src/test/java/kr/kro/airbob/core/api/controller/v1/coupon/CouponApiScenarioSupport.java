@@ -22,6 +22,8 @@ import java.util.function.Supplier;
 import java.util.stream.LongStream;
 import java.util.stream.StreamSupport;
 
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,6 +44,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
@@ -110,6 +113,8 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	private SessionRedisRepository sessionRedisRepository;
 	@Autowired
 	private PlatformTransactionManager transactionManager;
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
 	private final Set<Long> signedIn = ConcurrentHashMap.newKeySet();
 	private volatile Instant now;
 	private volatile AtomicInteger overlap;
@@ -412,6 +417,20 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 			return List.of(responses.get(0).get(10, TimeUnit.SECONDS), responses.get(1).get(10, TimeUnit.SECONDS));
 		} catch (Exception exception) {
 			throw new IllegalStateException(exception);
+		}
+	}
+
+	/** 실행하는 동안 보낸 SQL 수, 현재 시각은 테스트가 고정해 세지 않음 */
+	long countSql(Runnable request) {
+		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		boolean enabled = statistics.isStatisticsEnabled();
+		statistics.setStatisticsEnabled(true);
+		try {
+			long before = statistics.getPrepareStatementCount();
+			request.run();
+			return statistics.getPrepareStatementCount() - before;
+		} finally {
+			statistics.setStatisticsEnabled(enabled);
 		}
 	}
 

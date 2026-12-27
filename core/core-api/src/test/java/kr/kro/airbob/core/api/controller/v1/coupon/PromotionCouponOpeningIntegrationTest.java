@@ -108,7 +108,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 			"discount_type":"PERCENTAGE","discount_value":10,"min_payment_price":50000,"max_discount_amount":20000,
 			"issue_start_at":"2026-12-28T03:00:00Z","issue_end_at":"2026-12-28T14:59:59Z",
 			"usable_from":"2026-12-28T03:00:00Z","usable_until":"2026-12-28T14:59:59Z","total_quantity":100,
-			"is_active":true,"stock_prepared":true}""".formatted(coupon.get("id").asLong())));
+			"saved_count":0,"is_active":true,"stock_prepared":true}""".formatted(coupon.get("id").asLong())));
 		assertUpcoming(coupon);
 	}
 
@@ -348,7 +348,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 			"discount_type":"FIXED_AMOUNT","discount_value":5000,"min_payment_price":30000,"max_discount_amount":7000,
 			"issue_start_at":"2026-12-29T01:00:00Z","issue_end_at":"2026-12-29T09:00:00Z",
 			"usable_from":"2026-12-29T01:00:00Z","usable_until":"2027-01-04T14:59:59Z","total_quantity":200,
-			"is_active":true,"stock_prepared":true}""".formatted(tomorrow.get("id").asLong())));
+			"saved_count":0,"is_active":true,"stock_prepared":true}""".formatted(tomorrow.get("id").asLong())));
 	}
 
 	@Test

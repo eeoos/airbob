@@ -146,16 +146,18 @@ public class PromotionResponseDto {
 		}
 	}
 
-	/** 목록의 한 건과 같은 칸에 오늘 회차와 다음에 열리는 시각을 더한 응답, 둘 다 없으면 null */
+	/** 목록의 한 건과 같은 칸에 오늘 회차와 다음에 열리는 시각(없으면 null), 이를 정한 서버 시각을 더한 응답 */
 	public record PublicPromotionDetailInfo(
 		@JsonUnwrapped PublicPromotionInfo promotion,
 		PublicCouponInfo coupon,
-		Instant nextIssueStartAt) {
+		Instant nextIssueStartAt,
+		Instant serverTime) {
 		public static PublicPromotionDetailInfo from(PublicPromotionDetail detail) {
 			return new PublicPromotionDetailInfo(
 				PublicPromotionInfo.from(detail.promotion()),
 				detail.coupon().map(PublicCouponInfo::from).orElse(null),
-				detail.nextIssueStartAt().map(CouponTime::toInstant).orElse(null));
+				detail.nextIssueStartAt().map(CouponTime::toInstant).orElse(null),
+				CouponTime.toInstant(detail.serverTime()));
 		}
 	}
 }

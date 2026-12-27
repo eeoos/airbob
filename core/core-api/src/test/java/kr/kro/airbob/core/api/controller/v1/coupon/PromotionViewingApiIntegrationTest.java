@@ -11,17 +11,13 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
 import tools.jackson.databind.JsonNode;
@@ -31,8 +27,6 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 
 	private static final long MISSING_PROMOTION_ID = 999_999L;
 
-	@Autowired
-	private EntityManagerFactory entityManagerFactory;
 	@MockitoSpyBean
 	private SessionRedisRepository sessions;
 
@@ -125,7 +119,7 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 				"issue_end_at":"2027-01-05T14:59:59Z","usable_from":"2027-01-05T01:00:00Z",
 				"usable_until":"2027-01-31T14:59:59Z","total_quantity":100,"event_date":"2027-01-05",
 				"issuance_status":"OPEN"},
-				"next_issue_start_at":"2027-01-06T03:00:00Z"}
+				"next_issue_start_at":"2027-01-06T03:00:00Z","server_time":"2027-01-05T03:00:00Z"}
 				""".formatted(promotionId, imageUrl(promotionId), couponId)));
 			assertThat(issue(MEMBER, response.data().at("/coupon/id").asLong()).status()).isEqualTo(201);
 		}
@@ -256,6 +250,67 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 	}
 
 	@Nested
+	@DisplayName("서버 시각")
+	class ServerTimeTest {
+
+		@Test
+		@DisplayName("발급 시작 1마이크로초 전과 정각의 server_time은 앱의 시각이 아니라 상태를 정한 DB 시각이다")
+		void showsDatabaseTimeThatDecidedStatus() {
+			moveToKoreanTime("2026-12-28T00:03:00");
+			long promotionId = createActivePromotion(promotion());
+			createPreparedCoupon(promotionId, couponOn("2026-12-28"));
+
+			moveToKoreanTime("2026-12-28T11:59:59.999999");
+			setApplicationTime("2026-12-28T04:00:00");
+			assertShown(promotionId, "UPCOMING", "2026-12-28T02:59:59.999999Z");
+			moveToKoreanTime("2026-12-28T12:00:00");
+			setApplicationTime("2026-12-28T02:00:00");
+			assertShown(promotionId, "OPEN", "2026-12-28T03:00:00Z");
+		}
+
+		@Test
+		@DisplayName("조회하는 사이 발급 시작이 지나도 UPCOMING인 응답의 server_time은 발급 시작 전이다")
+		void showsSameTimeAsStatusWhenIssueStartsMeanwhile() {
+			long promotionId = createActivePromotion(promotion());
+			createPreparedCoupon(promotionId, campaign());
+			willReturn(toUtc(ISSUE_START.minusNanos(1000)), toUtc(ISSUE_START)).given(couponReader).readDatabaseNow();
+
+			assertShown(promotionId, "UPCOMING", "2027-01-04T23:59:59.999999Z");
+		}
+
+		@Test
+		@DisplayName("오늘 회차를 준비하지 못했거나 어제 끝난 이벤트도 coupon은 null이지만 server_time은 조회한 시각이다")
+		void showsTimeWithoutCoupon() {
+			moveToKoreanTime("2026-12-27T09:00:00");
+			long unprepared = createActivePromotion(promotion());
+			createCoupon(unprepared, couponOn("2026-12-28"));
+			long ended = createActivePromotion(promotion().put("end_date", "2026-12-27"));
+
+			moveToKoreanTime("2026-12-28T12:00:00");
+
+			assertShown(unprepared, null, "2026-12-28T03:00:00Z");
+			assertShown(ended, null, "2026-12-28T03:00:00Z");
+		}
+
+		/** 상세의 오늘 회차 상태(없어야 하면 null)와 서버 시각 */
+		private void assertShown(long promotionId, String issuanceStatus, String serverTime) {
+			Response response = viewPromotion(MEMBER, promotionId);
+			assertThat(response.status()).isEqualTo(200);
+			assertThat(response.data().at("/coupon/issuance_status").asString(null)).isEqualTo(issuanceStatus);
+			assertThat(response.data().path("server_time").asString(null)).isEqualTo(serverTime);
+		}
+
+		/** DB 시각은 그대로 두고 앱의 시각만 바꿈 */
+		private void setApplicationTime(String utc) {
+			willReturn(LocalDateTime.parse(utc)).given(timeProvider).now();
+		}
+
+		private LocalDateTime toUtc(Instant instant) {
+			return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+		}
+	}
+
+	@Nested
 	@DisplayName("다음에 열리는 시각")
 	class NextIssueStartTest {
 
@@ -369,20 +424,6 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			assertThat(response.status()).isEqualTo(200);
 			assertThat(response.data().at("/coupon/issuance_status").asString(null)).isEqualTo(issuanceStatus);
 			assertThat(response.data().get("next_issue_start_at").asString(null)).isEqualTo(nextIssueStartAt);
-		}
-
-		/** 요청 하나가 보낸 SQL 수, 현재 시각은 테스트가 고정해 세지 않음 */
-		private long countSql(Runnable request) {
-			Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-			boolean enabled = statistics.isStatisticsEnabled();
-			statistics.setStatisticsEnabled(true);
-			try {
-				long before = statistics.getPrepareStatementCount();
-				request.run();
-				return statistics.getPrepareStatementCount() - before;
-			} finally {
-				statistics.setStatisticsEnabled(enabled);
-			}
 		}
 	}
 

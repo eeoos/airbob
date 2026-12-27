@@ -73,6 +73,6 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - `member_coupon.created_at` is nonnull (V32). When repairing data, reconcile it from trusted
   issuance evidence; never invent dates.
 - The event detail shows a campaign as sold out from `coupon_saved_count`, which the saving transaction increases. Do not count
-  `member_coupon` rows per request, and do not read Redis: the event list, the event detail and the
-  member coupon list answer while the coupon Redis is down. The count lags
+  `member_coupon` rows per request, and do not read Redis: the event list, the event detail, the
+  member coupon list and the admin campaign list answer while the coupon Redis is down. The count lags
   behind issuance, so the issue script decides the real availability.
