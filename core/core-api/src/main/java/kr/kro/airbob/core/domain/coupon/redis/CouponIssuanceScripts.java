@@ -133,7 +133,7 @@ final class CouponIssuanceScripts {
 
 	/**
 	 * 새 발급을 막고 시작 여부와 발급 유무를 함께 반환
-	 * closed에 닫을 때마다 다른 값을 적어, 앞서 보낸 열기가 늦게 실행돼도 열리지 않게 함
+	 * closed에 닫을 때마다 다른 값을 적어, 앞서 보낸 열기나 제거가 늦게 실행돼도 효과가 없게 함
 	 * 발급 정보가 없으면 시작 전에만 닫힌 채 생성, 시작된 뒤에 빈 정보를 만들면 이미 준 번호를 다시 줌
 	 */
 	private static final String CLOSE = """
@@ -187,10 +187,14 @@ final class CouponIssuanceScripts {
 		redis.call('SREM', closed, coupon_id)
 		""";
 
-	/** 캠페인의 모든 키와 목록 항목 제거 */
+	/** 캠페인의 모든 키와 목록 항목 제거, 제거를 보낸 뒤 다시 닫혔거나 열렸으면 아무것도 하지 않음 */
 	static final String REMOVE = """
 		#!lua flags=allow-oom
-		redis.call('UNLINK', KEYS[1], KEYS[2], KEYS[3])
+		local campaign = KEYS[1]
+		if redis.call('EXISTS', campaign) == 1 and redis.call('HGET', campaign, 'closed') ~= ARGV[2] then
+			return
+		end
+		redis.call('UNLINK', campaign, KEYS[2], KEYS[3])
 		redis.call('SREM', KEYS[4], ARGV[1])
 		redis.call('ZREM', KEYS[5], ARGV[1])
 		""";

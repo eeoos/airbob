@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -184,7 +185,7 @@ class CouponCampaignScriptIntegrationTest {
 		void ignoresDelayedOpeningAfterSuspension() {
 			redis.createCampaign(COUPON, 10, START, END);
 			storeAt(START).close(TERMS);
-			Runnable delayedOpening = openWithoutReply();
+			Runnable delayedOpening = sendWithoutReply(CouponIssuanceScripts.OPEN, store -> store.open(TERMS, false));
 			storeAt(START).close(TERMS);
 			storeAt(START).open(TERMS, true);
 			Map<String, Object> suspended = redis.contents();
@@ -200,7 +201,7 @@ class CouponCampaignScriptIntegrationTest {
 		void keepsClosedAgainstDelayedOpening() {
 			redis.createCampaign(COUPON, 10, START, END);
 			storeAt(START).close(TERMS);
-			Runnable delayedOpening = openWithoutReply();
+			Runnable delayedOpening = sendWithoutReply(CouponIssuanceScripts.OPEN, store -> store.open(TERMS, false));
 			storeAt(START).close(TERMS);
 
 			delayedOpening.run();
@@ -210,26 +211,6 @@ class CouponCampaignScriptIntegrationTest {
 			storeAt(START).open(TERMS, false);
 			assertThat(storeAt(START).readClosed()).isEmpty();
 			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.CONFIRMED);
-		}
-
-		/** 이벤트가 켜진 채 보냈지만 응답을 받지 못한 열기, 반환한 명령을 부를 때 Redis에서 실행됨 */
-		private Runnable openWithoutReply() {
-			AtomicReference<Runnable> delayed = new AtomicReference<>();
-			CouponRedisClient unanswered = spy(client);
-			willAnswer(call -> {
-				Object[] arguments = call.getArguments();
-				delayed.set(() -> client.execute(call.<RedisScript<?>>getArgument(0), call.getArgument(1),
-					Arrays.copyOfRange(arguments, 2, arguments.length, String[].class)));
-				throw new CouponRedisOutcomeUnknownException(null);
-			}).given(unanswered).execute(isOpening(), anyList(), any(String[].class));
-
-			assertThatThrownBy(() -> new CouponIssuanceStore(unanswered).open(TERMS, false))
-				.isInstanceOf(CouponRedisOutcomeUnknownException.class);
-			return delayed.get();
-		}
-
-		private RedisScript<Object> isOpening() {
-			return argThat(script -> script != null && script.getScriptAsString().equals(CouponIssuanceScripts.OPEN));
 		}
 
 		@Test
@@ -296,6 +277,34 @@ class CouponCampaignScriptIntegrationTest {
 			assertThat(redis.contents()).containsEntry("closed", Set.of("8")).containsEntry("ends",
 				Map.of("8", micros(END)));
 			assertThat(redis.waiting("pending")).hasSize(2);
+		}
+
+		@Test
+		@DisplayName("응답을 받지 못한 제거가 캠페인을 다시 닫거나 연 뒤에야 실행되면 아무것도 지우지 않아, 이어서 발급한다")
+		void ignoresDelayedRemovalAfterTheNextClosing() {
+			storeAt(BEFORE_START).close(TERMS);
+			Runnable delayedRemoval = sendWithoutReply(CouponIssuanceScripts.REMOVE, store -> store.remove(COUPON));
+
+			storeAt(BEFORE_START).close(TERMS);
+			Map<String, Object> closed = redis.contents();
+			delayedRemoval.run();
+			assertThat(redis.contents()).isEqualTo(closed);
+
+			storeAt(BEFORE_START).open(TERMS, false);
+			delayedRemoval.run();
+			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.CONFIRMED);
+		}
+
+		@Test
+		@DisplayName("발급 정보가 없을 때 보낸 제거가 캠페인을 다시 만들어 연 뒤에 실행돼도 지우지 않는다")
+		void ignoresRemovalSentWithoutCampaign() {
+			Runnable delayedRemoval = sendWithoutReply(CouponIssuanceScripts.REMOVE, store -> store.remove(COUPON));
+			storeAt(BEFORE_START).close(TERMS);
+			storeAt(BEFORE_START).open(TERMS, false);
+
+			delayedRemoval.run();
+
+			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.CONFIRMED);
 		}
 	}
 
@@ -387,6 +396,26 @@ class CouponCampaignScriptIntegrationTest {
 			storeAt(newEnd).removeEnded();
 			assertThat(redis.contents()).isEqualTo(Map.of("ready", "1"));
 		}
+	}
+
+	/** 보냈지만 응답을 받지 못한 명령, 반환한 명령을 부를 때 Redis에서 실행됨 */
+	private Runnable sendWithoutReply(String script, Consumer<CouponIssuanceStore> command) {
+		AtomicReference<Runnable> delayed = new AtomicReference<>();
+		CouponRedisClient unanswered = spy(client);
+		willAnswer(call -> {
+			Object[] arguments = call.getArguments();
+			delayed.set(() -> client.execute(call.<RedisScript<?>>getArgument(0), call.getArgument(1),
+				Arrays.copyOfRange(arguments, 2, arguments.length, String[].class)));
+			throw new CouponRedisOutcomeUnknownException(null);
+		}).given(unanswered).execute(isScript(script), anyList(), any(String[].class));
+
+		assertThatThrownBy(() -> command.accept(new CouponIssuanceStore(unanswered)))
+			.isInstanceOf(CouponRedisOutcomeUnknownException.class);
+		return delayed.get();
+	}
+
+	private RedisScript<Object> isScript(String script) {
+		return argThat(sent -> sent != null && sent.getScriptAsString().equals(script));
 	}
 
 	private CouponIssuanceStore storeAt(Instant now) {

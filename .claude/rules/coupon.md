@@ -54,8 +54,8 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
   misses issues saved while it waited.
 - In the campaign hash, `closed` means "being changed" and `suspended` means "the event is off". Turning an event off
   keeps the issuance records: removing them would need a rebuild to turn it on again.
-- Every close writes a new value to `closed`, and an open works only on the value it read under the row locks. A timed-out
-  open can run after another app turned the event off, so do not open a campaign without that check.
+- Every close writes a new value to `closed`, and an open or a removal works only on the value it read under the row locks.
+  A timed-out command can run after another app closed the campaign again, so do not open or remove one without that check.
 - A campaign of a turned-off event still needs its issuance records, so a rebuild restores it as suspended, but it is
   not visible to members: without records its issue request is 404 `CP001` and leaves no alert.
 

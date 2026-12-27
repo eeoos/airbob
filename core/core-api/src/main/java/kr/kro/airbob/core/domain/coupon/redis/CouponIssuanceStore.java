@@ -226,17 +226,25 @@ public class CouponIssuanceStore {
 	 */
 	public void open(CouponIssuanceTerms terms, boolean suspended) {
 		String campaign = CouponRedisKeys.toCampaignKey(terms.couponId());
-		String closing = client.execute(READ_CLOSING, List.of(campaign));
 		client.execute(OPEN, List.of(campaign, CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
-			toArguments(terms, Boolean.toString(suspended), Objects.requireNonNullElse(closing, "")));
+			toArguments(terms, Boolean.toString(suspended), readClosing(campaign)));
 	}
 
-	/** 캠페인의 발급 정보 제거, 저장 대기는 그대로라 확정된 발급은 끝까지 저장됨 */
+	/**
+	 * 닫힌 캠페인의 발급 정보 제거, 저장 대기는 그대로라 확정된 발급은 끝까지 저장됨
+	 * open처럼 쿠폰 행을 잠근 채 부르고, 그 뒤 다시 닫힌 캠페인은 늦게 실행돼도 지우지 않음
+	 */
 	public void remove(long couponId) {
+		String campaign = CouponRedisKeys.toCampaignKey(couponId);
 		client.execute(REMOVE,
-			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
-				CouponRedisKeys.toReturnedKey(couponId), CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
-			Long.toString(couponId));
+			List.of(campaign, CouponRedisKeys.toMembersKey(couponId), CouponRedisKeys.toReturnedKey(couponId),
+				CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
+			Long.toString(couponId), readClosing(campaign));
+	}
+
+	/** 지금의 닫기를 가리키는 값, 닫혀 있지 않으면 빈 문자열 */
+	private String readClosing(String campaign) {
+		return Objects.requireNonNullElse(client.execute(READ_CLOSING, List.of(campaign)), "");
 	}
 
 	/** 발급이 끝났고 저장도 모두 끝난 캠페인의 발급 정보 제거 */
