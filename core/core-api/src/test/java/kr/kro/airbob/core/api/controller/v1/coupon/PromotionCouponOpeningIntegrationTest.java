@@ -242,6 +242,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 		long special = createCoupon(promotionId, couponOn("2027-01-01").put("total_quantity", 500));
 
 		check();
+		assertUpcoming(coupon(promotionId, TODAY));
 		assertThat(coupon(promotionId, "2027-01-01").get("stock_prepared").asBoolean()).isFalse();
 
 		checkAt("2027-01-01T00:03:00");
