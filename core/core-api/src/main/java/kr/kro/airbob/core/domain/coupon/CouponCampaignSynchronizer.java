@@ -40,8 +40,12 @@ public class CouponCampaignSynchronizer {
 	public void synchronizeAfterChange(long couponId) {
 		try {
 			new TransactionTemplate(transactionManager).executeWithoutResult(
-				status -> synchronize(couponId, promotionRepository.findByCouponIdForShare(couponId),
-					couponRepository.findByIdForUpdate(couponId)));
+				status -> {
+					Optional<Promotion> promotion = promotionRepository.findByCouponIdForShare(couponId);
+					couponRepository.findByIdForUpdate(couponId)
+						.filter(Coupon::isIssuancePrepared)
+						.ifPresentOrElse(coupon -> open(coupon, promotion.orElseThrow()), () -> store.remove(couponId));
+				});
 		} catch (CouponRedisRejectedException | CouponRedisOutcomeUnknownException | DataAccessException
 			| TransactionException failure) {
 			log.warn("A changed campaign is not reopened yet. couponId={}, failure={}", couponId,
@@ -61,12 +65,11 @@ public class CouponCampaignSynchronizer {
 		if (coupon.isEmpty() && couponRepository.existsById(couponId)) {
 			return;
 		}
-		synchronize(couponId, promotion, coupon);
+		coupon.filter(Coupon::isIssuancePrepared)
+			.ifPresentOrElse(prepared -> open(prepared, promotion.orElseThrow()), () -> store.remove(couponId));
 	}
 
-	private void synchronize(long couponId, Optional<Promotion> promotion, Optional<Coupon> coupon) {
-		coupon.filter(Coupon::isIssuancePrepared).ifPresentOrElse(
-			prepared -> store.open(CouponIssuanceTerms.from(prepared), !promotion.orElseThrow().isActive()),
-			() -> store.remove(couponId));
+	private void open(Coupon coupon, Promotion promotion) {
+		store.open(CouponIssuanceTerms.from(coupon), !promotion.isActive());
 	}
 }
