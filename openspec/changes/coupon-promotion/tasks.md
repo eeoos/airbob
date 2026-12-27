@@ -59,7 +59,7 @@
 
 - [x] 6.1 `GET /api/v1/coupons`가 없는 주소와 같은 오류를 받는 실패 테스트를 쓰고 API와, 이 API만 쓰던 조회·페이지·계약 JSON을 지운다. 목록으로 결과를 보던 테스트는 이벤트 상세나 회차 조회로 바꾼다. 검증: `coupon-issuance`에서 바뀐 요구사항의 시나리오 통과, 쓰이지 않는 코드와 인덱스가 남았는지 확인해 남은 것을 PR 본문에 적음
 - [x] 6.2 `member-coupons`의 "쿠폰함의 size와 cursor를 검사한다"를 테스트로 확인한다. 검증: 두 시나리오 통과
-- [ ] 6.3 이번에 바꾼 문서와 규칙에서 없어진 API와 "캠페인"이라는 말이 남았는지 확인해 고친다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
+- [x] 6.3 이번에 바꾼 문서와 규칙에서 없어진 API와 "캠페인"이라는 말이 남았는지 확인해 고친다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
 
 ## Workflow follow-up
 
