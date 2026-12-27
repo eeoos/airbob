@@ -155,7 +155,8 @@ class PromotionControllerTest extends ControllerDocsTest {
 		return new FieldDescriptor[] {
 			fieldWithPath(prefix + "id").description("이벤트 ID"),
 			fieldWithPath(prefix + "name").description("이벤트 이름"),
-			fieldWithPath(prefix + "description").optional().type(JsonFieldType.STRING).description("이벤트 안내. 없으면 null"),
+			fieldWithPath(prefix + "description").optional().type(JsonFieldType.STRING)
+				.description("이벤트 안내. 없으면 null, 관리자가 비웠으면 빈 문자열"),
 			fieldWithPath(prefix + "image_url").description("이미지 주소"),
 			fieldWithPath(prefix + "start_date").description("이벤트를 여는 첫 한국 날짜(YYYY-MM-DD)"),
 			fieldWithPath(prefix + "end_date")

@@ -17,8 +17,8 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 - Moments, such as a campaign's issue and use times, are stored/compared as UTC and sent as `Instant` values with `Z`;
   the frontend formats them in `Asia/Seoul`. Calendar dates and times of day that repeat every day are not moments:
   keep them as Korean local values in the database and the API, and never convert them to UTC.
-- Do not use the application clock for coupon decisions: issuance uses Redis `TIME`, the event detail and admin
-  changes use the database clock.
+- Each decision has one clock. Issuance uses Redis `TIME`; the event list, the event detail and admin changes use the database
+  clock; only the status of owned coupons and their use in a reservation use the application clock.
 
 ## Issuance
 

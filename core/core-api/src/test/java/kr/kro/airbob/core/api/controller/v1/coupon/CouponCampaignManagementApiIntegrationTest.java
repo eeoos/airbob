@@ -399,7 +399,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
-	@DisplayName("발급 중에 고친 이름과 설명은 회차 조회와 이미 받은 회원의 쿠폰함에 보인다")
+	@DisplayName("발급 중에 고친 이름과 설명은 회차 조회와 이미 받은 회원의 쿠폰함에 보이고, 이름은 이벤트 상세에도 보인다")
 	void showsRenamedCampaignToOwner() {
 		long couponId = createOpen(campaign());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
@@ -411,6 +411,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 			assertThat(coupon.get("name").asString()).isEqualTo("새 이름");
 			assertThat(coupon.get("description").asString()).isEqualTo("새 안내");
 		});
+		assertThat(todayCoupon(promotionOf(couponId)).get("name").asString()).isEqualTo("새 이름");
 	}
 
 	@Test

@@ -42,6 +42,7 @@ import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Redis나 Kafka가 멈춘 동안의 발급과 그 뒤의 회복
@@ -273,10 +274,13 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 			REDIS_CONTAINER.startRedis();
 		}
 
-		assertThat(managedCoupon(upcoming).get("name").asString()).isEqualTo("겨울 여행 할인");
-		assertThat(managedCoupon(upcoming).get("total_quantity").asInt()).isEqualTo(10);
-		assertThat(managedCoupon(started).get("issue_end_at").asString()).isEqualTo(ISSUE_END.toString());
-		assertThat(managedCoupon(started).get("name").asString()).isEqualTo("새 이름");
+		JsonNode shownUpcoming = todayCoupon(promotionOf(upcoming));
+		assertThat(shownUpcoming.get("name").asString()).isEqualTo("겨울 여행 할인");
+		assertThat(shownUpcoming.get("total_quantity").asInt()).isEqualTo(10);
+		assertThat(shownUpcoming.get("issuance_status").asString()).isEqualTo("UPCOMING");
+		JsonNode shownStarted = todayCoupon(promotionOf(started));
+		assertThat(shownStarted.get("issue_end_at").asString()).isEqualTo(ISSUE_END.toString());
+		assertThat(shownStarted.get("name").asString()).isEqualTo("새 이름");
 	}
 
 	@Test

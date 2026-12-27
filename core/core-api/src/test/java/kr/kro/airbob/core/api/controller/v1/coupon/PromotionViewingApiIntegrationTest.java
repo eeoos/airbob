@@ -2,10 +2,13 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.BDDMockito.willThrow;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.hibernate.SessionFactory;
@@ -107,6 +110,7 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			long couponId = createPreparedCoupon(promotionId, campaign().put("total_quantity", 100)
 				.put("discount_type", "PERCENTAGE").put("discount_value", 10).put("max_discount_amount", 20000)
 				.put("min_payment_price", 50000));
+			assertThat(update(couponId, "{\"usable_from\":\"2027-01-05T01:00:00Z\"}").status()).isEqualTo(200);
 			moveTo(DURING_ISSUE);
 			insertMembers(30).forEach(memberId -> assertThat(issue(memberId, couponId).status()).isEqualTo(201));
 
@@ -118,7 +122,7 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 				"start_date":"2026-12-25","end_date":"9999-12-31",
 				"coupon":{"id":%d,"name":"겨울 여행 할인","discount_type":"PERCENTAGE","discount_value":10,
 				"min_payment_price":50000,"max_discount_amount":20000,"issue_start_at":"2027-01-05T00:00:00Z",
-				"issue_end_at":"2027-01-05T14:59:59Z","usable_from":"2027-01-05T00:00:00Z",
+				"issue_end_at":"2027-01-05T14:59:59Z","usable_from":"2027-01-05T01:00:00Z",
 				"usable_until":"2027-01-31T14:59:59Z","total_quantity":100,"event_date":"2027-01-05",
 				"issuance_status":"OPEN"},
 				"next_issue_start_at":"2027-01-06T03:00:00Z"}
@@ -218,6 +222,20 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			assertThat(status(promotionId)).isEqualTo("OPEN");
 
 			saveWaiting(MEMBER);
+			assertThat(status(promotionId)).isEqualTo("SOLD_OUT");
+		}
+
+		@Test
+		@DisplayName("보유 쿠폰 행이 아니라 저장된 발급 수로 매진을 정하고, 앱의 시각이 발급 시작 전이어도 DB 시각을 따른다")
+		void usesSavedCountAndDatabaseClock() {
+			long promotionId = createActivePromotion(promotion());
+			long couponId = createPreparedCoupon(promotionId, campaign().put("total_quantity", 2));
+			moveTo(DURING_ISSUE);
+			willReturn(LocalDateTime.ofInstant(ISSUE_START.minusSeconds(1), ZoneOffset.UTC)).given(timeProvider).now();
+			assertThat(status(promotionId)).isEqualTo("OPEN");
+
+			jdbc.update("INSERT INTO coupon_saved_count (coupon_id, saved_count) VALUES (?, 2)", couponId);
+
 			assertThat(status(promotionId)).isEqualTo("SOLD_OUT");
 		}
 

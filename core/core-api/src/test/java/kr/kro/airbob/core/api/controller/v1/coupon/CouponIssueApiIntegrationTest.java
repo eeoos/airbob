@@ -210,7 +210,7 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 		}
 
 		@Test
-		@DisplayName("마지막 쿠폰을 예약에 썼다가 복원해도 받은 회원은 409(CP003), 다른 회원은 409(CP002)다")
+		@DisplayName("마지막 쿠폰을 예약에 썼다가 복원해도 받은 회원은 409(CP003), 다른 회원은 409(CP002)이고 이벤트 상세는 SOLD_OUT 그대로다")
 		void keepsStockAfterCouponIsRestored() {
 			long couponId = createOpen(campaign().put("total_quantity", 1));
 			assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
@@ -221,10 +221,11 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 			usage.restore(RESERVATION_ID);
 
 			assertThat(issue(OTHER, couponId).outcome()).isEqualTo("409/CP002");
+			assertThat(todayCoupon(promotionOf(couponId)).get("issuance_status").asString()).isEqualTo("SOLD_OUT");
 		}
 
 		@Test
-		@DisplayName("마지막 한 장까지 201이고, 저장되기 전이어도 받은 회원은 409(CP003), 나머지는 409(CP002)다")
+		@DisplayName("마지막 한 장까지 201이고, 저장되기 전이라 이벤트 상세가 OPEN이어도 받은 회원은 409(CP003), 나머지는 409(CP002)다")
 		void issuesTheLastOne() {
 			long couponId = createOpen(campaign().put("total_quantity", 100));
 			assertThat(insertMembers(99).stream().map(memberId -> issue(memberId, couponId).outcome()))
@@ -232,6 +233,7 @@ class CouponIssueApiIntegrationTest extends SharedRedisCouponApiScenarioSupport 
 
 			assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 
+			assertThat(todayCoupon(promotionOf(couponId)).get("issuance_status").asString()).isEqualTo("OPEN");
 			assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("409/CP003");
 			assertThat(issue(OTHER, couponId).outcome()).isEqualTo("409/CP002");
 		}
