@@ -68,6 +68,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 	static Stream<Arguments> unreadableValues() {
 		return Stream.of(
 			Arguments.of("오프셋 없는 시각", "{\"issue_end_at\":\"2027-01-01T00:30:00\"}", "issue_end_at"),
+			Arguments.of("오프셋 없는 발급 시작", "{\"issue_start_at\":\"2027-01-01T13:00:00\"}", "issue_start_at"),
 			Arguments.of("날짜만 있는 시각", "{\"issue_end_at\":\"2027-01-01\"}", "issue_end_at"),
 			Arguments.of("콜론 없는 오프셋", "{\"issue_end_at\":\"2027-01-01T00:30:00+0900\"}", "issue_end_at"),
 			Arguments.of("없는 할인 종류", "{\"discount_type\":\"UNKNOWN\"}", "discount_type"),
@@ -106,7 +107,7 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 		@DisplayName("보낸 항목만 바꾸도록 시각을 UTC로 바꿔 넘기고 data를 null로 응답한다")
 		void updatesCoupon() throws Exception {
 			mockMvc.perform(patch(COUPON, 101).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("""
-				{"description":"쿠폰 안내 수정","issue_end_at":"2027-02-01T00:00:00+09:00","total_quantity":200}"""))
+				{"description":"쿠폰 안내 수정","issue_end_at":"2027-01-31T23:59:59+09:00","total_quantity":200}"""))
 				.andExpect(status().isOk())
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(), couponIdParameter(),
@@ -116,31 +117,36 @@ class CouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("description").optional().type(JsonFieldType.STRING)
 							.description("쿠폰 안내. 최대 255자(UTF-16 코드 단위), 빈 문자열이면 안내를 비움. " + UNCHANGED),
 						fieldWithPath("discount_type").optional().type(JsonFieldType.STRING)
-							.description("할인 종류. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
+							.description("할인 종류. 재고를 준비한 캠페인의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
 						fieldWithPath("discount_value").optional().type(JsonFieldType.NUMBER)
-							.description("할인 값. 병합한 할인 종류 기준으로 정액은 양수, 정률은 1~100. 발급 시작 뒤에는 올리기만. " + UNCHANGED),
+							.description(
+								"할인 값. 병합한 할인 종류 기준으로 정액은 양수, 정률은 1~100. 재고를 준비한 캠페인은 발급 시작 뒤 올리기만. " + UNCHANGED),
 						fieldWithPath("min_payment_price").optional().type(JsonFieldType.NUMBER)
-							.description("할인 전 숙박 금액의 하한. 지정하면 0 이상, 0이면 하한 없음. 발급 시작 뒤에는 내리기만. " + UNCHANGED),
+							.description(
+								"할인 전 숙박 금액의 하한. 지정하면 0 이상, 0이면 하한 없음. 재고를 준비한 캠페인은 발급 시작 뒤 내리기만. " + UNCHANGED),
 						fieldWithPath("max_discount_amount").optional().type(JsonFieldType.NUMBER)
-							.description("정률 할인액 상한. 지정하면 1 이상, null로 상한을 없앨 수 없음. 발급 시작 뒤에는 올리기만, 없던 상한은 둘 수 없음. "
-								+ UNCHANGED),
+							.description(
+								"정률 할인액 상한. 지정하면 1 이상, null로 상한을 없앨 수 없음. 재고를 준비한 캠페인은 발급 시작 뒤 올리기만, 없던 상한은 둘 수 없음. "
+									+ UNCHANGED),
 						fieldWithPath("issue_start_at").optional().type(JsonFieldType.STRING)
-							.description("발급 시작. 기존과 다른 값은 현재보다 미래여야 하고, 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + TIME),
+							.description(
+								"발급 시작. 기존과 다른 값은 현재보다 미래여야 하고, 재고를 준비한 캠페인의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + TIME),
 						fieldWithPath("issue_end_at").optional().type(JsonFieldType.STRING)
-							.description("발급 종료. 발급 시작 뒤에는 앞당기기만, 이미 지난 시각도 발급 시작보다 뒤이면 받음. " + TIME),
+							.description("발급 종료. 재고를 준비한 캠페인은 발급 시작 뒤 앞당기기만, 이미 지난 시각도 발급 시작보다 뒤이면 받음. " + TIME),
 						fieldWithPath("usable_from").optional().type(JsonFieldType.STRING)
-							.description("사용 시작. 발급 시작 뒤에는 앞당기기만. " + TIME),
+							.description("사용 시작. 재고를 준비한 캠페인은 발급 시작 뒤 앞당기기만. " + TIME),
 						fieldWithPath("usable_until").optional().type(JsonFieldType.STRING)
-							.description("사용 종료. 발급 종료와 같거나 이후. 발급 시작 뒤에는 늦추기만. " + TIME),
+							.description("사용 종료. 발급 종료와 같거나 이후. 재고를 준비한 캠페인은 발급 시작 뒤 늦추기만. " + TIME),
 						fieldWithPath("is_active").optional().type(JsonFieldType.BOOLEAN)
-							.description("활성 여부. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
+							.description("활성 여부. 재고를 준비한 캠페인의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. " + UNCHANGED),
 						fieldWithPath("total_quantity").optional().type(JsonFieldType.NUMBER)
-							.description("목표 전체 수량. 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. 준비된 캠페인은 바뀐 수량까지만 발급. "
-								+ UNCHANGED)),
+							.description(
+								"목표 전체 수량. 재고를 준비한 캠페인의 실제 값 변경은 발급 시작 전이며 발급 내역이 없을 때만. 준비된 캠페인은 바뀐 수량까지만 발급. "
+									+ UNCHANGED)),
 					emptySuccessResponse()));
 
 			then(couponService).should().updateCoupon(new CouponPatch(null, "쿠폰 안내 수정", null, null, null, null, null,
-				Instant.parse("2027-01-31T15:00:00Z"), null, null, null, 200), 101L);
+				Instant.parse("2027-01-31T14:59:59Z"), null, null, null, 200), 101L);
 		}
 
 		static Stream<Arguments> invalidPresentFields() {
