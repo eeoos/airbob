@@ -150,6 +150,8 @@ public enum ErrorType {
 	PROMOTION_NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.CP020, "존재하지 않는 이벤트입니다.", LogLevel.INFO),
 	PROMOTION_IMAGE_REQUIRED(HttpStatus.CONFLICT, ErrorCode.CP021, "이미지가 없는 이벤트는 켤 수 없습니다.", LogLevel.INFO),
 	PROMOTION_PERIOD_EXCLUDES_COUPON(HttpStatus.CONFLICT, ErrorCode.CP022, "이미 만든 회차가 이벤트 기간 밖에 남습니다.", LogLevel.INFO),
+	PROMOTION_STILL_ACTIVE(HttpStatus.CONFLICT, ErrorCode.CP023, "켜진 이벤트는 지울 수 없습니다.", LogLevel.INFO),
+	PROMOTION_HAS_COUPON(HttpStatus.CONFLICT, ErrorCode.CP024, "회차가 있는 이벤트는 지울 수 없습니다.", LogLevel.INFO),
 
 	// 이미지
 	INVALID_IMAGE_FORMAT(HttpStatus.BAD_REQUEST, ErrorCode.I003, "지원하지 않는 이미지 형식입니다. (JPG, PNG만 가능합니다)", LogLevel.INFO),

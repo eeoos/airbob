@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -65,6 +66,14 @@ public class PromotionAdminController {
 		PromotionRequestDto.Update request) {
 		return ApiResponse.success(PromotionResponseDto.PromotionDetailInfo.from(
 			promotionService.updatePromotion(promotionId, request.toPatch())));
+	}
+
+	@DeleteMapping("/v1/admin/promotions/{promotionId}")
+	public ApiResponse<Void> deletePromotion(
+		@PathVariable
+		Long promotionId) {
+		promotionService.deletePromotion(promotionId);
+		return ApiResponse.success();
 	}
 
 	@PostMapping(value = "/v1/admin/promotions/{promotionId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

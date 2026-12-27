@@ -131,6 +131,11 @@ public class CouponReader {
 		return date;
 	}
 
+	/** 이벤트에 회차가 하나라도 있는지, 비활성이거나 끝난 회차 포함 */
+	public boolean existsByPromotionId(Long promotionId) {
+		return couponRepository.existsByPromotionId(promotionId);
+	}
+
 	/** 이벤트에 그 기간(두 날 포함) 밖의 회차가 있는지 */
 	public boolean existsOutsidePeriod(Long promotionId, LocalDate startDate, LocalDate endDate) {
 		return couponRepository.existsOutsidePeriod(promotionId, startDate, endDate);

@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.multipart;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
@@ -20,6 +21,7 @@ import static org.springframework.restdocs.request.RequestDocumentation.paramete
 import static org.springframework.restdocs.request.RequestDocumentation.partWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
 import static org.springframework.restdocs.request.RequestDocumentation.requestParts;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -412,6 +414,48 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 
 		private FieldDescriptor optionalField(String path, JsonFieldType type, String description) {
 			return fieldWithPath(path).optional().type(type).description(description + ". " + UNCHANGED);
+		}
+	}
+
+	@Nested
+	@DisplayName("이벤트 삭제")
+	class DeletePromotionTest {
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(ErrorType.PROMOTION_NOT_FOUND, "이벤트가 없거나 이미 삭제함"),
+				Arguments.of(ErrorType.PROMOTION_STILL_ACTIVE, "이벤트가 켜져 있음. 회차가 있어도 이 오류로 응답"),
+				Arguments.of(ErrorType.PROMOTION_HAS_COUPON, "꺼진 이벤트에 회차가 있음. 비활성이거나 끝난 회차 포함"));
+		}
+
+		@Test
+		@DisplayName("이벤트를 지우고 data를 null로 응답한다")
+		void deletesPromotion() throws Exception {
+			mockMvc.perform(delete(PROMOTION, 7).cookie(SESSION))
+				.andExpect(status().isOk())
+				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
+				.andDo(documentHandler(sessionCookie(), pathParameters(promotionId()), emptySuccessResponse()));
+
+			then(promotionService).should().deletePromotion(7L);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(ErrorType errorType, String situation) throws Exception {
+			willThrow(new CoreException(errorType)).given(promotionService).deletePromotion(7L);
+
+			documentError(mockMvc.perform(delete(PROMOTION, 7).cookie(SESSION)), errorType, situation);
+		}
+
+		@Test
+		@DisplayName("이벤트 ID가 숫자가 아니면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(mockMvc.perform(delete(PROMOTION, "abc").cookie(SESSION))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("promotionId"))),
+				ErrorType.INVALID_TYPE_VALUE, NON_NUMERIC_ID);
+
+			then(promotionService).shouldHaveNoInteractions();
 		}
 	}
 

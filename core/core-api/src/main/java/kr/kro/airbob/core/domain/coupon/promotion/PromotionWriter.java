@@ -15,4 +15,8 @@ public class PromotionWriter {
 	public Long create(Promotion promotion) {
 		return promotionRepository.save(promotion).getId();
 	}
+
+	public void delete(Promotion promotion) {
+		promotionRepository.delete(promotion);
+	}
 }
