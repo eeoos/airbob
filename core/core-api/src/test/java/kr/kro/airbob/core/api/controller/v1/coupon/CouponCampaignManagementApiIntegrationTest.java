@@ -26,6 +26,7 @@ import kr.kro.airbob.core.domain.coupon.CouponCampaignReopenService;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisOutcomeUnknownException;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 @DisplayName("쿠폰 캠페인 관리 명세의 HTTP·MySQL 계약")
@@ -503,6 +504,66 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
+	@DisplayName("준비하지 못한 채 시작 시각이 지난 회차는 재고 준비가 409(CP010)이고, 발급 시작을 그날의 미래로 늦추면 준비되어 새 시작 시각부터 총수량만큼 발급한다")
+	void opensUnpreparedCouponAtPostponedIssueStart() {
+		long couponId = create(campaign());
+		moveTo(DURING_ISSUE);
+		Instant postponed = DURING_ISSUE.plus(2, ChronoUnit.HOURS);
+		assertThat(prepare(couponId).outcome()).isEqualTo("409/CP010");
+
+		assertThat(update(couponId, "{\"issue_start_at\":\"" + postponed + "\"}").outcome()).isEqualTo("200/");
+		assertThat(prepare(couponId).outcome()).isEqualTo("200/");
+
+		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("409/CP005");
+		moveTo(postponed);
+		assertIssuesExactly(couponId, 10);
+	}
+
+	@Test
+	@DisplayName("준비하지 못한 회차는 시작 시각이 되어도 수량을 바꾸고 지울 수 있으며, 지우면 회차 조회에 나오지 않는다")
+	void changesQuantityAndDeletesUnpreparedCouponAfterIssueStart() {
+		long promotionId = createActivePromotion(promotion());
+		long couponId = createCoupon(promotionId, campaign());
+		moveTo(ISSUE_START);
+
+		assertThat(changeQuantity(couponId, "{\"total_quantity\":5}").outcome()).isEqualTo("200/");
+		assertThat(coupons(promotionId).at("/0/total_quantity").asInt()).isEqualTo(5);
+		assertThat(delete(couponId).outcome()).isEqualTo("200/");
+
+		assertThat(coupons(promotionId)).isEmpty();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"discount_value\":1}", "{\"is_active\":false}", "{\"total_quantity\":5}",
+		"{\"issue_end_at\":\"2027-01-05T14:59:59.999999Z\"}", "{\"usable_until\":\"2027-01-06T00:00:00Z\"}"})
+	@DisplayName("준비하지 못한 회차는 시작 시각이 지나도 발급이 시작된 회차에는 막는 설정까지 고칠 수 있다")
+	void updatesUnpreparedCouponAfterIssueStart(String body) {
+		long promotionId = createActivePromotion(promotion());
+		long couponId = createCoupon(promotionId, campaign());
+		moveTo(DURING_ISSUE);
+
+		assertThat(update(couponId, body).outcome()).isEqualTo("200/");
+
+		mapper.readTree(body).properties().forEach(changed -> assertThat(coupons(promotionId).get(0)
+			.get(changed.getKey())).isEqualTo(changed.getValue()));
+	}
+
+	@Test
+	@DisplayName("재고를 준비한 뒤 비활성으로 바꾼 회차는 시작 시각이 되면 다시 활성으로 바꾸거나 수량을 바꾸거나 지울 때 409(CP014)이다")
+	void locksInactivePreparedCouponAtIssueStart() {
+		long couponId = createPrepared(campaign());
+		assertThat(update(couponId, "{\"is_active\":false}").outcome()).isEqualTo("200/");
+		moveTo(ISSUE_START);
+		Map<String, Object> before = row(couponId);
+
+		assertThat(List.of(update(couponId, "{\"is_active\":true}"),
+			changeQuantity(couponId, "{\"total_quantity\":5}"), delete(couponId)))
+			.extracting(Response::outcome).containsOnly("409/CP014");
+
+		assertThat(row(couponId)).isEqualTo(before);
+	}
+
+	@Test
 	@DisplayName("재고 준비를 겹쳐 요청하면 하나는 200, 다른 하나는 409(CP009)이고 총수량만큼만 발급한다")
 	void preparesOnceWhenRequestedTogether() {
 		long couponId = create(campaign().put("total_quantity", 3));
@@ -755,6 +816,11 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	private ObjectNode percentageCampaign() {
 		return campaign().put("discount_type", "PERCENTAGE").put("discount_value", 30)
 			.put("max_discount_amount", 10000).put("min_payment_price", 50000);
+	}
+
+	/** 관리자 조회에 나오는, 기본 캠페인 날짜의 회차 목록 */
+	private JsonNode coupons(long promotionId) {
+		return getCoupons(promotionId, "?from=2027-01-05&to=2027-01-05").data().get("infos");
 	}
 
 	private Map<String, Object> row(long couponId) {
