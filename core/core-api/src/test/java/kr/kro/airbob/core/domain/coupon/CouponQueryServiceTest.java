@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.never;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,7 +21,6 @@ import kr.kro.airbob.core.api.controller.v1.coupon.response.CouponResponseDto;
 import kr.kro.airbob.core.domain.coupon.repository.CouponIssueQuarantineRepository;
 import kr.kro.airbob.core.domain.coupon.repository.CouponRepository;
 import kr.kro.airbob.core.domain.coupon.repository.MemberCouponRepository;
-import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
@@ -62,29 +60,6 @@ class CouponQueryServiceTest {
 	}
 
 	@Test
-	@DisplayName("쿠폰 캠페인 상태는 발급과 동일한 MySQL 시각으로 계산한다")
-	void findsCouponCampaignsWithIssuanceStatus() {
-		CouponCampaignProjection upcoming = campaign(coupon(2L, NOW.plusDays(1), 100), 0);
-		CouponCampaignProjection open = campaign(coupon(1L, NOW.minusMinutes(30), 100), 99);
-		given(couponRepository.findDatabaseUtcNow()).willReturn(NOW);
-
-		given(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
-			.willReturn(new SliceImpl<>(List.of(upcoming, open), PageRequest.of(0, 20), false));
-
-		CouponResponseDto.CouponInfos response = CouponResponseDto.CouponInfos.from(service.getCouponCampaigns(
-			new CursorRequest.CouponCampaignCursorPageRequest(20, null, null)));
-
-		assertThat(response.infos())
-			.extracting(CouponResponseDto.CouponInfo::id, CouponResponseDto.CouponInfo::issuanceStatus)
-			.containsExactly(
-				tuple(2L, CouponIssuanceStatus.UPCOMING),
-				tuple(1L, CouponIssuanceStatus.OPEN));
-		assertThat(response.pageInfo()).isEqualTo(new CursorResponse.PageInfo(false, null, 2));
-		then(timeProvider).should(never()).now();
-		then(memberCouponRepository).shouldHaveNoInteractions();
-	}
-
-	@Test
 	@DisplayName("회원이 발급받은 쿠폰을 최신 발급순과 보유 상태로 조회한다")
 	void findsMyCouponsWithMemberCouponStatus() {
 		MemberCouponProjection used = memberCoupon(coupon(2L, NOW.minusDays(2), 100), MemberCouponStatus.USED);
@@ -105,27 +80,6 @@ class CouponQueryServiceTest {
 		assertThat(response.pageInfo()).isEqualTo(new CursorResponse.PageInfo(false, null, 2));
 		then(timeProvider).should().now();
 		then(couponRepository).shouldHaveNoInteractions();
-	}
-
-	@Test
-	@DisplayName("캠페인 커서는 반환한 마지막 쿠폰의 발급 시작 시각을 사용한다")
-	void createsCampaignCursorFromLastReturnedIssueStart() {
-		LocalDateTime boundary = NOW.plusDays(2);
-		LocalDateTime issueStartAt = NOW.plusHours(1).withNano(123456000);
-		var first = campaign(coupon(15L, NOW.plusDays(1), 100), 0);
-		var last = campaign(coupon(7L, issueStartAt, 100), 0);
-		given(couponRepository.findDatabaseUtcNow()).willReturn(NOW);
-		given(couponRepository.findCampaignsWithCursor(NOW, 19L, boundary, PageRequest.of(0, 2)))
-			.willReturn(new SliceImpl<>(List.of(first, last), PageRequest.of(0, 2), true));
-
-		var result = CouponResponseDto.CouponInfos
-			.from(service.getCouponCampaigns(new CursorRequest.CouponCampaignCursorPageRequest(2, 19L, boundary)));
-
-		assertThat(result.pageInfo().hasNext()).isTrue();
-		assertThat(result.pageInfo().currentSize()).isEqualTo(2);
-		assertThat(cursorDecoder.decode(result.pageInfo().nextCursor(), CouponCampaignCursorData.class))
-			.isEqualTo(new CouponCampaignCursorData(7L, issueStartAt));
-		then(couponRepository).should().findCampaignsWithCursor(NOW, 19L, boundary, PageRequest.of(0, 2));
 	}
 
 	@Test
@@ -151,23 +105,16 @@ class CouponQueryServiceTest {
 	}
 
 	@Test
-	@DisplayName("빈 쿠폰 목록은 다음 커서 없는 크기 0 페이지를 반환한다")
+	@DisplayName("보유 쿠폰이 없으면 다음 커서 없는 크기 0 페이지를 반환한다")
 	void returnsEmptyPageInfo() {
-		given(couponRepository.findDatabaseUtcNow()).willReturn(NOW);
 		given(timeProvider.now()).willReturn(NOW);
-		given(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
-			.willReturn(new SliceImpl<>(List.of(), PageRequest.of(0, 20), false));
 		given(memberCouponRepository.findByMemberIdWithCursor(10L, null, null, null, NOW, PageRequest.of(0, 20)))
 			.willReturn(new SliceImpl<>(List.of(), PageRequest.of(0, 20), false));
 
-		var campaigns = CouponResponseDto.CouponInfos
-			.from(service.getCouponCampaigns(new CursorRequest.CouponCampaignCursorPageRequest(20, null, null)));
 		var owned = CouponResponseDto.MemberCouponInfos
 			.from(service.getMyCoupons(10L, new CursorRequest.CursorPageRequest(20, null, null), null));
 
-		assertThat(campaigns.infos()).isEmpty();
 		assertThat(owned.infos()).isEmpty();
-		assertThat(campaigns.pageInfo()).isEqualTo(new CursorResponse.PageInfo(false, null, 0));
 		assertThat(owned.pageInfo()).isEqualTo(new CursorResponse.PageInfo(false, null, 0));
 	}
 
@@ -192,13 +139,5 @@ class CouponQueryServiceTest {
 			coupon.getId(), coupon.getName(), coupon.getDescription(),
 			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
 			coupon.getMaxDiscountAmount(), coupon.getUsableFrom(), coupon.getUsableUntil(), status);
-	}
-
-	private CouponCampaignProjection campaign(Coupon coupon, int savedCount) {
-		return new CouponCampaignProjection(coupon.getId(), coupon.getName(), coupon.getDescription(),
-			coupon.getDiscountType(), coupon.getDiscountValue(), coupon.getMinPaymentPrice(),
-			coupon.getMaxDiscountAmount(), coupon.getIssueStartAt(), coupon.getIssueEndAt(),
-			coupon.getUsableFrom(), coupon.getUsableUntil(), coupon.getTotalQuantity(), savedCount,
-			coupon.getEventDate());
 	}
 }

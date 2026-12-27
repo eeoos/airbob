@@ -240,7 +240,7 @@ class PromotionCouponAdminControllerTest extends ControllerDocsTest {
 						fieldWithPath("infos[].total_quantity").description("전체 수량. 남은 수량이 아님"),
 						fieldWithPath("infos[].is_active").description("회차 활성 여부"),
 						fieldWithPath("infos[].stock_prepared")
-							.description("재고 준비 여부. false면 회원의 캠페인 목록에 나오지 않고 발급되지 않음"))));
+							.description("재고 준비 여부. false면 회원의 이벤트 상세에 나오지 않고 발급되지 않음"))));
 		}
 
 		@ParameterizedTest

@@ -1,13 +1,9 @@
 package kr.kro.airbob.core.domain.coupon;
 
-import java.time.LocalDateTime;
-import java.util.List;
-
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.kro.airbob.core.support.cursor.dto.CouponCampaignCursorData;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.cursor.dto.CursorResponse;
 import kr.kro.airbob.core.support.cursor.util.CursorPageInfoCreator;
@@ -20,19 +16,6 @@ public class CouponQueryService {
 	private final CouponReader couponReader;
 	private final CouponTimeProvider timeProvider;
 	private final CursorPageInfoCreator cursorPageInfoCreator;
-
-	@Transactional(readOnly = true)
-	public CouponCampaignPage getCouponCampaigns(CursorRequest.CouponCampaignCursorPageRequest request) {
-		LocalDateTime now = couponReader.readDatabaseNow();
-		Slice<CouponCampaignProjection> slice = couponReader.readCampaigns(now, request);
-		List<CouponCampaignPage.Item> campaigns = slice.getContent().stream()
-			.map(coupon -> CouponCampaignPage.Item.of(coupon, now))
-			.toList();
-		CursorResponse.PageInfo pageInfo = cursorPageInfoCreator.createPageInfo(
-			slice.getContent(), slice.hasNext(),
-			coupon -> new CouponCampaignCursorData(coupon.id(), coupon.issueStartAt()));
-		return new CouponCampaignPage(campaigns, pageInfo);
-	}
 
 	/** filterType이 null이면 모든 보유 상태 */
 	@Transactional(readOnly = true)

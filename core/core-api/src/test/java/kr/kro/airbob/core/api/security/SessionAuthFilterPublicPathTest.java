@@ -202,8 +202,7 @@ class SessionAuthFilterPublicPathTest {
 		"GET, /api/v1/accommodations/42",
 		"HEAD, /api/v1/accommodations/42",
 		"GET, /api/v1/promotions",
-		"GET, /api/v1/promotions/7",
-		"GET, /api/v1/coupons"})
+		"GET, /api/v1/promotions/7"})
 	@DisplayName("공개 GET 경로에서 세션 저장소가 실패하면 쿠키 없는 요청처럼 넘기고 로그에 세션 ID를 남기지 않는다")
 	@ExtendWith(OutputCaptureExtension.class)
 	void publicGetContinuesAnonymouslyOnSessionStoreFailure(String method, String path, CapturedOutput output)
@@ -229,8 +228,7 @@ class SessionAuthFilterPublicPathTest {
 		"/api/v1/search/accommodations",
 		"/api/v1/common-codes/AMENITY",
 		"/api/v1/promotions",
-		"/api/v1/promotions/7",
-		"/api/v1/coupons"})
+		"/api/v1/promotions/7"})
 	@DisplayName("공개 GET 경로의 HEAD 요청도 GET처럼 익명으로 필터 체인에 전달한다")
 	void passesAnonymousHeadOnPublicGetPaths(String path) throws Exception {
 		SessionAuthFilter filter = createFilter();
@@ -249,6 +247,7 @@ class SessionAuthFilterPublicPathTest {
 		"HEAD:/api/v1/auth/me",
 		"GET:/api/v1/members/wishlists/1",
 		"PUT:/api/v1/members/wishlists",
+		"GET:/api/v1/coupons",
 		"GET:/api/v1/coupons/1/issue"})
 	@DisplayName("로그인이 필요한 경로는 메서드를 지원하는지와 관계없이 익명 요청을 401(M004)로 먼저 거절한다")
 	void rejectsAnonymousRequestOnProtectedPathBeforeMethodCheck(String target) throws Exception {

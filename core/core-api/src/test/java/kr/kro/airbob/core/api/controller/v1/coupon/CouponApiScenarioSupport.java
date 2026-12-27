@@ -77,7 +77,7 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	static final String ADMIN_PROMOTIONS = "/api/v1/admin/promotions";
 	static final String PROMOTION_COUPONS = ADMIN_PROMOTIONS + "/{promotionId}/coupons";
 	static final String PROMOTIONS = "/api/v1/promotions";
-	static final String CAMPAIGNS = "/api/v1/coupons";
+	static final String COUPONS = "/api/v1/coupons";
 	static final String MY_COUPONS = "/api/v1/members/me/coupons";
 
 	static final long MEMBER = 10L;
@@ -254,21 +254,17 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	}
 
 	Response issue(long memberId, long couponId) {
-		return call(memberId, MockMvcRequestBuilders.post(CAMPAIGNS + "/{id}/issue", couponId));
+		return call(memberId, MockMvcRequestBuilders.post(COUPONS + "/{id}/issue", couponId));
 	}
 
 	Response getIssueStatus(long memberId, long couponId) {
-		return call(memberId, MockMvcRequestBuilders.get(CAMPAIGNS + "/{id}/issue", couponId));
+		return call(memberId, MockMvcRequestBuilders.get(COUPONS + "/{id}/issue", couponId));
 	}
 
 	/** 확인 API가 200이면 발급 상태, 아니면 HTTP 상태와 오류 코드 */
 	String issueStatus(long memberId, long couponId) {
 		Response response = getIssueStatus(memberId, couponId);
 		return response.status() == 200 ? response.data().get("status").asString() : response.outcome();
-	}
-
-	Response getCampaigns(long memberId, String query) {
-		return call(memberId, MockMvcRequestBuilders.get(CAMPAIGNS + query));
 	}
 
 	/** 관리자의 회차 조회 */
@@ -366,9 +362,9 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return call(memberId, MockMvcRequestBuilders.get(MY_COUPONS + query));
 	}
 
-	/** 캠페인 목록(최대 50개)의 그 캠페인, 없으면 missing 노드 */
-	JsonNode listed(long couponId) {
-		return find(getCampaigns(MEMBER, "?size=50"), "id", couponId);
+	/** 관리자의 회차 조회에 나오는 기본 캠페인 날짜의 그 회차, 서버 시각과 재고 준비 여부에 관계없이 나옴 */
+	JsonNode managedCoupon(long couponId) {
+		return find(getCoupons(promotionOf(couponId), "?from=2027-01-05&to=2027-01-05"), "id", couponId);
 	}
 
 	/** 쿠폰함(최대 50장)에서 그 캠페인의 쿠폰, 없으면 missing 노드 */

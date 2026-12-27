@@ -17,7 +17,6 @@ import org.springframework.test.context.ActiveProfiles;
 import kr.kro.airbob.core.api.config.ClockConfiguration;
 import kr.kro.airbob.core.api.config.JpaAuditingConfiguration;
 import kr.kro.airbob.core.api.config.QueryDslConfiguration;
-import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
 import kr.kro.airbob.core.domain.coupon.MemberCouponProjection;
 import kr.kro.airbob.testsupport.ContainerDataJpaTest;
 import kr.kro.airbob.testsupport.PromotionFixture;
@@ -54,22 +53,8 @@ class CouponQueryRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("재고가 준비된 활성·미종료 캠페인만 발급 시작 최신순으로 조회한다")
-	void findsVisibleCampaignsInLatestIssueOrder() {
-		long older = insertCoupon("진행 중", true, NOW.minusHours(1), NOW.plusHours(1));
-		long latest = insertCoupon("오픈 예정", true, NOW.plusMinutes(30), NOW.plusHours(2));
-		insertCoupon("종료", true, NOW.minusHours(2), NOW);
-		insertCoupon("비활성", false, NOW.plusHours(1), NOW.plusHours(2));
-		insertUnpreparedCoupon("재고 미준비", NOW.minusMinutes(30), NOW.plusHours(1));
-
-		assertThat(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
-			.extracting(CouponCampaignProjection::id)
-			.containsExactly(latest, older);
-	}
-
-	@Test
-	@DisplayName("매진 캠페인은 노출되며 발급 종료 후에도 보유 쿠폰은 조회할 수 있다")
-	void soldOutAndEndedCampaignsDoNotEraseOwnedCoupons() {
+	@DisplayName("매진되거나 발급이 끝난 회차의 쿠폰도 보유 쿠폰으로 조회한다")
+	void findsOwnedCouponsOfSoldOutAndEndedCampaigns() {
 		long memberId = insertMember("sold-out-owner");
 		long soldOut = insertCoupon("매진", true, NOW.minusHours(1), NOW.plusHours(1));
 		jdbc.update("UPDATE coupon SET total_quantity = 1 WHERE id = ?", soldOut);
@@ -77,8 +62,6 @@ class CouponQueryRepositoryTest {
 		insertMemberCoupon(memberId, soldOut, NOW.minusMinutes(2));
 		insertMemberCoupon(memberId, ended, NOW.minusMinutes(1));
 
-		assertThat(couponRepository.findCampaignsWithCursor(NOW, null, null, PageRequest.of(0, 20)))
-			.extracting(CouponCampaignProjection::id).containsExactly(soldOut);
 		assertThat(
 			memberCouponRepository.findByMemberIdWithCursor(memberId, null, null, null, NOW, PageRequest.of(0, 20)))
 			.extracting(MemberCouponProjection::couponId).containsExactly(ended, soldOut);
@@ -116,13 +99,6 @@ class CouponQueryRepositoryTest {
 		LocalDateTime issueStartAt,
 		LocalDateTime issueEndAt) {
 		return insertCoupon(name, active, issueStartAt, issueEndAt, NOW);
-	}
-
-	private long insertUnpreparedCoupon(
-		String name,
-		LocalDateTime issueStartAt,
-		LocalDateTime issueEndAt) {
-		return insertCoupon(name, true, issueStartAt, issueEndAt, null);
 	}
 
 	private long insertCoupon(

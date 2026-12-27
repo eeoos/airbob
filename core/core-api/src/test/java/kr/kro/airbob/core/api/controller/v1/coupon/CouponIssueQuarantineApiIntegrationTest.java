@@ -446,8 +446,8 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		}
 
 		@Test
-		@DisplayName("가운데 번호가 격리됐거나 취소돼 비어 있으면 나머지 99건이 저장됐어도 목록과 회원 상세에 OPEN으로 나오고, 채워지면 SOLD_OUT이다")
-		void listsCampaignAsOpenUntilEveryNumberIsSaved() {
+		@DisplayName("가운데 번호가 격리됐거나 취소돼 비어 있으면 나머지 99건이 저장됐어도 회원 상세에 OPEN으로 나오고, 채워지면 SOLD_OUT이다")
+		void showsCampaignAsOpenUntilEveryNumberIsSaved() {
 			moveTo(REDIS.time());
 			openCampaign(100);
 			saveIssues(49);
@@ -463,7 +463,6 @@ class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 		}
 
 		private void assertShownStatus(String status) {
-			assertThat(listed(COUPON).get("issuance_status").asString()).isEqualTo(status);
 			assertThat(todayCoupon(promotionOf(COUPON)).at("/issuance_status").asString()).isEqualTo(status);
 		}
 

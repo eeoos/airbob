@@ -59,12 +59,12 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 		assertThat(rejectedUpdate.outcome()).isEqualTo("400/C001");
 		assertThat(rejectedUpdate.errorFields()).containsExactly("max_discount_amount");
-		assertThat(listed(couponId).get("max_discount_amount").asInt()).isEqualTo(1);
-		assertThat(listed(couponId).get("name").asString()).isEqualTo("겨울 여행 할인");
+		assertThat(managedCoupon(couponId).get("max_discount_amount").asInt()).isEqualTo(1);
+		assertThat(managedCoupon(couponId).get("name").asString()).isEqualTo("겨울 여행 할인");
 
 		assertThat(update(couponId, "{\"max_discount_amount\":2}").outcome()).isEqualTo("200/");
 		assertThat(update(couponId, "{\"max_discount_amount\":1}").outcome()).isEqualTo("200/");
-		assertThat(listed(couponId).get("max_discount_amount").asInt()).isEqualTo(1);
+		assertThat(managedCoupon(couponId).get("max_discount_amount").asInt()).isEqualTo(1);
 	}
 
 	@ParameterizedTest
@@ -132,7 +132,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 			.put("usable_from", ISSUE_START.toString()).put("usable_until", USABLE_UNTIL.toString());
 
 		assertThat(update(couponId, request.toString()).outcome()).isEqualTo("200/");
-		assertThat(listed(couponId).get("name").asString()).isEqualTo("새 이름");
+		assertThat(managedCoupon(couponId).get("name").asString()).isEqualTo("새 이름");
 	}
 
 	@ParameterizedTest
@@ -192,7 +192,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
-	@DisplayName("발급 종료를 아직 오지 않은 시각으로 앞당기면 그 1마이크로초 전까지 발급하고, 정각부터 404(CP001)이며 목록에서 빠진다")
+	@DisplayName("발급 종료를 아직 오지 않은 시각으로 앞당기면 그 1마이크로초 전까지 발급하고, 정각부터 404(CP001)이며 회원 상세에서 빠진다")
 	void issuesUntilEarlierIssueEnd() {
 		long couponId = createOpen(campaign());
 		Instant earlierEnd = DURING_ISSUE.plus(1, ChronoUnit.HOURS);
@@ -200,10 +200,10 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(update(couponId, "{\"issue_end_at\":\"" + earlierEnd + "\"}").outcome()).isEqualTo("200/");
 
 		moveTo(earlierEnd.minusNanos(1000));
-		assertThat(listed(couponId).get("issue_end_at").asString()).isEqualTo(earlierEnd.toString());
+		assertThat(todayCoupon(promotionOf(couponId)).at("/issue_end_at").asString()).isEqualTo(earlierEnd.toString());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 		moveTo(earlierEnd);
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(todayCoupon(promotionOf(couponId)).isNull()).isTrue();
 		assertThat(issue(OTHER, couponId).outcome()).isEqualTo("404/CP001");
 	}
 
@@ -230,7 +230,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 		assertThat(update(couponId, "{\"issue_end_at\":\"" + ISSUE_START + "\"}").outcome()).isEqualTo("400/CP013");
 
-		assertThat(listed(couponId).get("issue_end_at").asString()).isEqualTo(ISSUE_END.toString());
+		assertThat(managedCoupon(couponId).get("issue_end_at").asString()).isEqualTo(ISSUE_END.toString());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 	}
 
@@ -242,7 +242,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 		assertThat(changeQuantity(couponId, "{\"total_quantity\":20}").outcome()).isEqualTo("409/CP014");
 
-		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(10);
+		assertThat(managedCoupon(couponId).get("total_quantity").asInt()).isEqualTo(10);
 	}
 
 	@ParameterizedTest
@@ -255,7 +255,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 
 		assertThat(response.outcome()).isEqualTo("400/C001");
 		assertThat(response.errorFields()).containsExactly("total_quantity");
-		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(10);
+		assertThat(managedCoupon(couponId).get("total_quantity").asInt()).isEqualTo(10);
 	}
 
 	@Test
@@ -299,21 +299,22 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	@DisplayName("ADMIN 역할을 잃은 회원은 이전 세션으로 삭제를 요청해도 403(M006)이고 캠페인은 그대로 있다")
 	void rejectsFormerAdminWithRemainingSession() {
 		long couponId = createPrepared(campaign());
+		Map<String, Object> before = row(couponId);
 		jdbc.update("UPDATE member SET role = 'MEMBER' WHERE id = ?", ADMIN);
 
 		assertThat(delete(couponId).outcome()).isEqualTo("403/M006");
 
-		assertThat(listed(couponId).isMissingNode()).isFalse();
+		assertThat(row(couponId)).isEqualTo(before);
 	}
 
 	@Test
-	@DisplayName("비활성으로 만든 캠페인은 201이지만 재고 준비는 409(CP010)이고 목록에 나오지 않는다")
+	@DisplayName("비활성으로 만든 회차는 201이지만 재고 준비는 409(CP010)이고 준비되지 않은 채로 남는다")
 	void createsInactiveCampaignThatCannotBePrepared() {
 		long couponId = create(campaign().put("is_active", false));
 
 		assertThat(prepare(couponId).outcome()).isEqualTo("409/CP010");
 
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(managedCoupon(couponId).get("stock_prepared").asBoolean()).isFalse();
 	}
 
 	@ParameterizedTest
@@ -347,19 +348,19 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(update(couponId, "{\"issue_start_at\":\"" + anHourBeforeStart + "\"}").outcome())
 			.isEqualTo("400/CP013");
 
-		assertThat(listed(couponId).get("issue_start_at").asString()).isEqualTo(ISSUE_START.toString());
+		assertThat(managedCoupon(couponId).get("issue_start_at").asString()).isEqualTo(ISSUE_START.toString());
 	}
 
 	@ParameterizedTest
 	@CsvSource({"2027-01-05T01:30:00+09:00, 2027-01-04T16:30:00Z",
 		"2027-01-05T00:00:00.1234567Z, 2027-01-05T00:00:00.123457Z"})
-	@DisplayName("오프셋이 붙거나 마이크로초보다 세밀한 발급 시작은 마이크로초로 반올림한 UTC 시각으로 목록에 나온다")
+	@DisplayName("오프셋이 붙거나 마이크로초보다 세밀한 발급 시작은 마이크로초로 반올림한 UTC 시각으로 회차 조회에 나온다")
 	void showsIssueStartInRoundedUtc(String sent, String shown) {
 		long couponId = createPrepared(campaign());
 
 		assertThat(update(couponId, "{\"issue_start_at\":\"" + sent + "\"}").outcome()).isEqualTo("200/");
 
-		assertThat(listed(couponId).get("issue_start_at").asString()).isEqualTo(shown);
+		assertThat(managedCoupon(couponId).get("issue_start_at").asString()).isEqualTo(shown);
 	}
 
 	@Test
@@ -378,11 +379,11 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	void updatesOnlySentField() {
 		long couponId = createPrepared(percentageCampaign());
 		assertThat(update(couponId, "{\"description\":\"안내\"}").outcome()).isEqualTo("200/");
-		ObjectNode expected = ((ObjectNode)listed(couponId)).put("name", "새 이름");
+		ObjectNode expected = ((ObjectNode)managedCoupon(couponId)).put("name", "새 이름");
 
 		assertThat(update(couponId, "{\"name\":\"새 이름\"}").outcome()).isEqualTo("200/");
 
-		assertThat(listed(couponId)).isEqualTo(expected);
+		assertThat(managedCoupon(couponId)).isEqualTo(expected);
 	}
 
 	@Test
@@ -398,7 +399,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
-	@DisplayName("발급 중에 고친 이름과 설명은 캠페인 목록과 이미 받은 회원의 쿠폰함에 보인다")
+	@DisplayName("발급 중에 고친 이름과 설명은 회차 조회와 이미 받은 회원의 쿠폰함에 보이고, 이름은 이벤트 상세에도 보인다")
 	void showsRenamedCampaignToOwner() {
 		long couponId = createOpen(campaign());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
@@ -406,10 +407,11 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(update(couponId, "{\"name\":\"새 이름\",\"description\":\"새 안내\"}").outcome())
 			.isEqualTo("200/");
 
-		assertThat(List.of(listed(couponId), owned(MEMBER, couponId))).allSatisfy(coupon -> {
+		assertThat(List.of(managedCoupon(couponId), owned(MEMBER, couponId))).allSatisfy(coupon -> {
 			assertThat(coupon.get("name").asString()).isEqualTo("새 이름");
 			assertThat(coupon.get("description").asString()).isEqualTo("새 안내");
 		});
+		assertThat(todayCoupon(promotionOf(couponId)).get("name").asString()).isEqualTo("새 이름");
 	}
 
 	@Test
@@ -447,10 +449,10 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 			"{\"total_quantity\":" + target + "}")).outcome()).isEqualTo("200/");
 
 		if (!preparedFirst) {
-			assertThat(listed(couponId).isMissingNode()).isTrue();
+			assertThat(managedCoupon(couponId).get("stock_prepared").asBoolean()).isFalse();
 			assertThat(prepare(couponId).status()).isEqualTo(200);
 		}
-		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(target);
+		assertThat(managedCoupon(couponId).get("total_quantity").asInt()).isEqualTo(target);
 		moveTo(DURING_ISSUE);
 		assertIssuesExactly(couponId, target);
 	}
@@ -484,14 +486,14 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
-	@DisplayName("발급 시작 시각 정각에 재고를 준비하면 409(CP010)이고 캠페인은 목록에 나오지 않는다")
+	@DisplayName("발급 시작 시각 정각에 재고를 준비하면 409(CP010)이고 회차는 준비되지 않은 채로 남는다")
 	void rejectsPreparationAtIssueStart() {
 		long couponId = create(campaign());
 		moveTo(ISSUE_START);
 
 		assertThat(prepare(couponId).outcome()).isEqualTo("409/CP010");
 
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(managedCoupon(couponId).get("stock_prepared").asBoolean()).isFalse();
 	}
 
 	@Test
@@ -522,12 +524,12 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
-	@DisplayName("시작 전에 비활성으로 바꾸면 목록에서 빠지고, 다시 활성으로 바꾸면 재고 준비를 다시 부르지 않아도 총수량만큼 발급한다")
+	@DisplayName("시작 전에 비활성으로 바꿨다가 다시 활성으로 바꾸면 재고 준비를 다시 부르지 않아도 총수량만큼 발급한다")
 	void keepsPreparedStockAcrossDeactivation() {
 		long couponId = createPrepared(campaign().put("total_quantity", 2));
 
 		assertThat(update(couponId, "{\"is_active\":false}").outcome()).isEqualTo("200/");
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(managedCoupon(couponId).get("is_active").asBoolean()).isFalse();
 		assertThat(update(couponId, "{\"is_active\":true}").outcome()).isEqualTo("200/");
 
 		moveTo(DURING_ISSUE);
@@ -627,8 +629,8 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 			() -> update(couponId, "{\"description\":\"새 안내\"}")))
 			.extracting(Response::outcome).containsOnly("200/");
 
-		assertThat(listed(couponId).get("name").asString()).isEqualTo("새 이름");
-		assertThat(listed(couponId).get("description").asString()).isEqualTo("새 안내");
+		assertThat(managedCoupon(couponId).get("name").asString()).isEqualTo("새 이름");
+		assertThat(managedCoupon(couponId).get("description").asString()).isEqualTo("새 안내");
 	}
 
 	@Test
@@ -640,7 +642,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 			() -> update(couponId, "{\"discount_value\":5000}"));
 
 		assertThat(responses).extracting(Response::outcome).containsExactlyInAnyOrder("200/", "400/CP013");
-		var campaign = listed(couponId);
+		var campaign = managedCoupon(couponId);
 		assertThat(campaign.get("discount_type").asString() + " " + campaign.get("discount_value").asInt())
 			.isEqualTo(responses.get(0).status() == 200 ? "PERCENTAGE 50" : "FIXED_AMOUNT 5000");
 	}
@@ -653,7 +655,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(callTogether(() -> prepare(couponId), () -> changeQuantity(couponId, "{\"total_quantity\":2}")))
 			.extracting(Response::outcome).containsOnly("200/");
 
-		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(2);
+		assertThat(managedCoupon(couponId).get("total_quantity").asInt()).isEqualTo(2);
 		moveTo(DURING_ISSUE);
 		assertIssuesExactly(couponId, 2);
 	}
@@ -667,22 +669,23 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 			() -> changeQuantity(couponId, "{\"total_quantity\":6}")))
 			.extracting(Response::outcome).containsOnly("200/");
 
-		int remaining = listed(couponId).get("total_quantity").asInt();
+		int remaining = managedCoupon(couponId).get("total_quantity").asInt();
 		assertThat(remaining).isIn(2, 6);
 		moveTo(DURING_ISSUE);
 		assertIssuesExactly(couponId, remaining);
 	}
 
 	@Test
-	@DisplayName("재고 준비와 삭제가 겹쳐도 삭제가 200이면 캠페인은 목록에 없고 발급은 404(CP001)다")
+	@DisplayName("재고 준비와 삭제가 겹쳐도 삭제가 200이면 회차 조회에 나오지 않고 발급은 404(CP001)다")
 	void hidesCampaignDeletedWhilePreparing() {
-		long couponId = create(campaign());
+		long promotionId = createActivePromotion(promotion());
+		long couponId = createCoupon(promotionId, campaign());
 
 		List<Response> responses = callTogether(() -> prepare(couponId), () -> delete(couponId));
 
 		assertThat(responses.get(0).outcome()).isIn("200/", "404/CP001");
 		assertThat(responses.get(1).outcome()).isEqualTo("200/");
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(coupons(promotionId)).isEmpty();
 		moveTo(DURING_ISSUE);
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
 	}
@@ -706,7 +709,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(issuedWhileUpdating.get().outcome()).isEqualTo("503/CP012");
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 		mapper.readTree(body).properties().forEach(changed -> {
-			var shown = "discount_value".equals(changed.getKey()) ? owned(MEMBER, couponId) : listed(couponId);
+			var shown = "discount_value".equals(changed.getKey()) ? owned(MEMBER, couponId) : managedCoupon(couponId);
 			assertThat(shown.get(changed.getKey())).isEqualTo(changed.getValue());
 		});
 	}
@@ -722,7 +725,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		moveTo(DURING_ISSUE);
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("503/CP012");
 		reopenService.reopenClosed();
-		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(10);
+		assertThat(managedCoupon(couponId).get("total_quantity").asInt()).isEqualTo(10);
 		assertIssuesExactly(couponId, 10);
 	}
 
@@ -738,7 +741,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 		assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("503/CP012");
 		willCallRealMethod().given(store).open(any(), anyBoolean());
 		reopenService.reopenClosed();
-		assertThat(listed(couponId).get("total_quantity").asInt()).isEqualTo(5);
+		assertThat(managedCoupon(couponId).get("total_quantity").asInt()).isEqualTo(5);
 		assertIssuesExactly(couponId, 5);
 	}
 
@@ -783,14 +786,14 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	}
 
 	@Test
-	@DisplayName("재고 준비가 저장되기 전에 실패하면 503(CP012)이고 목록에 나오지 않으며, 다시 준비하면 바뀐 수량만큼 발급한다")
+	@DisplayName("재고 준비가 저장되기 전에 실패하면 503(CP012)이고 준비되지 않은 채로 남으며, 다시 준비하면 바뀐 수량만큼 발급한다")
 	void preparesAgainAfterFailure() {
 		long couponId = create(campaign());
 		failAfterClosing();
 
 		assertThat(prepare(couponId).outcome()).isEqualTo("503/CP012");
 
-		assertThat(listed(couponId).isMissingNode()).isTrue();
+		assertThat(managedCoupon(couponId).get("stock_prepared").asBoolean()).isFalse();
 		willCallRealMethod().given(store).close(any());
 		assertThat(changeQuantity(couponId, "{\"total_quantity\":3}").outcome()).isEqualTo("200/");
 		assertThat(prepare(couponId).outcome()).isEqualTo("200/");

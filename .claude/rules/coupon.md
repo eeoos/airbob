@@ -9,14 +9,16 @@ paths:
 Operations: `docs/operations/coupon-issuance-operations.md` and
 `docs/operations/coupon-time-contract.md`.
 
+"Campaign" here, in class names and in the Redis keys is one 회차 (a `coupon` row). Documents and API text say 회차.
+
 ## Quantity and time
 
 - Historical nullable quantity remains readable.
 - Moments, such as a campaign's issue and use times, are stored/compared as UTC and sent as `Instant` values with `Z`;
   the frontend formats them in `Asia/Seoul`. Calendar dates and times of day that repeat every day are not moments:
   keep them as Korean local values in the database and the API, and never convert them to UTC.
-- Do not use the application clock for coupon decisions: issuance uses Redis `TIME`, the campaign list and admin
-  changes use the database clock.
+- Each decision has one clock. Issuance uses Redis `TIME`; the event list, the event detail and admin changes use the database
+  clock; only the status of owned coupons and their use in a reservation use the application clock.
 
 ## Issuance
 
@@ -70,6 +72,7 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
 
 - `member_coupon.created_at` is nonnull (V32). When repairing data, reconcile it from trusted
   issuance evidence; never invent dates.
-- The list shows a campaign as sold out from `coupon_saved_count`, which the saving transaction increases. Do not count
-  `member_coupon` rows per request, and do not read Redis: both lists answer while the coupon Redis is down. The count lags
+- The event detail shows a campaign as sold out from `coupon_saved_count`, which the saving transaction increases. Do not count
+  `member_coupon` rows per request, and do not read Redis: the event list, the event detail and the
+  member coupon list answer while the coupon Redis is down. The count lags
   behind issuance, so the issue script decides the real availability.

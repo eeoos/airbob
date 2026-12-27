@@ -1,12 +1,8 @@
 package kr.kro.airbob.core.api.controller.v1.coupon.response;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 
-import kr.kro.airbob.core.domain.coupon.CouponCampaignPage;
-import kr.kro.airbob.core.domain.coupon.CouponCampaignProjection;
-import kr.kro.airbob.core.domain.coupon.CouponIssuanceStatus;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineCause;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantinePage;
 import kr.kro.airbob.core.domain.coupon.CouponIssueQuarantineProjection;
@@ -23,49 +19,6 @@ import lombok.NoArgsConstructor;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class CouponResponseDto {
-
-	public record CouponInfo(
-		Long id,
-		String name,
-		String description,
-		DiscountType discountType,
-		Integer discountValue,
-		Integer minPaymentPrice,
-		Integer maxDiscountAmount,
-		Instant issueStartAt,
-		Instant issueEndAt,
-		Instant usableFrom,
-		Instant usableUntil,
-		Integer totalQuantity,
-		CouponIssuanceStatus issuanceStatus,
-		LocalDate eventDate) {
-		public static CouponInfo from(CouponCampaignPage.Item item) {
-			CouponCampaignProjection coupon = item.campaign();
-			return new CouponInfo(
-				coupon.id(),
-				coupon.name(),
-				coupon.description(),
-				coupon.discountType(),
-				coupon.discountValue(),
-				coupon.minPaymentPrice(),
-				coupon.maxDiscountAmount(),
-				CouponTime.toInstant(coupon.issueStartAt()),
-				CouponTime.toInstant(coupon.issueEndAt()),
-				CouponTime.toInstant(coupon.usableFrom()),
-				CouponTime.toInstant(coupon.usableUntil()),
-				coupon.totalQuantity(),
-				item.issuanceStatus(),
-				coupon.eventDate());
-		}
-	}
-
-	public record CouponInfos(
-		List<CouponInfo> infos,
-		CursorResponse.PageInfo pageInfo) {
-		public static CouponInfos from(CouponCampaignPage page) {
-			return new CouponInfos(page.campaigns().stream().map(CouponInfo::from).toList(), page.pageInfo());
-		}
-	}
 
 	public record MemberCouponInfo(
 		Long couponId,

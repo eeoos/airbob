@@ -42,6 +42,7 @@ import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Redis나 Kafka가 멈춘 동안의 발급과 그 뒤의 회복
@@ -231,7 +232,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
-	@DisplayName("Redis가 멈춘 동안의 재고 준비는 503(CP012)이고 목록에 나오지 않으며, 살아난 뒤 다시 준비하면 총수량만큼 발급한다")
+	@DisplayName("Redis가 멈춘 동안의 재고 준비는 503(CP012)이고 준비되지 않은 채로 남으며, 살아난 뒤 다시 준비하면 총수량만큼 발급한다")
 	void preparesAgainAfterRedisRecovers() {
 		long couponId = create(campaign().put("total_quantity", 1));
 		REDIS_CONTAINER.killRedis();
@@ -239,14 +240,14 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 			awaitDisconnected();
 
 			assertThat(prepare(couponId).outcome()).isEqualTo("503/CP012");
-			assertThat(listed(couponId).isMissingNode()).isTrue();
+			assertThat(managedCoupon(couponId).get("stock_prepared").asBoolean()).isFalse();
 		} finally {
 			REDIS_CONTAINER.startRedis();
 		}
 		awaitConnected();
 
 		assertThat(prepare(couponId).outcome()).isEqualTo("200/");
-		assertThat(listed(couponId).isMissingNode()).isFalse();
+		assertThat(managedCoupon(couponId).get("stock_prepared").asBoolean()).isTrue();
 		moveTo(DURING_ISSUE);
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
 		assertThat(issue(OTHER, couponId).outcome()).isEqualTo("409/CP002");
@@ -273,10 +274,13 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 			REDIS_CONTAINER.startRedis();
 		}
 
-		assertThat(listed(upcoming).get("name").asString()).isEqualTo("겨울 여행 할인");
-		assertThat(listed(upcoming).get("total_quantity").asInt()).isEqualTo(10);
-		assertThat(listed(started).get("issue_end_at").asString()).isEqualTo(ISSUE_END.toString());
-		assertThat(listed(started).get("name").asString()).isEqualTo("새 이름");
+		JsonNode shownUpcoming = todayCoupon(promotionOf(upcoming));
+		assertThat(shownUpcoming.get("name").asString()).isEqualTo("겨울 여행 할인");
+		assertThat(shownUpcoming.get("total_quantity").asInt()).isEqualTo(10);
+		assertThat(shownUpcoming.get("issuance_status").asString()).isEqualTo("UPCOMING");
+		JsonNode shownStarted = todayCoupon(promotionOf(started));
+		assertThat(shownStarted.get("issue_end_at").asString()).isEqualTo(ISSUE_END.toString());
+		assertThat(shownStarted.get("name").asString()).isEqualTo("새 이름");
 	}
 
 	@Test
@@ -327,7 +331,7 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 	}
 
 	@Test
-	@DisplayName("Redis가 멈춰 있어도 이벤트 목록과 상세, 캠페인 목록, 쿠폰함은 200이고, 저장된 쿠폰과 남은 회차가 그대로 나온다")
+	@DisplayName("Redis가 멈춰 있어도 이벤트 목록과 상세, 쿠폰함은 200이고, 저장된 쿠폰과 남은 회차가 그대로 나온다")
 	void showsListsWhileRedisIsDown() {
 		long couponId = createOpen(campaign());
 		assertThat(issue(MEMBER, couponId).status()).isEqualTo(201);
@@ -338,7 +342,6 @@ class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 
 			assertThat(ids(viewPromotions(MEMBER), "id")).containsExactly(promotionOf(couponId));
 			assertThat(todayCoupon(promotionOf(couponId)).at("/issuance_status").asString()).isEqualTo("OPEN");
-			assertThat(listed(couponId).get("issuance_status").asString()).isEqualTo("OPEN");
 			assertThat(owned(MEMBER, couponId).get("status").asString()).isEqualTo("AVAILABLE");
 		} finally {
 			REDIS_CONTAINER.startRedis();
