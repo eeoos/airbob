@@ -5,7 +5,9 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +27,8 @@ public class CouponIssuanceStore {
 	private static final RedisScript<Void> QUARANTINE = RedisScript.of(CouponIssuanceScripts.QUARANTINE);
 	private static final RedisScript<Void> CANCEL = RedisScript.of(CouponIssuanceScripts.CANCEL);
 	private static final RedisScript<Void> REQUIRE_RESPONSE = RedisScript.of(CouponIssuanceScripts.REQUIRE_RESPONSE);
+	private static final RedisScript<String> READ_CLOSING = RedisScript.of(CouponIssuanceScripts.READ_CLOSING,
+		String.class);
 	private static final RedisScript<Void> OPEN = RedisScript.of(CouponIssuanceScripts.OPEN);
 	private static final RedisScript<Void> REMOVE = RedisScript.of(CouponIssuanceScripts.REMOVE);
 	@SuppressWarnings("rawtypes")
@@ -211,19 +215,20 @@ public class CouponIssuanceStore {
 		List<?> reply = client.execute(closeScript,
 			List.of(CouponRedisKeys.toCampaignKey(couponId), CouponRedisKeys.toMembersKey(couponId),
 				CouponRedisKeys.CLOSED),
-			toArguments(terms));
+			toArguments(terms, UUID.randomUUID().toString()));
 		return new CouponCampaignClosing((Long)reply.get(0) == 1, (Long)reply.get(1) == 1);
 	}
 
 	/**
 	 * 넘겨받은 설정으로 바꾸고 다시 엶, 발급 정보가 없으면 만들지 않음
+	 * 닫을 때처럼 쿠폰 행을 잠근 채 부르고, 그때 읽은 닫기만 풀어 그 뒤 다시 닫힌 캠페인은 늦게 실행돼도 열지 않음
 	 * @param suspended 이벤트가 꺼져 있는지, true면 발급 기록을 둔 채 발급이 끝난 캠페인처럼 거절
 	 */
 	public void open(CouponIssuanceTerms terms, boolean suspended) {
-		client.execute(OPEN,
-			List.of(CouponRedisKeys.toCampaignKey(terms.couponId()), CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
-			Stream.concat(Stream.of(toArguments(terms)), Stream.of(Boolean.toString(suspended)))
-				.toArray(String[]::new));
+		String campaign = CouponRedisKeys.toCampaignKey(terms.couponId());
+		String closing = client.execute(READ_CLOSING, List.of(campaign));
+		client.execute(OPEN, List.of(campaign, CouponRedisKeys.CLOSED, CouponRedisKeys.ENDS),
+			toArguments(terms, Boolean.toString(suspended), Objects.requireNonNullElse(closing, "")));
 	}
 
 	/** 캠페인의 발급 정보 제거, 저장 대기는 그대로라 확정된 발급은 끝까지 저장됨 */
@@ -252,9 +257,11 @@ public class CouponIssuanceStore {
 			Long.toString(memberId)));
 	}
 
-	private static String[] toArguments(CouponIssuanceTerms terms) {
-		return new String[] {Long.toString(terms.couponId()), Integer.toString(terms.totalQuantity()),
-			toMicros(terms.issueStartAt()), toMicros(terms.issueEndAt())};
+	private static String[] toArguments(CouponIssuanceTerms terms, String... others) {
+		return Stream.concat(
+			Stream.of(Long.toString(terms.couponId()), Integer.toString(terms.totalQuantity()),
+				toMicros(terms.issueStartAt()), toMicros(terms.issueEndAt())),
+			Stream.of(others)).toArray(String[]::new);
 	}
 
 	private static String toMicros(Instant instant) {

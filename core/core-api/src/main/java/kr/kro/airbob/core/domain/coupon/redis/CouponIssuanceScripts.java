@@ -133,6 +133,7 @@ final class CouponIssuanceScripts {
 
 	/**
 	 * 새 발급을 막고 시작 여부와 발급 유무를 함께 반환
+	 * closed에 닫을 때마다 다른 값을 적어, 앞서 보낸 열기가 늦게 실행돼도 열리지 않게 함
 	 * 발급 정보가 없으면 시작 전에만 닫힌 채 생성, 시작된 뒤에 빈 정보를 만들면 이미 준 번호를 다시 줌
 	 */
 	private static final String CLOSE = """
@@ -145,7 +146,7 @@ final class CouponIssuanceScripts {
 			end
 			redis.call('HSET', campaign, 'total', total, 'start', starts_at, 'end', ends_at, 'last', 0, 'unsaved', 0)
 		end
-		redis.call('HSET', campaign, 'closed', 1)
+		redis.call('HSET', campaign, 'closed', ARGV[5])
 		redis.call('SADD', closed, coupon_id)
 		return {started and 1 or 0, redis.call('EXISTS', members)}
 		""";
@@ -161,11 +162,23 @@ final class CouponIssuanceScripts {
 		end
 		""";
 
-	/** 설정을 바꾸고 열기, 닫은 뒤 발급 정보가 사라졌으면 재건할 때까지 만들지 않음 */
+	static final String READ_CLOSING = """
+		#!lua flags=no-writes
+		return redis.call('HGET', KEYS[1], 'closed')
+		""";
+
+	/**
+	 * 설정을 바꾸고 열기, 열기를 보낸 뒤 다시 닫혔으면 아무것도 하지 않음
+	 * 닫은 뒤 발급 정보가 사라졌거나 재건됐으면 닫힌 목록에서만 제거
+	 */
 	static final String OPEN = "#!lua\n" + MARK_SUSPENDED + """
 		local campaign, closed, ends = KEYS[1], KEYS[2], KEYS[3]
 		local coupon_id, total, starts_at, ends_at = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
-		if redis.call('EXISTS', campaign) == 1 then
+		local closing = redis.call('HGET', campaign, 'closed')
+		if closing and closing ~= ARGV[6] then
+			return
+		end
+		if closing then
 			redis.call('HSET', campaign, 'total', total, 'start', starts_at, 'end', ends_at)
 			mark_suspended(campaign, ARGV[5])
 			redis.call('HDEL', campaign, 'closed')

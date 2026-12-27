@@ -177,7 +177,7 @@ class CouponCampaignReopenIntegrationTest extends ContainerContextTest {
 			reopenService.reopenClosed();
 
 			assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(5));
-			assertThat(REDIS.campaign(COUPON)).containsEntry("closed", "1").containsEntry("total", "10");
+			assertThat(REDIS.campaign(COUPON)).containsKey("closed").containsEntry("total", "10");
 			assertThat(store.readClosed()).containsExactly(COUPON);
 			connection.commit();
 		}

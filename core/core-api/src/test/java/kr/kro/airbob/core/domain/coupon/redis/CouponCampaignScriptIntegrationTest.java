@@ -2,12 +2,20 @@ package kr.kro.airbob.core.domain.coupon.redis;
 
 import static kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture.micros;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.Mockito.spy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.script.RedisScript;
 
 import kr.kro.airbob.core.domain.coupon.CouponIssueId;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssueJudgment.Result;
@@ -60,7 +69,7 @@ class CouponCampaignScriptIntegrationTest {
 
 			assertThat(redis.contents()).isEqualTo(Map.of("ready", "1", "closed", Set.of("7"), "campaign:7",
 				Map.of("total", "10", "start", micros(START), "end", micros(END), "last", "0", "unsaved", "0",
-					"closed", "1")));
+					"closed", redis.campaign(COUPON).get("closed"))));
 		}
 
 		@Test
@@ -72,7 +81,7 @@ class CouponCampaignScriptIntegrationTest {
 
 			storeAt(START).close(TERMS);
 
-			assertThat(redis.campaign(COUPON)).containsAllEntriesOf(before).containsEntry("closed", "1")
+			assertThat(redis.campaign(COUPON)).containsAllEntriesOf(before).containsKey("closed")
 				.hasSize(before.size() + 1);
 			assertThat(redis.members(COUPON)).hasSize(1);
 		}
@@ -171,6 +180,59 @@ class CouponCampaignScriptIntegrationTest {
 		}
 
 		@Test
+		@DisplayName("응답을 받지 못한 열기가 이벤트를 끈 뒤에야 실행되면 아무것도 바꾸지 않아, 꺼진 채 발급하지 않는다")
+		void ignoresDelayedOpeningAfterSuspension() {
+			redis.createCampaign(COUPON, 10, START, END);
+			storeAt(START).close(TERMS);
+			Runnable delayedOpening = openWithoutReply();
+			storeAt(START).close(TERMS);
+			storeAt(START).open(TERMS, true);
+			Map<String, Object> suspended = redis.contents();
+
+			delayedOpening.run();
+
+			assertThat(redis.contents()).isEqualTo(suspended);
+			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.ENDED);
+		}
+
+		@Test
+		@DisplayName("응답을 받지 못한 열기가 다시 닫은 뒤에 실행되면 닫힌 채 두고, 다시 맞추면 열린다")
+		void keepsClosedAgainstDelayedOpening() {
+			redis.createCampaign(COUPON, 10, START, END);
+			storeAt(START).close(TERMS);
+			Runnable delayedOpening = openWithoutReply();
+			storeAt(START).close(TERMS);
+
+			delayedOpening.run();
+
+			assertThat(storeAt(START).readClosed()).containsExactly(COUPON);
+			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.CLOSED);
+			storeAt(START).open(TERMS, false);
+			assertThat(storeAt(START).readClosed()).isEmpty();
+			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.CONFIRMED);
+		}
+
+		/** 이벤트가 켜진 채 보냈지만 응답을 받지 못한 열기, 반환한 명령을 부를 때 Redis에서 실행됨 */
+		private Runnable openWithoutReply() {
+			AtomicReference<Runnable> delayed = new AtomicReference<>();
+			CouponRedisClient unanswered = spy(client);
+			willAnswer(call -> {
+				Object[] arguments = call.getArguments();
+				delayed.set(() -> client.execute(call.<RedisScript<?>>getArgument(0), call.getArgument(1),
+					Arrays.copyOfRange(arguments, 2, arguments.length, String[].class)));
+				throw new CouponRedisOutcomeUnknownException(null);
+			}).given(unanswered).execute(isOpening(), anyList(), any(String[].class));
+
+			assertThatThrownBy(() -> new CouponIssuanceStore(unanswered).open(TERMS, false))
+				.isInstanceOf(CouponRedisOutcomeUnknownException.class);
+			return delayed.get();
+		}
+
+		private RedisScript<Object> isOpening() {
+			return argThat(script -> script != null && script.getScriptAsString().equals(CouponIssuanceScripts.OPEN));
+		}
+
+		@Test
 		@DisplayName("닫은 뒤 발급 정보가 사라졌으면 빈 정보로 열지 않는다")
 		void doesNotCreateCampaign() {
 			storeAt(BEFORE_START).close(TERMS);
@@ -200,6 +262,7 @@ class CouponCampaignScriptIntegrationTest {
 				micros(END), "last", "1", "unsaved", "0", "suspended", "1"));
 			assertThat(storeAt(START).issue(COUPON, MEMBER + 1).result()).isEqualTo(Result.ENDED);
 
+			storeAt(START).close(TERMS);
 			storeAt(START).open(TERMS, false);
 
 			assertThat(storeAt(START).issue(COUPON, MEMBER).result()).isEqualTo(Result.ALREADY_ISSUED);
@@ -219,6 +282,7 @@ class CouponCampaignScriptIntegrationTest {
 				storeAt(START).issue(couponId, MEMBER);
 				redis.addReturned(couponId, 5);
 				CouponIssuanceTerms terms = new CouponIssuanceTerms(couponId, 10, START, END);
+				storeAt(START).close(terms);
 				storeAt(START).open(terms, false);
 				storeAt(START).close(terms);
 			}
