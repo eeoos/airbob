@@ -157,6 +157,28 @@ class PromotionImageApiIntegrationTest extends PromotionImageApiScenarioSupport 
 		assertThat(storedFiles(id)).hasSize(1);
 	}
 
+	@Test
+	@DisplayName("확정한 뒤 만료 전 주소에 다시 올려도 이미지는 그대로고, 같은 업로드를 다시 확정하면 200과 새 주소를 받아 새로 올린 파일만 남는다")
+	void confirmsReuploadedFileAsNewImage() {
+		long id = createPromotion(promotion());
+		JsonNode issued = issueImageUpload(id, "image/png", PNG.length).data();
+		String uploadUrl = issued.get("upload_url").asString();
+		String uploadId = issued.get("upload_id").asString();
+		byte[] reuploaded = PNG.clone();
+		reuploaded[reuploaded.length - 1]++;
+
+		assertThat(put(uploadUrl, "image/png", PNG)).isEqualTo(200);
+		String first = imageUrl(confirmImage(id, uploadId));
+		assertThat(put(uploadUrl, "image/png", reuploaded)).isEqualTo(200);
+		assertThat(download(first)).isEqualTo(PNG);
+		Response second = confirmImage(id, uploadId);
+
+		assertThat(second.status()).isEqualTo(200);
+		assertThat(imageUrl(second)).isNotEqualTo(first).isEqualTo(imageUrl(getPromotion(id)));
+		assertThat(download(imageUrl(second))).isEqualTo(reuploaded);
+		assertThat(storedFiles(id)).hasSize(1);
+	}
+
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {"{}|400/C001", "{\"upload_id\":null}|400/C001",
 		"{\"upload_id\":\"\"}|400/C004",

@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.domain.coupon.promotion;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -38,23 +39,22 @@ public class PromotionImageService {
 		promotionReader.read(promotionId);
 		ImageReplacement replacement = presignedImageUploader.confirm(toDirName(promotionId), List.of(uploadId),
 			imageUrls -> replaceImage(promotionId, imageUrls.getFirst()));
-		if (replacement.previousImageUrl() != null) {
-			s3ImageUploader.delete(replacement.previousImageUrl());
-		}
+		replacement.previousImageUrl().ifPresent(s3ImageUploader::delete);
 		return replacement.imageUrl();
 	}
 
 	private ImageReplacement replaceImage(Long promotionId, String imageUrl) {
-		return new ImageReplacement(imageUrl, promotionReader.readForUpdate(promotionId).replaceImage(imageUrl));
+		return new ImageReplacement(imageUrl,
+			Optional.ofNullable(promotionReader.readForUpdate(promotionId).replaceImage(imageUrl)));
 	}
 
 	private static String toDirName(Long promotionId) {
 		return "promotions/" + promotionId;
 	}
 
-	/** 새 이미지와 더 쓰지 않는 앞 이미지의 주소, 처음 붙인 이미지면 앞 이미지는 null */
+	/** 새 이미지와 더 쓰지 않는 앞 이미지의 주소, 처음 붙인 이미지면 앞 이미지는 빈 값 */
 	private record ImageReplacement(
 		String imageUrl,
-		String previousImageUrl) {
+		Optional<String> previousImageUrl) {
 	}
 }
