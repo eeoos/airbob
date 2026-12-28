@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.BDDMockito.willThrow;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -14,9 +15,13 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
@@ -29,6 +34,8 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 
 	@MockitoSpyBean
 	private SessionRedisRepository sessions;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Nested
 	@DisplayName("이벤트 목록")
@@ -214,7 +221,7 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 		}
 
 		@Test
-		@DisplayName("총수량이 모두 확정돼도 한 건이 저장되기 전이면 OPEN이고, 저장된 뒤에는 SOLD_OUT이다")
+		@DisplayName("총수량이 모두 확정돼도 한 건이 저장되기 전이면 OPEN이고, 저장되고 1초가 지나면 SOLD_OUT이다")
 		void isSoldOutAfterEveryIssueIsSaved() {
 			acknowledgeWithoutSaving();
 			long promotionId = createActivePromotion(promotion());
@@ -307,6 +314,142 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 
 		private LocalDateTime toUtc(Instant instant) {
 			return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+		}
+	}
+
+	@Nested
+	@DisplayName("1초까지 다시 쓰는 상세")
+	class ReuseTest {
+
+		@Test
+		@DisplayName("1초 안에 다시 조회하면 켜진 이벤트든 꺼지거나 없는 이벤트든 SQL을 보내지 않고 트랜잭션도 열지 않는다")
+		void readsNothingWithinSecond() {
+			long active = createActivePromotion(promotion());
+			long inactive = createPromotion(promotion());
+
+			assertThat(List.of(active, inactive, MISSING_PROMOTION_ID)).allSatisfy(promotionId -> {
+				Response first = viewPromotion(MEMBER, promotionId);
+				assertThat(countSql(() -> assertThat(viewPromotionAgain(OTHER, promotionId)).isEqualTo(first)))
+					.isZero();
+				assertThat(countTransactions(() -> viewPromotionAgain(null, promotionId))).isZero();
+			});
+		}
+
+		@Test
+		@DisplayName("방금 조회한 이벤트의 이름을 바꾸면 1초가 지나기 전에는 이전 이름이고 1초부터 새 이름이다")
+		void showsNewNameAfterSecond() {
+			long promotionId = createActivePromotion(promotion());
+			assertThat(nameOf(viewPromotion(MEMBER, promotionId))).isEqualTo("매일 정오 쿠폰");
+
+			changePromotion(promotionId, "{\"name\":\"새 이름\"}");
+
+			elapse(Duration.ofSeconds(1).minusNanos(1));
+			assertThat(nameOf(viewPromotionAgain(MEMBER, promotionId))).isEqualTo("매일 정오 쿠폰");
+			elapse(Duration.ofNanos(1));
+			assertThat(nameOf(viewPromotionAgain(MEMBER, promotionId))).isEqualTo("새 이름");
+		}
+
+		@Test
+		@DisplayName("꺼진 이벤트를 조회한 직후 켜면 1초가 지나기 전에는 404(CP020)이고 1초부터 200이다")
+		void showsTurnedOnPromotionAfterSecond() {
+			long promotionId = createActivePromotion(promotion());
+			changePromotion(promotionId, "{\"is_active\":false}");
+			assertThat(viewPromotion(MEMBER, promotionId).outcome()).isEqualTo("404/CP020");
+
+			changePromotion(promotionId, "{\"is_active\":true}");
+
+			assertThat(viewPromotionAgain(MEMBER, promotionId).outcome()).isEqualTo("404/CP020");
+			elapse(Duration.ofSeconds(1));
+			assertThat(viewPromotionAgain(MEMBER, promotionId).outcome()).isEqualTo("200/");
+		}
+
+		@Test
+		@DisplayName("발급 시작 0.5초 전에 UPCOMING을 조회했어도 정각에는 다시 읽지 않고 OPEN이며 server_time은 정각이다")
+		void opensAtIssueStartWithoutReading() {
+			moveToKoreanTime("2026-12-28T00:03:00");
+			long promotionId = createActivePromotion(promotion());
+			createPreparedCoupon(promotionId, couponOn("2026-12-28"));
+			moveToKoreanTime("2026-12-28T11:59:59.5");
+			assertShown(viewPromotion(MEMBER, promotionId), "UPCOMING", "2026-12-28T02:59:59.500Z");
+
+			elapse(Duration.ofMillis(500));
+
+			assertThat(countSql(() -> assertShown(viewPromotionAgain(MEMBER, promotionId), "OPEN",
+				"2026-12-28T03:00:00Z"))).isZero();
+		}
+
+		@Test
+		@DisplayName("발급 종료 0.5초 전에 OPEN을 조회했어도 정각에는 다시 읽지 않고 coupon이 null이고 다음 시작은 내일이다")
+		void hidesCouponAtIssueEndWithoutReading() {
+			moveToKoreanTime("2026-12-28T00:03:00");
+			long promotionId = createActivePromotion(promotion().put("issue_end_time", "18:00:00"));
+			createPreparedCoupon(promotionId, couponOn("2026-12-28"));
+			moveToKoreanTime("2026-12-28T17:59:59.5");
+			assertShown(viewPromotion(MEMBER, promotionId), "OPEN", "2026-12-28T08:59:59.500Z");
+
+			elapse(Duration.ofMillis(500));
+
+			assertThat(countSql(() -> {
+				Response response = viewPromotionAgain(MEMBER, promotionId);
+				assertShown(response, null, "2026-12-28T09:00:00Z");
+				assertThat(response.data().get("coupon").isNull()).isTrue();
+				assertThat(response.data().get("next_issue_start_at").asString()).isEqualTo("2026-12-29T03:00:00Z");
+			})).isZero();
+		}
+
+		@Test
+		@DisplayName("한국 날짜가 바뀌기 0.5초 전에 조회했어도 0시 정각에는 다시 읽지 않고 미리 준비한 새 오늘의 회차가 나온다")
+		void showsCouponOfNewDateWithoutReading() {
+			moveToKoreanTime("2026-12-28T00:03:00");
+			long promotionId = createActivePromotion(promotion());
+			createPreparedCoupon(promotionId, couponOn("2026-12-29"));
+			moveToKoreanTime("2026-12-28T23:59:59.5");
+			assertShown(viewPromotion(MEMBER, promotionId), null, "2026-12-28T14:59:59.500Z");
+
+			elapse(Duration.ofMillis(500));
+
+			assertThat(countSql(() -> {
+				Response response = viewPromotionAgain(MEMBER, promotionId);
+				assertShown(response, "UPCOMING", "2026-12-28T15:00:00Z");
+				assertThat(response.data().at("/coupon/event_date").asString()).isEqualTo("2026-12-29");
+			})).isZero();
+		}
+
+		@Test
+		@DisplayName("커밋하지 않은 이름을 쓴 트랜잭션 안에서 조회해도 커밋된 이름을 읽어, 다른 요청에 커밋되지 않은 이름이 나오지 않는다")
+		void readsOnlyCommittedPromotion() {
+			long promotionId = createActivePromotion(promotion());
+
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				jdbc.update("UPDATE promotion SET name = '커밋 전 이름' WHERE id = ?", promotionId);
+				viewPromotion(MEMBER, promotionId);
+				status.setRollbackOnly();
+			});
+
+			assertThat(nameOf(viewPromotionAgain(MEMBER, promotionId))).isEqualTo("매일 정오 쿠폰");
+		}
+
+		@Test
+		@DisplayName("읽지 못하면 500(C003)이고, 1초가 지나지 않았어도 다시 읽을 수 있게 되면 바로 200이다")
+		void readsAgainRightAfterFailure() {
+			long promotionId = createActivePromotion(promotion());
+			willThrow(new DataAccessResourceFailureException("database down")).given(couponReader).readDatabaseNow();
+			assertThat(viewPromotion(MEMBER, promotionId).outcome()).isEqualTo("500/C003");
+
+			willReturn(LocalDateTime.ofInstant(BEFORE_START, ZoneOffset.UTC)).given(couponReader).readDatabaseNow();
+
+			assertThat(viewPromotionAgain(MEMBER, promotionId).outcome()).isEqualTo("200/");
+		}
+
+		private String nameOf(Response response) {
+			return response.data().get("name").asString();
+		}
+
+		/** 오늘 회차 상태(없어야 하면 null)와 서버 시각 */
+		private void assertShown(Response response, String issuanceStatus, String serverTime) {
+			assertThat(response.status()).isEqualTo(200);
+			assertThat(response.data().at("/coupon/issuance_status").asString(null)).isEqualTo(issuanceStatus);
+			assertThat(Instant.parse(response.data().get("server_time").asString())).isEqualTo(serverTime);
 		}
 	}
 

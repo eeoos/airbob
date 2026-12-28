@@ -70,9 +70,9 @@
 
 ### 3. 읽기와 계산을 나눈다
 
-- `PromotionDetailCache`(새 컴포넌트)가 읽기를 맡는다. `CommonCodeCache`처럼 `TransactionTemplate`으로 읽기 전용 새 트랜잭션을 열어 네 가지를 같은 시점의 데이터로 읽는다. 새 트랜잭션으로 읽으면 누가 트랜잭션 안에서 부르더라도 커밋되지 않은 값이 모두에게 보이는 캐시에 들어가지 않는다.
+- `PromotionDetailCache`(새 컴포넌트)가 읽기를 맡는다. `CommonCodeCache`처럼 `TransactionTemplate`으로 읽기 전용 새 트랜잭션을 열어 네 가지를 같은 시점의 데이터로 읽는다. 새 트랜잭션으로 읽으면 누가 트랜잭션 안에서 부르더라도 커밋되지 않은 값이 모두에게 보이는 캐시에 들어가지 않는다. 밖에는 담은 데이터에 지금의 단조 시계 값을 넘겨 만든 상세를 돌려준다. 두 시계 값을 한곳에서 재야 어긋나지 않기 때문이다.
 - `PromotionDetailSnapshot`(새 record)이 담는 값이다. 지금 시각을 구하고 그 시각의 `PublicPromotionDetail`을 만든다.
-- `PromotionQueryService.getPromotion`은 둘을 이어 주기만 하고 `@Transactional`을 뗀다. 붙여 두면 캐시에 있어도 트랜잭션이 열린다.
+- `PromotionQueryService.getPromotion`은 캐시의 답을 돌려주고 빈 값이면 404/`CP020`을 던지기만 하며, `@Transactional`을 뗀다. 붙여 두면 캐시에 있어도 트랜잭션이 열린다.
 
 담는 값은 엔티티 `Promotion`과 `Coupon` 그대로다. `Promotion.findNextIssueStart`와 `Coupon.needsIssuanceRecordAt`을 다시 만들지 않기 위해서다. 두 엔티티에는 지연 로딩하는 연관이 없어 트랜잭션 밖에서도 읽을 수 있다. 여러 요청이 함께 쓰는 객체이므로 `PromotionDetailSnapshot`을 패키지 밖에 내보내지 않고, 바깥에는 지금처럼 record만 돌려준다.
 

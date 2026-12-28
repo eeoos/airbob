@@ -19,6 +19,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import java.util.stream.LongStream;
 import java.util.stream.StreamSupport;
 
@@ -53,9 +54,11 @@ import kr.kro.airbob.core.domain.coupon.CouponIssueSavingService;
 import kr.kro.airbob.core.domain.coupon.CouponReader;
 import kr.kro.airbob.core.domain.coupon.CouponTimeProvider;
 import kr.kro.airbob.core.domain.coupon.messaging.kafka.CouponIssuePublisher;
+import kr.kro.airbob.core.domain.coupon.promotion.ManualPromotionDetailCacheTimeConfiguration;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.core.domain.coupon.redis.FixedCouponRedisTimeConfiguration;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
+import kr.kro.airbob.testsupport.ManualTicker;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.JsonNode;
@@ -66,6 +69,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 쿠폰 명세 시나리오를 HTTP 요청과 실제 MySQL, 쿠폰 전용 Redis로 확인하는 테스트의 기반
  * 세션 필터와 관리자 필터를 실제로 거치고, 캠페인 상태는 관리 API와 발급 API로만 만듦
  * 쿠폰이 읽는 세 시각(DB 시각, 애플리케이션 시각, 쿠폰 Redis 시각)을 함께 고정해 발급 전·중·종료와 경계 시각을 재현
+ * 이벤트 상세 캐시의 단조 시계도 멈춰 두고, 상세를 볼 때마다 1초 넘겨 언제나 새로 읽음
  * 테스트마다 쿠폰·이벤트·회원 행과 발급 정보를 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
  * 확정된 발급은 Kafka를 거치지 않고 바로 저장, 저장 전의 상태나 Kafka가 필요한 테스트는 publisher의 동작을 바꿈
  */
@@ -73,7 +77,7 @@ import tools.jackson.databind.node.ObjectNode;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @MockElasticsearchAndS3
-@Import(FixedCouponRedisTimeConfiguration.class)
+@Import({FixedCouponRedisTimeConfiguration.class, ManualPromotionDetailCacheTimeConfiguration.class})
 abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	static final String ADMIN_COUPONS = "/api/v1/admin/coupons";
@@ -107,6 +111,8 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	CouponIssuePublisher publisher;
 	@Autowired
 	CouponIssueSavingService savingService;
+	@Autowired
+	private ManualTicker promotionDetailCacheTicker;
 	@Autowired
 	private MockMvc mvc;
 	@Autowired
@@ -174,6 +180,12 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	void moveTo(Instant instant) {
 		now = instant;
 		redis().fixTime(instant);
+	}
+
+	/** 서버 시각과 이벤트 상세 캐시의 단조 시계가 함께 흐름 */
+	void elapse(Duration duration) {
+		moveTo(now.plus(duration));
+		promotionDetailCacheTicker.advance(duration);
 	}
 
 	void moveToKoreanTime(String koreanTime) {
@@ -353,8 +365,14 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return call(memberId, MockMvcRequestBuilders.get(PROMOTIONS));
 	}
 
-	/** 회원이 보는 이벤트 상세 */
+	/** 회원이 보는 이벤트 상세, 앞서 읽은 내용이 캐시에서 끝나도록 1초를 넘겨 언제나 새로 읽음 */
 	Response viewPromotion(Long memberId, long promotionId) {
+		promotionDetailCacheTicker.advance(Duration.ofSeconds(1));
+		return viewPromotionAgain(memberId, promotionId);
+	}
+
+	/** 캐시의 시계를 넘기지 않아, 1초 안에 읽은 내용이 있으면 그것으로 답하는 이벤트 상세 */
+	Response viewPromotionAgain(Long memberId, long promotionId) {
 		return call(memberId, MockMvcRequestBuilders.get(PROMOTIONS + "/{id}", promotionId));
 	}
 
@@ -429,13 +447,22 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
 	/** 실행하는 동안 보낸 SQL 수, 현재 시각은 테스트가 고정해 세지 않음 */
 	long countSql(Runnable request) {
+		return count(Statistics::getPrepareStatementCount, request);
+	}
+
+	/** 실행하는 동안 끝난 트랜잭션 수, SQL을 보내지 않은 트랜잭션 포함 */
+	long countTransactions(Runnable request) {
+		return count(Statistics::getTransactionCount, request);
+	}
+
+	private long count(ToLongFunction<Statistics> metric, Runnable request) {
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 		boolean enabled = statistics.isStatisticsEnabled();
 		statistics.setStatisticsEnabled(true);
 		try {
-			long before = statistics.getPrepareStatementCount();
+			long before = metric.applyAsLong(statistics);
 			request.run();
-			return statistics.getPrepareStatementCount() - before;
+			return metric.applyAsLong(statistics) - before;
 		} finally {
 			statistics.setStatisticsEnabled(enabled);
 		}

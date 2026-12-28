@@ -2,6 +2,7 @@ package kr.kro.airbob.core.domain.coupon.promotion;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
@@ -22,10 +23,9 @@ public class PromotionReader {
 			.orElseThrow(() -> new CoreException(ErrorType.PROMOTION_NOT_FOUND));
 	}
 
-	/** 회원에게 보이는 켜진 이벤트, 꺼졌으면 없는 이벤트와 같은 오류 */
-	public Promotion readActive(Long promotionId) {
-		return promotionRepository.findById(promotionId).filter(Promotion::isActive)
-			.orElseThrow(() -> new CoreException(ErrorType.PROMOTION_NOT_FOUND));
+	/** 회원에게 보이는 켜진 이벤트, 꺼졌으면 없는 이벤트와 같은 빈 값 */
+	public Optional<Promotion> findActive(Long promotionId) {
+		return promotionRepository.findById(promotionId).filter(Promotion::isActive);
 	}
 
 	/** 수정용으로 이벤트 행을 FOR UPDATE로 잠금 */
