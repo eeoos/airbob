@@ -17,7 +17,7 @@ airbob은 [team-dodn/spring-boot-java-template](https://github.com/team-dodn/spr
 | `clients/client-toss-payments` | Toss Payments 승인·취소·조회 전송(`TossPaymentsClient`), 응답 DTO, Basic 인증, 타임아웃. 4xx/5xx는 상태와 provider 코드만 담은 `TossPaymentsApiException`, 전송 실패는 cause 체인을 유지한 `RestClientException`으로 알린다 |
 | `clients/client-google-geocoding` | Google Geocoding 주소 조회 전송(`GoogleGeocodingClient`)과 응답 DTO(`GoogleGeocodeResponse`). 응답 `status`는 해석하지 않고 그대로 돌려주며, 전송 실패와 4xx/5xx는 Spring `RestClientException`으로 알린다 |
 | `tests/api-docs` | REST Docs 문서 테스트의 범용 도우미(스니펫 id, 테스트가 확인한 오류 표, 문서화 누락 검사, 요청 입력 비교). core-api 테스트만 의존하고 앱 코드가 없어 실행 JAR에 들어가지 않는다 |
-| `clients/client-aws-s3` | S3 버킷 하나에 대한 객체 업로드·삭제, 업로드 주소 서명, 앞부분 읽기, ETag 조건 복사(`S3StorageClient`). spring-cloud-aws의 `S3Template`과 AWS SDK의 `S3Client`를 감싸며 키 이름과 공개 URL은 정하지 않는다. 실패는 `S3Exception`이나 AWS SDK 런타임 예외로 알린다 |
+| `clients/client-aws-s3` | S3 버킷 하나에 대한 업로드 주소 서명, 앞부분 읽기, ETag 조건 복사, 객체 삭제(`S3StorageClient`). spring-cloud-aws의 `S3Template`과 AWS SDK의 `S3Client`를 감싸며 키 이름과 공개 URL은 정하지 않는다. 실패는 `S3Exception`이나 AWS SDK 런타임 예외로 알린다 |
 
 core-api의 `application.yaml`이 `spring.config.import`로 `monitoring.yml`과 `logging.yml`을 불러온다.
 readiness 그룹 구성(`accommodationInventory` 포함)처럼 애플리케이션 health indicator에 묶인 설정은
@@ -150,14 +150,14 @@ auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`
 로그인은 트랜잭션 없이 비밀번호를 비교하고 세션을 저장한 뒤, `MemberReader`로 MySQL을 다시 읽어 그 사이 회원이 활성이 아니게 되었거나
 비밀번호가 바뀌었으면 새 세션을 지우고 거절한다. 세션 저장소가 늦어도 회원 행 잠금과 DB 연결을 쥐지 않기 위해서다.
 재확인은 자기 트랜잭션에서 회원 행을 `FOR SHARE`로 읽는다. 회원 상태를 바꾸는 쪽이 회원 행을 바꾼 뒤 세션을 무효화하면, 그 무효화가 커밋 전이어도 그 커밋을 기다린 뒤 판단한다.
-image는 숙소·리뷰·쿠폰 이벤트의 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, 파일 검사(`ImageFileValidator`), S3 업로드·삭제(`S3ImageUploader`)가
-`core.domain.image`에 있다. 저장소 파일을 언제 올리고 지울지는 각 도메인 서비스가 정하며 트랜잭션 밖에서 한다. 업로드는 트랜잭션 전에 파일을 보내고 저장이 확정되기 전에 실패하면 보낸 파일을 지우며, 삭제는 커밋된 뒤 한 번만 시도한다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
-브라우저가 저장소에 직접 올리는 방식의 공통 흐름은 `PresignedImageUploader`에 있다. 임시 경로의 업로드 주소를 발급하고, 확정할 때 올라온 파일을 검사해 최종 경로로 복사한 뒤 도메인이 넘긴 저장을 자기 트랜잭션에서 실행하고 뒷정리한다. 지금은 쿠폰 이벤트의 `PromotionImageService`만 쓰고, 숙소와 리뷰는 앱이 파일을 받아 올린다.
+image는 숙소·리뷰·쿠폰 이벤트의 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, 파일 검사(`ImageFileValidator`), S3의 최종 파일 복사·삭제(`S3ImageUploader`)가
+`core.domain.image`에 있다. 파일은 앱을 거치지 않고 브라우저가 저장소에 직접 올린다. 붙은 이미지의 파일을 언제 지울지는 각 도메인 서비스가 정하며, 삭제가 커밋된 뒤 트랜잭션 밖에서 한 번만 시도한다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
+올리고 붙이는 공통 흐름은 `PresignedImageUploader`에 있다. 임시 경로의 업로드 주소를 발급하고, 확정할 때 올라온 파일을 검사해 최종 경로로 복사한 뒤 도메인이 넘긴 저장을 자기 트랜잭션에서 실행하고 뒷정리한다. 저장 전에 실패하면 복사한 파일을 지우고, 커밋됐는지 알 수 없으면 남긴다. `AccommodationImageService`, `ReviewImageService`, `PromotionImageService`가 쓰며, 파일의 형식·크기와 대상, 이미지 수는 부르기 전에 각 서비스가 확인한다.
 숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 두고, 이미지가 한 장뿐인 쿠폰 이벤트는 주소를 `Promotion`에 둔다.
-그래서 image는 accommodation, review, coupon에 의존하지 않는다. 공통 응답 DTO `ImageResponseDto`는 `core.api.controller.v1.image.response`에 있다.
+그래서 image는 accommodation, review, coupon에 의존하지 않는다. 숙소와 리뷰가 함께 쓰는 요청 DTO `ImageRequestDto`는 `core.api.controller.v1.image.request`, 공통 응답 DTO `ImageResponseDto`는 `core.api.controller.v1.image.response`에 있다.
 Business가 돌려주는 저장된 이미지는 도메인 레코드 `StoredImage`(ID, 조회 주소)이고, Controller가 `ImageResponseDto.ImageInfo.from(StoredImage)`로 응답을 만든다.
-review는 `ReviewService`(작성·수정·삭제·목록)와 `ReviewImageService`(이미지 업로드·삭제)가 `ReviewReader`·`ReviewWriter`와
-`ReviewImageReader`·`ReviewImageWriter`를 쓴다. 이미지 업로드는 파일 전송 동안 DB 연결을 잡지 않도록 트랜잭션 밖에서 보내고,
+review는 `ReviewService`(작성·수정·삭제·목록)와 `ReviewImageService`(이미지 발급·확정·삭제)가 `ReviewReader`·`ReviewWriter`와
+`ReviewImageReader`·`ReviewImageWriter`를 쓴다. 이미지 확정은 파일을 옮기는 동안 DB 연결을 잡지 않도록 트랜잭션 밖에서 하고,
 저장할 때 리뷰를 잠그고 다시 확인한다. 목록은 도메인 레코드 `ReviewItem`(QueryDSL `@QueryProjection`)의 커서 페이지 `ReviewPage`로 돌려주고,
 Controller가 `ReviewResponseDto.ReviewInfos.from`으로 응답을 만든다. `ReviewReader`는 reservation이 소유한 포트 `ReservationReviewReader`도 구현한다.
 coupon의 발급은 `CouponIssueService`가 맡는다. 판정과 확정은 쿠폰 전용 Redis를 쓰는 `CouponIssuanceStore`(`core.domain.coupon.redis`)가,
