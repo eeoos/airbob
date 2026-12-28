@@ -108,7 +108,8 @@ class S3StorageClientIntegrationTest extends ContextTest {
 	@Test
 	@DisplayName("업로드 주소는 정한 시간이 지나면 같은 파일도 403으로 거절한다")
 	void rejectsExpiredUrl() throws Exception {
-		String url = storage.signUpload(temporaryKey, JPEG, 1_000, Duration.ofSeconds(2));
+		// 서명 시각은 초 아래를 버려 실제 유효 시간이 최대 1초 짧음, 느린 CI에서도 첫 업로드가 끝날 만큼 여유를 둠
+		String url = storage.signUpload(temporaryKey, JPEG, 1_000, Duration.ofSeconds(5));
 		assertThat(upload(url, JPEG, file(1_000))).isEqualTo(200);
 
 		Awaitility.await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200))
