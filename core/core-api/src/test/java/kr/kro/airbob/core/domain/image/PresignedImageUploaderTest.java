@@ -34,13 +34,16 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.SmartTransactionObject;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.client.s3.S3StorageClient;
@@ -109,9 +112,9 @@ class PresignedImageUploaderTest {
 	@Test
 	@DisplayName("확정은 모든 파일을 검사한 뒤 새 이름으로 복사하고, 저장이 커밋된 다음에 임시 파일을 지운다")
 	void confirmsInOrder() {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		uploaded(SECOND, "image/png", PNG);
-		copySucceeds();
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubUpload(SECOND, "image/png", PNG);
+		stubCopySuccess();
 
 		List<String> attached = uploader.confirm(DIRECTORY, List.of(FIRST, SECOND), Function.identity());
 
@@ -137,8 +140,8 @@ class PresignedImageUploaderTest {
 	@Test
 	@DisplayName("뒤쪽 파일이 이미지가 아니면 I003으로 거절하고 앞쪽 파일도 복사하지 않는다")
 	void copiesNothingWhenAnyFileIsNotAnImage() {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		uploaded(SECOND, "image/jpeg", "<html></html>".getBytes(StandardCharsets.UTF_8));
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubUpload(SECOND, "image/jpeg", "<html></html>".getBytes(StandardCharsets.UTF_8));
 
 		assertRejected(List.of(FIRST, SECOND), ErrorType.INVALID_IMAGE_FORMAT);
 
@@ -148,7 +151,7 @@ class PresignedImageUploaderTest {
 	@Test
 	@DisplayName("뒤쪽 파일이 저장소에 없으면 I011로 거절하고 앞쪽 파일도 복사하지 않는다")
 	void copiesNothingWhenAnyFileIsMissing() {
-		uploaded(FIRST, "image/jpeg", JPEG);
+		stubUpload(FIRST, "image/jpeg", JPEG);
 		given(storage.readHead(temporaryKey(SECOND), 8)).willReturn(Optional.empty());
 
 		assertRejected(List.of(FIRST, SECOND), ErrorType.UPLOADED_IMAGE_NOT_FOUND);
@@ -159,8 +162,8 @@ class PresignedImageUploaderTest {
 	@Test
 	@DisplayName("검사한 뒤 바뀐 파일이 있으면 I011로 거절하고, 먼저 복사한 파일과 응답을 잃은 사이 복사됐을지 모를 그 파일을 지우고 임시 파일은 남긴다")
 	void removesCopiedFilesWhenALaterFileHasChanged() {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		uploaded(SECOND, "image/jpeg", JPEG);
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubUpload(SECOND, "image/jpeg", JPEG);
 		given(storage.copyIfUnchanged(eq(temporaryKey(FIRST)), anyString(), anyString(), anyString()))
 			.willReturn(true);
 		given(storage.copyIfUnchanged(eq(temporaryKey(SECOND)), anyString(), anyString(), anyString()))
@@ -178,9 +181,9 @@ class PresignedImageUploaderTest {
 	@Test
 	@DisplayName("복사하다 저장소가 실패하면 먼저 복사한 파일과 복사됐을지 모를 그 파일을 지우고 예외를 그대로 던진다")
 	void removesCopiedFilesWhenTheStorageFails() {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		uploaded(SECOND, "image/jpeg", JPEG);
-		uploaded(THIRD, "image/jpeg", JPEG);
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubUpload(SECOND, "image/jpeg", JPEG);
+		stubUpload(THIRD, "image/jpeg", JPEG);
 		IllegalStateException failure = new IllegalStateException("storage failure");
 		given(storage.copyIfUnchanged(eq(temporaryKey(FIRST)), anyString(), anyString(), anyString()))
 			.willReturn(true);
@@ -200,8 +203,8 @@ class PresignedImageUploaderTest {
 	@Test
 	@DisplayName("저장하다 실패하면 롤백하고 복사한 파일을 지우며, 다시 확정할 수 있게 임시 파일은 남긴다")
 	void removesCopiedFilesWhenAttachingFails() {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		copySucceeds();
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubCopySuccess();
 		CoreException failure = new CoreException(ErrorType.IMAGE_LIMIT_EXCEEDED);
 
 		assertThatThrownBy(() -> uploader.confirm(DIRECTORY, List.of(FIRST), imageUrls -> {
@@ -217,8 +220,8 @@ class PresignedImageUploaderTest {
 	@Test
 	@DisplayName("저장을 마친 뒤 커밋 직전의 작업이 실패해 롤백되면 복사한 파일을 지우고 임시 파일은 남긴다")
 	void removesCopiedFilesWhenRolledBackJustBeforeCommit() {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		copySucceeds();
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubCopySuccess();
 		IllegalStateException failure = new IllegalStateException("lock timeout before commit");
 
 		assertThatThrownBy(() -> uploader.confirm(DIRECTORY, List.of(FIRST), imageUrls -> {
@@ -238,10 +241,39 @@ class PresignedImageUploaderTest {
 	}
 
 	@Test
+	@DisplayName("커밋 때로 미뤄진 변경을 DB가 거절하면 복사한 파일을 지우고 임시 파일은 남긴다")
+	void removesCopiedFilesWhenDeferredChangesAreRejected() {
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubCopySuccess();
+		DataIntegrityViolationException failure = new DataIntegrityViolationException("rejected update");
+		willThrow(failure).given(transaction).flush();
+
+		assertThatThrownBy(() -> uploader.confirm(DIRECTORY, List.of(FIRST), Function.identity())).isSameAs(failure);
+
+		then(transaction).should(never()).commit();
+		String copied = copiedKeys(1).getFirst();
+		then(storage).should().delete(copied);
+		then(storage).should(never()).delete(temporaryKey(FIRST));
+	}
+
+	@Test
+	@DisplayName("이미 열린 트랜잭션 안에서 확정을 부르면 저장소를 부르지 않고 거절한다")
+	void rejectsConfirmationInsideAnotherTransaction() {
+		TransactionTemplate outer = new TransactionTemplate(new StepTransactionManager(transaction));
+
+		assertThatThrownBy(
+			() -> outer.execute(status -> uploader.confirm(DIRECTORY, List.of(FIRST), Function.identity())))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessage("Image confirmation must run outside a transaction");
+
+		then(storage).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("트랜잭션을 시작하지 못하면 복사한 파일을 지우고 임시 파일은 남긴다")
 	void removesCopiedFilesWhenTheTransactionCannotStart() {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		copySucceeds();
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubCopySuccess();
 		CannotCreateTransactionException failure = new CannotCreateTransactionException("no connection");
 		willThrow(failure).given(transaction).begin();
 
@@ -263,8 +295,8 @@ class PresignedImageUploaderTest {
 	@MethodSource("commitFailures")
 	@DisplayName("커밋을 시도한 뒤의 실패는 커밋됐을 수 있으므로 복사본과 임시 파일을 모두 남긴다")
 	void keepsFilesWhenTheCommitWasAttempted(RuntimeException failure) {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		copySucceeds();
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubCopySuccess();
 		willThrow(failure).given(transaction).commit();
 
 		assertThatThrownBy(() -> uploader.confirm(DIRECTORY, List.of(FIRST), Function.identity())).isSameAs(failure);
@@ -275,9 +307,9 @@ class PresignedImageUploaderTest {
 	@Test
 	@DisplayName("임시 파일을 지우지 못해도 나머지를 마저 지우고 확정은 성공한다")
 	void succeedsEvenIfTemporaryFilesRemain() {
-		uploaded(FIRST, "image/jpeg", JPEG);
-		uploaded(SECOND, "image/jpeg", JPEG);
-		copySucceeds();
+		stubUpload(FIRST, "image/jpeg", JPEG);
+		stubUpload(SECOND, "image/jpeg", JPEG);
+		stubCopySuccess();
 		willThrow(new IllegalStateException("storage failure")).given(storage).delete(temporaryKey(FIRST));
 		AtomicReference<List<String>> attached = new AtomicReference<>();
 
@@ -299,12 +331,12 @@ class PresignedImageUploaderTest {
 			clock);
 	}
 
-	private void uploaded(UUID uploadId, String contentType, byte[] firstBytes) {
+	private void stubUpload(UUID uploadId, String contentType, byte[] firstBytes) {
 		given(storage.readHead(temporaryKey(uploadId), 8))
 			.willReturn(Optional.of(new ObjectHead(firstBytes, 1_000, contentType, eTag(uploadId))));
 	}
 
-	private void copySucceeds() {
+	private void stubCopySuccess() {
 		given(storage.copyIfUnchanged(anyString(), anyString(), anyString(), anyString())).willReturn(true);
 	}
 
@@ -343,12 +375,14 @@ class PresignedImageUploaderTest {
 
 		void begin();
 
+		void flush();
+
 		void commit();
 
 		void rollback();
 	}
 
-	/** 커밋 앞뒤의 동기화는 실제 관리자와 같고, 시작·커밋·롤백만 목으로 넘기는 트랜잭션 관리자 */
+	/** 커밋 앞뒤의 동기화는 실제 관리자와 같고, 시작·flush·커밋·롤백만 목으로 넘기는 트랜잭션 관리자 */
 	private static final class StepTransactionManager extends AbstractPlatformTransactionManager {
 
 		private final transient TransactionSteps steps;
@@ -359,7 +393,17 @@ class PresignedImageUploaderTest {
 
 		@Override
 		protected Object doGetTransaction() {
-			return new Object();
+			return new SmartTransactionObject() {
+				@Override
+				public boolean isRollbackOnly() {
+					return false;
+				}
+
+				@Override
+				public void flush() {
+					steps.flush();
+				}
+			};
 		}
 
 		@Override

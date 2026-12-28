@@ -58,8 +58,12 @@ public class PresignedImageUploader {
 	 * 대상과 사진 수는 부르는 쪽이 먼저 확인
 	 * attach는 여기서 연 트랜잭션 안에서 실행, 파일을 옮기는 동안 대상이 바뀔 수 있어 행을 잠그고 다시 확인할 자리
 	 * 하나라도 틀리면 아무것도 붙이지 않고, 다시 확정할 수 있게 임시 파일은 남김
+	 * 이미 열린 트랜잭션에 참여하면 실제 커밋 전에 임시 파일을 지우게 되므로 거절
 	 */
 	public <T> T confirm(String dirName, List<UUID> uploadIds, Function<List<String>, T> attach) {
+		if (TransactionSynchronizationManager.isActualTransactionActive()) {
+			throw new IllegalStateException("Image confirmation must run outside a transaction");
+		}
 		s3ImageUploader.requireWriteEnabled();
 		List<String> temporaryKeys = uploadIds.stream().map(uploadId -> toTemporaryKey(dirName, uploadId)).toList();
 		List<UploadedImage> images = temporaryKeys.stream().map(this::readValid).toList();
@@ -97,6 +101,7 @@ public class PresignedImageUploader {
 
 	/**
 	 * 커밋을 시도하기 전에 실패하면 커밋되지 않은 것이 확실하므로 복사한 파일 삭제
+	 * 커밋 때로 미뤄지는 변경도 먼저 DB로 보내, 그 거절도 커밋 전 실패로 처리
 	 * 시도한 뒤의 실패는 커밋됐는데 DB 응답만 잃었을 수 있어, 연결된 파일을 지우지 않도록 남김
 	 * 응답을 잃은 커밋도 Spring은 롤백으로 알리는 경우가 있어 afterCompletion의 결과로는 판단하지 않음
 	 */
@@ -109,6 +114,7 @@ public class PresignedImageUploader {
 				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 					@Override
 					public void beforeCommit(boolean readOnly) {
+						status.flush();
 						commitAttempted.set(true);
 					}
 				});
