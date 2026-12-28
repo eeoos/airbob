@@ -116,8 +116,8 @@ SIZE="$(jq -r '.TransitionDefaultMinimumObjectSize // empty' "$BACKUP/lifecycle.
 
 확정하지 않은 파일은 앱이 검사하지 않은 파일이다. 저장한 정책에서 누가 읽을 수 있는지 보고 방법을 정한다. 다른 경로의 공개 여부는 바꾸지 않는다.
 
-- 읽기를 최종 경로 세 개에만 허용하면 바꿀 것이 없다. 아래 확인만 한다.
-- 버킷 전체의 읽기를 CloudFront나 모두(`"Principal": "*"`)에게 허용하면, 버킷을 소유한 계정 밖의 읽기를 거부하는 문장을 더한다. CloudFront, 로그인하지 않은 요청, 다른 AWS 계정이 모두 막힌다.
+- 정책의 모든 문장이 읽기를 최종 경로 세 개에만 허용하면 바꿀 것이 없다. 아래 확인만 한다.
+- 그 밖에는 모두, 버킷을 소유한 계정 밖의 읽기를 거부하는 문장을 더한다. CloudFront나 모두(`"Principal": "*"`)에게 허용한 정책뿐 아니라 특정 외부 계정에만 허용한 정책도 여기에 든다. CloudFront, 로그인하지 않은 요청, 다른 AWS 계정이 모두 막힌다.
 
 ```json
 {
@@ -159,7 +159,7 @@ SIZE="$(jq -r '.TransitionDefaultMinimumObjectSize // empty' "$BACKUP/lifecycle.
 | 1바이트 큰 파일, 1바이트 작은 파일, 다른 `Content-Type`으로 올린다 | 모두 403 |
 | 발급한 지 10분이 지난 주소로 올린다 | 403 |
 | 올린 임시 파일을 CloudFront 주소와 S3 주소로 로그인 없이 연다 | 둘 다 403이나 404 |
-| 같은 파일을 다른 AWS 계정의 자격 증명으로 읽는다(버킷 전체의 읽기를 모두에게 허용하던 경우) | 403 |
+| 같은 파일을 다른 AWS 계정의 자격 증명으로 읽는다. 정책에 적힌 외부 계정이 있으면 그 계정으로 한다 | 403 |
 | 앱이 올린 임시 파일의 `aws s3api head-object` | `Expiration`에 규칙 `expire-unconfirmed-uploads`와 만료 예정일이 있음 |
 | 올리지 않은 `upload_id`를 확정한다 | 409/`I011`. 500이면 `s3:ListBucket`이 없는 것 |
 | 올린 파일을 확정한다 | 201이고 `image_url`에서 사진이 보임. `head-object`의 `ContentType`이 알린 형식과 같음 |
