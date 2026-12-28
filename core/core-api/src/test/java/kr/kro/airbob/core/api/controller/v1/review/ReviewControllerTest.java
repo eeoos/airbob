@@ -1,6 +1,7 @@
 package kr.kro.airbob.core.api.controller.v1.review;
 
 import static kr.kro.airbob.test.api.RestDocsUtils.documentHandler;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,24 +14,22 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
-import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.multipart;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
 import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
 import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
-import static org.springframework.restdocs.request.RequestDocumentation.partWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
 import static org.springframework.restdocs.request.RequestDocumentation.queryParameters;
-import static org.springframework.restdocs.request.RequestDocumentation.requestParts;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -44,12 +43,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.ParameterDescriptor;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.test.web.servlet.ResultActions;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
+import kr.kro.airbob.core.domain.image.ImageUpload;
+import kr.kro.airbob.core.domain.image.ImageUploads;
+import kr.kro.airbob.core.domain.image.NewImageUpload;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.domain.review.ReviewImageService;
 import kr.kro.airbob.core.domain.review.ReviewItem;
@@ -70,6 +71,7 @@ class ReviewControllerTest extends ControllerDocsTest {
 	private static final String REVIEW = "/api/v1/reviews/{reviewId}";
 	private static final String IMAGES = REVIEW + "/images";
 	private static final String IMAGE = IMAGES + "/{imageId}";
+	private static final String IMAGE_UPLOADS = IMAGES + "/uploads";
 	private static final String CONTENT = "숙소가 깨끗하고 교통이 편리했어요.";
 	private static final String IDEOGRAPHIC_SPACE = "　";
 	private static final String NO_BREAK_SPACE = "\\u00a0";
@@ -363,81 +365,205 @@ class ReviewControllerTest extends ControllerDocsTest {
 	}
 
 	@Nested
-	@DisplayName("리뷰 이미지 업로드")
-	class UploadReviewImagesTest {
+	@DisplayName("리뷰 이미지 업로드 주소 발급")
+	class IssueReviewImageUploadsTest {
 
-		private static MockMultipartFile image(String fileName) {
-			return new MockMultipartFile("images", fileName, MediaType.IMAGE_PNG_VALUE,
-				"PNG 이미지 데이터".getBytes(StandardCharsets.UTF_8));
+		private static final String VALID_FILES = """
+			{"files":[{"content_type":"image/png","size":348160},{"content_type":"image/jpeg","size":1048576}]}
+			""";
+
+		static Stream<Arguments> invalidFiles() {
+			return Stream.of(
+				Arguments.of("{}", "files"),
+				Arguments.of("{\"files\":[]}", "files"),
+				Arguments.of("{\"files\":[null]}", "files[0]"),
+				Arguments.of("{\"files\":[{\"size\":1}]}", "files[0].content_type"),
+				Arguments.of("{\"files\":[{\"content_type\":\"image/png\"}]}", "files[0].size"));
 		}
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.REVIEW_NOT_FOUND), ErrorType.REVIEW_NOT_FOUND,
-					"리뷰가 없거나 다른 회원의 것, 이미 삭제됨"),
-				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일이 있음"),
-				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
-					"파일 파트의 Content-Type이 image/jpeg·image/png가 아니거나 내용이 JPEG·PNG가 아님"),
-				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
-					"파일 하나가 10MiB를 넘거나 요청 전체가 20MiB를 넘거나 파트가 50개를 넘음(서버의 multipart 한도)"),
-				Arguments.of(new CoreException(ErrorType.IMAGE_LIMIT_EXCEEDED), ErrorType.IMAGE_LIMIT_EXCEEDED,
-					"이번 파일까지 더하면 리뷰의 이미지가 10장을 넘음"));
+				Arguments.of(ErrorType.REVIEW_NOT_FOUND, "리뷰가 없거나 다른 회원의 것, 이미 삭제됨"),
+				Arguments.of(ErrorType.EMPTY_IMAGE_FILE, "size가 1보다 작은 파일이 있음"),
+				Arguments.of(ErrorType.INVALID_IMAGE_FORMAT, "content_type이 image/jpeg·image/png가 아닌 파일이 있음"),
+				Arguments.of(ErrorType.UPLOAD_SIZE_EXCEEDED, "size가 10MiB(10,485,760)를 넘는 파일이 있음"),
+				Arguments.of(ErrorType.IMAGE_LIMIT_EXCEEDED, "이번 파일까지 더하면 리뷰의 이미지가 10장을 넘음"));
 		}
 
 		@Test
-		@DisplayName("같은 이름의 파일 파트를 모두 넘기고 201과 이번에 추가한 이미지를 Location 헤더 없이 응답한다")
-		void uploadsImages() throws Exception {
-			given(reviewImageService.uploadReviewImages(eq(201L), anyList(), eq(MEMBER_ID)))
-				.willReturn(List.of(new StoredImage(301L, "https://cdn.example.com/review-301.png"),
-					new StoredImage(302L, "https://cdn.example.com/review-302.png")));
+		@DisplayName("파일들의 형식과 크기를 보낸 순서로 넘기고 200과 같은 순서의 업로드 주소, UTC 만료 시각을 응답한다")
+		void issuesImageUploads() throws Exception {
+			UUID first = UUID.fromString("7f0c8a52-6f0b-4a43-9c39-0d6a1f5b2e11");
+			UUID second = UUID.fromString("1c5de0c4-2a0e-4d43-8a5e-6f2b9d3c7a22");
+			given(reviewImageService.issueImageUploads(201L, List.of(new NewImageUpload("image/png", 348_160),
+				new NewImageUpload("image/jpeg", 1_048_576)), MEMBER_ID))
+				.willReturn(new ImageUploads(
+					List.of(new ImageUpload(first, uploadUrl(first)), new ImageUpload(second, uploadUrl(second))),
+					Instant.parse("2026-12-28T03:10:00Z")));
 
-			mockMvc.perform(multipart(IMAGES, 201).file(image("room.png")).file(image("view.png")).cookie(SESSION))
-				.andExpect(status().isCreated())
+			issue(VALID_FILES)
+				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
-				.andExpect(jsonPath("$.data.uploaded_images[0].id").value(is(301)))
-				.andExpect(
-					jsonPath("$.data.uploaded_images[0].image_url").value(is("https://cdn.example.com/review-301.png")))
-				.andExpect(jsonPath("$.data.uploaded_images[1].id").value(is(302)))
-				.andExpect(header().doesNotExist("Location"))
+				.andExpect(jsonPath("$.data.uploads[0].upload_id").value(is(first.toString())))
+				.andExpect(jsonPath("$.data.uploads[0].upload_url").value(is(uploadUrl(first))))
+				.andExpect(jsonPath("$.data.uploads[1].upload_id").value(is(second.toString())))
+				.andExpect(jsonPath("$.data.expires_at").value(is("2026-12-28T03:10:00Z")))
 				.andDo(documentHandler(sessionCookie(), pathParameters(reviewIdParameter()),
-					requestParts(partWithName("images").description(
-						"이미지 파일. 여러 장은 같은 이름의 파트를 반복, 각 파트의 Content-Type은 image/jpeg 또는 image/png, 파일당 최대 10MiB, 요청 전체 최대 20MiB, 리뷰에 이미 있는 이미지까지 합해 최대 10장")),
+					requestFields(
+						fieldWithPath("files").description("올릴 파일 목록. 1개 이상, 리뷰의 이미지는 기존 것과 합쳐 최대 10장"),
+						fieldWithPath("files[].content_type").description("올릴 파일의 형식. image/jpeg 또는 image/png"),
+						fieldWithPath("files[].size").description("올릴 파일의 크기(바이트). 1 이상, 최대 10MiB(10,485,760)")),
 					successResponse(
-						fieldWithPath("uploaded_images[].id").description("이번에 추가한 이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
-						fieldWithPath("uploaded_images[].image_url").description("이미지 주소"))));
-
-			then(reviewImageService).should().uploadReviewImages(eq(201L),
-				argThat(files -> files.stream().map(file -> file.getOriginalFilename()).toList()
-					.equals(List.of("room.png", "view.png"))),
-				eq(MEMBER_ID));
+						fieldWithPath("uploads[].upload_id").description("올린 뒤 확정할 때 보내는 업로드 ID. files와 같은 순서"),
+						fieldWithPath("uploads[].upload_url").description("파일을 PUT으로 보낼 이미지 저장소의 주소"),
+						fieldWithPath("expires_at").description("업로드 주소가 모두 만료되는 시각(UTC). 발급한 지 10분 뒤"))));
 		}
 
-		@Test
-		@DisplayName("images 파트가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
-		void rejectsMissingImagePart() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGES, 201).cookie(SESSION)), ErrorType.INVALID_INPUT_VALUE,
-				"images 파트가 없음");
+		@ParameterizedTest(name = "{1}")
+		@MethodSource("invalidFiles")
+		@DisplayName("파일 목록이 없거나 비었거나 파일 정보가 빠지면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
+		void rejectsMissingFileInfo(String body, String field) throws Exception {
+			documentError(issue(body).andExpect(jsonPath("$.error.data[*].field").value(contains(field))),
+				ErrorType.INVALID_INPUT_VALUE,
+				"files가 없거나 비었거나, 파일의 content_type이나 size가 없거나 null, 본문 null");
 
 			then(reviewImageService).shouldHaveNoInteractions();
 		}
 
-		@ParameterizedTest(name = "{2}")
-		@MethodSource("serviceErrors")
-		@DisplayName("서비스나 multipart 처리가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(Exception exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(reviewImageService).uploadReviewImages(eq(201L), anyList(), eq(MEMBER_ID));
+		@Test
+		@DisplayName("크기가 정수가 아니면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableSize() throws Exception {
+			documentError(issue("{\"files\":[{\"content_type\":\"image/png\",\"size\":1.5}]}")
+				.andExpect(jsonPath("$.error.data[0].field").value(is("files[0].size"))),
+				ErrorType.INVALID_TYPE_VALUE, "size가 정수가 아님. error.data에 그 필드");
 
-			documentError(mockMvc.perform(multipart(IMAGES, 201).file(image("room.png")).cookie(SESSION)), expected,
-				situation);
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(ErrorType errorType, String situation) throws Exception {
+			willThrow(new CoreException(errorType)).given(reviewImageService)
+				.issueImageUploads(eq(201L), anyList(), eq(MEMBER_ID));
+
+			documentError(issue(VALID_FILES), errorType, situation);
 		}
 
 		@Test
-		@DisplayName("리뷰 ID가 숫자가 아니면 400(C004)으로 거절한다")
+		@DisplayName("리뷰 ID가 숫자가 아니면 서비스 호출 없이 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGES, "abc").file(image("room.png")).cookie(SESSION)),
+			documentError(
+				mockMvc.perform(post(IMAGE_UPLOADS, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(VALID_FILES)),
 				ErrorType.INVALID_TYPE_VALUE, "경로의 리뷰 ID가 숫자가 아님");
 
 			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		private ResultActions issue(String body) throws Exception {
+			return mockMvc.perform(
+				post(IMAGE_UPLOADS, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body));
+		}
+
+		private static String uploadUrl(UUID uploadId) {
+			return "https://storage.example.com/uploads/reviews/201/" + uploadId
+				+ "?X-Amz-Expires=600&X-Amz-Signature=example";
+		}
+	}
+
+	@Nested
+	@DisplayName("리뷰 이미지 확정")
+	class ConfirmReviewImagesTest {
+
+		private static final UUID FIRST = UUID.fromString("7f0c8a52-6f0b-4a43-9c39-0d6a1f5b2e11");
+		private static final UUID SECOND = UUID.fromString("1c5de0c4-2a0e-4d43-8a5e-6f2b9d3c7a22");
+		private static final String VALID_CONFIRMATION = "{\"upload_ids\":[\"" + FIRST + "\",\"" + SECOND + "\"]}";
+
+		static Stream<Arguments> invalidUploadIds() {
+			return Stream.of(
+				Arguments.of("{}", "upload_ids"),
+				Arguments.of("{\"upload_ids\":[]}", "upload_ids"),
+				Arguments.of("{\"upload_ids\":[null]}", "upload_ids[0]"),
+				Arguments.of("{\"upload_ids\":[\"" + FIRST + "\",\"" + FIRST + "\"]}", "upload_ids"));
+		}
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(ErrorType.REVIEW_NOT_FOUND, "리뷰가 없거나 다른 회원의 것, 이미 삭제됨"),
+				Arguments.of(ErrorType.INVALID_IMAGE_FORMAT, "올라온 파일 중에 내용이 JPEG·PNG가 아닌 것이 있음"),
+				Arguments.of(ErrorType.UPLOADED_IMAGE_NOT_FOUND,
+					"올린 파일이 없거나, 만료돼 지워졌거나, 이미 확정했거나, 다른 리뷰에서 발급했거나, 검사하는 사이에 바뀐 것이 있음"),
+				Arguments.of(ErrorType.IMAGE_LIMIT_EXCEEDED, "이번 이미지까지 더하면 리뷰의 이미지가 10장을 넘음"));
+		}
+
+		@Test
+		@DisplayName("업로드 ID를 보낸 순서로 넘기고 201과 이번에 붙인 이미지를 Location 헤더 없이 응답한다")
+		void confirmsImages() throws Exception {
+			given(reviewImageService.confirmImages(201L, List.of(FIRST, SECOND), MEMBER_ID))
+				.willReturn(List.of(new StoredImage(301L, "https://cdn.example.com/review-301.png"),
+					new StoredImage(302L, "https://cdn.example.com/review-302.jpg")));
+
+			confirm(VALID_CONFIRMATION)
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data.uploaded_images[0].id").value(is(301)))
+				.andExpect(jsonPath("$.data.uploaded_images[0].image_url")
+					.value(is("https://cdn.example.com/review-301.png")))
+				.andExpect(jsonPath("$.data.uploaded_images[1].id").value(is(302)))
+				.andExpect(header().doesNotExist("Location"))
+				.andDo(documentHandler(sessionCookie(), pathParameters(reviewIdParameter()),
+					requestFields(fieldWithPath("upload_ids")
+						.description("발급받아 파일을 올린 업로드 ID(UUID) 목록. 1개 이상, 같은 값은 한 번만, 보낸 순서대로 붙음")),
+					successResponse(
+						fieldWithPath("uploaded_images[].id").description("이번에 붙인 이미지 ID. 이미지 삭제 경로의 imageId에 사용"),
+						fieldWithPath("uploaded_images[].image_url").description("이미지 주소. upload_ids와 같은 순서"))));
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("invalidUploadIds")
+		@DisplayName("업로드 ID가 없거나 비었거나 같은 값이 두 번 있으면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
+		void rejectsInvalidUploadIds(String body, String field) throws Exception {
+			documentError(confirm(body).andExpect(jsonPath("$.error.data[*].field").value(contains(field))),
+				ErrorType.INVALID_INPUT_VALUE, "upload_ids가 없거나 비었거나, null이나 같은 값이 두 번 있음, 본문 null");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("업로드 ID가 UUID가 아니면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableUploadId() throws Exception {
+			documentError(confirm("{\"upload_ids\":[\"room.png\"]}")
+				.andExpect(jsonPath("$.error.data[0].field").value(is("upload_ids[0]"))),
+				ErrorType.INVALID_TYPE_VALUE, "upload_ids에 UUID가 아닌 값이 있음. error.data에 그 필드");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(ErrorType errorType, String situation) throws Exception {
+			willThrow(new CoreException(errorType)).given(reviewImageService)
+				.confirmImages(201L, List.of(FIRST, SECOND), MEMBER_ID);
+
+			documentError(confirm(VALID_CONFIRMATION), errorType, situation);
+		}
+
+		@Test
+		@DisplayName("리뷰 ID가 숫자가 아니면 서비스 호출 없이 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(
+				mockMvc.perform(post(IMAGES, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(VALID_CONFIRMATION)),
+				ErrorType.INVALID_TYPE_VALUE, "경로의 리뷰 ID가 숫자가 아님");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		private ResultActions confirm(String body) throws Exception {
+			return mockMvc
+				.perform(post(IMAGES, 201).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body));
 		}
 	}
 
