@@ -50,6 +50,10 @@ spring:
         secret-key: ${AWS_SECRET_ACCESS_KEY:}
       region:
         static: ${AWS_REGION:ap-northeast-2}
+      # 비우면 실제 S3, 로컬 이미지 저장소를 쓸 때는 http://localhost:9000과 경로 방식 true
+      s3:
+        endpoint: ${AWS_S3_ENDPOINT:}
+        path-style-access-enabled: ${AWS_S3_PATH_STYLE_ACCESS_ENABLED:false}
 
 cloud:
   aws:
@@ -58,5 +62,4 @@ cloud:
   cloudfront:
     domain: ${CLOUDFRONT_DOMAIN:}
 
-# Actuator exposure, metrics, and log levels come from support/monitoring (monitoring.yml)
-# and support/logging (logging.yml).
+# Actuator 공개 범위와 지표는 support/monitoring(monitoring.yml), 로그 수준은 support/logging(logging.yml)의 설정

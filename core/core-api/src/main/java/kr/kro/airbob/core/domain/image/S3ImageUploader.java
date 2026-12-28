@@ -11,7 +11,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
+import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.client.s3.S3StorageClient;
+import kr.kro.airbob.core.support.error.CoreException;
+import kr.kro.airbob.core.support.error.ErrorType;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -47,7 +50,7 @@ public class S3ImageUploader {
 	public String upload(MultipartFile multipartFile, String dirName) {
 		requireWriteEnabled();
 
-		String s3FileName = dirName + "/" + UUID.randomUUID() + "." + resolveExtension(multipartFile.getContentType());
+		String s3FileName = createFileName(dirName, multipartFile.getContentType());
 		String fileUrl = cloudfrontDomain + "/" + s3FileName;
 
 		try (InputStream content = multipartFile.getInputStream()) {
@@ -57,6 +60,28 @@ public class S3ImageUploader {
 			delete(fileUrl);
 			// 로그는 경계(ApiControllerAdvice)에서 한 번만 남기고, 어느 객체였는지는 예외 메시지로 전달
 			throw new UncheckedIOException("Failed to read the file to upload to S3: " + s3FileName, e);
+		} catch (RuntimeException e) {
+			delete(fileUrl);
+			throw e;
+		}
+	}
+
+	/**
+	 * 검사한 임시 파일을 새 이름의 최종 파일로 복사하고 CloudFront 주소 반환
+	 * 검사한 뒤 바뀌었거나 지워졌으면 UPLOADED_IMAGE_NOT_FOUND
+	 * 거절되거나 실패해도 복사는 됐을 수 있어(응답을 잃고 다시 시도한 경우) 그 파일을 지운 뒤 예외를 던짐
+	 */
+	String copy(String temporaryKey, ObjectHead head, String dirName) {
+		requireWriteEnabled();
+
+		String s3FileName = createFileName(dirName, head.contentType());
+		String fileUrl = cloudfrontDomain + "/" + s3FileName;
+
+		try {
+			if (!s3StorageClient.copyIfUnchanged(temporaryKey, head.eTag(), s3FileName, head.contentType())) {
+				throw new CoreException(ErrorType.UPLOADED_IMAGE_NOT_FOUND);
+			}
+			return fileUrl;
 		} catch (RuntimeException e) {
 			delete(fileUrl);
 			throw e;
@@ -81,6 +106,16 @@ public class S3ImageUploader {
 		}
 	}
 
+	void requireWriteEnabled() {
+		if (!writeEnabled) {
+			throw new IllegalStateException("S3 writes are disabled in this runtime profile");
+		}
+	}
+
+	private static String createFileName(String dirName, String contentType) {
+		return dirName + "/" + UUID.randomUUID() + "." + resolveExtension(contentType);
+	}
+
 	// 저장 확장자는 서비스가 검증한 Content-Type(JPEG·PNG)에서 결정
 	// 원래 파일 이름은 길이·문자 제한이 없어 키와 image_url(255자)에 넣지 않음
 	private static String resolveExtension(String contentType) {
@@ -91,12 +126,6 @@ public class S3ImageUploader {
 			return "png";
 		}
 		throw new IllegalArgumentException("Unsupported image content type");
-	}
-
-	private void requireWriteEnabled() {
-		if (!writeEnabled) {
-			throw new IllegalStateException("S3 writes are disabled in this runtime profile");
-		}
 	}
 
 	private String extractS3KeyFromUrl(String fileUrl) {

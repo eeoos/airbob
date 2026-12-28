@@ -115,5 +115,6 @@ public enum ErrorCode {
 	I004,
 	I007,
 	I009,
-	I010
+	I010,
+	I011
 }

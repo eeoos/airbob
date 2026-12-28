@@ -12,6 +12,7 @@ import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import io.awspring.cloud.s3.S3Template;
 import kr.kro.airbob.core.domain.search.AccommodationDocumentReader;
+import software.amazon.awssdk.services.s3.S3Client;
 
 /**
  * 앱 전체 컨텍스트를 띄우는 테스트에서 Elasticsearch와 S3 빈을 목으로 교체(테스트 환경에는 두 외부 시스템이 없음)
@@ -20,7 +21,7 @@ import kr.kro.airbob.core.domain.search.AccommodationDocumentReader;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@MockitoBean(types = {ElasticsearchOperations.class, S3Template.class})
+@MockitoBean(types = {ElasticsearchOperations.class, S3Template.class, S3Client.class})
 @MockitoBean(name = "elasticsearchClient", types = ElasticsearchClient.class)
 @MockitoBean(name = AccommodationDocumentReader.SEARCH_CLIENT, types = ElasticsearchAsyncClient.class)
 public @interface MockElasticsearchAndS3{}

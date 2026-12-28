@@ -307,6 +307,53 @@ services:
     networks:
       - local-infra
 
+  # --------------------------------------------------------
+  # 이미지 저장소 (S3 호환)
+  # 앱은 기본값이면 실제 S3를 쓰고, AWS_S3_ENDPOINT를 넣었을 때만 여기를 사용
+  # 설정 방법은 docs/operations/image-storage-operations.md
+  # --------------------------------------------------------
+  image-storage:
+    image: rustfs/rustfs:1.1.0
+    container_name: image-storage
+    ports:
+      - "127.0.0.1:9000:9000"
+    environment:
+      RUSTFS_ACCESS_KEY: airbob-local
+      RUSTFS_SECRET_KEY: airbob-local-secret
+      # 앱의 리전과 다르면 버킷을 만들 때 거절
+      RUSTFS_REGION: ap-northeast-2
+    volumes:
+      - image-storage-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - local-infra
+
+  # --------------------------------------------------------
+  # 이미지 저장소의 버킷과 설정 초기화
+  # --------------------------------------------------------
+  image-storage-init:
+    image: amazon/aws-cli:2.44.8
+    depends_on:
+      image-storage:
+        condition: service_healthy
+    environment:
+      # .env의 실제 AWS 키가 섞이지 않도록 로컬 저장소의 값을 그대로 적음
+      AWS_ACCESS_KEY_ID: airbob-local
+      AWS_SECRET_ACCESS_KEY: airbob-local-secret
+      AWS_REGION: ap-northeast-2
+      IMAGE_STORAGE_ENDPOINT: http://image-storage:9000
+      IMAGE_STORAGE_BUCKET: airbob-dev
+    volumes:
+      - ./docker/image-storage:/opt/airbob/image-storage:ro
+    entrypoint: ["/bin/sh", "/opt/airbob/image-storage/init-bucket.sh"]
+    restart: "no"
+    networks:
+      - local-infra
+
   redis-exporter-general:
     image: oliver006/redis_exporter:v1.89.0
     container_name: redis-exporter-general
@@ -452,6 +499,7 @@ volumes:
   es-data:
   redis-data:
   redis-coupon-data:
+  image-storage-data:
   prometheus-data:
   grafana-data:
 
