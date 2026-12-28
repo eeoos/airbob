@@ -42,6 +42,7 @@ import kr.kro.airbob.core.domain.coupon.messaging.event.CouponIssueConfirmedV1;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
+import kr.kro.airbob.testsupport.MockS3;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -51,6 +52,7 @@ import tools.jackson.databind.JsonNode;
 @DisplayName("장애 중 쿠폰 발급 명세의 HTTP·MySQL·Redis·Kafka 계약")
 @EmbeddedKafka(partitions = 3, topics = {CouponIssueConfirmedV1.TOPIC,
 	"COUPON_ISSUANCE.events.DLT"}, bootstrapServersProperty = "spring.kafka.bootstrap-servers", brokerProperties = "auto.create.topics.enable=false")
+@MockS3
 class CouponIssueOutageApiIntegrationTest extends CouponApiScenarioSupport {
 
 	private static final CouponRedisContainer REDIS_CONTAINER = new CouponRedisContainer();

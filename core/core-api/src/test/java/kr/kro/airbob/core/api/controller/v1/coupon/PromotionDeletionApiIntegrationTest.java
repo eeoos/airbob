@@ -2,32 +2,25 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.times;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-import io.awspring.cloud.s3.S3Template;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 관리자의 이벤트 삭제 시나리오, 저장소는 목이고 올린 파일과 지운 파일로 남은 파일을 확인
+ * 관리자의 이벤트 삭제 시나리오, 이미지 파일은 실제 저장소(RustFS)에 남았는지로 확인
  * 권한은 PromotionManagementApiIntegrationTest가, 커밋하지 못한 삭제는 PromotionServiceTest가 확인
  */
 @DisplayName("이벤트 삭제 API")
-class PromotionDeletionApiIntegrationTest extends SharedRedisCouponApiScenarioSupport {
-
-	@Autowired
-	private S3Template s3Template;
+class PromotionDeletionApiIntegrationTest extends PromotionImageApiScenarioSupport {
 
 	@Test
 	@DisplayName("꺼져 있고 회차가 없는 이벤트를 지우면 200이고, 상세는 404(CP020)이며 목록에는 회차가 있는 다른 이벤트만 나온다")
@@ -111,33 +104,36 @@ class PromotionDeletionApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 	@DisplayName("이미지가 있는 이벤트를 지우면 200이고 저장소에 그 파일이 없다")
 	void deletesImageFile() {
 		long id = createPromotionWithImage();
-		assertThat(storedFiles()).hasSize(1);
+		assertThat(storedFiles(id)).hasSize(1);
 
 		assertThat(deletePromotion(id).status()).isEqualTo(200);
 
-		assertThat(storedFiles()).isEmpty();
+		assertThat(storedFiles(id)).isEmpty();
 	}
 
 	@Test
 	@DisplayName("이미지 저장소가 멈춰 파일을 지우지 못해도 200이고 이벤트는 지워진다")
 	void deletesPromotionWhenImageRemovalFails() {
 		long id = createPromotionWithImage();
-		willThrow(new IllegalStateException("S3 unavailable")).given(s3Template).deleteObject(any(), any());
+		String imageKey = storedFiles(id).getFirst();
+		willThrow(new IllegalStateException("S3 unavailable")).given(storage).delete(imageKey);
 
 		assertThat(deletePromotion(id).status()).isEqualTo(200);
 
-		then(s3Template).should().deleteObject(any(), any());
+		then(storage).should().delete(imageKey);
 		assertThat(getPromotion(id).outcome()).isEqualTo("404/CP020");
 	}
 
 	@Test
 	@DisplayName("거절한 삭제는 이미지 파일을 지우지 않는다")
 	void keepsImageFileOfRejectedDeletion() {
-		long id = createActivePromotion(promotion());
+		long id = createPromotionWithImage();
+		changePromotion(id, "{\"is_active\":true}");
+		List<String> before = storedFiles(id);
 
 		assertThat(deletePromotion(id).outcome()).isEqualTo("409/CP023");
 
-		assertThat(storedFiles()).hasSize(1);
+		assertThat(storedFiles(id)).hasSize(1).isEqualTo(before);
 	}
 
 	@Test
@@ -175,11 +171,11 @@ class PromotionDeletionApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 		long id = createPromotionWithImage();
 
 		assertThat(callWhilePromotionLocked(id, () -> deletePromotion(id),
-			() -> uploadPromotionImage(id, promotionImage()))).extracting(Response::outcome)
+			() -> uploadPromotionImage(id))).extracting(Response::outcome)
 			.containsExactly("200/", "404/CP020");
 
-		then(s3Template).should(times(2)).upload(any(), any(), any(), any());
-		assertThat(storedFiles()).isEmpty();
+		then(storage).should(times(2)).upload(any(), any(), any(), anyLong());
+		assertThat(storedFiles(id)).isEmpty();
 	}
 
 	@Test
@@ -187,29 +183,18 @@ class PromotionDeletionApiIntegrationTest extends SharedRedisCouponApiScenarioSu
 	void leavesNoImageFileWhenUploadedBeforeDeletion() {
 		long id = createPromotionWithImage();
 
-		assertThat(callWhilePromotionLocked(id, () -> uploadPromotionImage(id, promotionImage()),
+		assertThat(callWhilePromotionLocked(id, () -> uploadPromotionImage(id),
 			() -> deletePromotion(id))).extracting(Response::outcome)
 			.containsExactly("200/", "200/");
 
-		then(s3Template).should(times(2)).upload(any(), any(), any(), any());
-		assertThat(storedFiles()).isEmpty();
+		then(storage).should(times(2)).upload(any(), any(), any(), anyLong());
+		assertThat(storedFiles(id)).isEmpty();
 	}
 
 	/** 이미지를 올린 꺼진 이벤트 */
 	private long createPromotionWithImage() {
 		long id = createPromotion(promotion());
-		assertThat(uploadPromotionImage(id, promotionImage()).status()).isEqualTo(200);
+		assertThat(uploadPromotionImage(id).status()).isEqualTo(200);
 		return id;
-	}
-
-	/** 저장소에 남은 파일의 키, 올린 파일에서 지운 파일을 뺀 것 */
-	private List<String> storedFiles() {
-		ArgumentCaptor<String> uploaded = ArgumentCaptor.forClass(String.class);
-		ArgumentCaptor<String> deleted = ArgumentCaptor.forClass(String.class);
-		then(s3Template).should(atLeast(0)).upload(any(), uploaded.capture(), any(), any());
-		then(s3Template).should(atLeast(0)).deleteObject(any(), deleted.capture());
-		List<String> stored = new ArrayList<>(uploaded.getAllValues());
-		stored.removeAll(deleted.getAllValues());
-		return stored;
 	}
 }

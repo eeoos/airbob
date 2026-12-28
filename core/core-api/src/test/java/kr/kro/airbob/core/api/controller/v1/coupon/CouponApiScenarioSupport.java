@@ -33,7 +33,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -59,7 +58,7 @@ import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.core.domain.coupon.redis.FixedCouponRedisTimeConfiguration;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
 import kr.kro.airbob.testsupport.ManualTicker;
-import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import kr.kro.airbob.testsupport.MockElasticsearch;
 import kr.kro.airbob.testsupport.SharedContainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -72,11 +71,12 @@ import tools.jackson.databind.node.ObjectNode;
  * 이벤트 상세 캐시의 단조 시계도 멈춰 두고, 상세를 볼 때마다 1초 넘겨 언제나 새로 읽음
  * 테스트마다 쿠폰·이벤트·회원 행과 발급 정보를 비우고 회원 셋(회원, 다른 회원, 관리자)과 발급 시작 전 시각으로 시작
  * 확정된 발급은 Kafka를 거치지 않고 바로 저장, 저장 전의 상태나 Kafka가 필요한 테스트는 publisher의 동작을 바꿈
+ * 이미지 저장소는 하위 클래스가 정함, 파일을 보지 않으면 @MockS3를 붙이고 보면 PromotionImageApiScenarioSupport를 상속
  */
 @SpringBootTest(properties = "spring.cloud.aws.s3.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@MockElasticsearchAndS3
+@MockElasticsearch
 @Import({FixedCouponRedisTimeConfiguration.class, ManualPromotionDetailCacheTimeConfiguration.class})
 abstract class CouponApiScenarioSupport extends ContainerContextTest {
 
@@ -309,14 +309,20 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 		return response.data().get("id").asLong();
 	}
 
-	/** 이미지를 올리고 켠 이벤트 */
+	/** 이미지 주소를 붙이고 켠 이벤트 */
 	long createActivePromotion(JsonNode body) {
 		long promotionId = createPromotion(body);
-		if (uploadPromotionImage(promotionId, promotionImage()).status() != 200) {
-			throw new AssertionError("Promotion image upload failed: " + promotionId);
-		}
+		attachImage(promotionId);
 		changePromotion(promotionId, "{\"is_active\":true}");
 		return promotionId;
+	}
+
+	/** 이벤트를 켤 수 있게 이벤트마다 다른 이미지 주소만 저장, 파일을 올리고 확정하는 흐름은 PromotionImageApiIntegrationTest가 확인 */
+	void attachImage(long promotionId) {
+		jdbc.update(
+			"UPDATE promotion SET image_url = CONCAT('https://images.airbob.test/promotions/', id, '/image.png')"
+				+ " WHERE id = ?",
+			promotionId);
 	}
 
 	/** 관리자의 이벤트 상세 조회 */
@@ -348,16 +354,6 @@ abstract class CouponApiScenarioSupport extends ContainerContextTest {
 	/** 회차를 여는 이벤트의 ID */
 	long promotionOf(long couponId) {
 		return jdbc.queryForObject("SELECT promotion_id FROM coupon WHERE id = ?", Long.class, couponId);
-	}
-
-	Response uploadPromotionImage(long promotionId, MockMultipartFile image) {
-		return call(ADMIN, MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", promotionId).file(image));
-	}
-
-	/** 내용이 PNG인 이벤트 이미지 */
-	MockMultipartFile promotionImage() {
-		return new MockMultipartFile("image", "promotion.png", MediaType.IMAGE_PNG_VALUE,
-			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
 	}
 
 	/** 회원이 보는 이벤트 목록 */

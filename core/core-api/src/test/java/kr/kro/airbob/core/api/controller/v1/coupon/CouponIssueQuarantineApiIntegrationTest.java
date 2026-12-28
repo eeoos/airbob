@@ -63,6 +63,7 @@ import kr.kro.airbob.core.domain.coupon.redis.CouponRedisOutcomeUnknownException
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisRejectedException;
 import kr.kro.airbob.core.domain.operatoralert.event.OperatorAlertSourcePosition;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
+import kr.kro.airbob.testsupport.MockS3;
 import kr.kro.airbob.testsupport.PromotionFixture;
 import tools.jackson.databind.JsonNode;
 
@@ -74,6 +75,7 @@ import tools.jackson.databind.JsonNode;
 @DisplayName("쿠폰 격리 발급 처리 명세의 HTTP·MySQL·Redis·Kafka 계약")
 @EmbeddedKafka(partitions = 3, topics = {CouponIssueConfirmedV1.TOPIC,
 	"COUPON_ISSUANCE.events.DLT"}, bootstrapServersProperty = "spring.kafka.bootstrap-servers", brokerProperties = "auto.create.topics.enable=false")
+@MockS3
 class CouponIssueQuarantineApiIntegrationTest extends CouponApiScenarioSupport {
 
 	private static final String QUARANTINES = "/api/v1/admin/coupon-issuance/quarantines";

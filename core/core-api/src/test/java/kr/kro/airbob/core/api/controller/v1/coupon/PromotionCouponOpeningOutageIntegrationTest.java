@@ -18,6 +18,7 @@ import kr.kro.airbob.core.domain.coupon.promotion.PromotionCouponScheduler;
 import kr.kro.airbob.core.domain.coupon.redis.CouponIssuanceStore;
 import kr.kro.airbob.core.domain.coupon.redis.CouponRedisFixture;
 import kr.kro.airbob.testsupport.CouponRedisContainer;
+import kr.kro.airbob.testsupport.MockS3;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -25,6 +26,7 @@ import tools.jackson.databind.JsonNode;
  * Redis를 죽이므로 자기 컨테이너 사용, 시각은 Redis가 살아 있을 때만 옮길 수 있음
  */
 @DisplayName("발급 저장소가 멈췄던 날의 회차 준비")
+@MockS3
 class PromotionCouponOpeningOutageIntegrationTest extends CouponApiScenarioSupport {
 
 	private static final CouponRedisContainer REDIS_CONTAINER = new CouponRedisContainer();

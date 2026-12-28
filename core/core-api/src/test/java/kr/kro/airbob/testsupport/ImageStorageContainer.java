@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Tag;
 import org.springframework.boot.test.util.TestPropertyValues;
@@ -22,6 +23,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketLifecycleConfiguration;
 import software.amazon.awssdk.services.s3.model.CORSConfiguration;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.utils.builder.SdkBuilder;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
@@ -77,6 +79,17 @@ public final class ImageStorageContainer extends GenericContainer<ImageStorageCo
 	 */
 	public S3Client client() {
 		return client;
+	}
+
+	/** prefix로 시작하는 파일의 키 */
+	public List<String> keys(String prefix) {
+		return client.listObjectsV2(list -> list.bucket(BUCKET).prefix(prefix)).contents().stream()
+			.map(S3Object::key).toList();
+	}
+
+	/** 버킷의 설정은 두고 파일만 모두 삭제 */
+	public void clear() {
+		keys("").forEach(key -> client.deleteObject(delete -> delete.bucket(BUCKET).key(key)));
 	}
 
 	@Override
