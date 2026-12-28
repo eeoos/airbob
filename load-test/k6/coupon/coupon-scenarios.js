@@ -5,8 +5,8 @@ import exec from 'k6/execution';
 import { SharedArray } from 'k6/data';
 import { Counter, Trend } from 'k6/metrics';
 import {
-  CHECK_STATUSES, classifyCouponIssueResponse, classifyIssueCheck, OUTCOMES, scenarioMetric, summarizeDetailSegments,
-  summarizeSegments, waitedMs,
+  CHECK_STATUSES, classifyCouponIssueResponse, classifyIssueCheck, clockSteppedBack, OUTCOMES, scenarioMetric,
+  summarizeDetailSegments, summarizeSegments, waitedMs,
 } from './coupon-benchmark-fixture.js';
 
 const spec = JSON.parse(__ENV.STEP_SPEC);
@@ -139,9 +139,10 @@ export function readDetail() {
   const begin = Date.now();
   const response = http.get(`${__ENV.BASE_URL}/api/v1/promotions/${spec.promotionId}`,
     { cookies: { SESSION_ID: sessions[position % sessions.length] }, timeout: REQUEST_TIMEOUT });
-  // 캐시에 있으면 1ms가 안 걸려 벽시계로는 가를 수 없음, 벽시계는 뒤로 물렸는지만 확인
-  elapsedSince(begin);
-  detailElapsed.add(waitedMs(response.timings));
+  // 캐시에 있으면 1ms가 안 걸려 벽시계로는 가를 수 없음, 벽시계는 뒤로 물렸는지 볼 때만 씀
+  const waited = waitedMs(response.timings);
+  if (clockSteppedBack(Date.now() - begin, waited)) clockStepBacks.add(1);
+  detailElapsed.add(waited);
   if (response.status !== 200) {
     detailFailed.add(1);
     console.warn(`detail failed: status=${response.status} error=${response.error} body=${response.body}`);

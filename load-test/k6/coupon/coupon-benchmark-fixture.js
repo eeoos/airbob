@@ -44,6 +44,11 @@ export function waitedMs(timings) {
   return timings.blocked + timings.duration;
 }
 
+/** Docker VM이 시각을 맞추며 뒤로 물린 요청, 1ms보다 적게 물리면 벽시계 차이는 0이라 더 잘게 재서 기록한 시간도 확인 */
+export function clockSteppedBack(wallMs, recordedMs) {
+  return wallMs < 0 || recordedMs < 0;
+}
+
 // 실행기가 못 보낸 요청은 VU에 닿기 전에 버려져 사용자 태그가 없고 k6의 scenario 태그만 있음
 export function scenarioMetric(name, scenario) {
   return `${name}{scenario:${scenario}}`;

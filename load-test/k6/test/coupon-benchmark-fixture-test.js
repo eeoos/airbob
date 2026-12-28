@@ -1,7 +1,7 @@
 // 실행: k6 run load-test/k6/test/coupon-benchmark-fixture-test.js
 import { check } from 'k6';
 import {
-  classifyCouponIssueResponse, classifyIssueCheck, summarizeDetailSegments, summarizeSegments, waitedMs,
+  classifyCouponIssueResponse, classifyIssueCheck, clockSteppedBack, summarizeDetailSegments, summarizeSegments, waitedMs,
 } from '../coupon/coupon-benchmark-fixture.js';
 
 export const options = { vus: 1, iterations: 1, thresholds: { checks: ['rate==1'] } };
@@ -82,6 +82,10 @@ export default function () {
   check(waitedMs, {
     '연결을 맺은 시간은 blocked에 들어 있어 한 번만 셈': (waited) => (
       waited({ blocked: 5, connecting: 4, duration: 3 }) === 8 && waited({ blocked: 0, connecting: 0, duration: 3 }) === 3),
+  });
+  check(clockSteppedBack, {
+    '벽시계나 기록한 시간 중 하나라도 음수면 시각이 뒤로 물린 요청': (steppedBack) => (
+      steppedBack(-3, 0.2) && steppedBack(0, -0.2) && steppedBack(-3, -2.6) && !steppedBack(0, 0.2) && !steppedBack(0, 0)),
   });
   const [detail] = summarizeDetailSegments(metrics, segments, 2);
   const [detailOnly] = summarizeDetailSegments(metrics, segments, 0);
