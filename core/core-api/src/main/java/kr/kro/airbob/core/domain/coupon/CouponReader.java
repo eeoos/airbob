@@ -90,12 +90,10 @@ public class CouponReader {
 		return memberCouponRepository.countByCouponId(couponId);
 	}
 
-	/** 저장하는 트랜잭션이 함께 올려 둔 발급 수, 회원이 볼 발급 상태에 쓰며 보유 쿠폰 행을 세지 않음 */
-	public int countSaved(Long couponId) {
-		return couponRepository.findSavedCount(couponId).orElse(0);
-	}
-
-	/** 여러 회차의 저장된 발급 수를 한 번에 읽어 회차 ID별로 반환, 저장된 발급이 없는 회차는 0 */
+	/**
+	 * 여러 회차의 저장된 발급 수를 한 번에 읽어 회차 ID별로 반환, 저장된 발급이 없는 회차는 0
+	 * 저장하는 트랜잭션이 함께 올려 둔 수이며 보유 쿠폰 행을 세지 않음
+	 */
 	public Map<Long, Integer> countSavedByCouponId(List<Long> couponIds) {
 		Map<Long, Integer> savedCounts = new HashMap<>();
 		couponIds.forEach(couponId -> savedCounts.put(couponId, 0));

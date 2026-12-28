@@ -169,6 +169,7 @@ Redis에 발급 정보가 없거나 닫힌 회차만 `CouponReader`로 MySQL을 
 reservation·payment는 자기 트랜잭션 안에서 `CouponUsageManager`(사용·미리보기·복원·재사용)를 쓴다. 보유 쿠폰 목록은 `MemberCouponPage`로 돌려준다.
 회차의 발급 상태는 도메인 레코드 `PublicPromotionCoupon`이 계산하고, 보유 상태는 `MemberCouponRepositoryImpl`의 `CASE` 식 하나가 정해 목록의 상태와 필터가 함께 쓴다. 발급 지표 기록기는 `core.domain.coupon.monitoring`에, 이벤트(`Promotion`)와 이벤트가 날마다 여는 회차의 만들기는 `core.domain.coupon.promotion`에 둔다. 회차 자체는 `Coupon`이다.
 회원과 비회원의 이벤트 목록과 상세는 `PromotionQueryService`가 MySQL만 읽어 답하고, 다음에 열리는 시각은 `Promotion`이 계산한다.
+상세가 읽은 이벤트와 회차, 저장된 발급 수, DB 시각은 `PromotionDetailCache`가 앱마다 1초 담는다(관리자 변경으로 비우지 않음). 담는 값은 완성된 상세가 아니라 `PromotionDetailSnapshot`이고, 요청마다 지금 시각과 그 시각의 상세를 새로 계산한다. 캐시에 있으면 트랜잭션을 열지 않으며, 읽는 중에 온 요청은 그 결과나 실패를 함께 받는다.
 이벤트를 켜고 끄는 `PromotionService`는 자기 트랜잭션 안에서 `CouponCampaignChanger`로 회차를 모두 닫고, 커밋된 뒤 `CouponCampaignSynchronizer`로 맞춘다.
 이벤트의 삭제도 `PromotionService`가 맡는다. 자기 트랜잭션에서 이벤트 행을 잠근 뒤 꺼졌는지와 회차가 없는지를 확인해 지우고, 커밋된 뒤 `S3ImageUploader`로 이미지 파일을 지운다. 회차가 없는 이벤트만 지우므로 쿠폰 전용 Redis는 부르지 않는다.
 이벤트의 주기 작업 `PromotionCouponScheduler`는 이벤트마다 만들기와 알림의 `PromotionCouponOpeningService`, 재고 준비의 `CouponStockPreparationService`를 차례로 부른다.
