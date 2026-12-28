@@ -4,17 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -27,7 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +40,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -49,10 +47,10 @@ import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.persistence.EntityManager;
 import kr.kro.airbob.ContainerContextTest;
+import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.client.s3.S3StorageClient;
 import kr.kro.airbob.core.domain.accommodation.repository.AccommodationRepository;
 import kr.kro.airbob.core.domain.image.StoredImage;
@@ -71,8 +69,11 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 
 	private static final String CLOUDFRONT = "https://images.airbob.test/";
 	private static final String OK = "ok";
+	/** 저장소가 돌려주는 임시 파일의 앞부분, 어느 파일이든 올바른 PNG */
+	private static final ObjectHead PNG_HEAD = new ObjectHead(
+		new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}, 9, "image/png", "\"etag\"");
 
-	/** 저장소에 있는 파일의 키 */
+	/** 저장소에 있는 임시 파일과 최종 파일의 키 */
 	private final Set<String> storedKeys = ConcurrentHashMap.newKeySet();
 
 	@Autowired
@@ -104,10 +105,9 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 	@BeforeEach
 	void resetStorage() {
 		storedKeys.clear();
-		willAnswer(invocation -> {
-			storedKeys.add(invocation.getArgument(0));
-			return null;
-		}).given(storage).upload(any(), any(), any(), anyLong());
+		willAnswer(invocation -> storedKeys.contains(invocation.<String>getArgument(0)) ? Optional.of(PNG_HEAD)
+			: Optional.empty()).given(storage).readHead(any(), anyInt());
+		onEachCopy(() -> {});
 		willAnswer(invocation -> {
 			storedKeys.remove(invocation.<String>getArgument(0));
 			return null;
@@ -117,19 +117,18 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 	}
 
 	@Nested
-	@DisplayName("업로드")
-	class UploadTest {
+	@DisplayName("확정")
+	class ConfirmTest {
 
 		@Test
 		@DisplayName("기존 이미지에 더하고 이번에 추가한 이미지만 보낸 순서대로 돌려주며, 대표 이미지와 이력은 그대로다")
-		void addsToExistingImagesInPartOrder() {
+		void addsToExistingImagesInUploadIdOrder() {
 			long id = accommodation("DRAFT");
 			long existing = existingImages(id, 1).getFirst();
 			String thumbnail = thumbnail(id);
 			int histories = histories(id);
 
-			List<StoredImage> uploaded = service.uploadImages(id,
-				List.of(image("a.html"), image("b.png"), image("c.png")), host);
+			List<StoredImage> uploaded = confirm(id, 3);
 
 			assertThat(uploaded).hasSize(3).extracting(StoredImage::id).isSorted().doesNotContain(existing);
 			assertThat(imageIds(id)).hasSize(4).containsAll(uploaded.stream().map(StoredImage::id).toList());
@@ -147,7 +146,7 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 			long id = accommodation(status);
 			int histories = histories(id);
 
-			List<StoredImage> uploaded = service.uploadImages(id, images(2), host);
+			List<StoredImage> uploaded = confirm(id, 2);
 
 			assertThat(thumbnail(id)).isEqualTo(uploaded.getFirst().imageUrl());
 			assertThat(histories(id)).isEqualTo(histories + 1);
@@ -163,63 +162,48 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 			long id = accommodation("PUBLISHED");
 			existingImages(id, 1);
 
-			service.uploadImages(id, images(1), host);
+			confirm(id, 1);
 
 			assertThat(searchEvents(id)).isZero();
 			assertThat(cacheEvents(id)).isOne();
 		}
 
 		@Test
-		@DisplayName("원래 이름이 같은 두 파일을 차례로 올리면 서로 다른 저장 키로 남고 앞 파일은 덮어쓰거나 지우지 않는다")
-		void keepsBothFilesWithTheSameOriginalName() {
-			long id = accommodation("DRAFT");
-
-			StoredImage first = service.uploadImages(id, List.of(image("room.png")), host).getFirst();
-			StoredImage second = service.uploadImages(id, List.of(image("room.png")), host).getFirst();
-
-			assertThat(second.imageUrl()).isNotEqualTo(first.imageUrl());
-			String firstKey = first.imageUrl().substring(CLOUDFRONT.length());
-			then(storage).should(times(1)).upload(eq(firstKey), any(), any(), anyLong());
-			then(storage).should(never()).delete(firstKey);
-			assertStorageMatchesLinks(id, 2);
-		}
-
-		@Test
-		@DisplayName("30장을 넘게 되는 업로드는 409(I010)로 거절하고 파일을 하나도 올리지 않으며, 30장까지는 받는다")
+		@DisplayName("30장을 넘게 되는 확정은 409(I010)로 거절하고 저장소를 부르지 않으며, 30장까지는 받는다")
 		void limitsImagesPerAccommodation() {
 			long id = accommodation("DRAFT");
 			existingImages(id, 29);
 
-			assertRejected(() -> service.uploadImages(id, images(2), host), ErrorType.IMAGE_LIMIT_EXCEEDED);
-			then(storage).should(never()).upload(any(), any(), any(), anyLong());
-			service.uploadImages(id, images(1), host);
+			assertRejected(() -> confirm(id, 2), ErrorType.IMAGE_LIMIT_EXCEEDED);
+			then(storage).shouldHaveNoInteractions();
+			confirm(id, 1);
 
 			assertThat(imageIds(id)).hasSize(30);
 			assertStorageMatchesLinks(id, 30);
 		}
 
 		@Test
-		@DisplayName("29장인 숙소에 동시에 한 장씩 올리면 하나만 성공하고 하나는 409(I010)이며 그 파일은 지운다")
-		void limitsImagesOfConcurrentUploads() throws Exception {
+		@DisplayName("29장인 숙소에 동시에 한 장씩 확정하면 하나만 성공하고 하나는 409(I010)이며 그 파일은 지운다")
+		void limitsImagesOfConcurrentConfirmations() throws Exception {
 			long id = accommodation("DRAFT");
 			existingImages(id, 29);
-			CyclicBarrier bothTransferring = new CyclicBarrier(2);
-			onEachUpload(() -> awaitBoth(bothTransferring));
+			CyclicBarrier bothCopying = new CyclicBarrier(2);
+			onEachCopy(() -> awaitBoth(bothCopying));
 
-			assertThat(runConcurrently(List.of(() -> uploadOne(id), () -> uploadOne(id))))
+			assertThat(runConcurrently(List.of(() -> confirmOne(id), () -> confirmOne(id))))
 				.containsExactlyInAnyOrder(OK, "I010");
 
 			assertStorageMatchesLinks(id, 30);
 		}
 
 		@Test
-		@DisplayName("사진이 없는 게시 숙소에 동시에 올린 두 업로드는 모두 성공하고, 대표는 ID가 작은 이미지이며 대표가 바뀐 한 번만 이력과 검색 갱신을 남긴다")
-		void keepsImagesOfConcurrentFirstUploads() throws Exception {
+		@DisplayName("사진이 없는 게시 숙소에 동시에 온 두 확정은 모두 성공하고, 대표는 ID가 작은 이미지이며 대표가 바뀐 한 번만 이력과 검색 갱신을 남긴다")
+		void keepsImagesOfConcurrentFirstConfirmations() throws Exception {
 			long id = accommodation("PUBLISHED");
-			CyclicBarrier bothTransferring = new CyclicBarrier(2);
-			onEachUpload(() -> awaitBoth(bothTransferring));
+			CyclicBarrier bothCopying = new CyclicBarrier(2);
+			onEachCopy(() -> awaitBoth(bothCopying));
 
-			assertThat(runConcurrently(List.of(() -> uploadOne(id), () -> uploadOne(id)))).containsOnly(OK);
+			assertThat(runConcurrently(List.of(() -> confirmOne(id), () -> confirmOne(id)))).containsOnly(OK);
 
 			assertThat(imageIds(id)).hasSize(2);
 			assertThat(thumbnail(id)).isEqualTo(imageUrl(imageIds(id).getFirst()));
@@ -231,40 +215,38 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("파일을 보내는 동안에는 트랜잭션을 열어 두지 않는다")
-		void transfersOutsideTransaction() {
+		@DisplayName("파일을 옮기는 동안에는 트랜잭션을 열어 두지 않는다")
+		void copiesOutsideTransaction() {
 			long id = accommodation("DRAFT");
 			List<Boolean> transactionActive = new ArrayList<>();
-			onEachUpload(() -> transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive()));
+			onEachCopy(() -> transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive()));
 
-			service.uploadImages(id, images(2), host);
+			confirm(id, 2);
 
 			assertThat(transactionActive).containsExactly(false, false);
 		}
 
 		@Test
-		@DisplayName("두 번째 파일에서 저장소가 실패하면 이번에 올린 파일만 지우고 이미지를 하나도 붙이지 않는다")
-		void removesUploadedFilesWhenLaterUploadFails() {
+		@DisplayName("두 번째 파일에서 저장소가 실패하면 이번에 옮긴 파일만 지우고 이미지를 하나도 붙이지 않는다")
+		void removesCopiedFilesWhenLaterCopyFails() {
 			long id = accommodation("DRAFT");
 			existingImages(id, 1);
-			AtomicInteger uploads = new AtomicInteger();
-			willAnswer(invocation -> {
-				storedKeys.add(invocation.getArgument(0));
-				if (uploads.incrementAndGet() == 2) {
+			AtomicInteger copies = new AtomicInteger();
+			onEachCopy(() -> {
+				if (copies.incrementAndGet() == 2) {
 					throw new IllegalStateException("storage failure");
 				}
-				return null;
-			}).given(storage).upload(any(), any(), any(), anyLong());
+			});
 
-			assertThatThrownBy(() -> service.uploadImages(id, images(3), host))
+			assertThatThrownBy(() -> confirm(id, 3))
 				.isInstanceOf(IllegalStateException.class).hasMessage("storage failure");
 
 			assertStorageMatchesLinks(id, 1);
 		}
 
 		@Test
-		@DisplayName("파일을 모두 올린 뒤 이미지 저장이 되돌려지면 이번에 올린 파일만 지운다")
-		void removesUploadedFilesWhenSavingFails() {
+		@DisplayName("파일을 모두 옮긴 뒤 이미지 저장이 되돌려지면 이번에 옮긴 파일만 지운다")
+		void removesCopiedFilesWhenSavingFails() {
 			long id = accommodation("DRAFT");
 			existingImages(id, 1);
 			willAnswer(invocation -> {
@@ -272,15 +254,15 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 				throw new IllegalStateException("database failure");
 			}).given(imageWriter).addAll(any(), any());
 
-			assertThatThrownBy(() -> service.uploadImages(id, images(2), host))
+			assertThatThrownBy(() -> confirm(id, 2))
 				.isInstanceOf(IllegalStateException.class).hasMessage("database failure");
 
 			assertStorageMatchesLinks(id, 1);
 		}
 
 		@Test
-		@DisplayName("대표 이미지 변경이 커밋 직전 DB 반영에서 거절되면 이미지를 붙이지 않고 이번에 올린 파일을 지운다")
-		void removesUploadedFilesWhenTheThumbnailUpdateFails() {
+		@DisplayName("대표 이미지 변경이 커밋 직전 DB 반영에서 거절되면 이미지를 붙이지 않고 이번에 옮긴 파일을 지운다")
+		void removesCopiedFilesWhenTheThumbnailUpdateFails() {
 			long id = accommodation("DRAFT");
 			jdbc.execute("""
 				CREATE TRIGGER accommodation_image_reject_thumbnail BEFORE UPDATE ON accommodation FOR EACH ROW
@@ -291,7 +273,7 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 				END
 				""");
 			try {
-				assertThatThrownBy(() -> service.uploadImages(id, images(2), host))
+				assertThatThrownBy(() -> confirm(id, 2))
 					.isInstanceOf(DataAccessException.class);
 			} finally {
 				jdbc.execute("DROP TRIGGER IF EXISTS accommodation_image_reject_thumbnail");
@@ -305,13 +287,16 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		@DisplayName("이미지가 커밋됐는데 DB 응답만 잃으면 요청은 실패하지만 연결된 파일은 지우지 않는다")
 		void keepsFilesWhenTheCommitResponseIsLost() {
 			long id = accommodation("DRAFT");
+			// 이력 기록이 확정의 마지막 변경이라, 미뤄 둔 변경까지 보내고 커밋하면 연결과 대표 이미지가 모두 저장됨
 			willAnswer(invocation -> {
 				invocation.callRealMethod();
+				entityManager.flush();
 				commitAndKillConnection();
 				return null;
-			}).given(AopTestUtils.<AccommodationWriter>getTargetObject(accommodationWriter)).flush();
+			}).given(AopTestUtils.<AccommodationWriter>getTargetObject(accommodationWriter))
+				.recordHistory(any(), any(), any());
 
-			assertThatThrownBy(() -> service.uploadImages(id, images(2), host))
+			assertThatThrownBy(() -> confirm(id, 2))
 				.isInstanceOf(DataAccessException.class);
 
 			assertThat(thumbnail(id)).isEqualTo(imageUrl(imageIds(id).getFirst()));
@@ -319,40 +304,35 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("파일을 보내는 사이에 숙소가 삭제되면 404(A001)이고 이미지와 파일을 남기지 않으며 숙소는 DELETED다")
-		void rejectsWhenTheAccommodationIsDeletedDuringTransfer() {
+		@DisplayName("파일을 옮기는 사이에 숙소가 삭제되면 404(A001)이고 이미지와 파일을 남기지 않으며 숙소는 DELETED다")
+		void rejectsWhenTheAccommodationIsDeletedDuringCopy() {
 			long id = accommodation("PUBLISHED");
 			existingImages(id, 1);
 			AtomicBoolean once = new AtomicBoolean();
-			onEachUpload(() -> {
+			onEachCopy(() -> {
 				if (once.compareAndSet(false, true)) {
 					CompletableFuture.runAsync(() -> commandService.deleteAccommodation(id, host))
 						.orTimeout(10, TimeUnit.SECONDS).join();
 				}
 			});
 
-			assertRejected(() -> service.uploadImages(id, images(1), host), ErrorType.ACCOMMODATION_NOT_FOUND);
+			assertRejected(() -> confirm(id, 1), ErrorType.ACCOMMODATION_NOT_FOUND);
 
 			assertThat(status(id)).isEqualTo("DELETED");
 			assertStorageMatchesLinks(id, 1);
 		}
 
 		@Test
-		@DisplayName("남의 숙소와 삭제된 숙소에는 파일을 보내기 전에 404(A001)로 거절한다")
-		void rejectsBeforeTransferWhenNotOwned() {
+		@DisplayName("남의 숙소와 삭제된 숙소에는 저장소를 부르기 전에 404(A001)로 거절한다")
+		void rejectsBeforeCallingStorageWhenNotOwned() {
 			long id = accommodation("DRAFT");
 			long deleted = accommodation("DELETED");
 
-			assertRejected(() -> service.uploadImages(id, images(1), createMember()),
+			assertRejected(() -> service.confirmImages(id, temporaryFiles(id, 1), createMember()),
 				ErrorType.ACCOMMODATION_NOT_FOUND);
-			assertRejected(() -> service.uploadImages(deleted, images(1), host), ErrorType.ACCOMMODATION_NOT_FOUND);
+			assertRejected(() -> confirm(deleted, 1), ErrorType.ACCOMMODATION_NOT_FOUND);
 
 			then(storage).shouldHaveNoInteractions();
-		}
-
-		private String uploadOne(long id) {
-			service.uploadImages(id, images(1), host);
-			return OK;
 		}
 	}
 
@@ -570,15 +550,15 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("대표 이미지 삭제와 업로드가 겹쳐도 둘 다 성공하고 대표는 남은 것 중 가장 작은 ID다")
-		void keepsTheSmallestRemainingImageAsThumbnailWithUpload() throws Exception {
+		@DisplayName("대표 이미지 삭제와 확정이 겹쳐도 둘 다 성공하고 대표는 남은 것 중 가장 작은 ID다")
+		void keepsTheSmallestRemainingImageAsThumbnailWithConfirmation() throws Exception {
 			for (boolean deleteFirst : List.of(true, false)) {
 				long id = accommodation("PUBLISHED");
 				List<Long> images = existingImages(id, 2);
 				Callable<String> delete = () -> deleteImage(id, images.get(0));
-				Callable<String> upload = () -> upload(id);
+				Callable<String> confirm = () -> confirmOne(id);
 
-				assertThat(deleteFirst ? overlap(delete, upload) : overlap(upload, delete)).containsOnly(OK);
+				assertThat(deleteFirst ? overlap(delete, confirm) : overlap(confirm, delete)).containsOnly(OK);
 
 				assertThat(imageIds(id)).hasSize(2).startsWith(images.get(1));
 				assertThat(thumbnail(id)).isEqualTo(imageUrl(images.get(1)));
@@ -623,34 +603,35 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("업로드와 숙소 삭제가 겹치면 어느 순서든 DELETED이고, 숙소 삭제가 먼저면 업로드는 404(A001)이며 파일을 남기지 않는다")
-		void keepsDeletedWithUpload() throws Exception {
-			long uploadFirst = accommodation("PUBLISHED");
-			assertThat(overlap(() -> upload(uploadFirst), () -> deleteAccommodation(uploadFirst)))
+		@DisplayName("확정과 숙소 삭제가 겹치면 어느 순서든 DELETED이고, 숙소 삭제가 먼저면 확정은 404(A001)이며 옮긴 파일을 남기지 않는다")
+		void keepsDeletedWithConfirmation() throws Exception {
+			long confirmFirst = accommodation("PUBLISHED");
+			assertThat(overlap(() -> confirmOne(confirmFirst), () -> deleteAccommodation(confirmFirst)))
 				.containsExactly(OK, OK);
-			assertThat(status(uploadFirst)).isEqualTo("DELETED");
+			assertThat(status(confirmFirst)).isEqualTo("DELETED");
 
 			long deleteFirst = accommodation("PUBLISHED");
 			existingImages(deleteFirst, 1);
-			assertThat(overlap(() -> deleteAccommodation(deleteFirst), () -> upload(deleteFirst)))
+			assertThat(overlap(() -> deleteAccommodation(deleteFirst), () -> confirmOne(deleteFirst)))
 				.containsExactly(OK, "A001");
 			assertThat(status(deleteFirst)).isEqualTo("DELETED");
 			assertStorageMatchesLinks(deleteFirst, 1);
 		}
 
 		@Test
-		@DisplayName("첫 사진 업로드와 요금 수정이 겹쳐도 둘 다 남는다")
+		@DisplayName("첫 사진 확정과 요금 수정이 겹쳐도 둘 다 남는다")
 		void keepsBothThePriceAndTheFirstImage() throws Exception {
-			for (boolean uploadFirst : List.of(true, false)) {
+			for (boolean confirmFirst : List.of(true, false)) {
 				long id = accommodation("DRAFT");
-				Callable<String> upload = () -> upload(id);
+				Callable<String> confirm = () -> confirmOne(id);
 				Callable<String> changePrice = () -> {
 					commandService.updateAccommodation(id, new AccommodationUpdate(
 						new AccommodationPatch(null, null, 200_000L, null, null, null, null), null, null, null), host);
 					return OK;
 				};
 
-				assertThat(uploadFirst ? overlap(upload, changePrice) : overlap(changePrice, upload)).containsOnly(OK);
+				assertThat(confirmFirst ? overlap(confirm, changePrice) : overlap(changePrice, confirm))
+					.containsOnly(OK);
 
 				assertThat(jdbc.queryForObject("SELECT base_price FROM accommodation WHERE id = ?", Long.class, id))
 					.isEqualTo(200_000L);
@@ -702,11 +683,6 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 			return OK;
 		}
 
-		private String upload(long id) {
-			service.uploadImages(id, images(1), host);
-			return OK;
-		}
-
 		private String deleteAccommodation(long id) {
 			commandService.deleteAccommodation(id, host);
 			return OK;
@@ -716,6 +692,23 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 			commandService.publishAccommodation(id, host);
 			return OK;
 		}
+	}
+
+	/** 브라우저가 count장을 올린 뒤 호스트가 확정 */
+	private List<StoredImage> confirm(long id, int count) {
+		return service.confirmImages(id, temporaryFiles(id, count), host);
+	}
+
+	private String confirmOne(long id) {
+		confirm(id, 1);
+		return OK;
+	}
+
+	/** 브라우저가 저장소에 직접 올려 둔 임시 파일 count개의 업로드 ID */
+	private List<UUID> temporaryFiles(long id, int count) {
+		List<UUID> uploadIds = Stream.generate(UUID::randomUUID).limit(count).toList();
+		uploadIds.forEach(uploadId -> storedKeys.add("uploads/accommodationInfos/" + id + "/" + uploadId));
+		return uploadIds;
 	}
 
 	private static String outcome(Callable<String> action) {
@@ -758,13 +751,13 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		}
 	}
 
-	/** 업로드마다 동작을 실행한 뒤 파일 저장, 동작이 실패하면 저장하지 않음 */
-	private void onEachUpload(Runnable action) {
+	/** 임시 파일을 최종 경로로 복사할 때마다 동작을 실행, 동작이 실패해도 복사는 됐을 수 있어 파일은 남김 */
+	private void onEachCopy(Runnable action) {
 		willAnswer(invocation -> {
+			storedKeys.add(invocation.getArgument(2));
 			action.run();
-			storedKeys.add(invocation.getArgument(0));
-			return null;
-		}).given(storage).upload(any(), any(), any(), anyLong());
+			return true;
+		}).given(storage).copyIfUnchanged(any(), any(), any(), any());
 	}
 
 	/** 지금 트랜잭션의 DB 연결에서 먼저 커밋하고 그 연결을 끊어, 이어지는 커밋 호출을 실패시킴 */
@@ -873,15 +866,6 @@ class AccommodationImageServiceIntegrationTest extends ContainerContextTest {
 		assertThat(linkedKeys).hasSize(count);
 		assertThat(storedKeys.stream().filter(key -> key.startsWith("accommodationInfos/" + id + "/")))
 			.containsExactlyInAnyOrderElementsOf(linkedKeys);
-	}
-
-	private static MultipartFile image(String fileName) {
-		return new MockMultipartFile("images", fileName, "image/png",
-			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
-	}
-
-	private static List<MultipartFile> images(int count) {
-		return IntStream.range(0, count).mapToObj(index -> image("room-" + index + ".png")).toList();
 	}
 
 	private void assertRejected(ThrowingCallable action, ErrorType expected) {

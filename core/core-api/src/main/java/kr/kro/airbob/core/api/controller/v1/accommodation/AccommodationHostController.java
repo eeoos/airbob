@@ -3,7 +3,6 @@ package kr.kro.airbob.core.api.controller.v1.accommodation;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,10 +14,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
 import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
+import kr.kro.airbob.core.api.controller.v1.image.request.ImageRequestDto;
 import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
 import kr.kro.airbob.core.api.security.CurrentMemberId;
 import kr.kro.airbob.core.domain.accommodation.AccommodationCommandService;
@@ -96,18 +96,33 @@ public class AccommodationHostController {
 		return ApiResponse.success();
 	}
 
-	@PostMapping(value = "/v1/accommodations/{accommodationId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<ImageResponseDto.ImageUploadResult> uploadAccommodationImages(
+	@PostMapping("/v1/accommodations/{accommodationId}/images/uploads")
+	public ApiResponse<ImageResponseDto.IssueImageUploads> issueAccommodationImageUploads(
 		@PathVariable
 		Long accommodationId,
-		@RequestParam("images")
-		List<MultipartFile> images,
+		@Valid
+		@RequestBody
+		ImageRequestDto.IssueImageUploads request,
 		@CurrentMemberId
 		Long memberId) {
-		List<StoredImage> uploaded = accommodationImageService.uploadImages(accommodationId, images, memberId);
+		return ApiResponse.success(ImageResponseDto.IssueImageUploads.from(
+			accommodationImageService.issueImageUploads(accommodationId, request.toNewImageUploads(), memberId)));
+	}
+
+	@PostMapping("/v1/accommodations/{accommodationId}/images")
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<ImageResponseDto.ImageUploadResult> confirmAccommodationImages(
+		@PathVariable
+		Long accommodationId,
+		@Valid
+		@RequestBody
+		ImageRequestDto.ConfirmImages request,
+		@CurrentMemberId
+		Long memberId) {
+		List<StoredImage> attached = accommodationImageService.confirmImages(accommodationId, request.uploadIds(),
+			memberId);
 		ImageResponseDto.ImageUploadResult response = ImageResponseDto.ImageUploadResult.from(
-			uploaded.stream().map(ImageResponseDto.ImageInfo::from).toList());
+			attached.stream().map(ImageResponseDto.ImageInfo::from).toList());
 
 		return ApiResponse.success(response);
 	}

@@ -1,8 +1,12 @@
 package kr.kro.airbob.core.api.controller.v1.image.response;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import kr.kro.airbob.core.domain.image.Image;
+import kr.kro.airbob.core.domain.image.ImageUpload;
+import kr.kro.airbob.core.domain.image.ImageUploads;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -37,4 +41,21 @@ public class ImageResponseDto {
 		}
 	}
 
+	/** 요청한 파일 순서의 업로드 주소와 함께 만료되는 시각 */
+	public record IssueImageUploads(
+		List<ImageUploadInfo> uploads,
+		Instant expiresAt) {
+		public static IssueImageUploads from(ImageUploads issued) {
+			return new IssueImageUploads(issued.uploads().stream().map(ImageUploadInfo::from).toList(),
+				issued.expiresAt());
+		}
+	}
+
+	public record ImageUploadInfo(
+		UUID uploadId,
+		String uploadUrl) {
+		public static ImageUploadInfo from(ImageUpload upload) {
+			return new ImageUploadInfo(upload.uploadId(), upload.uploadUrl());
+		}
+	}
 }
