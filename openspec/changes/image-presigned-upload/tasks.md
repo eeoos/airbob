@@ -26,8 +26,8 @@ API는 아직 바꾸지 않는다.
 - [x] 3.2 리뷰의 발급 API를 더하고 이미지 API를 확정으로 바꾼다. 실패 테스트는 `image-upload` 명세의 리뷰 시나리오로 쓴다. 같은 작업에서 REST Docs, `review.adoc`, `docs/api/reviews.md`를 맞춘다. 검증: 리뷰 시나리오 통과. 동시에 온 두 확정은 실제 MySQL의 행 잠금으로 확인함
 - [x] 3.3 쓰지 않게 된 multipart 코드와 설정을 지운다(design 8). 대상은 `S3ImageUploader`와 `S3StorageClient`의 업로드, `ImageFileValidator`의 파일 입력, `spring.servlet.multipart` 한도, 예외 처리기, 웹 서버의 21MiB 예외다. 검증: 확정 API 세 개의 multipart 요청이 415/`C011`, `OciDeploymentContractTest`와 공통 오류 문서 테스트 통과, `MultipartFile`을 쓰는 운영 코드가 없음
 - [x] 3.4 `docs/api/conventions.md`의 이미지 업로드 절과 크기 한도 설명, `index.adoc`, `docs/architecture/code-structure.md`를 세 단계의 업로드로 고친다. 검증: 세 문서에 multipart 업로드와 21MiB 설명이 남아 있지 않음
-- [ ] 3.5 로컬에서 앱과 RustFS를 띄우고 `http://localhost:3000` 출처의 브라우저에서 발급, 업로드, 확정을 확인한다. 검증: CORS 오류 없이 사진이 붙고, 확정한 이미지 주소에서 사진이 보임
-- [ ] 3.6 전체 빌드를 확인한다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
+- [x] 3.5 로컬에서 앱과 RustFS를 띄우고 `http://localhost:3000` 출처의 브라우저에서 발급, 업로드, 확정을 확인한다. 검증: CORS 오류 없이 사진이 붙고, 확정한 이미지 주소에서 사진이 보임
+- [x] 3.6 전체 빌드를 확인한다. 검증: `./gradlew spotlessApply` 뒤 `./gradlew build` 통과
 
 ## Workflow follow-up
 
