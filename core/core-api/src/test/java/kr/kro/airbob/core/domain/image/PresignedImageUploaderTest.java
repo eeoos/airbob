@@ -25,11 +25,15 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionSystemException;
@@ -248,12 +252,19 @@ class PresignedImageUploaderTest {
 		then(storage).should(never()).delete(temporaryKey(FIRST));
 	}
 
-	@Test
-	@DisplayName("커밋됐는지 알 수 없으면 사진이 쓰고 있을지 모를 복사본과 임시 파일을 모두 남긴다")
-	void keepsFilesWhenTheCommitResultIsUnknown() {
+	static Stream<RuntimeException> commitFailures() {
+		return Stream.of(
+			new TransactionSystemException("commit failed"),
+			// Spring은 이 예외를 롤백으로 알리지만, 커밋된 뒤 응답만 잃었을 수 있음
+			new DataAccessResourceFailureException("connection lost during commit"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("commitFailures")
+	@DisplayName("커밋을 시도한 뒤의 실패는 커밋됐을 수 있으므로 복사본과 임시 파일을 모두 남긴다")
+	void keepsFilesWhenTheCommitWasAttempted(RuntimeException failure) {
 		uploaded(FIRST, "image/jpeg", JPEG);
 		copySucceeds();
-		TransactionSystemException failure = new TransactionSystemException("connection lost during commit");
 		willThrow(failure).given(transaction).commit();
 
 		assertThatThrownBy(() -> uploader.confirm(DIRECTORY, List.of(FIRST), Function.identity())).isSameAs(failure);

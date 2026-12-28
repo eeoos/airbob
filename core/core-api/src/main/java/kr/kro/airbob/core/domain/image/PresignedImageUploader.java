@@ -96,25 +96,26 @@ public class PresignedImageUploader {
 	}
 
 	/**
-	 * 커밋되지 않은 것이 확실하면(시작이나 attach의 실패, 커밋 직전의 롤백) 복사한 파일 삭제
-	 * 커밋됐는데 DB 응답만 잃었을 수 있으면, 연결된 파일을 지우지 않도록 남김
+	 * 커밋을 시도하기 전에 실패하면 커밋되지 않은 것이 확실하므로 복사한 파일 삭제
+	 * 시도한 뒤의 실패는 커밋됐는데 DB 응답만 잃었을 수 있어, 연결된 파일을 지우지 않도록 남김
+	 * 응답을 잃은 커밋도 Spring은 롤백으로 알리는 경우가 있어 afterCompletion의 결과로는 판단하지 않음
 	 */
 	private <T> T attachInTransaction(List<String> imageUrls, Function<List<String>, T> attach) {
-		AtomicBoolean possiblyCommitted = new AtomicBoolean();
+		AtomicBoolean commitAttempted = new AtomicBoolean();
 		try {
 			return new TransactionTemplate(transactionManager).execute(status -> {
 				T attached = attach.apply(imageUrls);
-				// attach가 끝나야 커밋을 시도하므로 그 뒤에 등록
+				// attach가 등록한 커밋 직전 작업이 모두 끝난 뒤 불리도록 마지막에 등록
 				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 					@Override
-					public void afterCompletion(int completionStatus) {
-						possiblyCommitted.set(completionStatus != STATUS_ROLLED_BACK);
+					public void beforeCommit(boolean readOnly) {
+						commitAttempted.set(true);
 					}
 				});
 				return attached;
 			});
 		} catch (RuntimeException e) {
-			if (!possiblyCommitted.get()) {
+			if (!commitAttempted.get()) {
 				imageUrls.forEach(s3ImageUploader::delete);
 			}
 			throw e;
