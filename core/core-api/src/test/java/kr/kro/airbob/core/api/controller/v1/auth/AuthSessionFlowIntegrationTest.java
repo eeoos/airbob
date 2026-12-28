@@ -14,12 +14,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -58,7 +56,6 @@ import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
-import io.awspring.cloud.s3.S3Template;
 import jakarta.servlet.http.Cookie;
 import kr.kro.airbob.ContainerContextTest;
 import kr.kro.airbob.core.domain.auth.repository.SessionRedisRepository;
@@ -67,6 +64,7 @@ import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.domain.search.AccommodationDocument;
 import kr.kro.airbob.core.domain.search.AccommodationDocumentReader;
 import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
+import software.amazon.awssdk.services.s3.S3Client;
 import tools.jackson.databind.json.JsonMapper;
 
 // 실제 세션 필터·Redis·MySQL을 거치는 로그인 세션 흐름과 세션 저장소 장애·지연
@@ -104,7 +102,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	@MockitoSpyBean
 	private MemberRepository memberRepository;
 	@Autowired
-	private S3Template s3Template;
+	private S3Client s3Client;
 	@Autowired
 	@Qualifier(AccommodationDocumentReader.SEARCH_CLIENT)
 	private ElasticsearchAsyncClient searchClient;
@@ -235,7 +233,7 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 	}
 
 	@Test
-	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃·최근 본 숙소 기록·조회·삭제와 숙소 주인의 PNG 업로드는 500(C003)이고 기록과 파일을 바꾸지 않으며, 쿠키 없는 조회는 401(M004)이다")
+	@DisplayName("세션 저장소에 연결하지 못하면 유효한 쿠키의 로그인 회원 조회·로그아웃·최근 본 숙소 기록·조회·삭제와 숙소 주인의 이미지 확정은 500(C003)이고 기록과 파일을 바꾸지 않으며, 쿠키 없는 조회는 401(M004)이다")
 	void failsProtectedPathsOnSessionStoreFailure() throws Exception {
 		Cookie session = sessionOf(memberA);
 		Cookie hostSession = sessionOf(HOST);
@@ -250,10 +248,10 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 		assertRejected(overHttp("DELETE", recentlyViewedPath(), session), 500, "C003");
 		assertThat(redis.opsForZSet().rangeWithScores(recentlyViewedKey, 0, -1))
 			.extracting(ZSetOperations.TypedTuple::getScore).containsExactly(1D);
-		assertRejected(uploadImageOverHttp(hostSession), 500, "C003");
+		assertRejected(confirmImageOverHttp(hostSession), 500, "C003");
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accommodation_image WHERE accommodation_id = ?",
 			Long.class, ACCOMMODATION)).isZero();
-		then(s3Template).shouldHaveNoInteractions();
+		then(s3Client).shouldHaveNoInteractions();
 		assertRejected(mvc.perform(get("/api/v1/auth/me")).andReturn().getResponse(), 401, "M004");
 	}
 
@@ -420,21 +418,14 @@ class AuthSessionFlowIntegrationTest extends ContainerContextTest {
 		}
 	}
 
-	/** 정상 세션이면 저장되는 PNG 서명 파일 하나의 숙소 이미지 업로드 */
-	private HttpResponse<String> uploadImageOverHttp(Cookie cookie) throws Exception {
-		String boundary = "session-flow-boundary";
-		ByteArrayOutputStream body = new ByteArrayOutputStream();
-		body.writeBytes(("--" + boundary + "\r\n"
-			+ "Content-Disposition: form-data; name=\"images\"; filename=\"room.png\"\r\n"
-			+ "Content-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-		body.writeBytes(new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
-		body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+	/** 정상 세션이면 저장소에서 파일을 찾는 숙소 이미지 확정 */
+	private HttpResponse<String> confirmImageOverHttp(Cookie cookie) throws Exception {
 		try (HttpClient client = HttpClient.newHttpClient()) {
 			return client.send(HttpRequest.newBuilder(
 				URI.create("http://localhost:" + port + "/api/v1/accommodations/" + ACCOMMODATION + "/images"))
 				.header(HttpHeaders.COOKIE, "SESSION_ID=" + cookie.getValue())
-				.header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
-				.POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(),
+				.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+				.POST(HttpRequest.BodyPublishers.ofString("{\"upload_ids\":[\"" + UUID.randomUUID() + "\"]}")).build(),
 				HttpResponse.BodyHandlers.ofString());
 		}
 	}

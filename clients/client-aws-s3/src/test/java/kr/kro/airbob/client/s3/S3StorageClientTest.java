@@ -1,24 +1,18 @@
 package kr.kro.airbob.client.s3;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 
-import io.awspring.cloud.s3.ObjectMetadata;
 import io.awspring.cloud.s3.S3Template;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
@@ -31,18 +25,6 @@ class S3StorageClientTest {
 	private final S3Template s3Template = mock(S3Template.class);
 	private final S3Client s3Client = mock(S3Client.class);
 	private final S3StorageClient client = new S3StorageClient(s3Template, s3Client, "airbob-images");
-
-	@Test
-	void uploadSendsTheStreamToTheBucketWithContentTypeAndLength() {
-		InputStream content = new ByteArrayInputStream(new byte[] {1, 2, 3});
-
-		client.upload("reviews/7/abc.png", content, "image/png", 3L);
-
-		ArgumentCaptor<ObjectMetadata> metadata = ArgumentCaptor.forClass(ObjectMetadata.class);
-		then(s3Template).should().upload(eq("airbob-images"), eq("reviews/7/abc.png"), eq(content), metadata.capture());
-		assertThat(metadata.getValue().getContentType()).isEqualTo("image/png");
-		assertThat(metadata.getValue().getContentLength()).isEqualTo(3L);
-	}
 
 	@Test
 	void deleteRemovesTheKeyFromTheBucket() {

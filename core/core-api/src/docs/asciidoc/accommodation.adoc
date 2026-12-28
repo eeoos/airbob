@@ -227,42 +227,74 @@ include::{snippets}/accommodation-host/delete-accommodation/common-errors.adoc[]
 .오류
 include::{snippets}/accommodation-host/delete-accommodation/error-codes.adoc[]
 
-[[accommodation-host-upload-accommodation-images]]
-=== 숙소 이미지 업로드
+[[accommodation-host-issue-accommodation-image-uploads]]
+=== 숙소 이미지 업로드 주소 발급
+
+`POST /api/v1/accommodations/{accommodationId}/images/uploads`
+
+이미지를 이미지 저장소에 직접 올릴 주소를 파일마다 하나씩 받는다. 숙소의 이미지는 파일을 올린 뒤 <<accommodation-host-confirm-accommodation-images,확정>>해야 붙는다.
+받은 ``upload_url``에는 ``PUT``으로 파일 하나만 보낸다. ``Content-Type``은 그 파일의 ``content_type``으로 알린 값과 같아야 하고, 세션 쿠키는 보내지 않는다. 형식이나 크기가 알린 것과 다르거나 ``expires_at``이 지나면 이미지 저장소가 403으로 거절한다. 이 응답은 공통 형식이 아니며, 올리지 못한 파일의 주소를 다시 받아 올린다.
+한 파일이라도 받을 수 없으면 아무 주소도 발급하지 않는다. 파일 검사가 숙소 확인보다 먼저라, 받을 수 없는 파일이 있으면 없는 숙소여도 그 파일 오류로 응답한다. 발급은 이미지 저장소를 부르지 않으므로, 저장소가 멈춰 있어도 200이고 올릴 때 실패한다.
+숙소 하나에 이미지는 30장까지다. 이미 있는 이미지와 이번 파일을 더해 30장을 넘으면 409(`I010`)다. 주소만 받고 확정하지 않은 파일은 세지 않으므로, 확정할 때 다시 확인한다.
+
+.요청
+include::{snippets}/accommodation-host/issue-accommodation-image-uploads/http-request.adoc[]
+
+.쿠키
+include::{snippets}/accommodation-host/issue-accommodation-image-uploads/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/accommodation-host/issue-accommodation-image-uploads/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/accommodation-host/issue-accommodation-image-uploads/request-fields.adoc[]
+
+.응답
+include::{snippets}/accommodation-host/issue-accommodation-image-uploads/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/accommodation-host/issue-accommodation-image-uploads/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/accommodation-host/issue-accommodation-image-uploads/common-errors.adoc[]
+
+.오류
+include::{snippets}/accommodation-host/issue-accommodation-image-uploads/error-codes.adoc[]
+
+[[accommodation-host-confirm-accommodation-images]]
+=== 숙소 이미지 확정
 
 `POST /api/v1/accommodations/{accommodationId}/images`
 
-삭제되지 않은 본인 숙소에 ``multipart/form-data``로 이미지를 추가한다. 여러 장은 같은 이름 ``images``의 파트를 반복해 보낸다.
-파일을 모두 검사한 뒤 숙소를 확인하고 올린다. 파일 오류가 있으면 숙소가 없거나 다른 회원의 것이어도 그 파일 오류다. 파일 파트의 Content-Type과 파일 내용의 앞부분이 모두 JPEG나 PNG여야 하고, 아니면 400(`I003`)이다.
-파일당 최대 10MiB, 요청 전체 최대 20MiB(multipart 헤더·구분자 포함)이고 넘으면 413(`I009`)이다. 요청 전체가 21MiB를 넘으면 웹 서버가 먼저 코드 없는 413(HTML)으로 거절한다. 큰 요청은 웹 서버가 응답 전에 연결을 끊을 수도 있으므로 보내기 전에 크기를 확인한다.
-한 요청의 파트는 최대 50개다. 크기 한도 안이어도 51개부터는 파트 수 한도에 걸려 413(`I009`)으로 응답하므로, 더 많으면 나눠 보낸다.
-숙소 하나에 이미지는 30장까지다. 이미 있는 이미지와 이번 파일을 더해 30장을 넘으면 409(`I010`)이고 이번 이미지는 하나도 붙지 않는다. 동시에 올린 요청끼리도 30장을 넘지 않는다.
-파일을 보내는 사이에 숙소가 삭제되면 404(`A001`)이고, 파일을 읽거나 이미지 저장소로 보내다 실패하면 500(`C003`)이다. 이때 이번 요청의 이미지는 숙소에 붙지 않고, 이미 보낸 파일은 저장소에서 삭제를 시도한다. 다만 500(`C003`)은 저장을 마친 뒤 응답만 실패한 경우일 수 있다. 저장됐는지 알 수 없는 실패에서는 숙소에 붙은 파일을 지우지 않도록 보낸 파일을 남긴다. 다시 보내기 전에 내 숙소 상세에서 이미지가 추가됐는지 확인한다.
-성공하면 201이고 `Location` 헤더는 없다. 응답에는 이번에 추가한 이미지만 들어가며, 숙소의 대표 이미지는 가장 작은 이미지 ID의 사진이다.
+<<accommodation-host-issue-accommodation-image-uploads,받은 주소>>로 올린 파일을 검사해 삭제되지 않은 본인 숙소에 붙인다. ``upload_ids``에 보낸 순서대로 붙고, 하나라도 거절되면 이번 이미지는 하나도 붙지 않는다. 문제가 없는 파일은 다시 올리지 않고 그 ``upload_id``만 모아 다시 확정할 수 있다.
+업로드 주소가 만료된 뒤에도 올린 파일이 남아 있으면 확정할 수 있다. 확정하지 않은 파일은 올린 지 하루가 지나면 이미지 저장소가 지운다(며칠 걸릴 수 있다).
+이미 있는 이미지와 이번 이미지를 더해 30장을 넘으면 409(`I010`)다. 동시에 확정한 요청끼리도 30장을 넘지 않는다.
+한 번 확정한 ``upload_id``를 다시 보내면 409(`I011`)이고, 다시 보낸 수까지 더해 30장을 넘으면 409(`I010`)다. 다만 한도를 넘지 않으면, 만료되지 않은 주소로 파일을 다시 올렸거나, 같은 확정이 동시에 왔거나, 올린 파일이 지워지지 않고 남았으면, 새로 올린 이미지처럼 한 장 더 붙고 201이다. 500(`C003`)은 저장을 마친 뒤 응답만 실패한 경우일 수 있다. 응답을 받지 못했거나 500이면 <<accommodation-host-get-host-accommodation-detail,내 숙소 상세>>에서 이미지가 추가됐는지 먼저 확인한다. 파일을 직접 담은 ``multipart/form-data`` 요청은 415(`C011`)다.
+성공하면 201이고 `Location` 헤더는 없다. 응답에는 이번에 붙인 이미지만 들어가며, 숙소의 대표 이미지는 가장 작은 이미지 ID의 사진이다.
 
 .요청
-include::{snippets}/accommodation-host/upload-accommodation-images/http-request.adoc[]
+include::{snippets}/accommodation-host/confirm-accommodation-images/http-request.adoc[]
 
 .쿠키
-include::{snippets}/accommodation-host/upload-accommodation-images/request-cookies.adoc[]
+include::{snippets}/accommodation-host/confirm-accommodation-images/request-cookies.adoc[]
 
 .경로 매개변수
-include::{snippets}/accommodation-host/upload-accommodation-images/path-parameters.adoc[]
+include::{snippets}/accommodation-host/confirm-accommodation-images/path-parameters.adoc[]
 
-.요청 파트
-include::{snippets}/accommodation-host/upload-accommodation-images/request-parts.adoc[]
+.요청 필드
+include::{snippets}/accommodation-host/confirm-accommodation-images/request-fields.adoc[]
 
 .응답
-include::{snippets}/accommodation-host/upload-accommodation-images/http-response.adoc[]
+include::{snippets}/accommodation-host/confirm-accommodation-images/http-response.adoc[]
 
 .응답 필드
-include::{snippets}/accommodation-host/upload-accommodation-images/response-fields.adoc[]
+include::{snippets}/accommodation-host/confirm-accommodation-images/response-fields.adoc[]
 
 .공통 오류
-include::{snippets}/accommodation-host/upload-accommodation-images/common-errors.adoc[]
+include::{snippets}/accommodation-host/confirm-accommodation-images/common-errors.adoc[]
 
 .오류
-include::{snippets}/accommodation-host/upload-accommodation-images/error-codes.adoc[]
+include::{snippets}/accommodation-host/confirm-accommodation-images/error-codes.adoc[]
 
 [[accommodation-host-delete-accommodation-image]]
 === 숙소 이미지 삭제

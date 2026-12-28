@@ -1,15 +1,11 @@
 package kr.kro.airbob.core.domain.image;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.multipart.MultipartFile;
 
 import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.client.s3.S3StorageClient;
@@ -41,29 +37,6 @@ public class S3ImageUploader {
 		this.writeEnabled = writeEnabled;
 		this.bucket = bucket;
 		this.cloudfrontDomain = cloudfrontDomain;
-	}
-
-	/**
-	 * 파일을 저장하고 CloudFront 주소 반환
-	 * 실패해도 저장소에는 저장됐을 수 있어(응답만 잃은 경우) 그 파일을 지운 뒤 예외를 던짐
-	 */
-	public String upload(MultipartFile multipartFile, String dirName) {
-		requireWriteEnabled();
-
-		String s3FileName = createFileName(dirName, multipartFile.getContentType());
-		String fileUrl = cloudfrontDomain + "/" + s3FileName;
-
-		try (InputStream content = multipartFile.getInputStream()) {
-			s3StorageClient.upload(s3FileName, content, multipartFile.getContentType(), multipartFile.getSize());
-			return fileUrl;
-		} catch (IOException e) {
-			delete(fileUrl);
-			// 로그는 경계(ApiControllerAdvice)에서 한 번만 남기고, 어느 객체였는지는 예외 메시지로 전달
-			throw new UncheckedIOException("Failed to read the file to upload to S3: " + s3FileName, e);
-		} catch (RuntimeException e) {
-			delete(fileUrl);
-			throw e;
-		}
 	}
 
 	/**
@@ -116,8 +89,7 @@ public class S3ImageUploader {
 		return dirName + "/" + UUID.randomUUID() + "." + resolveExtension(contentType);
 	}
 
-	// 저장 확장자는 서비스가 검증한 Content-Type(JPEG·PNG)에서 결정
-	// 원래 파일 이름은 길이·문자 제한이 없어 키와 image_url(255자)에 넣지 않음
+	// 저장 확장자는 확정할 때 검사한 Content-Type(JPEG·PNG)에서 결정
 	private static String resolveExtension(String contentType) {
 		if ("image/jpeg".equals(contentType)) {
 			return "jpg";

@@ -4,7 +4,7 @@ import static kr.kro.airbob.core.domain.review.ReviewTestFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
@@ -18,13 +18,15 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,15 +42,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.multipart.MultipartFile;
 
 import kr.kro.airbob.ContainerContextTest;
+import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.client.s3.S3StorageClient;
 import kr.kro.airbob.core.domain.accommodation.cache.invalidation.AccommodationDetailCacheInvalidationPublisher;
 import kr.kro.airbob.core.domain.image.StoredImage;
@@ -65,8 +66,11 @@ import kr.kro.airbob.testsupport.MockElasticsearchAndS3;
 class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 
 	private static final String CLOUDFRONT = "https://images.airbob.test/";
+	/** 저장소가 돌려주는 임시 파일의 앞부분, 어느 파일이든 올바른 PNG */
+	private static final ObjectHead PNG_HEAD = new ObjectHead(
+		new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}, 9, "image/png", "\"etag\"");
 
-	/** 저장소에 있는 파일의 키 */
+	/** 저장소에 있는 임시 파일과 최종 파일의 키 */
 	private final Set<String> storedKeys = ConcurrentHashMap.newKeySet();
 
 	@Autowired
@@ -93,10 +97,9 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		given(clock.instant()).willReturn(NOW);
 		given(clock.getZone()).willReturn(ZoneOffset.UTC);
 		storedKeys.clear();
-		willAnswer(invocation -> {
-			storedKeys.add(invocation.getArgument(0));
-			return null;
-		}).given(storage).upload(any(), any(), any(), anyLong());
+		willAnswer(invocation -> storedKeys.contains(invocation.<String>getArgument(0)) ? Optional.of(PNG_HEAD)
+			: Optional.empty()).given(storage).readHead(any(), anyInt());
+		onEachCopy(() -> {});
 		willAnswer(invocation -> {
 			storedKeys.remove(invocation.<String>getArgument(0));
 			return null;
@@ -107,17 +110,16 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 	}
 
 	@Nested
-	@DisplayName("업로드")
-	class UploadTest {
+	@DisplayName("확정")
+	class ConfirmTest {
 
 		@Test
 		@DisplayName("기존 이미지에 더하고 이번에 추가한 이미지만 돌려주며, 리뷰·집계·이벤트는 바꾸지 않는다")
 		void addsToExistingImages() {
-			long existing = service.uploadReviewImages(reviewId, images(1), GUEST).getFirst().id();
+			long existing = confirm(1).getFirst().id();
 			Map<String, Object> review = jdbc.queryForMap("SELECT * FROM review WHERE id = ?", reviewId);
 
-			List<StoredImage> uploaded = service.uploadReviewImages(reviewId, List.of(image("a.html"), image("b.png")),
-				GUEST);
+			List<StoredImage> uploaded = confirm(2);
 
 			assertThat(uploaded).hasSize(2).extracting(StoredImage::id).doesNotContain(existing);
 			assertThat(shownImages()).hasSize(3).containsAll(uploaded)
@@ -130,29 +132,29 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("10장까지 받고, 넘게 되는 요청은 409(I010)로 거절하며 파일을 하나도 올리지 않는다")
+		@DisplayName("10장까지 받고, 넘게 되는 요청은 409(I010)로 거절하며 파일을 하나도 옮기지 않는다")
 		void limitsImagesPerReview() {
-			service.uploadReviewImages(reviewId, images(9), GUEST);
-			assertRejected(() -> service.uploadReviewImages(reviewId, images(2), GUEST),
+			confirm(9);
+			assertRejected(() -> confirm(2),
 				ErrorType.IMAGE_LIMIT_EXCEEDED);
-			service.uploadReviewImages(reviewId, images(1), GUEST);
+			confirm(1);
 
-			assertRejected(() -> service.uploadReviewImages(reviewId, images(1), GUEST),
+			assertRejected(() -> confirm(1),
 				ErrorType.IMAGE_LIMIT_EXCEEDED);
 
 			assertStorageMatchesLinks(10);
-			then(storage).should(times(10)).upload(any(), any(), any(), anyLong());
+			then(storage).should(times(10)).copyIfUnchanged(any(), any(), any(), any());
 		}
 
 		@Test
-		@DisplayName("9장인 리뷰에 동시에 한 장씩 올리면 하나만 성공하고 하나는 409(I010)이며 그 파일은 지운다")
-		void limitsImagesOfConcurrentUploads() throws Exception {
-			service.uploadReviewImages(reviewId, images(9), GUEST);
-			CyclicBarrier bothTransferring = new CyclicBarrier(2);
-			onEachUpload(() -> await(bothTransferring));
+		@DisplayName("9장인 리뷰에 동시에 한 장씩 확정하면 하나만 성공하고 하나는 409(I010)이며 그 파일은 지운다")
+		void limitsImagesOfConcurrentConfirmations() throws Exception {
+			confirm(9);
+			CyclicBarrier bothCopying = new CyclicBarrier(2);
+			onEachCopy(() -> await(bothCopying));
 
-			assertThat(runConcurrently(List.of(this::uploadOne, this::uploadOne)))
-				.containsExactlyInAnyOrder("uploaded", "I010");
+			assertThat(runConcurrently(List.of(this::confirmOne, this::confirmOne)))
+				.containsExactlyInAnyOrder("confirmed", "I010");
 
 			assertStorageMatchesLinks(10);
 		}
@@ -166,59 +168,57 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("동시에 올린 사진은 모두 남는다")
-		void keepsImagesOfConcurrentUploads() throws Exception {
-			assertThat(runConcurrently(List.of(this::uploadOne, this::uploadOne, this::uploadOne)))
-				.containsOnly("uploaded");
+		@DisplayName("동시에 확정한 사진은 모두 남는다")
+		void keepsImagesOfConcurrentConfirmations() throws Exception {
+			assertThat(runConcurrently(List.of(this::confirmOne, this::confirmOne, this::confirmOne)))
+				.containsOnly("confirmed");
 
 			assertStorageMatchesLinks(3);
 		}
 
-		private String uploadOne() {
-			service.uploadReviewImages(reviewId, images(1), GUEST);
-			return "uploaded";
+		private String confirmOne() {
+			confirm(1);
+			return "confirmed";
 		}
 
 		@Test
-		@DisplayName("파일을 보내는 동안에는 트랜잭션을 열어 두지 않는다")
-		void transfersOutsideTransaction() {
+		@DisplayName("파일을 옮기는 동안에는 트랜잭션을 열어 두지 않는다")
+		void copiesOutsideTransaction() {
 			List<Boolean> transactionActive = new ArrayList<>();
-			onEachUpload(() -> transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive()));
+			onEachCopy(() -> transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive()));
 
-			service.uploadReviewImages(reviewId, images(2), GUEST);
+			confirm(2);
 
 			assertThat(transactionActive).containsExactly(false, false);
 		}
 
 		@Test
-		@DisplayName("두 번째 파일이 저장된 뒤 저장소 응답을 잃어도 이번에 올린 파일을 모두 지우고 이미지를 하나도 연결하지 않는다")
-		void removesUploadedFilesWhenLaterUploadFails() {
-			service.uploadReviewImages(reviewId, images(1), GUEST);
-			AtomicInteger uploads = new AtomicInteger();
-			willAnswer(invocation -> {
-				storedKeys.add(invocation.getArgument(0));
-				if (uploads.incrementAndGet() == 2) {
+		@DisplayName("두 번째 파일이 복사된 뒤 저장소 응답을 잃어도 이번에 옮긴 파일을 모두 지우고 이미지를 하나도 연결하지 않는다")
+		void removesCopiedFilesWhenLaterCopyFails() {
+			confirm(1);
+			AtomicInteger copies = new AtomicInteger();
+			onEachCopy(() -> {
+				if (copies.incrementAndGet() == 2) {
 					throw new IllegalStateException("storage failure");
 				}
-				return null;
-			}).given(storage).upload(any(), any(), any(), anyLong());
+			});
 
-			assertThatThrownBy(() -> service.uploadReviewImages(reviewId, images(3), GUEST))
+			assertThatThrownBy(() -> confirm(3))
 				.isInstanceOf(IllegalStateException.class).hasMessage("storage failure");
 
 			assertStorageMatchesLinks(1);
 		}
 
 		@Test
-		@DisplayName("파일을 모두 올린 뒤 이미지를 저장하지 못하면 이번에 올린 파일만 지운다")
-		void removesUploadedFilesWhenSavingFails() {
-			service.uploadReviewImages(reviewId, images(1), GUEST);
+		@DisplayName("파일을 모두 옮긴 뒤 이미지를 저장하지 못하면 이번에 옮긴 파일만 지운다")
+		void removesCopiedFilesWhenSavingFails() {
+			confirm(1);
 			willAnswer(invocation -> {
 				invocation.callRealMethod();
 				throw new IllegalStateException("database failure");
 			}).given(imageWriter).addAll(any(), any());
 
-			assertThatThrownBy(() -> service.uploadReviewImages(reviewId, images(2), GUEST))
+			assertThatThrownBy(() -> confirm(2))
 				.isInstanceOf(IllegalStateException.class).hasMessage("database failure");
 
 			assertStorageMatchesLinks(1);
@@ -233,7 +233,7 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 				return saved;
 			}).given(imageWriter).addAll(any(), any());
 
-			assertThatThrownBy(() -> service.uploadReviewImages(reviewId, images(2), GUEST))
+			assertThatThrownBy(() -> confirm(2))
 				.isInstanceOf(DataAccessException.class);
 
 			assertStorageMatchesLinks(2);
@@ -251,11 +251,11 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("파일을 보내는 사이에 리뷰가 삭제되면 404(V001)이고 이미지와 파일을 남기지 않는다")
-		void rejectsWhenTheReviewIsDeletedDuringTransfer() {
-			onEachUpload(() -> deleteReviewInAnotherThread());
+		@DisplayName("파일을 옮기는 사이에 리뷰가 삭제되면 404(V001)이고 이미지와 파일을 남기지 않는다")
+		void rejectsWhenTheReviewIsDeletedDuringCopy() {
+			onEachCopy(() -> deleteReviewInAnotherThread());
 
-			assertRejected(() -> service.uploadReviewImages(reviewId, images(1), GUEST), ErrorType.REVIEW_NOT_FOUND);
+			assertRejected(() -> confirm(1), ErrorType.REVIEW_NOT_FOUND);
 
 			assertThat(fixture.reviewStatus(reviewId)).isEqualTo("DELETE");
 			assertStorageMatchesLinks(0);
@@ -267,11 +267,11 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		}
 
 		@Test
-		@DisplayName("삭제된 본인 리뷰에는 파일을 보내기 전에 404(V001)로 거절한다")
+		@DisplayName("삭제된 본인 리뷰에는 저장소를 부르기 전에 404(V001)로 거절한다")
 		void rejectsDeletedReview() {
 			jdbc.update("UPDATE review SET status = 'DELETE'");
 
-			assertRejected(() -> service.uploadReviewImages(reviewId, images(1), GUEST), ErrorType.REVIEW_NOT_FOUND);
+			assertRejected(() -> confirm(1), ErrorType.REVIEW_NOT_FOUND);
 			assertStorageMatchesLinks(0);
 			then(storage).shouldHaveNoInteractions();
 		}
@@ -284,7 +284,7 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		@Test
 		@DisplayName("그 이미지의 연결과 파일만 지우고 리뷰·집계·이벤트는 바꾸지 않으며, 다시 지우면 404(I004)다")
 		void removesOnlyTheImage() {
-			List<StoredImage> uploaded = service.uploadReviewImages(reviewId, images(2), GUEST);
+			List<StoredImage> uploaded = confirm(2);
 			Map<String, Object> review = jdbc.queryForMap("SELECT * FROM review WHERE id = ?", reviewId);
 
 			service.deleteReviewImage(reviewId, uploaded.getFirst().id(), GUEST);
@@ -301,7 +301,7 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		@RepeatedTest(5)
 		@DisplayName("같은 이미지를 동시에 지우면 하나는 성공하고 하나는 404(I004)다")
 		void deletesOnce() throws Exception {
-			long imageId = service.uploadReviewImages(reviewId, images(1), GUEST).getFirst().id();
+			long imageId = confirm(1).getFirst().id();
 
 			assertThat(runConcurrently(Collections.nCopies(2, () -> {
 				service.deleteReviewImage(reviewId, imageId, GUEST);
@@ -314,7 +314,7 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		@Test
 		@DisplayName("이미지 삭제가 저장되지 않으면 파일도 남긴다")
 		void keepsTheFileWhenDeletionRollsBack() {
-			long imageId = service.uploadReviewImages(reviewId, images(1), GUEST).getFirst().id();
+			long imageId = confirm(1).getFirst().id();
 			willAnswer(invocation -> {
 				invocation.callRealMethod();
 				throw new IllegalStateException("database failure");
@@ -329,7 +329,7 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		@Test
 		@DisplayName("파일은 삭제가 커밋된 뒤 트랜잭션 밖에서 지우고, 저장소가 실패해도 연결을 지웠으면 성공한다")
 		void succeedsWhenTheStorageFails() {
-			long imageId = service.uploadReviewImages(reviewId, images(1), GUEST).getFirst().id();
+			long imageId = confirm(1).getFirst().id();
 			List<Boolean> transactionActive = new ArrayList<>();
 			willAnswer(invocation -> {
 				transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
@@ -349,8 +349,8 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 			fixture.insertReservation(503, OTHER_GUEST, STAY, "CONFIRMED", NOW);
 			long ownOtherReview = reviewService.createReview(OTHER_STAY, 4, "다른 숙소", GUEST);
 			long othersReview = reviewService.createReview(STAY, 4, "다른 회원", OTHER_GUEST);
-			long ownOtherImage = service.uploadReviewImages(ownOtherReview, images(1), GUEST).getFirst().id();
-			long othersImage = service.uploadReviewImages(othersReview, images(1), OTHER_GUEST).getFirst().id();
+			long ownOtherImage = confirm(ownOtherReview, 1, GUEST).getFirst().id();
+			long othersImage = confirm(othersReview, 1, OTHER_GUEST).getFirst().id();
 
 			for (long imageId : List.of(othersImage, 999_999L, 0L, -1L)) {
 				assertRejected(() -> service.deleteReviewImage(reviewId, imageId, GUEST), ErrorType.IMAGE_NOT_FOUND);
@@ -362,14 +362,14 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		@Test
 		@DisplayName("남의 리뷰와 숙소 호스트의 요청, 없는 리뷰 경로는 이미지가 있든 없든 404(V001)다")
 		void checksTheReviewBeforeTheImage() {
-			long imageId = service.uploadReviewImages(reviewId, images(1), GUEST).getFirst().id();
+			long imageId = confirm(1).getFirst().id();
 
 			for (long requester : List.of(OTHER_GUEST, HOST)) {
 				for (long image : List.of(imageId, 999_999L)) {
 					assertRejected(() -> service.deleteReviewImage(reviewId, image, requester),
 						ErrorType.REVIEW_NOT_FOUND);
 				}
-				assertRejected(() -> service.uploadReviewImages(reviewId, images(1), requester),
+				assertRejected(() -> confirm(reviewId, 1, requester),
 					ErrorType.REVIEW_NOT_FOUND);
 			}
 			assertRejected(() -> service.deleteReviewImage(reviewId + 100, imageId, GUEST), ErrorType.REVIEW_NOT_FOUND);
@@ -386,8 +386,8 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		void removesItsImages() {
 			fixture.insertReservation(502, OTHER_GUEST, STAY, "CONFIRMED", NOW);
 			long othersReview = reviewService.createReview(STAY, 4, "다른 회원", OTHER_GUEST);
-			List<StoredImage> others = service.uploadReviewImages(othersReview, images(1), OTHER_GUEST);
-			long imageId = service.uploadReviewImages(reviewId, images(2), GUEST).getFirst().id();
+			List<StoredImage> others = confirm(othersReview, 1, OTHER_GUEST);
+			long imageId = confirm(2).getFirst().id();
 
 			reviewService.deleteReview(reviewId, GUEST);
 
@@ -399,7 +399,7 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		@Test
 		@DisplayName("리뷰 이미지 파일은 리뷰 삭제가 커밋된 뒤 트랜잭션 밖에서 하나씩 지운다")
 		void deletesFilesAfterCommit() {
-			service.uploadReviewImages(reviewId, images(2), GUEST);
+			confirm(2);
 			List<Boolean> transactionActive = new ArrayList<>();
 			willAnswer(invocation -> {
 				transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
@@ -416,7 +416,7 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		@Test
 		@DisplayName("리뷰 삭제가 저장되지 않으면 이미지와 파일도 남긴다")
 		void keepsImagesWhenDeletionRollsBack() {
-			service.uploadReviewImages(reviewId, images(2), GUEST);
+			confirm(2);
 			failEventPublication();
 
 			assertThatThrownBy(() -> reviewService.deleteReview(reviewId, GUEST))
@@ -429,11 +429,11 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"UNPUBLISHED", "DELETED"})
-	@DisplayName("숙소가 게시 중단·삭제여도 본인 리뷰의 이미지를 올리고 지울 수 있다")
+	@DisplayName("숙소가 게시 중단·삭제여도 본인 리뷰의 이미지를 확정하고 지울 수 있다")
 	void changesImagesAfterTheStayIsWithdrawn(String status) {
 		fixture.changeAccommodationStatus(STAY, status);
 
-		long imageId = service.uploadReviewImages(reviewId, images(2), GUEST).getFirst().id();
+		long imageId = confirm(2).getFirst().id();
 		service.deleteReviewImage(reviewId, imageId, GUEST);
 
 		assertStorageMatchesLinks(1);
@@ -445,22 +445,25 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 		willThrow(new IllegalStateException("outbox failure")).given(target).publish(any(), any());
 	}
 
-	private static MultipartFile image(String fileName) {
-		return new MockMultipartFile("images", fileName, "image/png",
-			new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
+	/** 게스트가 count장을 올린 뒤 시작 데이터의 리뷰에 확정 */
+	private List<StoredImage> confirm(int count) {
+		return confirm(reviewId, count, GUEST);
 	}
 
-	private static List<MultipartFile> images(int count) {
-		return IntStream.range(0, count).mapToObj(index -> image("review-" + index + ".png")).toList();
+	/** 브라우저가 저장소에 직접 올려 둔 임시 파일 count개를 확정 */
+	private List<StoredImage> confirm(long targetId, int count, long memberId) {
+		List<UUID> uploadIds = Stream.generate(UUID::randomUUID).limit(count).toList();
+		uploadIds.forEach(uploadId -> storedKeys.add("uploads/reviews/" + targetId + "/" + uploadId));
+		return service.confirmImages(targetId, uploadIds, memberId);
 	}
 
-	/** 업로드마다 동작을 실행한 뒤 파일 저장, 동작이 실패하면 저장하지 않음 */
-	private void onEachUpload(Runnable action) {
+	/** 임시 파일을 최종 경로로 복사할 때마다 동작을 실행, 동작이 실패해도 복사는 됐을 수 있어 파일은 남김 */
+	private void onEachCopy(Runnable action) {
 		willAnswer(invocation -> {
+			storedKeys.add(invocation.getArgument(2));
 			action.run();
-			storedKeys.add(invocation.getArgument(0));
-			return null;
-		}).given(storage).upload(any(), any(), any(), anyLong());
+			return true;
+		}).given(storage).copyIfUnchanged(any(), any(), any(), any());
 	}
 
 	/** 게시 숙소의 목록에 보이는 모든 이미지 */
@@ -469,13 +472,14 @@ class ReviewImageServiceIntegrationTest extends ContainerContextTest {
 			ReviewSortType.LATEST).reviews().stream().flatMap(review -> review.images().stream()).toList();
 	}
 
-	/** DB에 연결된 이미지와 저장소의 파일이 정확히 같은지 단언 */
+	/** DB에 연결된 이미지와 저장소의 최종 파일이 정확히 같은지 단언 */
 	private void assertStorageMatchesLinks(int count) {
 		List<String> linkedKeys = jdbc.queryForList("SELECT image_url FROM review_image", String.class).stream()
 			.map(url -> url.substring(CLOUDFRONT.length()))
 			.toList();
 		assertThat(linkedKeys).hasSize(count);
-		assertThat(storedKeys).containsExactlyInAnyOrderElementsOf(linkedKeys);
+		assertThat(storedKeys.stream().filter(key -> !key.startsWith("uploads/")))
+			.containsExactlyInAnyOrderElementsOf(linkedKeys);
 	}
 
 	private void assertRejected(ThrowingCallable action, ErrorType expected) {

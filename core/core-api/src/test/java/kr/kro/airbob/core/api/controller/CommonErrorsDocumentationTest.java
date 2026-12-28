@@ -57,7 +57,6 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
-import org.springframework.web.multipart.support.MultipartResolutionDelegate;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -83,7 +82,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 모든 /api/v1 API에 같은 규칙으로 걸리는 공통 오류의 일괄 검사
- * 인증은 실제 세션 필터, 관리자 권한은 /api/v1/admin/** 경로, 요청 형식은 핸들러 매개변수의 어노테이션과 파일 매개변수로 판별
+ * 인증은 실제 세션 필터, 관리자 권한은 /api/v1/admin/** 경로, 요청 형식은 핸들러 매개변수의 어노테이션으로 판별
  * API마다 실제 요청으로 상태와 코드를 단언한 뒤에만 common-errors.adoc에 기록
  * 401·403으로 거절한 요청의 서비스 미호출 확인, 관리자 API는 권한 확인 한 번만 허용
  */
@@ -210,11 +209,6 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 			expectError(api.request().cookie(SESSION).contentType(MediaType.TEXT_PLAIN).content("{}"),
 				ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
 			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE, "Content-Type을 ``text/plain``으로 보냄"));
-		}
-		if (hasMultipartArgument(api)) {
-			expectError(api.request().cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content("{}"),
-				ErrorType.UNSUPPORTED_MEDIA_TYPE, HttpMediaTypeNotSupportedException.class);
-			errors.add(toRow(ErrorType.UNSUPPORTED_MEDIA_TYPE, "Content-Type이 ``multipart/form-data``가 아님(JSON 등)"));
 		}
 		Optional<CursorParam> cursorParam = findCursorParam(api);
 		if (cursorParam.isPresent()) {
@@ -377,15 +371,6 @@ class CommonErrorsDocumentationTest extends ControllerDocsTest {
 	private static boolean hasParameter(Api api, Class<? extends Annotation> annotation) {
 		return Stream.of(api.handler().getMethodParameters())
 			.anyMatch(parameter -> parameter.hasParameterAnnotation(annotation));
-	}
-
-	/**
-	 * 파일을 받는 핸들러 여부, 판정은 Spring의 multipart 인자 규칙에 맡김
-	 * consumes 선언과 무관하게 판정해 선언이 빠져도 415 확인이 사라지지 않게 하려는 것
-	 */
-	private static boolean hasMultipartArgument(Api api) {
-		return Stream.of(api.handler().getMethodParameters())
-			.anyMatch(MultipartResolutionDelegate::isMultipartArgument);
 	}
 
 	private static Optional<CursorParam> findCursorParam(Api api) {

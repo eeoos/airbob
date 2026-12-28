@@ -1,15 +1,16 @@
 package kr.kro.airbob.core.domain.review;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.multipart.MultipartFile;
 
 import kr.kro.airbob.core.domain.image.ImageFileValidator;
+import kr.kro.airbob.core.domain.image.ImageUploads;
+import kr.kro.airbob.core.domain.image.NewImageUpload;
+import kr.kro.airbob.core.domain.image.PresignedImageUploader;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import kr.kro.airbob.core.domain.image.StoredImage;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -25,19 +26,29 @@ public class ReviewImageService {
 	private final ReviewReader reviewReader;
 	private final ReviewImageReader reviewImageReader;
 	private final ReviewImageWriter reviewImageWriter;
+	private final PresignedImageUploader presignedImageUploader;
 	private final S3ImageUploader s3ImageUploader;
 	private final PlatformTransactionManager transactionManager;
 
 	/**
-	 * 이미지를 저장소에 올려 리뷰에 붙이고 이번 요청으로 추가한 이미지 반환
-	 * 모든 파일의 빈 파일·크기·형식 검사를 리뷰 조회(작성자 확인)와 업로드 전에 마쳐, 하나라도 틀리면 아무것도 올리지 않음
-	 * 파일 전송은 트랜잭션 밖에서 해 몇 초 걸려도 DB 연결을 잡지 않음
-	 * 그사이 리뷰가 삭제되거나 이미지가 늘 수 있어, 저장할 때 리뷰를 잠그고 다시 확인
+	 * 브라우저가 이미지를 저장소에 직접 올릴 주소를 파일마다 발급, 리뷰의 이미지는 그대로
+	 * 모든 파일의 형식과 크기를 리뷰 조회(작성자 확인)보다 먼저 검사해, 하나라도 틀리면 아무 주소도 발급하지 않음
 	 */
-	public List<StoredImage> uploadReviewImages(Long reviewId, List<MultipartFile> images, Long memberId) {
-		images.forEach(ImageFileValidator::validate);
-		validateUploadable(reviewId, images.size(), memberId);
-		return attach(reviewId, transfer(images, "reviews/" + reviewId), memberId);
+	public ImageUploads issueImageUploads(Long reviewId, List<NewImageUpload> files, Long memberId) {
+		files.forEach(ImageFileValidator::validate);
+		validateAttachable(reviewId, files.size(), memberId);
+		return presignedImageUploader.issue(toDirName(reviewId), files);
+	}
+
+	/**
+	 * 올라온 파일을 검사해 리뷰에 붙이고 이번에 붙인 이미지를 업로드 ID 순서로 반환
+	 * 남의 리뷰로 온 요청이 저장소까지 가지 않게 리뷰와 이미지 수부터 확인
+	 * 파일은 트랜잭션 밖에서 옮겨 몇 초 걸려도 DB 연결을 잡지 않음
+	 */
+	public List<StoredImage> confirmImages(Long reviewId, List<UUID> uploadIds, Long memberId) {
+		validateAttachable(reviewId, uploadIds.size(), memberId);
+		return presignedImageUploader.confirm(toDirName(reviewId), uploadIds,
+			imageUrls -> attach(reviewId, imageUrls, memberId));
 	}
 
 	/**
@@ -60,7 +71,7 @@ public class ReviewImageService {
 		s3ImageUploader.delete(imageUrl);
 	}
 
-	private void validateUploadable(Long reviewId, int addedCount, Long memberId) {
+	private void validateAttachable(Long reviewId, int addedCount, Long memberId) {
 		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 		transaction.setReadOnly(true);
 		transaction.executeWithoutResult(status -> {
@@ -69,43 +80,21 @@ public class ReviewImageService {
 		});
 	}
 
-	/** 중간에 실패하면 먼저 올린 파일 삭제 */
-	private List<String> transfer(List<MultipartFile> images, String dirName) {
-		List<String> imageUrls = new ArrayList<>();
-		try {
-			images.forEach(image -> imageUrls.add(s3ImageUploader.upload(image, dirName)));
-			return imageUrls;
-		} catch (RuntimeException e) {
-			imageUrls.forEach(s3ImageUploader::delete);
-			throw e;
-		}
-	}
-
-	/**
-	 * 저장 코드가 끝나기 전에 실패하면 커밋되지 않은 것이 확실하므로 올린 파일 삭제
-	 * 끝난 뒤의 실패는 커밋됐는데 DB 응답만 잃었을 수 있어, 연결된 파일을 지우지 않도록 남김
-	 */
+	/** 파일을 옮기는 사이 리뷰가 삭제되거나 이미지가 늘 수 있어, 리뷰를 잠그고 다시 확인한 뒤 저장 */
 	private List<StoredImage> attach(Long reviewId, List<String> imageUrls, Long memberId) {
-		AtomicBoolean saved = new AtomicBoolean();
-		try {
-			return new TransactionTemplate(transactionManager).execute(status -> {
-				Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
-				validateImageCount(reviewId, imageUrls.size());
-				List<StoredImage> images = reviewImageWriter.addAll(review, imageUrls);
-				saved.set(true);
-				return images;
-			});
-		} catch (RuntimeException e) {
-			if (!saved.get()) {
-				imageUrls.forEach(s3ImageUploader::delete);
-			}
-			throw e;
-		}
+		Review review = reviewReader.readPublishedByAuthorForUpdate(reviewId, memberId);
+		validateImageCount(reviewId, imageUrls.size());
+		return reviewImageWriter.addAll(review, imageUrls);
 	}
 
 	private void validateImageCount(Long reviewId, int addedCount) {
 		if (reviewImageReader.countByReviewId(reviewId) + addedCount > MAX_IMAGES_PER_REVIEW) {
 			throw new CoreException(ErrorType.IMAGE_LIMIT_EXCEEDED);
 		}
+	}
+
+	/** 최종 파일의 경로이자, 다른 리뷰의 업로드와 임시 파일을 나누는 경로 */
+	private static String toDirName(Long reviewId) {
+		return "reviews/" + reviewId;
 	}
 }

@@ -3,7 +3,7 @@ package kr.kro.airbob.core.api.controller.v1.review;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -14,9 +14,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
+import kr.kro.airbob.core.api.controller.v1.image.request.ImageRequestDto;
 import kr.kro.airbob.core.api.controller.v1.image.response.ImageResponseDto;
 import kr.kro.airbob.core.api.controller.v1.review.request.ReviewRequestDto;
 import kr.kro.airbob.core.api.controller.v1.review.response.ReviewResponseDto;
@@ -28,6 +28,7 @@ import kr.kro.airbob.core.domain.review.ReviewSortType;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import kr.kro.airbob.core.support.validation.ListSizeFirst;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -77,18 +78,32 @@ public class ReviewController {
 		return ApiResponse.success();
 	}
 
-	@PostMapping(value = "/v1/reviews/{reviewId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<ImageResponseDto.ImageUploadResult> uploadReviewImages(
+	@PostMapping("/v1/reviews/{reviewId}/images/uploads")
+	public ApiResponse<ImageResponseDto.IssueImageUploads> issueReviewImageUploads(
 		@PathVariable
 		Long reviewId,
-		@RequestParam("images")
-		List<MultipartFile> images,
+		@Validated(ListSizeFirst.class)
+		@RequestBody
+		ImageRequestDto.IssueImageUploads request,
 		@CurrentMemberId
 		Long memberId) {
-		List<StoredImage> uploaded = reviewImageService.uploadReviewImages(reviewId, images, memberId);
+		return ApiResponse.success(ImageResponseDto.IssueImageUploads.from(
+			reviewImageService.issueImageUploads(reviewId, request.toNewImageUploads(), memberId)));
+	}
+
+	@PostMapping("/v1/reviews/{reviewId}/images")
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<ImageResponseDto.ImageUploadResult> confirmReviewImages(
+		@PathVariable
+		Long reviewId,
+		@Validated(ListSizeFirst.class)
+		@RequestBody
+		ImageRequestDto.ConfirmImages request,
+		@CurrentMemberId
+		Long memberId) {
+		List<StoredImage> attached = reviewImageService.confirmImages(reviewId, request.uploadIds(), memberId);
 		ImageResponseDto.ImageUploadResult response = ImageResponseDto.ImageUploadResult.from(
-			uploaded.stream().map(ImageResponseDto.ImageInfo::from).toList());
+			attached.stream().map(ImageResponseDto.ImageInfo::from).toList());
 		return ApiResponse.success(response);
 	}
 
