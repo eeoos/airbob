@@ -109,7 +109,9 @@ class Stack:
 
     db_user, db_password = 'airbob', 'local-only'
 
-    def __init__(self, run_id):
+    def __init__(self, run_id, jar=JAR, cpus=None):
+        """cpus는 앱과 MySQL이 각각 쓸 수 있는 CPU 수, 없으면 제한하지 않음"""
+        self.jar, self.cpus = jar, cpus
         # 다른 작업 폴더에서 같은 초에 실행해도 서로의 자원을 지우지 않게 무작위 값을 붙임
         self.name = f'airbob-coupon-{run_id}-{uuid.uuid4().hex[:6]}'
         self.k6_name = self.name + '-k6'
@@ -118,6 +120,8 @@ class Stack:
             'unix://')
 
     def create(self, role, image, *options, command=(), environment=None):
+        if self.cpus and role in ('app', 'mysql'):
+            options = (*options, '--cpus', str(self.cpus))
         variables = [item for key, value in (environment or {}).items() for item in ('--env', f'{key}={value}')]
         self.containers[role] = run(['docker', 'create', '--pull', 'never', '--name', f'{self.name}-{role}',
                                      '--network', self.name, '--network-alias', role, *variables, *options, image,
@@ -172,7 +176,7 @@ class Stack:
             'TOSS_SECRET_KEY': 'unused', 'OPERATOR_ALERT_SLACK_ENABLED': 'false', 'AWS_S3_WRITE_ENABLED': 'false',
             'AWS_S3_BUCKET_NAME': 'unused', 'CLOUDFRONT_DOMAIN': 'http://127.0.0.1:9', 'AWS_ACCESS_KEY_ID': 'unused',
             'AWS_SECRET_ACCESS_KEY': 'unused'})
-        run(['docker', 'cp', str(JAR), f'{app}:/app.jar'])
+        run(['docker', 'cp', str(self.jar), f'{app}:/app.jar'])
 
     def app_answers(self):
         # 다시 시작하면 호스트 포트가 바뀜
@@ -349,8 +353,9 @@ class Measurement:
                    60, '장애를 낼 만큼 발급되지 않음', interval=0.05)
         return self.stack.restart(fault)
 
-    def run_k6(self, step, coupon, members, directory, k6_environment):
-        spec = {'couponId': coupon, 'durationSeconds': step['durationSeconds'], 'segments': step['segments']}
+    def run_k6(self, step, target, members, directory, k6_environment):
+        """target은 발급할 회차(couponId)나 상세를 조회할 이벤트(promotionId)"""
+        spec = {**target, 'durationSeconds': step['durationSeconds'], 'segments': step['segments']}
         if step.get('quotes'):
             spec['quote'] = {'perSecond': self.plan['quotesPerSecond'], 'vus': quote_vus(self.plan['quotesPerSecond']),
                              'accommodationIds': list(range(1, QUOTE_ACCOMMODATIONS + 1)),
@@ -384,7 +389,7 @@ class Measurement:
         fault = None
         with Diagnostics(self.stack, host_only='fault' in step) as diagnostics, ThreadPoolExecutor() as pool:
             injected = pool.submit(self.inject, step['fault'], coupon) if 'fault' in step else None
-            client = self.run_k6(step, coupon, members, directory, case.get('k6Environment', {}))
+            client = self.run_k6(step, {'couponId': coupon}, members, directory, case.get('k6Environment', {}))
             if injected:
                 fault = injected.result()
             pending = self.wait_for_saves()
@@ -499,7 +504,7 @@ def environment_record(stack, arguments):
         'arguments': vars(arguments), 'startedAt': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'commit': run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD']),
         'dirty': bool(run(['git', '-C', str(ROOT), 'status', '--porcelain'])),
-        'jarSha256': hashlib.sha256(JAR.read_bytes()).hexdigest(),
+        'jarSha256': hashlib.sha256(stack.jar.read_bytes()).hexdigest(), 'appAndMysqlCpus': stack.cpus,
         'images': {role: run(['docker', 'inspect', '--format', '{{.Config.Image}} {{.Image}}', container])
                    for role, container in stack.containers.items()},
         'javaOptions': JAVA_OPTIONS, 'mysqlOptions': MYSQL_OPTIONS, 'redisOptions': REDIS_OPTIONS,

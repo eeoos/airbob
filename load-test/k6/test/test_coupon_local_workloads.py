@@ -39,7 +39,8 @@ def observed(segments, **overrides):
     issued = sum(s['outcomes']['success'] for s in segments)
     unavailable = sum(s['outcomes']['unavailable'] for s in segments)
     row = {
-        'client': {'segments': segments, 'generator': {'pulses': 300, 'plannedPulses': 300, 'droppedPulses': 0, 'latenessP99Ms': 2}},
+        'client': {'segments': segments, 'generator': {'pulses': 300, 'plannedPulses': 300, 'droppedPulses': 0, 'latenessP99Ms': 2,
+                                                      'clockStepBacks': 0}},
         'server': {'couponStatements': 0, 'transactions': 0, 'couponConnectionsMax': 3}, 'acknowledged': issued,
         'wrongNotIssued': 0, 'unavailable': unavailable, 'savedAfterUnavailable': 0,
         'inventory': {'stock': 20, 'issued': issued, 'overIssued': 0, 'duplicated': 0, 'issuedBeforeStep': 0,
@@ -177,9 +178,11 @@ class EvaluationTest(unittest.TestCase):
         missing = observed(segments)
         # 실행기가 한 번 더 뛰면 하나가 빠져도 횟수는 예정과 같음
         missing['client']['generator']['droppedPulses'] = 1
+        stepped = observed(segments)
+        stepped['client']['generator']['clockStepBacks'] = 1
         low = observed(segments, host={'minMemoryFreePercent': 5})
         unknown = observed(segments, host={'minMemoryFreePercent': None})
-        for row in (late, missing, low, unknown):
+        for row in (late, missing, stepped, low, unknown):
             self.assertEqual(len(evaluate(self.step(), row)['invalidReasons']), 1)
 
     def test_lost_observation_or_unrelated_response_invalidates_the_run(self):

@@ -15,7 +15,7 @@
 
 현재 구현·회귀 검증과 과거 성능 측정은 구분한다. [측정 방법](https://github.com/eeoos/airbob/blob/fc1ed6a7e5b2736eccea39824bd632862f469e7b/load-test/README.md)의 스크립트는
 보관 태그 `archive/aws-lab-20261209`(`fc1ed6a7`)에만 남기고 저장소에서는 은퇴했다(2026-12-09). 재현에는 각 결과에 기록된 앱·이미지·데이터셋·설정이 필요하다.
-2026-12-22부터의 쿠폰 발급 로컬 측정만 저장소의 [측정 도구](../../load-test/README.md)로 다시 잴 수 있다.
+2026-12-22부터의 쿠폰 발급과 이벤트 상세 로컬 측정만 저장소의 [측정 도구](../../load-test/README.md)로 다시 잴 수 있다.
 
 ## 실험 이력과 추가 분석
 
@@ -30,6 +30,7 @@
 | [쿠폰 AWS 실행 조건](history/coupon-aws-method-2026-10-11.md) | 워밍업 변경·판정 기준·제외 실행 |
 | [쿠폰 발급 로컬 기준선 · 12월 22일](history/coupon-local-baseline-2026-12-22.md) | Redis·Kafka 전환 전 구조의 급증·거절·예약 견적 영향 |
 | [쿠폰 발급 새 구조의 로컬 측정 · 12월 24일](history/coupon-local-redis-kafka-2026-12-24.md) | Redis 확정·Kafka 저장 구조의 급증·fsync 비교·장애 시험 |
+| [이벤트 상세 캐시의 로컬 측정 · 12월 28일](history/promotion-detail-cache-local-2026-12-28.md) | 1초 로컬 캐시 앞뒤의 SELECT 수, CPU, 함께 보낸 예약 견적 영향 |
 | [리뷰 요약 로컬 비교](history/review-summary-local.md) | AWS와 구분한 로컬 데이터·회차 결과 |
 | [조회 API 실행계획 분석](history/read-api-local-2026-10-12.md) | 조기 종료·집계·쿠폰 조회의 DB 비용 |
 | [최근 본 숙소 AWS 근거 발췌](history/recently-viewed-evidence.json) | 주소 JOIN과 리뷰 요약 단계를 구분한 원본 수치·해시 |
