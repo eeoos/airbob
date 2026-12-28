@@ -5,30 +5,28 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
-import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.multipart;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
 import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
 import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
-import static org.springframework.restdocs.request.RequestDocumentation.partWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
-import static org.springframework.restdocs.request.RequestDocumentation.requestParts;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -42,12 +40,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.restdocs.payload.FieldDescriptor;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.ParameterDescriptor;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
@@ -57,6 +53,9 @@ import kr.kro.airbob.core.domain.coupon.promotion.PromotionImageService;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionItem;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionPatch;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionService;
+import kr.kro.airbob.core.domain.image.ImageUpload;
+import kr.kro.airbob.core.domain.image.ImageUploads;
+import kr.kro.airbob.core.domain.image.NewImageUpload;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -66,6 +65,7 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 	private static final String PROMOTIONS = "/api/v1/admin/promotions";
 	private static final String PROMOTION = PROMOTIONS + "/{promotionId}";
 	private static final String IMAGE = PROMOTION + "/image";
+	private static final String IMAGE_UPLOADS = IMAGE + "/uploads";
 	private static final String IMAGE_URL = "https://cdn.example.com/promotions/7/noon.png";
 	private static final String UNCHANGED = "생략하거나 null이면 유지";
 	private static final String NOT_FOUND = "이벤트가 없음";
@@ -368,11 +368,11 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("이미지 주소는 업로드로만 바뀌어, 보내면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
+		@DisplayName("이미지 주소는 확정으로만 바뀌어, 보내면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
 		void rejectsImageUrl() throws Exception {
 			documentError(update("{\"image_url\":\"" + IMAGE_URL + "\"}")
 				.andExpect(jsonPath("$.error.data[0].field").value(is("image_url"))),
-				ErrorType.INVALID_INPUT_VALUE, "image_url을 보냄. 이미지는 업로드 API로 바꿈");
+				ErrorType.INVALID_INPUT_VALUE, "image_url을 보냄. 이미지는 올린 뒤 확정 API로 바꿈");
 
 			then(promotionService).shouldHaveNoInteractions();
 		}
@@ -460,69 +460,162 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 	}
 
 	@Nested
-	@DisplayName("이벤트 이미지 업로드")
-	class UploadImageTest {
+	@DisplayName("이벤트 이미지 업로드 주소 발급")
+	class IssueImageUploadTest {
+
+		private static final String VALID_FILE = "{\"content_type\":\"image/png\",\"size\":348160}";
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.PROMOTION_NOT_FOUND), ErrorType.PROMOTION_NOT_FOUND,
-					NOT_FOUND),
-				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일"),
-				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
-					"파일 파트의 Content-Type이 image/jpeg·image/png가 아니거나 내용이 JPEG·PNG가 아님. 이벤트의 이미지는 그대로"),
-				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
-					"파일이 10MiB를 넘거나 요청 전체가 20MiB를 넘음"));
+				Arguments.of(ErrorType.PROMOTION_NOT_FOUND, NOT_FOUND),
+				Arguments.of(ErrorType.EMPTY_IMAGE_FILE, "size가 1보다 작음"),
+				Arguments.of(ErrorType.INVALID_IMAGE_FORMAT, "content_type이 image/jpeg·image/png가 아님"),
+				Arguments.of(ErrorType.UPLOAD_SIZE_EXCEEDED, "size가 10MiB(10,485,760)를 넘음"));
 		}
 
 		@Test
-		@DisplayName("image 파트를 넘기고 200과 새 이미지 주소를 응답한다")
-		void uploadsImage() throws Exception {
-			given(promotionImageService.uploadImage(eq(7L), any())).willReturn(IMAGE_URL);
+		@DisplayName("파일의 형식과 크기를 넘기고 200과 업로드 ID, 업로드 주소, UTC 만료 시각을 응답한다")
+		void issuesImageUpload() throws Exception {
+			UUID uploadId = UUID.fromString("7f0c8a52-6f0b-4a43-9c39-0d6a1f5b2e11");
+			String uploadUrl = "https://storage.example.com/uploads/promotions/7/" + uploadId
+				+ "?X-Amz-Expires=600&X-Amz-Signature=example";
+			given(promotionImageService.issueImageUpload(7L, new NewImageUpload("image/png", 348_160)))
+				.willReturn(new ImageUploads(List.of(new ImageUpload(uploadId, uploadUrl)),
+					Instant.parse("2026-12-28T03:10:00Z")));
 
-			mockMvc.perform(multipart(IMAGE, 7).file(image()).cookie(SESSION))
+			issue(VALID_FILE)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
-				.andExpect(jsonPath("$.data.image_url").value(is(IMAGE_URL)))
+				.andExpect(jsonPath("$.data.upload_id").value(is(uploadId.toString())))
+				.andExpect(jsonPath("$.data.upload_url").value(is(uploadUrl)))
+				.andExpect(jsonPath("$.data.expires_at").value(is("2026-12-28T03:10:00Z")))
 				.andDo(documentHandler(sessionCookie(), pathParameters(promotionId()),
-					requestParts(partWithName("image")
-						.description("이미지 파일 하나. 파트의 Content-Type은 image/jpeg 또는 image/png, 최대 10MiB")),
-					successResponse(fieldWithPath("image_url").description("새 이미지 주소"))));
-
-			then(promotionImageService).should().uploadImage(eq(7L),
-				argThat(file -> "noon.png".equals(file.getOriginalFilename())));
+					requestFields(
+						fieldWithPath("content_type").description("올릴 파일의 형식. image/jpeg 또는 image/png"),
+						fieldWithPath("size").description("올릴 파일의 크기(바이트). 1 이상, 최대 10MiB(10,485,760)")),
+					successResponse(
+						fieldWithPath("upload_id").description("올린 뒤 확정할 때 보내는 업로드 ID"),
+						fieldWithPath("upload_url").description("파일을 PUT으로 보낼 이미지 저장소의 주소"),
+						fieldWithPath("expires_at").description("업로드 주소가 만료되는 시각(UTC). 발급한 지 10분 뒤"))));
 		}
 
 		@Test
-		@DisplayName("image 파트가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
-		void rejectsMissingImagePart() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGE, 7).cookie(SESSION))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("image"))),
-				ErrorType.INVALID_INPUT_VALUE, "image 파트가 없음");
+		@DisplayName("빈 본문은 서비스 호출 없이 400(C001)과 빠진 두 필드로 거절한다")
+		void rejectsEmptyBody() throws Exception {
+			documentError(issue("{}")
+				.andExpect(jsonPath("$.error.data[*].field").value(contains("content_type", "size"))),
+				ErrorType.INVALID_INPUT_VALUE, "content_type이나 size가 없거나 null, 본문 null");
 
 			then(promotionImageService).shouldHaveNoInteractions();
 		}
 
-		@ParameterizedTest(name = "{2}")
-		@MethodSource("serviceErrors")
-		@DisplayName("서비스나 multipart 처리가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(Exception exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(promotionImageService).uploadImage(eq(7L), any());
+		@Test
+		@DisplayName("크기가 정수가 아니면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableSize() throws Exception {
+			documentError(issue("{\"content_type\":\"image/png\",\"size\":1.5}")
+				.andExpect(jsonPath("$.error.data[0].field").value(is("size"))),
+				ErrorType.INVALID_TYPE_VALUE, "size가 정수가 아님. error.data에 그 필드");
 
-			documentError(mockMvc.perform(multipart(IMAGE, 7).file(image()).cookie(SESSION)), expected, situation);
+			then(promotionImageService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(ErrorType errorType, String situation) throws Exception {
+			willThrow(new CoreException(errorType)).given(promotionImageService).issueImageUpload(eq(7L), any());
+
+			documentError(issue(VALID_FILE), errorType, situation);
 		}
 
 		@Test
 		@DisplayName("이벤트 ID가 숫자가 아니면 서비스 호출 없이 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGE, "abc").file(image()).cookie(SESSION)),
+			documentError(
+				mockMvc.perform(post(IMAGE_UPLOADS, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(VALID_FILE)),
 				ErrorType.INVALID_TYPE_VALUE, NON_NUMERIC_ID);
 
 			then(promotionImageService).shouldHaveNoInteractions();
 		}
 
-		private static MockMultipartFile image() {
-			return new MockMultipartFile("image", "noon.png", MediaType.IMAGE_PNG_VALUE,
-				new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
+		private ResultActions issue(String body) throws Exception {
+			return mockMvc.perform(
+				post(IMAGE_UPLOADS, 7).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body));
+		}
+	}
+
+	@Nested
+	@DisplayName("이벤트 이미지 확정")
+	class ConfirmImageTest {
+
+		private static final UUID UPLOAD_ID = UUID.fromString("7f0c8a52-6f0b-4a43-9c39-0d6a1f5b2e11");
+		private static final String VALID_CONFIRMATION = "{\"upload_id\":\"" + UPLOAD_ID + "\"}";
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(ErrorType.PROMOTION_NOT_FOUND, NOT_FOUND),
+				Arguments.of(ErrorType.INVALID_IMAGE_FORMAT, "올라온 파일의 내용이 JPEG·PNG가 아님. 이벤트의 이미지는 그대로"),
+				Arguments.of(ErrorType.UPLOADED_IMAGE_NOT_FOUND,
+					"올린 파일이 없거나, 만료돼 지워졌거나, 이미 확정했거나, 다른 이벤트에서 발급했거나, 검사하는 사이에 바뀜. 이벤트의 이미지는 그대로"));
+		}
+
+		@Test
+		@DisplayName("업로드 ID를 넘기고 200과 새 이미지 주소를 응답한다")
+		void confirmsImage() throws Exception {
+			given(promotionImageService.confirmImage(7L, UPLOAD_ID)).willReturn(IMAGE_URL);
+
+			confirm(VALID_CONFIRMATION)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data.image_url").value(is(IMAGE_URL)))
+				.andDo(documentHandler(sessionCookie(), pathParameters(promotionId()),
+					requestFields(fieldWithPath("upload_id").description("발급받아 파일을 올린 업로드 ID(UUID)")),
+					successResponse(fieldWithPath("image_url").description("새 이미지 주소"))));
+		}
+
+		@Test
+		@DisplayName("업로드 ID가 없으면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
+		void rejectsMissingUploadId() throws Exception {
+			documentError(confirm("{}").andExpect(jsonPath("$.error.data[0].field").value(is("upload_id"))),
+				ErrorType.INVALID_INPUT_VALUE, "upload_id가 없거나 null, 본문 null");
+
+			then(promotionImageService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("업로드 ID가 UUID가 아니면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableUploadId() throws Exception {
+			documentError(confirm("{\"upload_id\":\"noon.png\"}")
+				.andExpect(jsonPath("$.error.data[0].field").value(is("upload_id"))),
+				ErrorType.INVALID_TYPE_VALUE, "upload_id가 UUID가 아님. error.data에 그 필드");
+
+			then(promotionImageService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(ErrorType errorType, String situation) throws Exception {
+			willThrow(new CoreException(errorType)).given(promotionImageService).confirmImage(7L, UPLOAD_ID);
+
+			documentError(confirm(VALID_CONFIRMATION), errorType, situation);
+		}
+
+		@Test
+		@DisplayName("이벤트 ID가 숫자가 아니면 서비스 호출 없이 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(
+				mockMvc.perform(post(IMAGE, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(VALID_CONFIRMATION)),
+				ErrorType.INVALID_TYPE_VALUE, NON_NUMERIC_ID);
+
+			then(promotionImageService).shouldHaveNoInteractions();
+		}
+
+		private ResultActions confirm(String body) throws Exception {
+			return mockMvc
+				.perform(post(IMAGE, 7).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body));
 		}
 	}
 

@@ -444,7 +444,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 	void preparesCouponOnlyAfterPromotionIsTurnedOn() {
 		moveToKoreanTime(YESTERDAY + "T09:00:00");
 		long promotionId = createPromotion(promotion());
-		uploadPromotionImage(promotionId, promotionImage());
+		attachImage(promotionId);
 		createCoupon(promotionId, couponOn(TODAY));
 
 		checkAt(TODAY + "T00:03:00");

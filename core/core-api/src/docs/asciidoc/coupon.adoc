@@ -317,7 +317,7 @@ include::{snippets}/coupon-admin/prepare-stock/error-codes.adoc[]
 `POST /api/v1/admin/promotions`
 
 회원에게 보일 이름과 설명, 여는 기간, 날마다 여는 회차의 할인·수량·발급 시각을 정해 쿠폰 이벤트를 만든다. 이벤트는 여러 개를 둘 수 있다.
-이벤트는 꺼진 채로, 이미지 없이 만들어진다. 켜려면 <<promotion-admin-upload-image,이미지를 올린 뒤>> <<promotion-admin-update-promotion,수정>>으로 켠다. ``is_active``를 보내면 400(`C001`)이다.
+이벤트는 꺼진 채로, 이미지 없이 만들어진다. 켜려면 <<promotion-admin-issue-image-upload,이미지를 올려>> <<promotion-admin-confirm-image,확정한 뒤>> <<promotion-admin-update-promotion,수정>>으로 켠다. ``is_active``를 보내면 400(`C001`)이다.
 켜진 이벤트는 앱이 5분마다 확인해, 기간의 날마다 그날의 회차를 이벤트 값으로 만들고 재고를 준비한다. 그날의 회차가 이미 있거나 이벤트의 발급 시작 시각이 됐으면 만들지 않는다. 하루만 값을 다르게 하거나 쉬려면 <<promotion-coupon-admin-create-coupon,회차를 미리 만든다>>.
 받은 쿠폰은 발급 시작부터, 이벤트 날짜를 첫날로 세어 ``usable_days``번째 날의 한국 시간 23:59:59 전까지 쓸 수 있다.
 ``start_date``와 ``end_date``는 한국 날짜이고 두 날을 모두 포함한다. 끝을 정하지 않는 상시 이벤트는 ``end_date``를 생략하며 9999-12-31로 저장된다. 발급 시각은 날짜와 오프셋이 없는 한국 시각이고 UTC로 바꾸지 않는다.
@@ -464,37 +464,71 @@ include::{snippets}/promotion-admin/delete-promotion/common-errors.adoc[]
 .오류
 include::{snippets}/promotion-admin/delete-promotion/error-codes.adoc[]
 
-[[promotion-admin-upload-image]]
-=== 이벤트 이미지 업로드
+[[promotion-admin-issue-image-upload]]
+=== 이벤트 이미지 업로드 주소 발급
+
+`POST /api/v1/admin/promotions/{promotionId}/image/uploads`
+
+이미지 한 장을 이미지 저장소에 직접 올릴 주소를 받는다. 이벤트의 이미지는 파일을 올린 뒤 <<promotion-admin-confirm-image,확정>>해야 바뀐다.
+받은 ``upload_url``에는 ``PUT``으로 파일만 보낸다. ``Content-Type``은 ``content_type``으로 알린 값과 같아야 하고, 세션 쿠키는 보내지 않는다. 형식이나 크기가 알린 것과 다르거나 ``expires_at``이 지나면 이미지 저장소가 403으로 거절한다. 이 응답은 공통 형식이 아니며, 주소를 다시 받아 올린다.
+파일 검사가 이벤트 확인보다 먼저라, 받을 수 없는 파일이면 없는 이벤트여도 그 파일 오류로 응답한다. 발급은 이미지 저장소를 부르지 않으므로, 저장소가 멈춰 있어도 200이고 올릴 때 실패한다.
+
+.요청
+include::{snippets}/promotion-admin/issue-image-upload/http-request.adoc[]
+
+.쿠키
+include::{snippets}/promotion-admin/issue-image-upload/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/promotion-admin/issue-image-upload/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/promotion-admin/issue-image-upload/request-fields.adoc[]
+
+.응답
+include::{snippets}/promotion-admin/issue-image-upload/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/promotion-admin/issue-image-upload/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/promotion-admin/issue-image-upload/common-errors.adoc[]
+
+.오류
+include::{snippets}/promotion-admin/issue-image-upload/error-codes.adoc[]
+
+[[promotion-admin-confirm-image]]
+=== 이벤트 이미지 확정
 
 `POST /api/v1/admin/promotions/{promotionId}/image`
 
-이벤트의 이미지를 한 장 올린다. 이미 이미지가 있으면 새것으로 바꾸고 앞의 이미지는 지운다. 이미지만 지우는 API는 없다.
-파일 검사가 이벤트 확인보다 먼저라, 파일 오류가 있으면 없는 이벤트여도 그 파일 오류로 응답한다. 요청 Content-Type이 ``multipart/form-data``가 아니면 415(`C011`)다.
+<<promotion-admin-issue-image-upload,받은 주소>>로 올린 파일을 검사해 이벤트의 이미지로 붙인다. 이미 이미지가 있으면 새것으로 바꾸고 앞의 이미지는 지운다. 앞의 파일을 지우지 못해도 이미지는 바뀌고 200이다. 이미지만 지우는 API는 없다.
+업로드 주소가 만료된 뒤에도 올린 파일이 남아 있으면 확정할 수 있다. 확정하지 않은 파일은 올린 지 하루가 지나면 이미지 저장소가 지운다(며칠 걸릴 수 있다).
+한 번 확정한 ``upload_id``를 다시 보내면 409(`I011`)다. 다만 만료되지 않은 주소로 파일을 다시 올렸거나, 같은 확정이 동시에 왔거나, 올린 파일이 지워지지 않고 남았으면, 새로 올린 이미지처럼 확정되고 200이다. 응답을 받지 못했으면 <<promotion-admin-get-promotion,이벤트를 조회해>> 이미지가 바뀌었는지 먼저 확인한다. 파일을 직접 담은 ``multipart/form-data`` 요청은 415(`C011`)다.
 
 .요청
-include::{snippets}/promotion-admin/upload-image/http-request.adoc[]
+include::{snippets}/promotion-admin/confirm-image/http-request.adoc[]
 
 .쿠키
-include::{snippets}/promotion-admin/upload-image/request-cookies.adoc[]
+include::{snippets}/promotion-admin/confirm-image/request-cookies.adoc[]
 
 .경로 매개변수
-include::{snippets}/promotion-admin/upload-image/path-parameters.adoc[]
+include::{snippets}/promotion-admin/confirm-image/path-parameters.adoc[]
 
-.요청 파트
-include::{snippets}/promotion-admin/upload-image/request-parts.adoc[]
+.요청 필드
+include::{snippets}/promotion-admin/confirm-image/request-fields.adoc[]
 
 .응답
-include::{snippets}/promotion-admin/upload-image/http-response.adoc[]
+include::{snippets}/promotion-admin/confirm-image/http-response.adoc[]
 
 .응답 필드
-include::{snippets}/promotion-admin/upload-image/response-fields.adoc[]
+include::{snippets}/promotion-admin/confirm-image/response-fields.adoc[]
 
 .공통 오류
-include::{snippets}/promotion-admin/upload-image/common-errors.adoc[]
+include::{snippets}/promotion-admin/confirm-image/common-errors.adoc[]
 
 .오류
-include::{snippets}/promotion-admin/upload-image/error-codes.adoc[]
+include::{snippets}/promotion-admin/confirm-image/error-codes.adoc[]
 
 [[promotion-coupon-admin-create-coupon]]
 === 회차 만들기

@@ -500,7 +500,7 @@ class CouponCampaignManagementApiIntegrationTest extends SharedRedisCouponApiSce
 	@DisplayName("꺼진 이벤트의 회차는 재고 준비가 409(CP010)이고, 발급 시작 전에 이벤트를 켜면 200이다")
 	void preparesOnlyWhilePromotionIsActive() {
 		long promotionId = createPromotion(promotion());
-		uploadPromotionImage(promotionId, promotionImage());
+		attachImage(promotionId);
 		long couponId = createCoupon(promotionId, campaign());
 
 		assertThat(prepare(couponId).outcome()).isEqualTo("409/CP010");

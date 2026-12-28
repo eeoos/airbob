@@ -1,7 +1,6 @@
 package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -9,10 +8,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.coupon.request.PromotionRequestDto;
@@ -76,13 +73,25 @@ public class PromotionAdminController {
 		return ApiResponse.success();
 	}
 
-	@PostMapping(value = "/v1/admin/promotions/{promotionId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	public ApiResponse<PromotionResponseDto.UploadImage> uploadImage(
+	@PostMapping("/v1/admin/promotions/{promotionId}/image/uploads")
+	public ApiResponse<PromotionResponseDto.IssueImageUpload> issueImageUpload(
 		@PathVariable
 		Long promotionId,
-		@RequestParam("image")
-		MultipartFile image) {
-		return ApiResponse.success(
-			new PromotionResponseDto.UploadImage(promotionImageService.uploadImage(promotionId, image)));
+		@Valid
+		@RequestBody
+		PromotionRequestDto.IssueImageUpload request) {
+		return ApiResponse.success(PromotionResponseDto.IssueImageUpload.from(
+			promotionImageService.issueImageUpload(promotionId, request.toNewImageUpload())));
+	}
+
+	@PostMapping("/v1/admin/promotions/{promotionId}/image")
+	public ApiResponse<PromotionResponseDto.ConfirmImage> confirmImage(
+		@PathVariable
+		Long promotionId,
+		@Valid
+		@RequestBody
+		PromotionRequestDto.ConfirmImage request) {
+		return ApiResponse.success(new PromotionResponseDto.ConfirmImage(
+			promotionImageService.confirmImage(promotionId, request.uploadId())));
 	}
 }

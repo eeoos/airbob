@@ -447,7 +447,7 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
-	@DisplayName("여덟 API 모두 로그인하지 않으면 401(M004), 일반 회원이면 403(M006)으로 입력·대상 검사보다 먼저 거절하고 이벤트는 그대로다")
+	@DisplayName("아홉 API 모두 로그인하지 않으면 401(M004), 일반 회원이면 403(M006)으로 입력·대상 검사보다 먼저 거절하고 이벤트는 그대로다")
 	void rejectsNonAdminBeforeOtherChecks() {
 		long id = createPromotion(promotion());
 		JsonNode before = getPromotion(id).data();
@@ -459,7 +459,8 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 				"{\"name\":\"새 이름\",\"total_quantity\":0}"),
 			() -> MockMvcRequestBuilders.delete(ADMIN_PROMOTIONS + "/{id}", id),
 			() -> MockMvcRequestBuilders.delete(ADMIN_PROMOTIONS + "/{id}", MISSING_PROMOTION_ID),
-			() -> MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", id),
+			() -> json(MockMvcRequestBuilders.post(ADMIN_PROMOTIONS + "/{id}/image/uploads", id), "{}"),
+			() -> json(MockMvcRequestBuilders.post(ADMIN_PROMOTIONS + "/{id}/image", id), "{}"),
 			() -> MockMvcRequestBuilders.get(PROMOTION_COUPONS + "?to=2027-01-31", MISSING_PROMOTION_ID),
 			() -> json(MockMvcRequestBuilders.post(PROMOTION_COUPONS, id), "{}"));
 

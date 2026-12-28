@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller.v1.coupon.request;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
@@ -17,6 +18,7 @@ import kr.kro.airbob.core.domain.coupon.DiscountType;
 import kr.kro.airbob.core.domain.coupon.promotion.NewPromotion;
 import kr.kro.airbob.core.domain.coupon.promotion.Promotion;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionPatch;
+import kr.kro.airbob.core.domain.image.NewImageUpload;
 import kr.kro.airbob.core.support.validation.NotBlankWhenPresent;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -72,5 +74,18 @@ public class PromotionRequestDto {
 				discountType, discountValue, maxDiscountAmount, minPaymentPrice, totalQuantity, issueStartTime,
 				issueEndTime, usableDays);
 		}
+	}
+
+	// 받을 수 있는 형식과 크기는 ImageFileValidator가 판정
+	public record IssueImageUpload(
+		@NotNull String contentType,
+		@NotNull Long size) {
+		public NewImageUpload toNewImageUpload() {
+			return new NewImageUpload(contentType, size);
+		}
+	}
+
+	public record ConfirmImage(
+		@NotNull UUID uploadId) {
 	}
 }
