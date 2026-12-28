@@ -35,14 +35,14 @@ public class S3StorageClient {
 	}
 
 	public void upload(String key, InputStream content, String contentType, long contentLength) {
-		s3Template.upload(bucket, key, content, metadata(contentType, contentLength));
+		s3Template.upload(bucket, key, content, toMetadata(contentType, contentLength));
 	}
 
 	/**
 	 * 서명한 형식과 크기의 파일만 PUT으로 받는 주소, 저장소를 부르지 않음
 	 */
 	public String signUpload(String key, String contentType, long contentLength, Duration validFor) {
-		return s3Template.createSignedPutURL(bucket, key, validFor, metadata(contentType, contentLength), null)
+		return s3Template.createSignedPutURL(bucket, key, validFor, toMetadata(contentType, contentLength), null)
 			.toString();
 	}
 
@@ -54,7 +54,7 @@ public class S3StorageClient {
 			ResponseBytes<GetObjectResponse> object = s3Client.getObjectAsBytes(
 				get -> get.bucket(bucket).key(key).range("bytes=0-" + (length - 1)));
 			GetObjectResponse response = object.response();
-			return Optional.of(new ObjectHead(object.asByteArray(), totalSize(response.contentRange()),
+			return Optional.of(new ObjectHead(object.asByteArray(), parseTotalSize(response.contentRange()),
 				response.contentType(), response.eTag()));
 		} catch (NoSuchKeyException exception) {
 			return Optional.empty();
@@ -85,11 +85,11 @@ public class S3StorageClient {
 	}
 
 	/** Content-Range(bytes 0-7/1000)의 전체 크기 */
-	private static long totalSize(String contentRange) {
+	private static long parseTotalSize(String contentRange) {
 		return Long.parseLong(contentRange.substring(contentRange.lastIndexOf('/') + 1));
 	}
 
-	private static ObjectMetadata metadata(String contentType, long contentLength) {
+	private static ObjectMetadata toMetadata(String contentType, long contentLength) {
 		return ObjectMetadata.builder()
 			.contentType(contentType)
 			.contentLength(contentLength)

@@ -50,7 +50,7 @@ public class S3ImageUploader {
 	public String upload(MultipartFile multipartFile, String dirName) {
 		requireWriteEnabled();
 
-		String s3FileName = newFileName(dirName, multipartFile.getContentType());
+		String s3FileName = createFileName(dirName, multipartFile.getContentType());
 		String fileUrl = cloudfrontDomain + "/" + s3FileName;
 
 		try (InputStream content = multipartFile.getInputStream()) {
@@ -69,25 +69,23 @@ public class S3ImageUploader {
 	/**
 	 * 검사한 임시 파일을 새 이름의 최종 파일로 복사하고 CloudFront 주소 반환
 	 * 검사한 뒤 바뀌었거나 지워졌으면 UPLOADED_IMAGE_NOT_FOUND
-	 * 저장소가 실패해도 복사는 됐을 수 있어(응답만 잃은 경우) 그 파일을 지운 뒤 예외를 던짐
+	 * 거절되거나 실패해도 복사는 됐을 수 있어(응답을 잃고 다시 시도한 경우) 그 파일을 지운 뒤 예외를 던짐
 	 */
 	String copy(String temporaryKey, ObjectHead head, String dirName) {
 		requireWriteEnabled();
 
-		String s3FileName = newFileName(dirName, head.contentType());
+		String s3FileName = createFileName(dirName, head.contentType());
 		String fileUrl = cloudfrontDomain + "/" + s3FileName;
 
-		boolean copied;
 		try {
-			copied = s3StorageClient.copyIfUnchanged(temporaryKey, head.eTag(), s3FileName, head.contentType());
+			if (!s3StorageClient.copyIfUnchanged(temporaryKey, head.eTag(), s3FileName, head.contentType())) {
+				throw new CoreException(ErrorType.UPLOADED_IMAGE_NOT_FOUND);
+			}
+			return fileUrl;
 		} catch (RuntimeException e) {
 			delete(fileUrl);
 			throw e;
 		}
-		if (!copied) {
-			throw new CoreException(ErrorType.UPLOADED_IMAGE_NOT_FOUND);
-		}
-		return fileUrl;
 	}
 
 	public void delete(String fileUrl) {
@@ -114,7 +112,7 @@ public class S3ImageUploader {
 		}
 	}
 
-	private static String newFileName(String dirName, String contentType) {
+	private static String createFileName(String dirName, String contentType) {
 		return dirName + "/" + UUID.randomUUID() + "." + resolveExtension(contentType);
 	}
 

@@ -12,6 +12,8 @@ import java.util.function.Function;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import kr.kro.airbob.client.s3.ObjectHead;
@@ -59,7 +61,7 @@ public class PresignedImageUploader {
 	 */
 	public <T> T confirm(String dirName, List<UUID> uploadIds, Function<List<String>, T> attach) {
 		s3ImageUploader.requireWriteEnabled();
-		List<String> temporaryKeys = uploadIds.stream().map(uploadId -> temporaryKey(dirName, uploadId)).toList();
+		List<String> temporaryKeys = uploadIds.stream().map(uploadId -> toTemporaryKey(dirName, uploadId)).toList();
 		List<UploadedImage> images = temporaryKeys.stream().map(this::readValid).toList();
 		T attached = attachInTransaction(copyAll(dirName, images), attach);
 		temporaryKeys.forEach(this::deleteTemporaryFile);
@@ -68,7 +70,8 @@ public class PresignedImageUploader {
 
 	private ImageUpload issue(String dirName, NewImageUpload file) {
 		UUID uploadId = UUID.randomUUID();
-		String uploadUrl = s3StorageClient.signUpload(temporaryKey(dirName, uploadId), file.contentType(), file.size(),
+		String uploadUrl = s3StorageClient.signUpload(toTemporaryKey(dirName, uploadId), file.contentType(),
+			file.size(),
 			UPLOAD_VALIDITY);
 		return new ImageUpload(uploadId, uploadUrl);
 	}
@@ -85,7 +88,7 @@ public class PresignedImageUploader {
 		List<String> imageUrls = new ArrayList<>();
 		try {
 			images.forEach(image -> imageUrls.add(s3ImageUploader.copy(image.temporaryKey(), image.head(), dirName)));
-			return imageUrls;
+			return List.copyOf(imageUrls);
 		} catch (RuntimeException e) {
 			imageUrls.forEach(s3ImageUploader::delete);
 			throw e;
@@ -93,19 +96,25 @@ public class PresignedImageUploader {
 	}
 
 	/**
-	 * attach가 끝나기 전에 실패하면 커밋되지 않은 것이 확실하므로 복사한 파일 삭제
-	 * 끝난 뒤의 실패는 커밋됐는데 DB 응답만 잃었을 수 있어, 연결된 파일을 지우지 않도록 남김
+	 * 커밋되지 않은 것이 확실하면(시작이나 attach의 실패, 커밋 직전의 롤백) 복사한 파일 삭제
+	 * 커밋됐는데 DB 응답만 잃었을 수 있으면, 연결된 파일을 지우지 않도록 남김
 	 */
 	private <T> T attachInTransaction(List<String> imageUrls, Function<List<String>, T> attach) {
-		AtomicBoolean finished = new AtomicBoolean();
+		AtomicBoolean possiblyCommitted = new AtomicBoolean();
 		try {
 			return new TransactionTemplate(transactionManager).execute(status -> {
 				T attached = attach.apply(imageUrls);
-				finished.set(true);
+				// attach가 끝나야 커밋을 시도하므로 그 뒤에 등록
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int completionStatus) {
+						possiblyCommitted.set(completionStatus != STATUS_ROLLED_BACK);
+					}
+				});
 				return attached;
 			});
 		} catch (RuntimeException e) {
-			if (!finished.get()) {
+			if (!possiblyCommitted.get()) {
 				imageUrls.forEach(s3ImageUploader::delete);
 			}
 			throw e;
@@ -121,7 +130,7 @@ public class PresignedImageUploader {
 		}
 	}
 
-	private static String temporaryKey(String dirName, UUID uploadId) {
+	private static String toTemporaryKey(String dirName, UUID uploadId) {
 		return "uploads/" + dirName + "/" + uploadId;
 	}
 

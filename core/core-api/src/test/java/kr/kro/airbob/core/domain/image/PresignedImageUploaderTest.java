@@ -26,14 +26,17 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.client.s3.S3StorageClient;
@@ -53,14 +56,9 @@ class PresignedImageUploaderTest {
 	private static final UUID THIRD = UUID.fromString("00000000-0000-4000-8000-000000000003");
 
 	private final S3StorageClient storage = mock(S3StorageClient.class);
-	private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+	private final TransactionSteps transaction = mock(TransactionSteps.class);
 	private final Clock clock = Clock.fixed(Instant.parse("2026-12-28T03:00:00.987654Z"), ZoneOffset.UTC);
 	private final PresignedImageUploader uploader = uploader(true);
-
-	@BeforeEach
-	void beginTransactions() {
-		given(transactionManager.getTransaction(any())).willReturn(mock(TransactionStatus.class));
-	}
 
 	@Test
 	@DisplayName("발급은 파일마다 다른 ID로 대상 아래의 임시 키를 만들고, 알린 형식과 크기를 10분짜리 주소로 서명한다")
@@ -101,7 +99,7 @@ class PresignedImageUploaderTest {
 			.isInstanceOf(IllegalStateException.class).hasMessageContaining("S3 writes are disabled");
 
 		then(storage).shouldHaveNoInteractions();
-		then(transactionManager).shouldHaveNoInteractions();
+		then(transaction).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -118,15 +116,15 @@ class PresignedImageUploaderTest {
 			.doesNotContain(FIRST.toString());
 		assertThat(attached.get(1)).matches(CLOUDFRONT + "/reviews/7/" + UUID_PATTERN + "\\.png")
 			.doesNotContain(SECOND.toString());
-		InOrder order = inOrder(storage, transactionManager);
+		InOrder order = inOrder(storage, transaction);
 		then(storage).should(order).readHead(temporaryKey(FIRST), 8);
 		then(storage).should(order).readHead(temporaryKey(SECOND), 8);
 		then(storage).should(order).copyIfUnchanged(temporaryKey(FIRST), eTag(FIRST), key(attached.get(0)),
 			"image/jpeg");
 		then(storage).should(order).copyIfUnchanged(temporaryKey(SECOND), eTag(SECOND), key(attached.get(1)),
 			"image/png");
-		then(transactionManager).should(order).getTransaction(any());
-		then(transactionManager).should(order).commit(any());
+		then(transaction).should(order).begin();
+		then(transaction).should(order).commit();
 		then(storage).should(order).delete(temporaryKey(FIRST));
 		then(storage).should(order).delete(temporaryKey(SECOND));
 		then(storage).shouldHaveNoMoreInteractions();
@@ -155,7 +153,7 @@ class PresignedImageUploaderTest {
 	}
 
 	@Test
-	@DisplayName("검사한 뒤 바뀐 파일이 있으면 I011로 거절하고, 먼저 복사한 파일만 지우고 임시 파일은 남긴다")
+	@DisplayName("검사한 뒤 바뀐 파일이 있으면 I011로 거절하고, 먼저 복사한 파일과 응답을 잃은 사이 복사됐을지 모를 그 파일을 지우고 임시 파일은 남긴다")
 	void removesCopiedFilesWhenALaterFileHasChanged() {
 		uploaded(FIRST, "image/jpeg", JPEG);
 		uploaded(SECOND, "image/jpeg", JPEG);
@@ -166,10 +164,11 @@ class PresignedImageUploaderTest {
 
 		assertRejected(List.of(FIRST, SECOND), ErrorType.UPLOADED_IMAGE_NOT_FOUND);
 
-		String copied = copiedKeys(2).getFirst();
-		then(storage).should().delete(copied);
+		List<String> copied = copiedKeys(2);
+		then(storage).should().delete(copied.get(0));
+		then(storage).should().delete(copied.get(1));
 		then(storage).should(never()).delete(startsWith("uploads/"));
-		then(transactionManager).shouldHaveNoInteractions();
+		then(transaction).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -191,7 +190,7 @@ class PresignedImageUploaderTest {
 		then(storage).should().delete(copied.get(0));
 		then(storage).should().delete(copied.get(1));
 		then(storage).should(never()).delete(startsWith("uploads/"));
-		then(transactionManager).shouldHaveNoInteractions();
+		then(transaction).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -205,7 +204,45 @@ class PresignedImageUploaderTest {
 			throw failure;
 		})).isSameAs(failure);
 
-		then(transactionManager).should().rollback(any());
+		then(transaction).should().rollback();
+		String copied = copiedKeys(1).getFirst();
+		then(storage).should().delete(copied);
+		then(storage).should(never()).delete(temporaryKey(FIRST));
+	}
+
+	@Test
+	@DisplayName("저장을 마친 뒤 커밋 직전의 작업이 실패해 롤백되면 복사한 파일을 지우고 임시 파일은 남긴다")
+	void removesCopiedFilesWhenRolledBackJustBeforeCommit() {
+		uploaded(FIRST, "image/jpeg", JPEG);
+		copySucceeds();
+		IllegalStateException failure = new IllegalStateException("lock timeout before commit");
+
+		assertThatThrownBy(() -> uploader.confirm(DIRECTORY, List.of(FIRST), imageUrls -> {
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void beforeCommit(boolean readOnly) {
+					throw failure;
+				}
+			});
+			return imageUrls;
+		})).isSameAs(failure);
+
+		then(transaction).should(never()).commit();
+		String copied = copiedKeys(1).getFirst();
+		then(storage).should().delete(copied);
+		then(storage).should(never()).delete(temporaryKey(FIRST));
+	}
+
+	@Test
+	@DisplayName("트랜잭션을 시작하지 못하면 복사한 파일을 지우고 임시 파일은 남긴다")
+	void removesCopiedFilesWhenTheTransactionCannotStart() {
+		uploaded(FIRST, "image/jpeg", JPEG);
+		copySucceeds();
+		CannotCreateTransactionException failure = new CannotCreateTransactionException("no connection");
+		willThrow(failure).given(transaction).begin();
+
+		assertThatThrownBy(() -> uploader.confirm(DIRECTORY, List.of(FIRST), Function.identity())).isSameAs(failure);
+
 		String copied = copiedKeys(1).getFirst();
 		then(storage).should().delete(copied);
 		then(storage).should(never()).delete(temporaryKey(FIRST));
@@ -217,7 +254,7 @@ class PresignedImageUploaderTest {
 		uploaded(FIRST, "image/jpeg", JPEG);
 		copySucceeds();
 		TransactionSystemException failure = new TransactionSystemException("connection lost during commit");
-		willThrow(failure).given(transactionManager).commit(any());
+		willThrow(failure).given(transaction).commit();
 
 		assertThatThrownBy(() -> uploader.confirm(DIRECTORY, List.of(FIRST), Function.identity())).isSameAs(failure);
 
@@ -246,7 +283,9 @@ class PresignedImageUploaderTest {
 
 	private PresignedImageUploader uploader(boolean writeEnabled) {
 		return new PresignedImageUploader(storage,
-			new S3ImageUploader(storage, writeEnabled, "airbob-images", CLOUDFRONT), transactionManager, clock);
+			new S3ImageUploader(storage, writeEnabled, "airbob-images", CLOUDFRONT),
+			new StepTransactionManager(transaction),
+			clock);
 	}
 
 	private void uploaded(UUID uploadId, String contentType, byte[] firstBytes) {
@@ -267,7 +306,7 @@ class PresignedImageUploaderTest {
 	private void assertNothingWritten() {
 		then(storage).should(never()).copyIfUnchanged(anyString(), anyString(), anyString(), anyString());
 		then(storage).should(never()).delete(anyString());
-		then(transactionManager).shouldHaveNoInteractions();
+		then(transaction).shouldHaveNoInteractions();
 	}
 
 	private List<String> copiedKeys(int count) {
@@ -287,5 +326,44 @@ class PresignedImageUploaderTest {
 
 	private static String key(String imageUrl) {
 		return imageUrl.substring(CLOUDFRONT.length() + 1);
+	}
+
+	private interface TransactionSteps {
+
+		void begin();
+
+		void commit();
+
+		void rollback();
+	}
+
+	/** 커밋 앞뒤의 동기화는 실제 관리자와 같고, 시작·커밋·롤백만 목으로 넘기는 트랜잭션 관리자 */
+	private static final class StepTransactionManager extends AbstractPlatformTransactionManager {
+
+		private final transient TransactionSteps steps;
+
+		private StepTransactionManager(TransactionSteps steps) {
+			this.steps = steps;
+		}
+
+		@Override
+		protected Object doGetTransaction() {
+			return new Object();
+		}
+
+		@Override
+		protected void doBegin(Object transaction, TransactionDefinition definition) {
+			steps.begin();
+		}
+
+		@Override
+		protected void doCommit(DefaultTransactionStatus status) {
+			steps.commit();
+		}
+
+		@Override
+		protected void doRollback(DefaultTransactionStatus status) {
+			steps.rollback();
+		}
 	}
 }
