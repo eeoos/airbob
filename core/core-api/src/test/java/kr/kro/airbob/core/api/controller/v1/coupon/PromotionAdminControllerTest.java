@@ -5,22 +5,18 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
-import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.multipart;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
 import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
 import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
-import static org.springframework.restdocs.request.RequestDocumentation.partWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.pathParameters;
-import static org.springframework.restdocs.request.RequestDocumentation.requestParts;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -44,12 +40,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.restdocs.payload.FieldDescriptor;
 import org.springframework.restdocs.payload.JsonFieldType;
 import org.springframework.restdocs.request.ParameterDescriptor;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import kr.kro.airbob.core.api.controller.ControllerDocsTest;
 import kr.kro.airbob.core.domain.coupon.DiscountType;
@@ -374,11 +368,11 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
-		@DisplayName("이미지 주소는 업로드로만 바뀌어, 보내면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
+		@DisplayName("이미지 주소는 확정으로만 바뀌어, 보내면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
 		void rejectsImageUrl() throws Exception {
 			documentError(update("{\"image_url\":\"" + IMAGE_URL + "\"}")
 				.andExpect(jsonPath("$.error.data[0].field").value(is("image_url"))),
-				ErrorType.INVALID_INPUT_VALUE, "image_url을 보냄. 이미지는 업로드 API로 바꿈");
+				ErrorType.INVALID_INPUT_VALUE, "image_url을 보냄. 이미지는 올린 뒤 확정 API로 바꿈");
 
 			then(promotionService).shouldHaveNoInteractions();
 		}
@@ -552,69 +546,76 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 	}
 
 	@Nested
-	@DisplayName("이벤트 이미지 업로드")
-	class UploadImageTest {
+	@DisplayName("이벤트 이미지 확정")
+	class ConfirmImageTest {
+
+		private static final UUID UPLOAD_ID = UUID.fromString("7f0c8a52-6f0b-4a43-9c39-0d6a1f5b2e11");
+		private static final String VALID_CONFIRMATION = "{\"upload_id\":\"" + UPLOAD_ID + "\"}";
 
 		static Stream<Arguments> serviceErrors() {
 			return Stream.of(
-				Arguments.of(new CoreException(ErrorType.PROMOTION_NOT_FOUND), ErrorType.PROMOTION_NOT_FOUND,
-					NOT_FOUND),
-				Arguments.of(new CoreException(ErrorType.EMPTY_IMAGE_FILE), ErrorType.EMPTY_IMAGE_FILE, "빈 파일"),
-				Arguments.of(new CoreException(ErrorType.INVALID_IMAGE_FORMAT), ErrorType.INVALID_IMAGE_FORMAT,
-					"파일 파트의 Content-Type이 image/jpeg·image/png가 아니거나 내용이 JPEG·PNG가 아님. 이벤트의 이미지는 그대로"),
-				Arguments.of(new MaxUploadSizeExceededException(10 * 1024 * 1024), ErrorType.UPLOAD_SIZE_EXCEEDED,
-					"파일이 10MiB를 넘거나 요청 전체가 20MiB를 넘음"));
+				Arguments.of(ErrorType.PROMOTION_NOT_FOUND, NOT_FOUND),
+				Arguments.of(ErrorType.INVALID_IMAGE_FORMAT, "올라온 파일의 내용이 JPEG·PNG가 아님. 이벤트의 이미지는 그대로"),
+				Arguments.of(ErrorType.UPLOADED_IMAGE_NOT_FOUND,
+					"올린 파일이 없거나, 만료돼 지워졌거나, 이미 확정했거나, 다른 이벤트에서 발급했거나, 검사하는 사이에 바뀜. 이벤트의 이미지는 그대로"));
 		}
 
 		@Test
-		@DisplayName("image 파트를 넘기고 200과 새 이미지 주소를 응답한다")
-		void uploadsImage() throws Exception {
-			given(promotionImageService.uploadImage(eq(7L), any())).willReturn(IMAGE_URL);
+		@DisplayName("업로드 ID를 넘기고 200과 새 이미지 주소를 응답한다")
+		void confirmsImage() throws Exception {
+			given(promotionImageService.confirmImage(7L, UPLOAD_ID)).willReturn(IMAGE_URL);
 
-			mockMvc.perform(multipart(IMAGE, 7).file(image()).cookie(SESSION))
+			confirm(VALID_CONFIRMATION)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
 				.andExpect(jsonPath("$.data.image_url").value(is(IMAGE_URL)))
 				.andDo(documentHandler(sessionCookie(), pathParameters(promotionId()),
-					requestParts(partWithName("image")
-						.description("이미지 파일 하나. 파트의 Content-Type은 image/jpeg 또는 image/png, 최대 10MiB")),
+					requestFields(fieldWithPath("upload_id").description("발급받아 파일을 올린 업로드 ID(UUID)")),
 					successResponse(fieldWithPath("image_url").description("새 이미지 주소"))));
-
-			then(promotionImageService).should().uploadImage(eq(7L),
-				argThat(file -> "noon.png".equals(file.getOriginalFilename())));
 		}
 
 		@Test
-		@DisplayName("image 파트가 없으면 서비스 호출 없이 400(C001)으로 거절한다")
-		void rejectsMissingImagePart() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGE, 7).cookie(SESSION))
-				.andExpect(jsonPath("$.error.data[0].field").value(is("image"))),
-				ErrorType.INVALID_INPUT_VALUE, "image 파트가 없음");
+		@DisplayName("업로드 ID가 없으면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
+		void rejectsMissingUploadId() throws Exception {
+			documentError(confirm("{}").andExpect(jsonPath("$.error.data[0].field").value(is("upload_id"))),
+				ErrorType.INVALID_INPUT_VALUE, "upload_id가 없거나 null, 본문 null");
 
 			then(promotionImageService).shouldHaveNoInteractions();
 		}
 
-		@ParameterizedTest(name = "{2}")
-		@MethodSource("serviceErrors")
-		@DisplayName("서비스나 multipart 처리가 거절한 이유를 상태와 코드로 응답한다")
-		void writesServiceErrors(Exception exception, ErrorType expected, String situation) throws Exception {
-			willThrow(exception).given(promotionImageService).uploadImage(eq(7L), any());
+		@Test
+		@DisplayName("업로드 ID가 UUID가 아니면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableUploadId() throws Exception {
+			documentError(confirm("{\"upload_id\":\"noon.png\"}")
+				.andExpect(jsonPath("$.error.data[0].field").value(is("upload_id"))),
+				ErrorType.INVALID_TYPE_VALUE, "upload_id가 UUID가 아님. error.data에 그 필드");
 
-			documentError(mockMvc.perform(multipart(IMAGE, 7).file(image()).cookie(SESSION)), expected, situation);
+			then(promotionImageService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(ErrorType errorType, String situation) throws Exception {
+			willThrow(new CoreException(errorType)).given(promotionImageService).confirmImage(7L, UPLOAD_ID);
+
+			documentError(confirm(VALID_CONFIRMATION), errorType, situation);
 		}
 
 		@Test
 		@DisplayName("이벤트 ID가 숫자가 아니면 서비스 호출 없이 400(C004)으로 거절한다")
 		void rejectsNonNumericId() throws Exception {
-			documentError(mockMvc.perform(multipart(IMAGE, "abc").file(image()).cookie(SESSION)),
+			documentError(
+				mockMvc.perform(post(IMAGE, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(VALID_CONFIRMATION)),
 				ErrorType.INVALID_TYPE_VALUE, NON_NUMERIC_ID);
 
 			then(promotionImageService).shouldHaveNoInteractions();
 		}
 
-		private static MockMultipartFile image() {
-			return new MockMultipartFile("image", "noon.png", MediaType.IMAGE_PNG_VALUE,
-				new byte[] {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1});
+		private ResultActions confirm(String body) throws Exception {
+			return mockMvc
+				.perform(post(IMAGE, 7).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body));
 		}
 	}
 

@@ -460,7 +460,7 @@ class PromotionManagementApiIntegrationTest extends SharedRedisCouponApiScenario
 			() -> MockMvcRequestBuilders.delete(ADMIN_PROMOTIONS + "/{id}", id),
 			() -> MockMvcRequestBuilders.delete(ADMIN_PROMOTIONS + "/{id}", MISSING_PROMOTION_ID),
 			() -> json(MockMvcRequestBuilders.post(ADMIN_PROMOTIONS + "/{id}/image/uploads", id), "{}"),
-			() -> MockMvcRequestBuilders.multipart(ADMIN_PROMOTIONS + "/{id}/image", id),
+			() -> json(MockMvcRequestBuilders.post(ADMIN_PROMOTIONS + "/{id}/image", id), "{}"),
 			() -> MockMvcRequestBuilders.get(PROMOTION_COUPONS + "?to=2027-01-31", MISSING_PROMOTION_ID),
 			() -> json(MockMvcRequestBuilders.post(PROMOTION_COUPONS, id), "{}"));
 

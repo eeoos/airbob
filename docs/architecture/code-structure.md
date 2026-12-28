@@ -152,7 +152,7 @@ auth는 `AuthService`(로그인·로그아웃)와 `SessionAuthenticationService`
 재확인은 자기 트랜잭션에서 회원 행을 `FOR SHARE`로 읽는다. 회원 상태를 바꾸는 쪽이 회원 행을 바꾼 뒤 세션을 무효화하면, 그 무효화가 커밋 전이어도 그 커밋을 기다린 뒤 판단한다.
 image는 숙소·리뷰·쿠폰 이벤트의 이미지가 함께 쓰는 저장 기능만 둔다. 공통 매핑 `Image`, 파일 검사(`ImageFileValidator`), S3 업로드·삭제(`S3ImageUploader`)가
 `core.domain.image`에 있다. 저장소 파일을 언제 올리고 지울지는 각 도메인 서비스가 정하며 트랜잭션 밖에서 한다. 업로드는 트랜잭션 전에 파일을 보내고 저장이 확정되기 전에 실패하면 보낸 파일을 지우며, 삭제는 커밋된 뒤 한 번만 시도한다. 이미지 검증 실패는 예외 클래스 없이 `CoreException(ErrorType)`으로 던진다.
-브라우저가 저장소에 직접 올리는 방식의 공통 흐름은 `PresignedImageUploader`에 있다. 임시 경로의 업로드 주소를 발급하고, 확정할 때 올라온 파일을 검사해 최종 경로로 복사한 뒤 도메인이 넘긴 저장을 자기 트랜잭션에서 실행하고 뒷정리한다. 아직 이 흐름을 쓰는 API는 없다.
+브라우저가 저장소에 직접 올리는 방식의 공통 흐름은 `PresignedImageUploader`에 있다. 임시 경로의 업로드 주소를 발급하고, 확정할 때 올라온 파일을 검사해 최종 경로로 복사한 뒤 도메인이 넘긴 저장을 자기 트랜잭션에서 실행하고 뒷정리한다. 지금은 쿠폰 이벤트의 `PromotionImageService`만 쓰고, 숙소와 리뷰는 앱이 파일을 받아 올린다.
 숙소·리뷰 이미지 엔티티(`AccommodationImage`, `ReviewImage`)는 Repository와 함께 각 소유 도메인에 두고, 이미지가 한 장뿐인 쿠폰 이벤트는 주소를 `Promotion`에 둔다.
 그래서 image는 accommodation, review, coupon에 의존하지 않는다. 공통 응답 DTO `ImageResponseDto`는 `core.api.controller.v1.image.response`에 있다.
 Business가 돌려주는 저장된 이미지는 도메인 레코드 `StoredImage`(ID, 조회 주소)이고, Controller가 `ImageResponseDto.ImageInfo.from(StoredImage)`로 응답을 만든다.

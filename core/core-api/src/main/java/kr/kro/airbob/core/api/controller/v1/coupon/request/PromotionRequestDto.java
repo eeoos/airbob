@@ -2,6 +2,7 @@ package kr.kro.airbob.core.api.controller.v1.coupon.request;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
@@ -82,5 +83,9 @@ public class PromotionRequestDto {
 		public NewImageUpload toNewImageUpload() {
 			return new NewImageUpload(contentType, size);
 		}
+	}
+
+	public record ConfirmImage(
+		@NotNull UUID uploadId) {
 	}
 }

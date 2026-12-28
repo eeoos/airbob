@@ -40,7 +40,7 @@ public class PromotionResponseDto {
 		}
 	}
 
-	public record UploadImage(
+	public record ConfirmImage(
 		String imageUrl) {
 	}
 

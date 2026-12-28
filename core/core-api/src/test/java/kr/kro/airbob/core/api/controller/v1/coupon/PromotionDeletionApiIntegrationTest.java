@@ -2,7 +2,6 @@ package kr.kro.airbob.core.api.controller.v1.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.times;
@@ -166,32 +165,32 @@ class PromotionDeletionApiIntegrationTest extends PromotionImageApiScenarioSuppo
 	}
 
 	@Test
-	@DisplayName("삭제가 이미지 업로드보다 먼저 처리되면 업로드는 404(CP020)이고, 앞 이미지도 새 이미지도 저장소에 남지 않는다")
-	void leavesNoImageFileWhenDeletedBeforeUpload() {
+	@DisplayName("삭제가 이미지 확정보다 먼저 처리되면 확정은 404(CP020)이고, 앞 이미지도 새로 복사한 이미지도 최종 경로에 남지 않는다")
+	void leavesNoImageFileWhenDeletedBeforeConfirmation() {
 		long id = createPromotionWithImage();
+		String uploadId = uploadFile(id, "image/jpeg", JPEG);
 
-		assertThat(callWhilePromotionLocked(id, () -> deletePromotion(id),
-			() -> uploadPromotionImage(id))).extracting(Response::outcome)
-			.containsExactly("200/", "404/CP020");
+		assertThat(callWhilePromotionLocked(id, () -> deletePromotion(id), () -> confirmImage(id, uploadId)))
+			.extracting(Response::outcome).containsExactly("200/", "404/CP020");
 
-		then(storage).should(times(2)).upload(any(), any(), any(), anyLong());
+		then(storage).should(times(2)).copyIfUnchanged(any(), any(), any(), any());
 		assertThat(storedFiles(id)).isEmpty();
 	}
 
 	@Test
-	@DisplayName("이미지 업로드가 삭제보다 먼저 처리되면 둘 다 200이고, 앞 이미지도 새 이미지도 저장소에 남지 않는다")
-	void leavesNoImageFileWhenUploadedBeforeDeletion() {
+	@DisplayName("이미지 확정이 삭제보다 먼저 처리되면 둘 다 200이고, 앞 이미지도 새 이미지도 최종 경로에 남지 않는다")
+	void leavesNoImageFileWhenConfirmedBeforeDeletion() {
 		long id = createPromotionWithImage();
+		String uploadId = uploadFile(id, "image/jpeg", JPEG);
 
-		assertThat(callWhilePromotionLocked(id, () -> uploadPromotionImage(id),
-			() -> deletePromotion(id))).extracting(Response::outcome)
-			.containsExactly("200/", "200/");
+		assertThat(callWhilePromotionLocked(id, () -> confirmImage(id, uploadId), () -> deletePromotion(id)))
+			.extracting(Response::outcome).containsExactly("200/", "200/");
 
-		then(storage).should(times(2)).upload(any(), any(), any(), anyLong());
+		then(storage).should(times(2)).copyIfUnchanged(any(), any(), any(), any());
 		assertThat(storedFiles(id)).isEmpty();
 	}
 
-	/** 이미지를 올린 꺼진 이벤트 */
+	/** 이미지를 확정한 꺼진 이벤트 */
 	private long createPromotionWithImage() {
 		long id = createPromotion(promotion());
 		assertThat(uploadPromotionImage(id).status()).isEqualTo(200);
