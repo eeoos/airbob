@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
@@ -16,6 +17,8 @@ import kr.kro.airbob.core.domain.coupon.promotion.PromotionItem;
 import kr.kro.airbob.core.domain.coupon.promotion.PublicPromotion;
 import kr.kro.airbob.core.domain.coupon.promotion.PublicPromotionCoupon;
 import kr.kro.airbob.core.domain.coupon.promotion.PublicPromotionDetail;
+import kr.kro.airbob.core.domain.image.ImageUpload;
+import kr.kro.airbob.core.domain.image.ImageUploads;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -24,6 +27,17 @@ public class PromotionResponseDto {
 
 	public record Create(
 		Long id) {
+	}
+
+	/** 이미지가 한 장이라 업로드 주소 하나와 만료 시각을 함께 담음 */
+	public record IssueImageUpload(
+		UUID uploadId,
+		String uploadUrl,
+		Instant expiresAt) {
+		public static IssueImageUpload from(ImageUploads issued) {
+			ImageUpload upload = issued.uploads().getFirst();
+			return new IssueImageUpload(upload.uploadId(), upload.uploadUrl(), issued.expiresAt());
+		}
 	}
 
 	public record UploadImage(

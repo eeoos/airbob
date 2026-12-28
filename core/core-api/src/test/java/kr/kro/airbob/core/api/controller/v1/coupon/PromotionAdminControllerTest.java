@@ -26,9 +26,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +59,9 @@ import kr.kro.airbob.core.domain.coupon.promotion.PromotionImageService;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionItem;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionPatch;
 import kr.kro.airbob.core.domain.coupon.promotion.PromotionService;
+import kr.kro.airbob.core.domain.image.ImageUpload;
+import kr.kro.airbob.core.domain.image.ImageUploads;
+import kr.kro.airbob.core.domain.image.NewImageUpload;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -66,6 +71,7 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 	private static final String PROMOTIONS = "/api/v1/admin/promotions";
 	private static final String PROMOTION = PROMOTIONS + "/{promotionId}";
 	private static final String IMAGE = PROMOTION + "/image";
+	private static final String IMAGE_UPLOADS = IMAGE + "/uploads";
 	private static final String IMAGE_URL = "https://cdn.example.com/promotions/7/noon.png";
 	private static final String UNCHANGED = "생략하거나 null이면 유지";
 	private static final String NOT_FOUND = "이벤트가 없음";
@@ -456,6 +462,92 @@ class PromotionAdminControllerTest extends ControllerDocsTest {
 				ErrorType.INVALID_TYPE_VALUE, NON_NUMERIC_ID);
 
 			then(promotionService).shouldHaveNoInteractions();
+		}
+	}
+
+	@Nested
+	@DisplayName("이벤트 이미지 업로드 주소 발급")
+	class IssueImageUploadTest {
+
+		private static final String VALID_FILE = "{\"content_type\":\"image/png\",\"size\":348160}";
+
+		static Stream<Arguments> serviceErrors() {
+			return Stream.of(
+				Arguments.of(ErrorType.PROMOTION_NOT_FOUND, NOT_FOUND),
+				Arguments.of(ErrorType.EMPTY_IMAGE_FILE, "size가 1보다 작음"),
+				Arguments.of(ErrorType.INVALID_IMAGE_FORMAT, "content_type이 image/jpeg·image/png가 아님"),
+				Arguments.of(ErrorType.UPLOAD_SIZE_EXCEEDED, "size가 10MiB(10,485,760)를 넘음"));
+		}
+
+		@Test
+		@DisplayName("파일의 형식과 크기를 넘기고 200과 업로드 ID, 업로드 주소, UTC 만료 시각을 응답한다")
+		void issuesImageUpload() throws Exception {
+			UUID uploadId = UUID.fromString("7f0c8a52-6f0b-4a43-9c39-0d6a1f5b2e11");
+			String uploadUrl = "https://storage.example.com/uploads/promotions/7/" + uploadId
+				+ "?X-Amz-Expires=600&X-Amz-Signature=example";
+			given(promotionImageService.issueImageUpload(7L, new NewImageUpload("image/png", 348_160)))
+				.willReturn(new ImageUploads(List.of(new ImageUpload(uploadId, uploadUrl)),
+					Instant.parse("2026-12-28T03:10:00Z")));
+
+			issue(VALID_FILE)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result").value(is("SUCCESS")))
+				.andExpect(jsonPath("$.data.upload_id").value(is(uploadId.toString())))
+				.andExpect(jsonPath("$.data.upload_url").value(is(uploadUrl)))
+				.andExpect(jsonPath("$.data.expires_at").value(is("2026-12-28T03:10:00Z")))
+				.andDo(documentHandler(sessionCookie(), pathParameters(promotionId()),
+					requestFields(
+						fieldWithPath("content_type").description("올릴 파일의 형식. image/jpeg 또는 image/png"),
+						fieldWithPath("size").description("올릴 파일의 크기(바이트). 1 이상, 최대 10MiB(10,485,760)")),
+					successResponse(
+						fieldWithPath("upload_id").description("올린 뒤 확정할 때 보내는 업로드 ID"),
+						fieldWithPath("upload_url").description("파일을 PUT으로 보낼 이미지 저장소의 주소"),
+						fieldWithPath("expires_at").description("업로드 주소가 만료되는 시각(UTC). 발급한 지 10분 뒤"))));
+		}
+
+		@Test
+		@DisplayName("빈 본문은 서비스 호출 없이 400(C001)과 빠진 두 필드로 거절한다")
+		void rejectsEmptyBody() throws Exception {
+			documentError(issue("{}")
+				.andExpect(jsonPath("$.error.data[*].field").value(contains("content_type", "size"))),
+				ErrorType.INVALID_INPUT_VALUE, "content_type이나 size가 없거나 null, 본문 null");
+
+			then(promotionImageService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("크기가 정수가 아니면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
+		void rejectsUnreadableSize() throws Exception {
+			documentError(issue("{\"content_type\":\"image/png\",\"size\":1.5}")
+				.andExpect(jsonPath("$.error.data[0].field").value(is("size"))),
+				ErrorType.INVALID_TYPE_VALUE, "size가 정수가 아님. error.data에 그 필드");
+
+			then(promotionImageService).shouldHaveNoInteractions();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("serviceErrors")
+		@DisplayName("서비스가 거절한 이유를 상태와 코드로 응답한다")
+		void writesServiceErrors(ErrorType errorType, String situation) throws Exception {
+			willThrow(new CoreException(errorType)).given(promotionImageService).issueImageUpload(eq(7L), any());
+
+			documentError(issue(VALID_FILE), errorType, situation);
+		}
+
+		@Test
+		@DisplayName("이벤트 ID가 숫자가 아니면 서비스 호출 없이 400(C004)으로 거절한다")
+		void rejectsNonNumericId() throws Exception {
+			documentError(
+				mockMvc.perform(post(IMAGE_UPLOADS, "abc").cookie(SESSION).contentType(MediaType.APPLICATION_JSON)
+					.content(VALID_FILE)),
+				ErrorType.INVALID_TYPE_VALUE, NON_NUMERIC_ID);
+
+			then(promotionImageService).shouldHaveNoInteractions();
+		}
+
+		private ResultActions issue(String body) throws Exception {
+			return mockMvc.perform(
+				post(IMAGE_UPLOADS, 7).cookie(SESSION).contentType(MediaType.APPLICATION_JSON).content(body));
 		}
 	}
 

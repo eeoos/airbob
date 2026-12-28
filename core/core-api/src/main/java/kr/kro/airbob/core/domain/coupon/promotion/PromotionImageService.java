@@ -1,5 +1,6 @@
 package kr.kro.airbob.core.domain.coupon.promotion;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Service;
@@ -8,6 +9,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import kr.kro.airbob.core.domain.image.ImageFileValidator;
+import kr.kro.airbob.core.domain.image.ImageUploads;
+import kr.kro.airbob.core.domain.image.NewImageUpload;
+import kr.kro.airbob.core.domain.image.PresignedImageUploader;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 import lombok.RequiredArgsConstructor;
 
@@ -18,7 +22,15 @@ public class PromotionImageService {
 
 	private final PromotionReader promotionReader;
 	private final S3ImageUploader s3ImageUploader;
+	private final PresignedImageUploader presignedImageUploader;
 	private final PlatformTransactionManager transactionManager;
+
+	/** 파일 검사와 이벤트 확인을 마친 뒤 이미지 한 장의 업로드 주소 발급, 이벤트의 이미지는 확정할 때까지 그대로 */
+	public ImageUploads issueImageUpload(Long promotionId, NewImageUpload file) {
+		ImageFileValidator.validate(file);
+		promotionReader.read(promotionId);
+		return presignedImageUploader.issue(toDirName(promotionId), List.of(file));
+	}
 
 	/**
 	 * 이미지를 저장소에 올려 이벤트의 이미지를 바꾸고 새 주소 반환
@@ -29,7 +41,7 @@ public class PromotionImageService {
 	public String uploadImage(Long promotionId, MultipartFile image) {
 		ImageFileValidator.validate(image);
 		promotionReader.read(promotionId);
-		String imageUrl = s3ImageUploader.upload(image, "promotions/" + promotionId);
+		String imageUrl = s3ImageUploader.upload(image, toDirName(promotionId));
 		String replacedImageUrl = replaceImage(promotionId, imageUrl);
 		if (replacedImageUrl != null) {
 			s3ImageUploader.delete(replacedImageUrl);
@@ -56,5 +68,9 @@ public class PromotionImageService {
 			}
 			throw e;
 		}
+	}
+
+	private static String toDirName(Long promotionId) {
+		return "promotions/" + promotionId;
 	}
 }

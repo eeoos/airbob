@@ -76,6 +76,17 @@ public class PromotionAdminController {
 		return ApiResponse.success();
 	}
 
+	@PostMapping("/v1/admin/promotions/{promotionId}/image/uploads")
+	public ApiResponse<PromotionResponseDto.IssueImageUpload> issueImageUpload(
+		@PathVariable
+		Long promotionId,
+		@Valid
+		@RequestBody
+		PromotionRequestDto.IssueImageUpload request) {
+		return ApiResponse.success(PromotionResponseDto.IssueImageUpload.from(
+			promotionImageService.issueImageUpload(promotionId, request.toNewImageUpload())));
+	}
+
 	@PostMapping(value = "/v1/admin/promotions/{promotionId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ApiResponse<PromotionResponseDto.UploadImage> uploadImage(
 		@PathVariable

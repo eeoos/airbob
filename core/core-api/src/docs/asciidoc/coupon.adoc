@@ -464,6 +464,39 @@ include::{snippets}/promotion-admin/delete-promotion/common-errors.adoc[]
 .오류
 include::{snippets}/promotion-admin/delete-promotion/error-codes.adoc[]
 
+[[promotion-admin-issue-image-upload]]
+=== 이벤트 이미지 업로드 주소 발급
+
+`POST /api/v1/admin/promotions/{promotionId}/image/uploads`
+
+이미지 한 장을 이미지 저장소에 직접 올릴 주소를 받는다. 이벤트의 이미지는 아직 바뀌지 않는다.
+받은 ``upload_url``에는 ``PUT``으로 파일만 보낸다. ``Content-Type``은 ``content_type``으로 알린 값과 같아야 하고, 세션 쿠키는 보내지 않는다. 형식이나 크기가 알린 것과 다르거나 ``expires_at``이 지나면 이미지 저장소가 403으로 거절한다. 이 응답은 공통 형식이 아니며, 주소를 다시 받아 올린다.
+파일 검사가 이벤트 확인보다 먼저라, 받을 수 없는 파일이면 없는 이벤트여도 그 파일 오류로 응답한다. 발급은 이미지 저장소를 부르지 않으므로, 저장소가 멈춰 있어도 200이고 올릴 때 실패한다.
+
+.요청
+include::{snippets}/promotion-admin/issue-image-upload/http-request.adoc[]
+
+.쿠키
+include::{snippets}/promotion-admin/issue-image-upload/request-cookies.adoc[]
+
+.경로 매개변수
+include::{snippets}/promotion-admin/issue-image-upload/path-parameters.adoc[]
+
+.요청 필드
+include::{snippets}/promotion-admin/issue-image-upload/request-fields.adoc[]
+
+.응답
+include::{snippets}/promotion-admin/issue-image-upload/http-response.adoc[]
+
+.응답 필드
+include::{snippets}/promotion-admin/issue-image-upload/response-fields.adoc[]
+
+.공통 오류
+include::{snippets}/promotion-admin/issue-image-upload/common-errors.adoc[]
+
+.오류
+include::{snippets}/promotion-admin/issue-image-upload/error-codes.adoc[]
+
 [[promotion-admin-upload-image]]
 === 이벤트 이미지 업로드
 

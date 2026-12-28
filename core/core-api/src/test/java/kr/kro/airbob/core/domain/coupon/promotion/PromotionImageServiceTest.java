@@ -23,6 +23,7 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.TransactionSystemException;
 
 import kr.kro.airbob.core.domain.coupon.repository.PromotionRepository;
+import kr.kro.airbob.core.domain.image.PresignedImageUploader;
 import kr.kro.airbob.core.domain.image.S3ImageUploader;
 
 /** MySQL로 만들기 어려운 실패만 확인, 나머지는 PromotionImageApiIntegrationTest */
@@ -38,6 +39,8 @@ class PromotionImageServiceTest {
 	@Mock
 	private S3ImageUploader s3ImageUploader;
 	@Mock
+	private PresignedImageUploader presignedImageUploader;
+	@Mock
 	private PlatformTransactionManager transactionManager;
 
 	private PromotionImageService promotionImageService;
@@ -45,7 +48,7 @@ class PromotionImageServiceTest {
 	@BeforeEach
 	void setUp() {
 		promotionImageService = new PromotionImageService(new PromotionReader(promotionRepository), s3ImageUploader,
-			transactionManager);
+			presignedImageUploader, transactionManager);
 		given(promotionRepository.findById(1L)).willReturn(Optional.of(promotion()));
 		given(s3ImageUploader.upload(PNG, "promotions/1")).willReturn("new-url");
 	}
