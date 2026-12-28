@@ -1,11 +1,12 @@
-// 한 캠페인에 구간별 발급 부하, 발급 결과 확인, 예약 견적 부하를 함께 보내는 k6 스크립트
-// run_local_e2e.py가 STEP_SPEC과 세션 파일을 넘겨 실행
+// 한 회차의 구간별 발급 부하와 발급 결과 확인, 또는 한 이벤트의 상세 조회 부하를 예약 견적 부하와 함께 보내는 k6 스크립트
+// run_local_e2e.py나 run_promotion_detail.py가 STEP_SPEC과 세션 파일을 넘겨 실행
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { SharedArray } from 'k6/data';
 import { Counter, Trend } from 'k6/metrics';
 import {
-  CHECK_STATUSES, classifyCouponIssueResponse, classifyIssueCheck, OUTCOMES, scenarioMetric, summarizeSegments,
+  CHECK_STATUSES, classifyCouponIssueResponse, classifyIssueCheck, OUTCOMES, scenarioMetric, summarizeDetailSegments,
+  summarizeSegments,
 } from './coupon-benchmark-fixture.js';
 
 const spec = JSON.parse(__ENV.STEP_SPEC);
@@ -18,6 +19,9 @@ const issueElapsed = new Trend('coupon_issue_elapsed', true);
 const outcomes = Object.fromEntries(OUTCOMES.map((name) => [name, new Counter(`coupon_issue_${name}`)]));
 const checkElapsed = new Trend('coupon_check_elapsed', true);
 const checkStatuses = Object.fromEntries(CHECK_STATUSES.map((name) => [name, new Counter(`coupon_check_${name}`)]));
+const detailElapsed = new Trend('promotion_detail_elapsed', true);
+const detailFailed = new Counter('promotion_detail_failed');
+const detailInTime = new Counter('promotion_detail_in_time');
 const quoteElapsed = new Trend('reservation_quote_elapsed', true);
 const quoteFailed = new Counter('reservation_quote_failed');
 const pulseLateness = new Trend('generator_pulse_lateness', true);
@@ -39,10 +43,18 @@ function keep(scenario, names) {
 for (const segment of spec.segments) {
   const common = { executor: 'constant-arrival-rate', timeUnit: '1s', duration: `${segment.seconds}s`,
     startTime: `${segment.startSeconds}s`, gracefulStop: GRACEFUL_STOP };
-  scenarios[`issue-${segment.name}`] = { ...common, exec: 'issue', rate: segment.rate,
-    preAllocatedVUs: segment.vus, maxVUs: segment.vus };
-  keep(`issue-${segment.name}`, [['http_reqs', 'count>=0'], ['scenario_started_at', 'min>=0'],
-    ['coupon_issue_elapsed', 'min>=0'], ...OUTCOMES.map((name) => [`coupon_issue_${name}`, 'count>=0'])]);
+  if (spec.promotionId) {
+    scenarios[`detail-${segment.name}`] = { ...common, exec: 'readDetail', rate: segment.rate,
+      preAllocatedVUs: segment.vus, maxVUs: segment.vus };
+    keep(`detail-${segment.name}`, [['http_reqs', 'count>=0'], ['scenario_started_at', 'min>=0'],
+      ['promotion_detail_elapsed', 'min>=0'], ['promotion_detail_failed', 'count>=0'],
+      ['promotion_detail_in_time', 'count>=0']]);
+  } else {
+    scenarios[`issue-${segment.name}`] = { ...common, exec: 'issue', rate: segment.rate,
+      preAllocatedVUs: segment.vus, maxVUs: segment.vus };
+    keep(`issue-${segment.name}`, [['http_reqs', 'count>=0'], ['scenario_started_at', 'min>=0'],
+      ['coupon_issue_elapsed', 'min>=0'], ...OUTCOMES.map((name) => [`coupon_issue_${name}`, 'count>=0'])]);
+  }
   if (segment.checkVus) {
     scenarios[`check-${segment.name}`] = { ...common, exec: 'checkIssue', rate: segment.rate,
       startTime: `${segment.startSeconds + CHECK_DELAY_SECONDS}s`, preAllocatedVUs: segment.checkVus,
@@ -111,6 +123,25 @@ export function checkIssue() {
   }
 }
 
+export function readDetail() {
+  const position = memberPosition('detail');
+  if (position === null) return;
+  startedAt.add(exec.scenario.startTime);
+  const begin = Date.now();
+  const response = http.get(`${__ENV.BASE_URL}/api/v1/promotions/${spec.promotionId}`,
+    { cookies: { SESSION_ID: sessions[position % sessions.length] }, timeout: REQUEST_TIMEOUT });
+  const end = Date.now();
+  detailElapsed.add(end - begin);
+  if (response.status !== 200) {
+    detailFailed.add(1);
+    console.warn(`detail failed: status=${response.status} error=${response.error} body=${response.body}`);
+    return;
+  }
+  // 밀린 요청은 부하가 끝난 뒤에도 답을 받으므로, 감당한 양은 구간이 끝나기 전에 받은 답으로만 셈
+  const { seconds } = spec.segments.find((candidate) => `detail-${candidate.name}` === exec.scenario.name);
+  if (end < exec.scenario.startTime + seconds * 1000) detailInTime.add(1);
+}
+
 function dateAfter(first, days) {
   return new Date(Date.parse(first) + days * 86400000).toISOString().slice(0, 10);
 }
@@ -141,8 +172,9 @@ export function pulse() {
 
 export function handleSummary(data) {
   const lateness = data.metrics.generator_pulse_lateness?.values || {};
+  const summarize = spec.promotionId ? summarizeDetailSegments : summarizeSegments;
   return { stdout: JSON.stringify({
-    segments: summarizeSegments(data.metrics, spec.segments, quote ? quote.perSecond : 0),
+    segments: summarize(data.metrics, spec.segments, quote ? quote.perSecond : 0),
     generator: {
       pulses: lateness.count || 0,
       plannedPulses: spec.durationSeconds * PULSES_PER_SECOND,

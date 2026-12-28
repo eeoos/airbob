@@ -113,7 +113,8 @@ def requested_during_peak(step, segments, at):
     return started is not None and started <= at < started + seconds * 1000
 
 
-def invalid_reasons(step, row):
+def observation_reasons(row):
+    """어느 부하에서나 측정을 믿을 수 없게 하는 발생기, 호스트, 관측의 문제"""
     reasons = []
     generator = row['client']['generator']
     lateness = generator['latenessP99Ms']
@@ -125,6 +126,11 @@ def invalid_reasons(step, row):
         reasons.append(f'호스트 여유 메모리 부족: {memory}%')
     if row['diagnosticErrors']:
         reasons.append('관측 실패: ' + ', '.join(sorted(set(row['diagnosticErrors']))))
+    return reasons
+
+
+def invalid_reasons(step, row):
+    reasons = observation_reasons(row)
     segments = row['client']['segments']
     unobserved = [segment['name'] for segment in segments if not segment['database']['samples']]
     # 장애 시험은 MySQL이나 앱이 멈춰 관측이 끊기므로 DB를 표본으로 보지 않음

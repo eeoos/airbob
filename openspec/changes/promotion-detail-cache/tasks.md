@@ -18,7 +18,7 @@
 
 ## 2. 상세 조회 부하 도구와 측정 기록
 
-- [ ] 2.1 `load-test/`의 로컬 측정 도구에 이벤트 상세 조회 부하를 더하고 `load-test/README.md`에 실행 방법과 결과의 뜻을 적는다(design 8). 검증: `load-test/k6/test`의 테스트와 짧은 부하 한 번이 끝까지 통과
+- [x] 2.1 `load-test/`의 로컬 측정 도구에 이벤트 상세 조회 부하를 더하고 `load-test/README.md`에 실행 방법과 결과의 뜻을 적는다(design 8). 검증: `load-test/k6/test`의 테스트와 짧은 부하 한 번이 끝까지 통과
 - [ ] 2.2 `623a6db7`과 1번 그룹을 마친 커밋의 jar를 같은 조건으로 번갈아 세 번씩 재고 `docs/performance/history/`에 기록한다. 검증: 요청 수와 관계없이 상세의 SELECT가 이벤트마다 초당 약 네 번임, 못 보낸 요청과 무효 회차를 빼지 않고 적음, `docs/performance/README.md`에서 기록으로 이어짐
 - [ ] 2.3 전체 빌드를 확인한다. 검증: `./gradlew build` 통과
 

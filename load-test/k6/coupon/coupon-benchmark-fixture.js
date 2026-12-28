@@ -54,6 +54,38 @@ function percentiles(found) {
   return { p50: value('p(50)'), p95: value('p(95)'), p99: value('p(99)'), max: value('max') };
 }
 
+function summarizeQuotes(metrics, segment, quotesPerSecond) {
+  const quote = `quote-${segment.name}`;
+  const planned = quotesPerSecond * segment.seconds;
+  const sent = values(metrics, 'http_reqs', quote).count || 0;
+  return {
+    planned,
+    sent,
+    unsent: planned - sent,
+    failed: values(metrics, 'reservation_quote_failed', quote).count || 0,
+    durationMs: percentiles(values(metrics, 'reservation_quote_elapsed', quote)),
+  };
+}
+
+/** 구간마다 보낸 상세 조회, 못 보낸 조회, 200이 아닌 응답, 구간이 끝나기 전에 답한 수, 응답 시간 요약, 견적은 보낸 구간에만 있음 */
+export function summarizeDetailSegments(metrics, segments, quotesPerSecond) {
+  return segments.map((segment) => {
+    const detail = `detail-${segment.name}`;
+    const sent = values(metrics, 'http_reqs', detail).count || 0;
+    return {
+      name: segment.name,
+      startedAtEpochMs: values(metrics, 'scenario_started_at', detail).min ?? null,
+      planned: segment.planned,
+      sent,
+      unsent: segment.planned - sent,
+      failed: values(metrics, 'promotion_detail_failed', detail).count || 0,
+      answeredInTime: values(metrics, 'promotion_detail_in_time', detail).count || 0,
+      durationMs: percentiles(values(metrics, 'promotion_detail_elapsed', detail)),
+      ...(quotesPerSecond > 0 ? { quotes: summarizeQuotes(metrics, segment, quotesPerSecond) } : {}),
+    };
+  });
+}
+
 /** 구간마다 보낸 요청, 못 보낸 요청, 결과별 건수, 응답 시간 요약, 견적과 확인 요청은 보낸 구간에만 있음 */
 export function summarizeSegments(metrics, segments, quotesPerSecond) {
   return segments.map((segment) => {
@@ -69,18 +101,7 @@ export function summarizeSegments(metrics, segments, quotesPerSecond) {
         [outcome, values(metrics, `coupon_issue_${outcome}`, issue).count || 0]))),
       durationMs: percentiles(values(metrics, 'coupon_issue_elapsed', issue)),
     };
-    if (quotesPerSecond > 0) {
-      const quote = `quote-${segment.name}`;
-      const planned = quotesPerSecond * segment.seconds;
-      const sentQuotes = values(metrics, 'http_reqs', quote).count || 0;
-      result.quotes = {
-        planned,
-        sent: sentQuotes,
-        unsent: planned - sentQuotes,
-        failed: values(metrics, 'reservation_quote_failed', quote).count || 0,
-        durationMs: percentiles(values(metrics, 'reservation_quote_elapsed', quote)),
-      };
-    }
+    if (quotesPerSecond > 0) result.quotes = summarizeQuotes(metrics, segment, quotesPerSecond);
     if (segment.checkVus) {
       const check = `check-${segment.name}`;
       const sentChecks = values(metrics, 'http_reqs', check).count || 0;
