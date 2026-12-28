@@ -44,6 +44,7 @@ import kr.kro.airbob.core.domain.member.repository.MemberRepository;
 import kr.kro.airbob.core.domain.search.infrastructure.elasticsearch.ElasticsearchAccommodationIndexAliasBootstrap;
 import kr.kro.airbob.core.domain.search.messaging.AccommodationSearchRefreshPublisher;
 import kr.kro.airbob.testsupport.SharedElasticsearch;
+import software.amazon.awssdk.services.s3.S3Client;
 
 /**
  * 숙소 변경부터 검색 문서까지(MySQL과 공유 ES)
@@ -76,6 +77,8 @@ class AccommodationSearchIndexingIntegrationTest extends ContainerContextTest {
 	JdbcTemplate jdbc;
 	@MockitoBean
 	S3Template s3Template;
+	@MockitoBean
+	S3Client s3Client;
 	@MockitoSpyBean
 	AccommodationDocumentBuilder documentBuilder;
 
