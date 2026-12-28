@@ -50,10 +50,11 @@ spring:
       timeout: 2s
       connect-timeout: 2s
 
+  # 파일은 브라우저가 저장소에 직접 올려 multipart를 받는 API가 없음
+  # 켜 두면 핸들러를 고르기 전에 어느 경로에서나 본문을 해석하고, 끄면 본문을 받는 API가 415(C011)로 거절
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 20MB
+      enabled: false
 
   mvc:
     # 쿼리 LocalDate(검색 checkIn·checkOut)의 형식은 YYYY-MM-DD 하나

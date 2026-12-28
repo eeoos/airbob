@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mock.web.MockMultipartFile;
 
+import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.client.s3.S3StorageClient;
 
 @ExtendWith(MockitoExtension.class)
@@ -18,12 +18,12 @@ class S3ImageUploaderGuardTest {
 	private S3StorageClient s3StorageClient;
 
 	@Test
-	void disabledUploaderRejectsUploadBeforeTouchingS3() {
+	void disabledUploaderRejectsCopyBeforeTouchingS3() {
 		S3ImageUploader uploader = new S3ImageUploader(s3StorageClient, false, "airbob-images",
 			"https://cdn.example.com");
-		MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", new byte[] {1});
+		ObjectHead head = new ObjectHead(new byte[] {1}, 1, "image/png", "etag");
 
-		assertThatThrownBy(() -> uploader.upload(file, "lab"))
+		assertThatThrownBy(() -> uploader.copy("uploads/lab/image", head, "lab"))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("S3 writes are disabled");
 

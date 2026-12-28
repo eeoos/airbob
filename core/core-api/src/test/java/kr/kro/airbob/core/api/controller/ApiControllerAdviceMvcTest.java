@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -46,9 +45,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -330,7 +327,7 @@ class ApiControllerAdviceMvcTest {
 
 	@ParameterizedTest(name = "{1}")
 	@MethodSource("requestsMissingRequiredInputs")
-	@DisplayName("필수 쿼리·헤더·파트·쿠키가 빠지면 400(C001)과 그 이름 한 항목을 필수 입력 사유로 응답한다")
+	@DisplayName("필수 쿼리·헤더·쿠키가 빠지면 400(C001)과 그 이름 한 항목을 필수 입력 사유로 응답한다")
 	void namesMissingRequiredInputs(RequestBuilder request, String name) throws Exception {
 		mockMvc.perform(request)
 			.andExpect(status().isBadRequest())
@@ -349,7 +346,6 @@ class ApiControllerAdviceMvcTest {
 		return Stream.of(
 			Arguments.of(get("/test/errors/required-query"), "accommodationId"),
 			Arguments.of(post("/test/errors/required-header"), "Idempotency-Key"),
-			Arguments.of(multipart("/test/errors/required-part"), "images"),
 			Arguments.of(get("/test/errors/required-cookie"), "SESSION_ID"));
 	}
 
@@ -579,11 +575,6 @@ class ApiControllerAdviceMvcTest {
 		void requiredHeader(
 			@RequestHeader("Idempotency-Key")
 			String idempotencyKey) {}
-
-		@PostMapping("/test/errors/required-part")
-		void requiredPart(
-			@RequestPart("images")
-			List<MultipartFile> images) {}
 
 		@GetMapping("/test/errors/required-cookie")
 		void requiredCookie(

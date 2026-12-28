@@ -2,9 +2,7 @@ package kr.kro.airbob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -148,20 +146,20 @@ class ApplicationServerStartupTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("20MB를 넘는 multipart를 관리자 경로에 보내면 일반 회원은 413 대신 403, 관리자는 413을 받는다")
-	void rejectsMemberOnAdminPathBeforeMultipartSizeCheck() throws Exception {
+	@DisplayName("이벤트 이미지 확정 API에 보낸 multipart는 해석하지 않아, 관리자는 415(C011), 일반 회원은 그보다 먼저 403(M006)을 받는다")
+	void rejectsMultipartWithoutParsingAfterAdminCheck() throws Exception {
 		jdbc.update(
 			"""
 				INSERT INTO member (id, nickname, status, role, updated_at, email, password, created_at)
-				VALUES (20, '큰 본문 회원', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)), (21, '큰 본문 관리자', 'ACTIVE', 'ADMIN', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6))
+				VALUES (20, 'multipart 회원', 'ACTIVE', 'MEMBER', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6)), (21, 'multipart 관리자', 'ACTIVE', 'ADMIN', NOW(6), CONCAT(UUID(), '@test.invalid'), 'synthetic-password-hash', NOW(6))
 				""");
 		String memberSession = UUID.randomUUID().toString();
 		String adminSession = UUID.randomUUID().toString();
 		sessions.save(memberSession, 20L);
 		sessions.save(adminSession, 21L);
 		try {
-			assertThat(oversizedMultipartStatusLine(memberSession)).startsWith("HTTP/1.1 403");
-			assertThat(oversizedMultipartStatusLine(adminSession)).startsWith("HTTP/1.1 413");
+			assertThat(sendMultipart(memberSession)).startsWith("HTTP/1.1 403").contains("\"code\":\"M006\"");
+			assertThat(sendMultipart(adminSession)).startsWith("HTTP/1.1 415").contains("\"code\":\"C011\"");
 		} finally {
 			sessions.delete(memberSession);
 			sessions.delete(adminSession);
@@ -241,28 +239,13 @@ class ApplicationServerStartupTest extends ContextTest {
 			+ "Connection: close\r\n\r\n");
 	}
 
-	// 헤더만 보내 본문 크기 한도 판정을 받음
-	// 큰 본문을 실제로 보내면 Tomcat의 swallow 한도가 연결을 끊어 응답을 받기 전에 끊길 수 있음(AccommodationUploadHttpTest와 같은 방식)
-	private String oversizedMultipartStatusLine(String sessionId) throws IOException {
-		try (Socket socket = new Socket("127.0.0.1", port)) {
-			socket.setSoTimeout(5000);
-			String headers = "POST /api/v1/admin/promotions/1/image HTTP/1.1\r\n"
-				+ "Host: 127.0.0.1:" + port + "\r\n"
-				+ "Cookie: SESSION_ID=" + sessionId + "\r\n"
-				+ "Content-Type: multipart/form-data; boundary=admin-order-boundary\r\n"
-				+ "Content-Length: " + (20 * 1024 * 1024 + 1) + "\r\nExpect: 100-continue\r\n\r\n";
-			socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
-			socket.getOutputStream().flush();
-			BufferedReader reader = new BufferedReader(
-				new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-			String status = reader.readLine();
-			if (status != null && status.startsWith("HTTP/1.1 100")) {
-				while (!reader.readLine().isEmpty()) {
-					// 100 Continue 응답의 헤더를 건너뜀
-				}
-				status = reader.readLine();
-			}
-			return status;
-		}
+	// boundary가 없어, 앱이 multipart로 해석하면 415가 아니라 해석 실패로 끝나는 요청
+	private String sendMultipart(String sessionId) throws IOException {
+		return rawResponse("POST /api/v1/admin/promotions/1/image HTTP/1.1\r\n"
+			+ "Host: 127.0.0.1:" + port + "\r\n"
+			+ "Cookie: SESSION_ID=" + sessionId + "\r\n"
+			+ "Content-Type: multipart/form-data\r\n"
+			+ "Content-Length: 1\r\n"
+			+ "Connection: close\r\n\r\nx");
 	}
 }

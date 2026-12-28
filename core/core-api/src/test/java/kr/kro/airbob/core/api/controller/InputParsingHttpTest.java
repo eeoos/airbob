@@ -101,17 +101,18 @@ class InputParsingHttpTest extends ContextTest {
 	}
 
 	@Test
-	@DisplayName("boundary 없는 multipart는 로그인 없이 보내도 500 대신 400(C001)으로 응답한다")
-	void rejectsMalformedMultipart() throws Exception {
-		assertError(send("POST /api/v1/auth/login", "x", "Content-Type: multipart/form-data"), 400, "C001");
+	@DisplayName("multipart는 해석하지 않아, 본문을 받는 API에 boundary 없이 보내도 415(C011)로 응답한다")
+	void rejectsMultipartWithoutParsing() throws Exception {
+		assertError(send("POST /api/v1/auth/login", "x", "Content-Type: multipart/form-data"), 415, "C011");
 		then(authService).shouldHaveNoInteractions();
 	}
 
 	@Test
-	@DisplayName("본문이 없는 API에도 boundary 없는 multipart를 보내면 핸들러 선택 전에 해석해 400(C001)으로 응답한다")
-	void rejectsMalformedMultipartOnApiWithoutBody() throws Exception {
-		assertError(send("GET /api/v1/common-codes/AMENITY_TYPE", "x", "Content-Type: multipart/form-data"), 400,
-			"C001");
+	@DisplayName("본문이 없는 API는 boundary 없는 multipart도 다른 본문처럼 읽지 않고 200으로 응답한다")
+	void ignoresMultipartOnApiWithoutBody() throws Exception {
+		RawResponse response = send("GET /api/v1/common-codes/AMENITY_TYPE", "x", "Content-Type: multipart/form-data");
+
+		assertThat(response.status()).isEqualTo(200);
 	}
 
 	@Test

@@ -62,7 +62,7 @@ S3는 `cloud.aws.s3.*` 프로퍼티와 빈 등록(`core.domain.image.config`), �
   로그인한 회원을 MySQL로 읽는 `MemberReader.readActive*`는 세션은 남았는데 회원이 활성이 아니면 401/M004로 거절한다.
   남에게 보이는 회원 표시(탈퇴한 회원은 "탈퇴한 회원"과 사진 null)는 `MemberDisplay`가 정하고, review와 accommodation이 쓴다.
   auth는 `MemberReader`(`findActiveByEmail`, `hasActivePasswordHash`)로 회원을 읽고, member의 Repository를 쓰지 않는다.
-- **웹 보안**(`core.api.security`): 세션 필터는 세션을 확인해 `UserContext`를 채우고, 그다음 관리자 인가 필터(`AdminAuthFilter`)가 `MemberService.getActiveRole`로 관리자 경로를 막는다(회원이 활성이 아니면 401, ADMIN이 아니면 403). 둘 다 Spring MVC 앞의 서블릿 필터라 핸들러 조회 단계의 오류(405·413 등)보다 먼저다.
+- **웹 보안**(`core.api.security`): 세션 필터는 세션을 확인해 `UserContext`를 채우고, 그다음 관리자 인가 필터(`AdminAuthFilter`)가 `MemberService.getActiveRole`로 관리자 경로를 막는다(회원이 활성이 아니면 401, ADMIN이 아니면 403). 둘 다 Spring MVC 앞의 서블릿 필터라 핸들러 조회 단계의 오류(405·415 등)보다 먼저다.
   세션 쿠키 이름과 속성은 `SessionCookie`가 정한다.
 - 회원 상태(탈퇴·휴면)를 바꾸는 코드는 없다. 운영 DB로 바꾸면 운영 절차가 Redis의 세대 키를 지워 그 회원의 세션을 무효화한다([회원 상태 운영 안내](../operations/member-status-operations.md)).
 

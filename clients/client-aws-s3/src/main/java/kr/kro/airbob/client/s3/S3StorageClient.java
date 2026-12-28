@@ -1,6 +1,5 @@
 package kr.kro.airbob.client.s3;
 
-import java.io.InputStream;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -14,7 +13,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
- * S3 버킷 하나의 객체 전송: 키로 올리기, 올릴 주소 서명, 앞부분 읽기, 복사, 삭제
+ * S3 버킷 하나의 객체 전송: 올릴 주소 서명, 앞부분 읽기, 복사, 삭제
  *
  * <p>키 이름과 공개 주소는 정하지 않음, 둘 사이의 변환은 부르는 쪽 몫
  * S3 실패는 {@link io.awspring.cloud.s3.S3Exception}이나 AWS SDK의 런타임 예외로 전달
@@ -34,16 +33,15 @@ public class S3StorageClient {
 		this.bucket = bucket;
 	}
 
-	public void upload(String key, InputStream content, String contentType, long contentLength) {
-		s3Template.upload(bucket, key, content, toMetadata(contentType, contentLength));
-	}
-
 	/**
 	 * 서명한 형식과 크기의 파일만 PUT으로 받는 주소, 저장소를 부르지 않음
 	 */
 	public String signUpload(String key, String contentType, long contentLength, Duration validFor) {
-		return s3Template.createSignedPutURL(bucket, key, validFor, toMetadata(contentType, contentLength), null)
-			.toString();
+		ObjectMetadata metadata = ObjectMetadata.builder()
+			.contentType(contentType)
+			.contentLength(contentLength)
+			.build();
+		return s3Template.createSignedPutURL(bucket, key, validFor, metadata, null).toString();
 	}
 
 	/**
@@ -87,12 +85,5 @@ public class S3StorageClient {
 	/** Content-Range(bytes 0-7/1000)의 전체 크기 */
 	private static long parseTotalSize(String contentRange) {
 		return Long.parseLong(contentRange.substring(contentRange.lastIndexOf('/') + 1));
-	}
-
-	private static ObjectMetadata toMetadata(String contentType, long contentLength) {
-		return ObjectMetadata.builder()
-			.contentType(contentType)
-			.contentLength(contentLength)
-			.build();
 	}
 }

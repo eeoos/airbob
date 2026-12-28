@@ -19,9 +19,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
-import org.springframework.web.multipart.MultipartException;
-import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -94,31 +91,11 @@ public class ApiControllerAdvice {
 			ErrorType.INVALID_INPUT_VALUE.getStatus());
 	}
 
-	@ExceptionHandler(MissingServletRequestPartException.class)
-	protected ResponseEntity<ApiResponse<?>> handleMissingRequestPart(MissingServletRequestPartException exception) {
-		log.info("Missing multipart request part: {}", exception.getRequestPartName());
-		return respondMissingInput(exception.getRequestPartName());
-	}
-
 	@ExceptionHandler(MissingServletRequestParameterException.class)
 	protected ResponseEntity<ApiResponse<?>> handleMissingRequestParameter(
 		MissingServletRequestParameterException exception) {
 		log.info("Missing required request parameter: {}", exception.getParameterName());
 		return respondMissingInput(exception.getParameterName());
-	}
-
-	@ExceptionHandler(MaxUploadSizeExceededException.class)
-	protected ResponseEntity<ApiResponse<?>> handleUploadSizeExceeded() {
-		ErrorType error = ErrorType.UPLOAD_SIZE_EXCEEDED;
-		return ResponseEntity.status(error.getStatus()).body(ApiResponse.error(error));
-	}
-
-	// 크기 한도 초과(위 처리기)가 아닌 multipart 해석 실패(boundary 없음, 깨진 본문)
-	// 핸들러를 찾기 전 DispatcherServlet이 해석해 로그인 없이 어느 경로로도 올 수 있는 입력 오류
-	@ExceptionHandler(MultipartException.class)
-	protected ResponseEntity<ApiResponse<?>> handleMalformedMultipart() {
-		log.info("Malformed multipart request");
-		return ResponseEntity.badRequest().body(ApiResponse.error(ErrorType.INVALID_INPUT_VALUE));
 	}
 
 	@ExceptionHandler(HttpMediaTypeNotSupportedException.class)
@@ -251,7 +228,7 @@ public class ApiControllerAdvice {
 			ErrorType.INTERNAL_SERVER_ERROR.getStatus());
 	}
 
-	// 빠진 필수 쿼리·헤더·파트·쿠키는 400(C001)과 그 이름 한 항목
+	// 빠진 필수 쿼리·헤더·쿠키는 400(C001)과 그 이름 한 항목
 	private static ResponseEntity<ApiResponse<?>> respondMissingInput(String name) {
 		return respondWithError(ErrorType.INVALID_INPUT_VALUE, List.of(ErrorField.ofMissing(name)));
 	}

@@ -5,7 +5,6 @@ import static kr.kro.airbob.test.api.RequestInputCoverage.QUERY_PARAMETERS;
 import static kr.kro.airbob.test.api.RequestInputCoverage.REQUEST_COOKIES;
 import static kr.kro.airbob.test.api.RequestInputCoverage.REQUEST_FIELDS;
 import static kr.kro.airbob.test.api.RequestInputCoverage.REQUEST_HEADERS;
-import static kr.kro.airbob.test.api.RequestInputCoverage.REQUEST_PARTS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
@@ -13,7 +12,6 @@ import static org.assertj.core.api.Assertions.entry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -29,7 +27,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.method.HandlerMethod;
-import org.springframework.web.multipart.MultipartFile;
 
 class RequestInputCoverageTest {
 
@@ -46,11 +43,10 @@ class RequestInputCoverageTest {
 	}
 
 	@Test
-	@DisplayName("요청 매개변수는 query-parameters, 파일 매개변수는 request-parts 입력으로 읽는다")
-	void readsRequestParametersAndFileParts() throws NoSuchMethodException {
-		assertThat(readInputs("uploadImages", String.class, List.class)).containsOnly(
-			entry(QUERY_PARAMETERS, Set.of("status")),
-			entry(REQUEST_PARTS, Set.of("images")));
+	@DisplayName("요청 매개변수는 query-parameters 입력으로 읽는다")
+	void readsRequestParameters() throws NoSuchMethodException {
+		assertThat(readInputs("getReviewsByStatus", String.class))
+			.containsOnly(entry(QUERY_PARAMETERS, Set.of("status")));
 	}
 
 	@Test
@@ -251,11 +247,9 @@ class RequestInputCoverageTest {
 			@PathVariable("id")
 			Long reviewId) {}
 
-		public void uploadImages(
+		public void getReviewsByStatus(
 			@RequestParam(required = false)
-			String status,
-			@RequestParam("images")
-			List<MultipartFile> files) {}
+			String status) {}
 
 		public void pay(
 			@RequestHeader(name = "Idempotency-Key")

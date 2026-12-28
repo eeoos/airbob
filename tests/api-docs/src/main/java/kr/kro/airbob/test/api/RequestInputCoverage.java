@@ -31,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.support.BindParamNameResolver;
 import org.springframework.web.method.HandlerMethod;
-import org.springframework.web.multipart.support.MultipartResolutionDelegate;
 
 /**
  * 핸들러가 읽는 요청 입력과 operation 스니펫에 문서화한 입력의 이름 비교
@@ -44,11 +43,10 @@ public final class RequestInputCoverage {
 	public static final String QUERY_PARAMETERS = "query-parameters";
 	public static final String REQUEST_HEADERS = "request-headers";
 	public static final String REQUEST_COOKIES = "request-cookies";
-	public static final String REQUEST_PARTS = "request-parts";
 	public static final String REQUEST_FIELDS = "request-fields";
 
 	private static final Set<String> INPUT_SNIPPETS = Set.of(PATH_PARAMETERS, QUERY_PARAMETERS, REQUEST_HEADERS,
-		REQUEST_COOKIES, REQUEST_PARTS, REQUEST_FIELDS);
+		REQUEST_COOKIES, REQUEST_FIELDS);
 	// 스니펫 템플릿이 각 행을 빈 줄 다음의 이름 칸(|`+이름+`)으로 시작하는 형식
 	// 같은 서식의 설명 칸은 빈 줄 다음이 아니라 제외
 	private static final Pattern NAME_CELL = Pattern.compile("\\|`\\+(.+)\\+`");
@@ -83,9 +81,7 @@ public final class RequestInputCoverage {
 		}
 		RequestParam request = parameter.getParameterAnnotation(RequestParam.class);
 		if (request != null) {
-			String snippet = MultipartResolutionDelegate.isMultipartArgument(parameter) ? REQUEST_PARTS
-				: QUERY_PARAMETERS;
-			return Optional.of(Map.of(snippet, Set.of(nameOf(request.name(), parameter))));
+			return Optional.of(Map.of(QUERY_PARAMETERS, Set.of(nameOf(request.name(), parameter))));
 		}
 		RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
 		if (header != null) {
@@ -129,7 +125,7 @@ public final class RequestInputCoverage {
 	}
 
 	/**
-	 * operation 스니펫 디렉터리의 요청 입력 표(경로·쿼리·헤더·쿠키·파트)에서 각 행의 이름 칸
+	 * operation 스니펫 디렉터리의 요청 입력 표(경로·쿼리·헤더·쿠키)에서 각 행의 이름 칸
 	 * request-fields는 유무만 기록(빈 집합)
 	 * 표가 문서에 실렸는지는 {@link #findUnincludedInputs}
 	 */

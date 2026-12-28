@@ -76,7 +76,7 @@ public record ErrorField(String field, String reason) {
 		return collectFirstViolations(errors, UnaryOperator.identity());
 	}
 
-	/** 빠진 필수 쿼리·헤더·파트·쿠키·필드 */
+	/** 빠진 필수 쿼리·헤더·쿠키·필드 */
 	public static ErrorField ofMissing(String field) {
 		return new ErrorField(field, MISSING_REASON);
 	}

@@ -1,11 +1,6 @@
 package kr.kro.airbob.core.domain.image;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.util.Arrays;
-
-import org.springframework.web.multipart.MultipartFile;
 
 import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.core.support.error.CoreException;
@@ -23,12 +18,6 @@ public final class ImageFileValidator {
 
 	/** 형식 검사에 필요한 파일 앞부분의 바이트 수 */
 	static final int SIGNATURE_LENGTH = PNG_SIGNATURE.length;
-
-	/** 앱이 직접 받은 파일의 형식·크기와 서명 검사 */
-	public static void validate(MultipartFile file) {
-		validate(file.getContentType(), file.getSize());
-		validateSignature(readFirstBytes(file));
-	}
 
 	/** 올리기 전에 알린 형식과 크기의 검사, 내용은 올라온 뒤 확정할 때 검사 */
 	public static void validate(NewImageUpload file) {
@@ -61,14 +50,6 @@ public final class ImageFileValidator {
 	private static void validateSignature(byte[] firstBytes) {
 		if (!startsWith(firstBytes, JPEG_SIGNATURE) && !startsWith(firstBytes, PNG_SIGNATURE)) {
 			throw new CoreException(ErrorType.INVALID_IMAGE_FORMAT);
-		}
-	}
-
-	private static byte[] readFirstBytes(MultipartFile file) {
-		try (InputStream content = file.getInputStream()) {
-			return content.readNBytes(SIGNATURE_LENGTH);
-		} catch (IOException e) {
-			throw new UncheckedIOException("Failed to read the signature of the uploaded image", e);
 		}
 	}
 
