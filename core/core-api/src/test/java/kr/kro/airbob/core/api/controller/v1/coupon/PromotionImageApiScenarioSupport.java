@@ -39,7 +39,7 @@ abstract class PromotionImageApiScenarioSupport extends CouponApiScenarioSupport
 	S3StorageClient storage;
 
 	@DynamicPropertySource
-	static void couponRedis(DynamicPropertyRegistry registry) {
+	static void registerSharedCouponRedis(DynamicPropertyRegistry registry) {
 		registerCouponRedis(registry, CouponRedisContainer.shared());
 	}
 
