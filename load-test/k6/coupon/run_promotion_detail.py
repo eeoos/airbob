@@ -13,12 +13,14 @@ import time
 
 from local_diagnostics import Diagnostics, host_sample, summarize_connections, summarize_host
 from local_workloads import observation_reasons, require, shown
-from run_local_e2e import JAR, ROOT, Measurement, Stack, environment_record, save
+from run_local_e2e import JAR, ROOT, Measurement, Stack, environment_record, run, save
 
 QUOTES_PER_SECOND = 50
 MEMBERS = 2000
 # 발생기와 CPU를 덜 다투게 앱과 MySQL을 각각 묶음
 APP_AND_MYSQL_CPUS = 2
+# 2개로는 막 뜬 앱이 초당 500건도 밀려 코드가 컴파일되기를 기다리게 되므로 예열하는 동안만 더 줌
+WARMUP_CPUS = 6
 # 요청을 한 번에 많이 보내는 k6의 메모리 회수를 덜 자주 하게 함
 K6_ENVIRONMENT = {'GOGC': '400'}
 
@@ -37,10 +39,11 @@ def detail_step(name, rate, seconds, quotes=True):
 
 
 SMOKE = [detail_step('smoke', 10, 3)]
-WARMUP = [detail_step('warmup-500', 500, 20), detail_step('warmup-1500', 1500, 20)]
+# 어느 jar나 같은 수의 요청으로 예열되도록 느린 jar도 밀리지 않는 속도로 보냄
+WARMUP = [detail_step('warmup-500', 500, 10), detail_step('warmup-1000', 1000, 40)]
 # 견적 없는 두 단계는 요청 수가 두 배일 때 SELECT 수가 늘어나는지 보려고 요청 속도만 다르게 둠
 STEPS = [detail_step('selects-300', 300, 10, quotes=False), detail_step('selects-600', 600, 10, quotes=False),
-         detail_step('load-1000', 1000, 20), detail_step('load-2000', 2000, 20), detail_step('load-6000', 6000, 20)]
+         detail_step('load-1000', 1000, 15), detail_step('load-2000', 2000, 15), detail_step('load-6000', 6000, 15)]
 
 
 def run_order(jars, rounds):
@@ -85,6 +88,11 @@ def measure_step(measurement, step, promotion, directory):
            'diagnosticErrors': diagnostics.errors}
     save(directory / 'samples.json', {'connections': diagnostics.connections, 'hosts': diagnostics.hosts})
     return row | {'invalidReasons': invalid_reasons(row)}
+
+
+def limit_cpus(stack, cpus):
+    """떠 있는 앱과 MySQL의 CPU 한도를 바꿈, 앱이 뜰 때 CPU 수를 보고 정한 스레드 수는 그대로"""
+    run(['docker', 'update', '--cpus', str(cpus), stack.containers['app'], stack.containers['mysql']])
 
 
 def open_promotion(measurement):
@@ -142,6 +150,7 @@ def main():
             measurement.open_issuance()
             promotion = open_promotion(measurement)
             for step in SMOKE if arguments.smoke else [*WARMUP, *STEPS]:
+                limit_cpus(stack, WARMUP_CPUS if step in WARMUP else APP_AND_MYSQL_CPUS)
                 row = {'label': f'r{number}-{jar.stem}-{step["name"]}', 'jar': jar.stem, 'round': number,
                        'step': step['name'], 'rate': step['segments'][0]['rate'], 'seconds': step['durationSeconds']}
                 row |= measure_step(measurement, step, promotion, directory / step['name'])

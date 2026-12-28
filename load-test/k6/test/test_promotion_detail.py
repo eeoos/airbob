@@ -35,6 +35,11 @@ class StepTest(unittest.TestCase):
         self.assertEqual(len({step['durationSeconds'] for step in counting}), 1)
 
 
+    def test_every_jar_warms_up_with_the_same_requests_it_can_keep_up_with(self):
+        # 캐시 없는 jar가 밀리지 않고 답한 가장 큰 부하
+        self.assertLessEqual(max(step['segments'][0]['rate'] for step in WARMUP), 1000)
+
+
 class OrderTest(unittest.TestCase):
     def test_jars_alternate_and_swap_places_every_round(self):
         self.assertEqual(run_order(['a', 'b'], 3), [(1, 'a'), (1, 'b'), (2, 'b'), (2, 'a'), (3, 'a'), (3, 'b')])

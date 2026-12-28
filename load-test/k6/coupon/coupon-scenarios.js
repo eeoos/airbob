@@ -37,6 +37,7 @@ const PULSE_VUS = 100;
 const scenarios = {};
 const thresholds = {};
 // k6는 임계값에 적힌 태그 조합만 요약에 남기므로, 늘 참인 임계값으로 구간별 집계를 요청
+// Docker VM이 시각을 맞추며 뒤로 물리면 Date.now()로 잰 시간이 음수일 수 있어 min>=0은 늘 참이 아님
 function keep(scenario, names) {
   for (const [name, expression] of names) thresholds[scenarioMetric(name, scenario)] = [expression];
 }
@@ -46,27 +47,27 @@ for (const segment of spec.segments) {
   if (spec.promotionId) {
     scenarios[`detail-${segment.name}`] = { ...common, exec: 'readDetail', rate: segment.rate,
       preAllocatedVUs: segment.vus, maxVUs: segment.vus };
-    keep(`detail-${segment.name}`, [['http_reqs', 'count>=0'], ['scenario_started_at', 'min>=0'],
-      ['promotion_detail_elapsed', 'min>=0'], ['promotion_detail_failed', 'count>=0'],
+    keep(`detail-${segment.name}`, [['http_reqs', 'count>=0'], ['scenario_started_at', 'max>=0'],
+      ['promotion_detail_elapsed', 'max>=0'], ['promotion_detail_failed', 'count>=0'],
       ['promotion_detail_in_time', 'count>=0']]);
   } else {
     scenarios[`issue-${segment.name}`] = { ...common, exec: 'issue', rate: segment.rate,
       preAllocatedVUs: segment.vus, maxVUs: segment.vus };
-    keep(`issue-${segment.name}`, [['http_reqs', 'count>=0'], ['scenario_started_at', 'min>=0'],
-      ['coupon_issue_elapsed', 'min>=0'], ...OUTCOMES.map((name) => [`coupon_issue_${name}`, 'count>=0'])]);
+    keep(`issue-${segment.name}`, [['http_reqs', 'count>=0'], ['scenario_started_at', 'max>=0'],
+      ['coupon_issue_elapsed', 'max>=0'], ...OUTCOMES.map((name) => [`coupon_issue_${name}`, 'count>=0'])]);
   }
   if (segment.checkVus) {
     scenarios[`check-${segment.name}`] = { ...common, exec: 'checkIssue', rate: segment.rate,
       startTime: `${segment.startSeconds + CHECK_DELAY_SECONDS}s`, preAllocatedVUs: segment.checkVus,
       maxVUs: segment.checkVus };
-    keep(`check-${segment.name}`, [['http_reqs', 'count>=0'], ['coupon_check_elapsed', 'min>=0'],
+    keep(`check-${segment.name}`, [['http_reqs', 'count>=0'], ['coupon_check_elapsed', 'max>=0'],
       ...CHECK_STATUSES.map((name) => [`coupon_check_${name}`, 'count>=0'])]);
   }
   if (quote) {
     scenarios[`quote-${segment.name}`] = { ...common, exec: 'createQuote', rate: quote.perSecond,
       preAllocatedVUs: quote.vus, maxVUs: quote.vus };
     keep(`quote-${segment.name}`, [['http_reqs', 'count>=0'], ['reservation_quote_failed', 'count>=0'],
-      ['reservation_quote_elapsed', 'min>=0']]);
+      ['reservation_quote_elapsed', 'max>=0']]);
   }
 }
 // 요청을 보내지 않고 제시간에 시작했는지만 재는 박동, 발생기 자원이 모자라면 늦어지거나 빠짐
@@ -127,11 +128,10 @@ export function readDetail() {
   const position = memberPosition('detail');
   if (position === null) return;
   startedAt.add(exec.scenario.startTime);
-  const begin = Date.now();
   const response = http.get(`${__ENV.BASE_URL}/api/v1/promotions/${spec.promotionId}`,
     { cookies: { SESSION_ID: sessions[position % sessions.length] }, timeout: REQUEST_TIMEOUT });
-  const end = Date.now();
-  detailElapsed.add(end - begin);
+  // 캐시에 있으면 1ms가 안 걸려 Date.now()로는 가를 수 없음, 연결을 기다리고 맺은 시간까지 더함
+  detailElapsed.add(response.timings.blocked + response.timings.connecting + response.timings.duration);
   if (response.status !== 200) {
     detailFailed.add(1);
     console.warn(`detail failed: status=${response.status} error=${response.error} body=${response.body}`);
@@ -139,7 +139,7 @@ export function readDetail() {
   }
   // 밀린 요청은 부하가 끝난 뒤에도 답을 받으므로, 감당한 양은 구간이 끝나기 전에 받은 답으로만 셈
   const { seconds } = spec.segments.find((candidate) => `detail-${candidate.name}` === exec.scenario.name);
-  if (end < exec.scenario.startTime + seconds * 1000) detailInTime.add(1);
+  if (Date.now() < exec.scenario.startTime + seconds * 1000) detailInTime.add(1);
 }
 
 function dateAfter(first, days) {
