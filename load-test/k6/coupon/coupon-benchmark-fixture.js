@@ -39,6 +39,11 @@ export function classifyIssueCheck(status, body) {
   }
 }
 
+/** 연결을 기다린 때부터 답을 다 받을 때까지, k6의 blocked에 연결을 맺은 시간(connecting)이 들어 있어 따로 더하지 않음 */
+export function waitedMs(timings) {
+  return timings.blocked + timings.duration;
+}
+
 // 실행기가 못 보낸 요청은 VU에 닿기 전에 버려져 사용자 태그가 없고 k6의 scenario 태그만 있음
 export function scenarioMetric(name, scenario) {
   return `${name}{scenario:${scenario}}`;

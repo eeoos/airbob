@@ -1,7 +1,7 @@
 // 실행: k6 run load-test/k6/test/coupon-benchmark-fixture-test.js
 import { check } from 'k6';
 import {
-  classifyCouponIssueResponse, classifyIssueCheck, summarizeDetailSegments, summarizeSegments,
+  classifyCouponIssueResponse, classifyIssueCheck, summarizeDetailSegments, summarizeSegments, waitedMs,
 } from '../coupon/coupon-benchmark-fixture.js';
 
 export const options = { vus: 1, iterations: 1, thresholds: { checks: ['rate==1'] } };
@@ -78,6 +78,10 @@ export default function () {
       withChecks.checks.unsent === 3 && withChecks.checks.statuses.SAVED === 90
       && withChecks.checks.statuses.SAVING === 7 && withChecks.checks.statuses.failed === 0
       && withChecks.checks.durationMs.p95 === 6),
+  });
+  check(waitedMs, {
+    '연결을 맺은 시간은 blocked에 들어 있어 한 번만 셈': (waited) => (
+      waited({ blocked: 5, connecting: 4, duration: 3 }) === 8 && waited({ blocked: 0, connecting: 0, duration: 3 }) === 3),
   });
   const [detail] = summarizeDetailSegments(metrics, segments, 2);
   const [detailOnly] = summarizeDetailSegments(metrics, segments, 0);

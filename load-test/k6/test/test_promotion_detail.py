@@ -11,7 +11,7 @@ from run_promotion_detail import (QUOTES_PER_SECOND, SMOKE, STEPS, WARMUP, count
 
 def observed(**overrides):
     return {'client': {'segments': [{'name': 'steady', 'database': {'samples': 40}}],
-                       'generator': {'pulses': 200, 'plannedPulses': 200, 'droppedPulses': 0, 'latenessP99Ms': 2}},
+                       'generator': {'pulses': 200, 'plannedPulses': 200, 'droppedPulses': 0, 'latenessP99Ms': 2, 'clockStepBacks': 0}},
             'host': {'minMemoryFreePercent': 40}, 'diagnosticErrors': []} | overrides
 
 
@@ -61,7 +61,7 @@ class ValidityTest(unittest.TestCase):
         self.assertEqual(invalid_reasons(observed()), [])
 
     def test_late_generator_low_memory_or_lost_observation_invalidates_the_step(self):
-        late = {'pulses': 200, 'plannedPulses': 200, 'droppedPulses': 0, 'latenessP99Ms': 101}
+        late = observed()['client']['generator'] | {'latenessP99Ms': 101}
         for change in ({'client': observed()['client'] | {'generator': late}}, {'host': {'minMemoryFreePercent': 5}},
                        {'diagnosticErrors': ['OSError']}):
             self.assertEqual(len(invalid_reasons(observed(**change))), 1, change)
