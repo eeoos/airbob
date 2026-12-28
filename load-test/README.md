@@ -2,7 +2,7 @@
 
 운영용 jar와 일회용 MySQL·Redis·쿠폰 전용 Redis·Kafka 컨테이너를 띄우고, 실제 발급 API(`POST /api/v1/coupons/{couponId}/issue`)에 k6로 부하를 보낸다. 쿠폰 발급 구조를 바꾸기 전과 뒤를 같은 도구와 환경으로 비교하려고 만들었다(`openspec/changes/archive/2026-12-25-coupon-redis-kafka-issuance`). 결과는 [쿠폰 발급 성능](../docs/performance/coupon.md)에 있다.
 
-같은 컨테이너로 이벤트 상세(`GET /api/v1/promotions/{promotionId}`)의 조회 부하도 잰다. 실행 방법과 결과는 [이벤트 상세 조회](#이벤트-상세-조회)에 따로 적었고, 그 앞의 내용은 모두 발급 측정의 것이다.
+같은 컨테이너로 이벤트 상세(`GET /api/v1/promotions/{promotionId}`)의 조회 부하도 잰다. 실행 방법과 결과 읽는 법은 [이벤트 상세 조회](#이벤트-상세-조회)에 따로 적었고, 그 앞의 내용은 모두 발급 측정의 것이다.
 
 AWS 실험 도구와 발급 방식 다섯 개를 비교하던 도구는 은퇴했고 보관 태그 `archive/aws-lab-20261209`에만 있다. 여기 있는 것은 그 가운데 로컬 측정에 필요한 부분만 되살려 지금 API에 맞춘 것이다.
 
@@ -73,6 +73,8 @@ python3 -B load-test/k6/coupon/run_local_e2e.py fault-app fault-redis fault-kafk
 
 ## 이벤트 상세 조회
 
+캐시를 넣기 전과 뒤를 잰 결과는 [이벤트 상세 캐시의 로컬 측정](../docs/performance/history/promotion-detail-cache-local-2026-12-28.md)에 있다.
+
 jar를 여러 개 주면 컨테이너를 매번 새로 띄우며 번갈아 잰다. 앱에 캐시를 끄는 설정이 없으므로, 바꾸기 전과 뒤의 커밋에서 만든 jar를 비교한다. 커밋마다 `./gradlew :core:core-api:bootJar`로 만들어 커밋 이름으로 복사해 둔다. jar의 파일 이름이 결과의 이름이 된다.
 
 ```bash
@@ -80,7 +82,7 @@ python3 -B load-test/k6/coupon/run_promotion_detail.py --smoke
 python3 -B load-test/k6/coupon/run_promotion_detail.py --rounds 3 <폴더>/623a6db7.jar <폴더>/bced0ae0.jar
 ```
 
-jar를 주지 않으면 `build/libs/airbob.jar`를 잰다. jar 하나를 한 번 재는 데 약 5분이 걸린다. 실행 환경, 시간대, 다른 작업을 함께 돌리지 않는 것은 발급 측정과 같다. 다른 점은 다음과 같다.
+jar를 주지 않으면 `build/libs/airbob.jar`를 잰다. jar 하나를 한 번 재는 데 4분 남짓 걸린다. 실행 환경, 시간대, 다른 작업을 함께 돌리지 않는 것은 발급 측정과 같다. 다른 점은 다음과 같다.
 
 - 앱과 MySQL이 CPU를 2개씩만 쓰게 묶는다. 한 컴퓨터에서 도는 발생기와 덜 다투게 하려는 것이다.
 - 오늘 회차가 열려 있는 이벤트 하나를, 로그인한 회원 2,000명의 세션으로 돌아가며 조회한다. 발급은 보내지 않는다.
