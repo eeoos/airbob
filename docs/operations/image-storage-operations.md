@@ -55,68 +55,84 @@ aws s3api get-bucket-versioning --bucket "$BUCKET"
 aws s3api get-bucket-encryption --bucket "$BUCKET"
 ```
 
-`NoSuchCORSConfiguration`, `NoSuchLifecycleConfiguration`, `NoSuchBucketPolicy`는 설정이 없다는 뜻이다. 이때는 파일이 비어 있다. `AccessDenied`처럼 다른 오류가 나면 설정이 없다고 보지 말고 멈춘다.
+`AccessDenied`처럼 아래에 없는 오류가 나면 설정이 없다고 보지 말고 멈춘다. 설정이 없다는 오류를 받은 것만 빈 설정을 적는다.
+
+```bash
+echo '{"CORSRules": []}' > "$BACKUP/cors.before.json"    # NoSuchCORSConfiguration일 때만
+echo '{"Rules": []}' > "$BACKUP/lifecycle.before.json"   # NoSuchLifecycleConfiguration일 때만
+```
+
+`NoSuchBucketPolicy`는 버킷 정책이 없다는 뜻이다.
 
 ### 2. CORS를 합쳐 적용한다
 
-지금 설정이 없으면 `docker/image-storage/cors.json`을 그대로 쓴다. 있으면 규칙을 뒤에 더한다. 이미 더한 적이 있으면 건너뛴다.
+먼저 합친 결과를 만든다. 저장한 파일이 없거나 비었으면 오류로 멈춘다.
 
 ```bash
-jq -s '{CORSRules: (.[0].CORSRules + .[1].CORSRules)}' \
-  "$BACKUP/cors.before.json" docker/image-storage/cors.json > "$BACKUP/cors.after.json"
-aws s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration "file://$BACKUP/cors.after.json"
-aws s3api get-bucket-cors --bucket "$BUCKET"
+jq -s 'if length == 2 and (.[0].CORSRules | type) == "array"
+  then {CORSRules: (.[0].CORSRules + .[1].CORSRules)} else error("저장한 CORS 설정이 없음") end' \
+  "$BACKUP/cors.before.json" docker/image-storage/cors.json > "$BACKUP/cors.after.json" \
+  && jq . "$BACKUP/cors.after.json"
+```
+
+기존 규칙이 모두 남아 있고 새 규칙이 한 번만 있는지 본 뒤 적용한다.
+
+```bash
+[ -s "$BACKUP/cors.after.json" ] \
+  && aws s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration "file://$BACKUP/cors.after.json" \
+  && aws s3api get-bucket-cors --bucket "$BUCKET"
 ```
 
 ### 3. 만료 규칙을 합쳐 적용한다
 
-지금 설정이 없으면 `docker/image-storage/lifecycle.json`을 그대로 쓴다. 있으면 합친다. 아래 명령은 같은 이름의 규칙을 바꾸므로 다시 실행해도 된다.
+같은 방법으로 합친 결과를 만든다. 이름이 `expire-unconfirmed-uploads`인 규칙은 새 규칙으로 바뀌므로 다시 실행해도 된다.
 
 ```bash
-jq -s '{Rules: ([.[0].Rules[] | select(.ID != "expire-unconfirmed-uploads")] + .[1].Rules)}' \
-  "$BACKUP/lifecycle.before.json" docker/image-storage/lifecycle.json > "$BACKUP/lifecycle.after.json"
-aws s3api put-bucket-lifecycle-configuration --bucket "$BUCKET" \
-  --lifecycle-configuration "file://$BACKUP/lifecycle.after.json"
-aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET"
+jq -s 'if length == 2 and (.[0].Rules | type) == "array"
+  then {Rules: ([.[0].Rules[] | select(.ID != "expire-unconfirmed-uploads")] + .[1].Rules)}
+  else error("저장한 만료 규칙이 없음") end' \
+  "$BACKUP/lifecycle.before.json" docker/image-storage/lifecycle.json > "$BACKUP/lifecycle.after.json" \
+  && jq . "$BACKUP/lifecycle.after.json"
 ```
 
-- 저장한 설정에 `TransitionDefaultMinimumObjectSize`가 있으면 규칙 파일에 넣지 않고 `--transition-default-minimum-object-size` 옵션에 같은 값을 준다.
-- 새 규칙의 접두사가 `uploads/`인지 적용하기 전에 확인한다. 접두사가 빠지면 버킷의 모든 이미지가 지워진다.
+적용하기 전에 다음을 본다.
+
+- 새 규칙의 접두사가 `uploads/`다. 접두사가 빠지면 버킷의 모든 이미지가 지워진다.
+- 기존 규칙이 모두 남아 있다. 저장한 설정에 이름이 같고 접두사가 `uploads/`가 아닌 규칙이 있었으면, 다른 용도의 규칙이 사라지는 것이므로 멈춘다.
+
+```bash
+SIZE="$(jq -r '.TransitionDefaultMinimumObjectSize // empty' "$BACKUP/lifecycle.before.json")"
+
+[ -s "$BACKUP/lifecycle.after.json" ] \
+  && aws s3api put-bucket-lifecycle-configuration --bucket "$BUCKET" \
+    --lifecycle-configuration "file://$BACKUP/lifecycle.after.json" \
+    ${SIZE:+"--transition-default-minimum-object-size=$SIZE"} \
+  && aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET"
+```
+
+`SIZE`는 다른 저장 등급으로 옮기는 규칙이 쓰는 최소 크기다. 규칙 파일에 넣을 수 없는 값이라 옵션으로 그대로 넘긴다.
 
 ### 4. `uploads/`의 공개를 막는다
 
 확정하지 않은 파일은 앱이 검사하지 않은 파일이다. 저장한 정책에서 누가 읽을 수 있는지 보고 방법을 정한다. 다른 경로의 공개 여부는 바꾸지 않는다.
 
-| 지금 정책 | 방법 |
-|---|---|
-| 읽기를 최종 경로 세 개에만 허용한다 | 바꿀 것이 없다. 아래 확인만 한다 |
-| 버킷 전체의 읽기를 CloudFront에 허용한다 | `uploads/*`에 CloudFront의 읽기를 거부하는 문장을 더한다 |
-| 버킷 전체의 읽기를 모두에게 허용한다 | `uploads/*`에 익명 읽기를 거부하는 문장을 더한다. CloudFront가 익명으로 읽는 구성도 여기에 든다 |
+- 읽기를 최종 경로 세 개에만 허용하면 바꿀 것이 없다. 아래 확인만 한다.
+- 버킷 전체의 읽기를 CloudFront나 모두(`"Principal": "*"`)에게 허용하면, 버킷을 소유한 계정 밖의 읽기를 거부하는 문장을 더한다. CloudFront, 로그인하지 않은 요청, 다른 AWS 계정이 모두 막힌다.
 
 ```json
-[
-  {
-    "Sid": "DenyCloudFrontReadOfUnconfirmedUploads",
-    "Effect": "Deny",
-    "Principal": { "Service": "cloudfront.amazonaws.com" },
-    "Action": "s3:GetObject",
-    "Resource": "arn:aws:s3:::<운영 버킷 이름>/uploads/*"
-  },
-  {
-    "Sid": "DenyAnonymousReadOfUnconfirmedUploads",
-    "Effect": "Deny",
-    "Principal": "*",
-    "Action": "s3:GetObject",
-    "Resource": "arn:aws:s3:::<운영 버킷 이름>/uploads/*",
-    "Condition": { "StringEquals": { "aws:PrincipalType": "Anonymous" } }
-  }
-]
+{
+  "Sid": "DenyOutsideReadOfUnconfirmedUploads",
+  "Effect": "Deny",
+  "Principal": "*",
+  "Action": ["s3:GetObject", "s3:GetObjectVersion"],
+  "Resource": "arn:aws:s3:::<운영 버킷 이름>/uploads/*",
+  "Condition": { "StringNotEquals": { "aws:PrincipalAccount": "<버킷을 소유한 계정 ID>" } }
+}
 ```
 
-- 배포가 예전 방식(OAI)이면 첫 문장의 `Principal`을 지금 정책에 적힌 `"AWS": "arn:aws:iam::cloudfront:user/..."` 값으로 바꾼다.
-- 두 번째 문장에서 `Condition`을 빼면 앱도 임시 파일을 읽지 못해 모든 확정이 실패한다.
-- 지금 정책의 `Statement`에 필요한 문장만 더한 파일을 만들어 `aws s3api put-bucket-policy --bucket "$BUCKET" --policy file://...`로 적용한다.
-- 이 두 문장은 실제 버킷에서 시험하지 않았다. 적용한 뒤 아래 "실제 버킷에서 확인하기"의 공개 차단 항목을 반드시 본다.
+- 앱의 자격 증명이 버킷과 같은 계정인지 `aws sts get-caller-identity`로 먼저 확인한다. 다른 계정이거나 `Condition`을 빼면, 앱도 임시 파일을 읽지 못해 모든 확정이 실패한다.
+- 지금 정책의 `Statement`에 이 문장만 더한 파일을 만들어 `aws s3api put-bucket-policy --bucket "$BUCKET" --policy file://...`로 적용한다.
+- 이 문장은 실제 버킷에서 시험하지 않았다. 적용한 뒤 아래 "실제 버킷에서 확인하기"의 공개 차단 항목을 반드시 본다.
 
 ### 5. 앱의 권한을 확인한다
 
@@ -143,6 +159,7 @@ aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET"
 | 1바이트 큰 파일, 1바이트 작은 파일, 다른 `Content-Type`으로 올린다 | 모두 403 |
 | 발급한 지 10분이 지난 주소로 올린다 | 403 |
 | 올린 임시 파일을 CloudFront 주소와 S3 주소로 로그인 없이 연다 | 둘 다 403이나 404 |
+| 같은 파일을 다른 AWS 계정의 자격 증명으로 읽는다(버킷 전체의 읽기를 모두에게 허용하던 경우) | 403 |
 | 앱이 올린 임시 파일의 `aws s3api head-object` | `Expiration`에 규칙 `expire-unconfirmed-uploads`와 만료 예정일이 있음 |
 | 올리지 않은 `upload_id`를 확정한다 | 409/`I011`. 500이면 `s3:ListBucket`이 없는 것 |
 | 올린 파일을 확정한다 | 201이고 `image_url`에서 사진이 보임. `head-object`의 `ContentType`이 알린 형식과 같음 |
