@@ -140,7 +140,7 @@
 
 - `623a6db7`(캐시 없음)과 구현을 마친 커밋의 jar를 같은 도구와 조건으로 번갈아 잰다. 운영 코드에 캐시를 끄는 설정을 만들지 않는다.
 - 다시 잴 수 있도록 상세 조회 부하를 `load-test/`의 로컬 측정 도구에 더한다. 컨테이너를 띄우고 이벤트를 만드는 부분은 있는 것을 쓴다.
-- 결과는 다른 로컬 측정처럼 `docs/performance/history/`에 조건, 한계와 함께 적는다.
+- 결과는 다른 로컬 측정처럼 `docs/performance/history/`에 조건, 한계와 함께 적는다(`promotion-detail-cache-local-2026-12-28.md`).
 
 ## Risks / Trade-offs
 

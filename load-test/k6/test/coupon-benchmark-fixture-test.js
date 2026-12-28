@@ -1,6 +1,8 @@
 // 실행: k6 run load-test/k6/test/coupon-benchmark-fixture-test.js
 import { check } from 'k6';
-import { classifyCouponIssueResponse, classifyIssueCheck, summarizeSegments } from '../coupon/coupon-benchmark-fixture.js';
+import {
+  classifyCouponIssueResponse, classifyIssueCheck, clockSteppedBack, summarizeDetailSegments, summarizeSegments, waitedMs,
+} from '../coupon/coupon-benchmark-fixture.js';
 
 export const options = { vus: 1, iterations: 1, thresholds: { checks: ['rate==1'] } };
 
@@ -52,6 +54,11 @@ export default function () {
     'coupon_check_SAVED{scenario:check-peak}': { values: { count: 90 } },
     'coupon_check_SAVING{scenario:check-peak}': { values: { count: 7 } },
     'coupon_check_elapsed{scenario:check-peak}': { values: { 'p(95)': 6 } },
+    'http_reqs{scenario:detail-peak}': { values: { count: 80 } },
+    'scenario_started_at{scenario:detail-peak}': { values: { min: 2000 } },
+    'promotion_detail_failed{scenario:detail-peak}': { values: { count: 3 } },
+    'promotion_detail_in_time{scenario:detail-peak}': { values: { count: 60 } },
+    'promotion_detail_elapsed{scenario:detail-peak}': { values: { 'p(50)': 0.4 } },
   };
   const segments = [{ name: 'peak', seconds: 5, planned: 100 }];
   const [withQuotes] = summarizeSegments(metrics, segments, 2);
@@ -71,5 +78,21 @@ export default function () {
       withChecks.checks.unsent === 3 && withChecks.checks.statuses.SAVED === 90
       && withChecks.checks.statuses.SAVING === 7 && withChecks.checks.statuses.failed === 0
       && withChecks.checks.durationMs.p95 === 6),
+  });
+  check(waitedMs, {
+    '연결을 맺은 시간은 blocked에 들어 있어 한 번만 셈': (waited) => (
+      waited({ blocked: 5, connecting: 4, duration: 3 }) === 8 && waited({ blocked: 0, connecting: 0, duration: 3 }) === 3),
+  });
+  check(clockSteppedBack, {
+    '벽시계나 기록한 시간 중 하나라도 음수면 시각이 뒤로 물린 요청': (steppedBack) => (
+      steppedBack(-3, 0.2) && steppedBack(0, -0.2) && steppedBack(-3, -2.6) && !steppedBack(0, 0.2) && !steppedBack(0, 0)),
+  });
+  const [detail] = summarizeDetailSegments(metrics, segments, 2);
+  const [detailOnly] = summarizeDetailSegments(metrics, segments, 0);
+  check(detail, {
+    '상세 조회의 못 보낸 수, 실패, 구간 안에 답한 수, 응답 시간': (s) => (
+      s.startedAtEpochMs === 2000 && s.sent === 80 && s.unsent === 20 && s.failed === 3 && s.answeredInTime === 60
+      && s.durationMs.p50 === 0.4),
+    '견적은 함께 보낸 때만 있음': (s) => s.quotes.unsent === 1 && detailOnly.quotes === undefined,
   });
 }
