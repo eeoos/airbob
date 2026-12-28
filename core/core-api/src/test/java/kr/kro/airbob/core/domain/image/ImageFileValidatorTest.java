@@ -15,10 +15,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import kr.kro.airbob.client.s3.ObjectHead;
 import kr.kro.airbob.core.support.error.CoreException;
 import kr.kro.airbob.core.support.error.ErrorType;
 
@@ -65,6 +67,59 @@ class ImageFileValidatorTest {
 	void rejectsOtherFiles(String label, MultipartFile file, ErrorType expected) {
 		assertThatThrownBy(() -> ImageFileValidator.validate(file)).isInstanceOfSatisfying(CoreException.class,
 			exception -> assertThat(exception.getErrorType()).isEqualTo(expected));
+	}
+
+	static Stream<Arguments> rejectedAnnouncements() {
+		return Stream.of(
+			Arguments.of("0바이트", "image/jpeg", 0, ErrorType.EMPTY_IMAGE_FILE),
+			Arguments.of("음수 크기", "image/jpeg", -1, ErrorType.EMPTY_IMAGE_FILE),
+			Arguments.of("10MiB보다 1바이트 큼", "image/jpeg", MAX_SIZE + 1, ErrorType.UPLOAD_SIZE_EXCEEDED),
+			Arguments.of("GIF", "image/gif", 1, ErrorType.INVALID_IMAGE_FORMAT),
+			Arguments.of("형식 없음", null, 1, ErrorType.INVALID_IMAGE_FORMAT));
+	}
+
+	@ParameterizedTest(name = "{0} {1}바이트")
+	@CsvSource({"image/jpeg, 1", "image/png, 10485760"})
+	@DisplayName("알린 형식이 JPEG나 PNG이고 크기가 1바이트부터 10MiB까지면 받는다")
+	void acceptsAnnouncedFiles(String contentType, long size) {
+		assertThatCode(() -> ImageFileValidator.validate(new NewImageUpload(contentType, size)))
+			.doesNotThrowAnyException();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("rejectedAnnouncements")
+	@DisplayName("알린 크기가 1보다 작으면 I007, 10MiB를 넘으면 I009, 형식이 JPEG·PNG가 아니면 I003으로 거절한다")
+	void rejectsAnnouncedFiles(String label, String contentType, long size, ErrorType expected) {
+		assertThatThrownBy(() -> ImageFileValidator.validate(new NewImageUpload(contentType, size)))
+			.isInstanceOfSatisfying(CoreException.class,
+				exception -> assertThat(exception.getErrorType()).isEqualTo(expected));
+	}
+
+	static Stream<Arguments> rejectedObjects() {
+		return Stream.of(
+			Arguments.of("텍스트", new ObjectHead("plain te".getBytes(), 1_000, "image/jpeg", "etag"),
+				ErrorType.INVALID_IMAGE_FORMAT),
+			Arguments.of("Content-Type이 GIF", new ObjectHead(PNG, 1_000, "image/gif", "etag"),
+				ErrorType.INVALID_IMAGE_FORMAT),
+			Arguments.of("10MiB 초과", new ObjectHead(PNG, MAX_SIZE + 1, "image/png", "etag"),
+				ErrorType.UPLOAD_SIZE_EXCEEDED));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("rejectedObjects")
+	@DisplayName("저장소에 올라온 파일은 발급할 때의 검사에 더해 앞부분의 서명까지 확인해 거절한다")
+	void rejectsUploadedObjects(String label, ObjectHead head, ErrorType expected) {
+		assertThatThrownBy(() -> ImageFileValidator.validate(head)).isInstanceOfSatisfying(CoreException.class,
+			exception -> assertThat(exception.getErrorType()).isEqualTo(expected));
+	}
+
+	@Test
+	@DisplayName("저장소에 올라온 JPEG와 PNG는 받는다")
+	void acceptsUploadedObjects() {
+		assertThatCode(() -> {
+			ImageFileValidator.validate(new ObjectHead(JPEG, 1_000, "image/jpeg", "etag"));
+			ImageFileValidator.validate(new ObjectHead(PNG, MAX_SIZE, "image/png", "etag"));
+		}).doesNotThrowAnyException();
 	}
 
 	@Test
