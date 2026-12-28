@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 로컬 compose와 같은 이미지와 버킷 설정의 S3 호환 저장소(RustFS)
- * 서명과 만료를 실제로 검사하므로 이미지의 직접 업로드와 확정을 보는 테스트에서만 사용, 나머지는 S3Template 목 유지
+ * 서명과 만료를 실제로 검사하므로 이미지의 직접 업로드와 확정을 보는 테스트에서만 사용, 나머지는 S3Template·S3Client 목 유지
  * 설정 파일 경로가 저장소 루트 기준이라 테스트 작업 디렉터리가 루트인 test·contextTest에서만 사용
  */
 @Tag("context")
