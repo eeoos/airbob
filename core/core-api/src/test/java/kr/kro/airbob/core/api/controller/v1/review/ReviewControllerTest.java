@@ -425,7 +425,16 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsMissingFileInfo(String body, String field) throws Exception {
 			documentError(issue(body).andExpect(jsonPath("$.error.data[*].field").value(contains(field))),
 				ErrorType.INVALID_INPUT_VALUE,
-				"files가 없거나 비었거나, 파일의 content_type이나 size가 없거나 null, 본문 null");
+				"files가 없거나 비었거나, 파일의 content_type이나 size가 없거나 null");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("본문이 null이면 서비스 호출 없이 필드를 담지 않은 400(C001)으로 거절한다")
+		void rejectsNullBody() throws Exception {
+			documentError(issue("null").andExpect(jsonPath("$.error.data").value(nullValue())),
+				ErrorType.INVALID_INPUT_VALUE, "본문 null(error.data도 null)");
 
 			then(reviewImageService).shouldHaveNoInteractions();
 		}
@@ -537,7 +546,16 @@ class ReviewControllerTest extends ControllerDocsTest {
 		@DisplayName("업로드 ID가 없거나 비었거나 같은 값이 두 번 있으면 서비스 호출 없이 400(C001)과 그 필드로 거절한다")
 		void rejectsInvalidUploadIds(String body, String field) throws Exception {
 			documentError(confirm(body).andExpect(jsonPath("$.error.data[*].field").value(contains(field))),
-				ErrorType.INVALID_INPUT_VALUE, "upload_ids가 없거나 비었거나, null이나 같은 값이 두 번 있음, 본문 null");
+				ErrorType.INVALID_INPUT_VALUE, "upload_ids가 없거나 비었거나, null이나 같은 값이 두 번 있음");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("본문이 null이면 서비스 호출 없이 필드를 담지 않은 400(C001)으로 거절한다")
+		void rejectsNullBody() throws Exception {
+			documentError(confirm("null").andExpect(jsonPath("$.error.data").value(nullValue())),
+				ErrorType.INVALID_INPUT_VALUE, "본문 null(error.data도 null)");
 
 			then(reviewImageService).shouldHaveNoInteractions();
 		}
@@ -617,7 +635,8 @@ class ReviewControllerTest extends ControllerDocsTest {
 				.andExpect(content().json("{\"result\":\"SUCCESS\",\"data\":null,\"error\":null}", true))
 				.andDo(documentHandler(sessionCookie(),
 					pathParameters(parameterWithName("reviewId").description("이미지가 속한 리뷰 ID"),
-						parameterWithName("imageId").description("삭제할 이미지 ID. 업로드 응답이나 리뷰 목록의 images[].id")),
+						parameterWithName("imageId")
+							.description("삭제할 이미지 ID. 확정 응답의 uploaded_images[].id나 리뷰 목록의 images[].id")),
 					emptySuccessResponse()));
 
 			then(reviewImageService).should().deleteReviewImage(201L, 301L, MEMBER_ID);
