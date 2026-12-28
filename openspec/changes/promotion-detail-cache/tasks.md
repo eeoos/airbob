@@ -7,7 +7,7 @@
 - [x] 1.1 읽은 데이터에서 그 시각의 상세를 만드는 `PromotionDetailSnapshot`을 단위 테스트부터 만들고, `PromotionQueryService.getPromotion`이 이것으로 답하게 한다(design 1, 2, 3). 아직 캐시하지 않아 동작은 그대로다. 저장된 발급 수는 담은 회차 모두의 것을 한 번에 읽는다. 검증: 발급 시작, 발급 종료, 한국 날짜가 바뀌는 순간의 앞뒤를 한 번 읽은 데이터로 계산하는 단위 테스트 통과, 기존 상세 통합 테스트 통과, 상세의 SQL이 회차 하루치와 열흘치에서 똑같이 세 번임(DB 시각은 테스트가 고정해 세지 않음, `readsCouponsOnce`의 기대값을 두 번에서 바꿈)
 - [x] 1.2 "상세는 읽은 내용을 1초까지 다시 쓴다"와 "읽은 내용을 다시 쓰는 동안에도 시각은 흐른다"의 실패 테스트를 쓰고 `PromotionDetailCache`를 더한다(design 1~5, 7). 같은 작업에서 `CouponApiScenarioSupport`에 캐시의 시계를 움직이는 방법을 넣는다. 검증: 두 요구사항의 시나리오 통과, 1초 안의 두 번째 조회는 SQL이 0번이고 트랜잭션을 열지 않음, 없거나 꺼진 이벤트도 같음, DB 시각을 읽는 동안 단조 시계가 흘러도 `server_time`이 DB 시각을 앞서지 않음, 쿠폰 도메인의 기존 통합 테스트 통과
 - [x] 1.3 "읽기 실패는 다시 쓰지 않는다"의 실패 테스트를 쓰고 진행 중인 읽기를 공유하게 한다(design 6). 먼저 `LoadingCache`로 두면 함께 기다리던 요청이 차례로 다시 읽어 실패하는지 본다. 검증: 두 시나리오 통과, 같은 이벤트를 함께 조회한 요청 수와 관계없이 읽기가 한 번임(성공과 실패 모두), 기다리던 요청이 받는 예외가 처음 읽은 요청의 것과 같음
-- [ ] 1.4 바뀐 시나리오에 맞춰 기존 테스트를 고친다: `promotion-management`의 이름 변경과 끄기, `promotion-coupon-management`의 발급 종료 앞당기기와 회차 삭제, `promotion-viewing`의 매진. 끄기 직전에 조회한 상세가 남아 있어도 발급은 바로 404/`CP001`인 시나리오를 `PromotionSwitchApiIntegrationTest`에 더한다. 검증: 바뀐 시나리오의 테스트 통과
+- [x] 1.4 바뀐 시나리오에 맞춰 기존 테스트를 고친다: `promotion-management`의 이름 변경과 끄기, `promotion-coupon-management`의 발급 종료 앞당기기와 회차 삭제, `promotion-viewing`의 매진. 끄기 직전에 조회한 상세가 남아 있어도 발급은 바로 404/`CP001`인 시나리오를 `PromotionSwitchApiIntegrationTest`에 더한다. 검증: 바뀐 시나리오의 테스트 통과
 - [ ] 1.5 문서를 맞춘다. 검증: `./gradlew test`의 REST Docs 테스트 통과, 아래 문서에 "바로"나 "읽은 DB 시각"이라고 남은 옛 설명이 없음
   - `docs/api/coupons.md`, `coupon.adoc`: 바뀐 내용과 매진이 상세에 최대 1초 늦게 보이는 것, 새로고침하면 `SOLD_OUT` 다음에 `OPEN`이 보일 수 있는 것, `server_time`의 뜻, 켠 이벤트가 상세에 바로 나온다는 문장
   - `docs/operations/coupon-time-contract.md`: 이벤트 상세의 현재 시각을 구하는 방법

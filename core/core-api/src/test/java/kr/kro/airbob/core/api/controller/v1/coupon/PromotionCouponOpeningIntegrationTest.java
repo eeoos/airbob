@@ -326,7 +326,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 	}
 
 	@Test
-	@DisplayName("바꾼 이벤트 이름은 바로 회원 상세에 나오고, 회차의 값은 이미 만든 오늘 회차를 바꾸지 않고 다음 날의 회차부터 적용한다")
+	@DisplayName("바꾼 이벤트 이름은 바로 회원 목록에, 1초 뒤 상세에 나오고, 회차의 값은 이미 만든 오늘 회차를 바꾸지 않고 다음 날의 회차부터 적용한다")
 	void appliesChangedValuesFromNextCoupon() {
 		long promotionId = openToday();
 		JsonNode today = coupon(promotionId, TODAY);
@@ -338,6 +338,7 @@ class PromotionCouponOpeningIntegrationTest extends SharedRedisCouponApiScenario
 				"usable_days":7}""");
 		check();
 		assertThat(coupon(promotionId, TODAY)).isEqualTo(today);
+		assertThat(viewPromotions(MEMBER).data().at("/infos/0/name").asString()).isEqualTo("새 이벤트");
 		assertThat(viewPromotion(MEMBER, promotionId).data().get("name").asString()).isEqualTo("새 이벤트");
 		assertThat(todayCoupon(promotionId).get("total_quantity").asInt()).isEqualTo(100);
 

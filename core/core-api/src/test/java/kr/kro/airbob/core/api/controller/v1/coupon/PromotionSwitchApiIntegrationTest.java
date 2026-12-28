@@ -72,7 +72,7 @@ class PromotionSwitchApiIntegrationTest extends SharedRedisCouponApiScenarioSupp
 	class TurnOffTest {
 
 		@Test
-		@DisplayName("발급 중에 끄면 200이고 그 이벤트는 회원 목록에서 빠지고 상세는 404(CP020), 발급은 404(CP001), 다른 이벤트는 그대로 나오고 발급은 201이다")
+		@DisplayName("발급 중에 끄면 200이고 그 이벤트는 바로 회원 목록에서 빠지고 발급은 404(CP001), 1초 뒤 상세는 404(CP020), 다른 이벤트는 그대로 나오고 발급은 201이다")
 		void stopsOnlyItsOwnCoupons() {
 			long couponId = createPreparedCoupon("2027-01-05", 10);
 			long other = createOpen(campaign());
@@ -81,9 +81,25 @@ class PromotionSwitchApiIntegrationTest extends SharedRedisCouponApiScenarioSupp
 			assertThat(updatePromotion(promotionId, TURN_OFF).outcome()).isEqualTo("200/");
 
 			assertThat(ids(viewPromotions(MEMBER), "id")).containsExactly(promotionOf(other));
-			assertThat(viewPromotion(MEMBER, promotionId).outcome()).isEqualTo("404/CP020");
 			assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
+			assertThat(viewPromotion(MEMBER, promotionId).outcome()).isEqualTo("404/CP020");
 			assertThat(issue(MEMBER, other).outcome()).isEqualTo("201/");
+		}
+
+		@Test
+		@DisplayName("끄기 직전에 조회한 상세는 1초가 지나기 전에 다시 조회하면 OPEN으로 남아 있어도 발급은 바로 404(CP001)이고, 1초부터 상세도 404(CP020)다")
+		void stopsIssuingBeforeViewedDetailExpires() {
+			long couponId = createPreparedCoupon("2027-01-05", 10);
+			moveTo(DURING_ISSUE);
+			assertThat(todayCoupon(promotionId).get("issuance_status").asString()).isEqualTo("OPEN");
+
+			assertThat(updatePromotion(promotionId, TURN_OFF).outcome()).isEqualTo("200/");
+
+			assertThat(viewPromotionAgain(MEMBER, promotionId).body().at("/data/coupon/issuance_status").asString())
+				.isEqualTo("OPEN");
+			assertThat(issue(MEMBER, couponId).outcome()).isEqualTo("404/CP001");
+			elapse(Duration.ofSeconds(1));
+			assertThat(viewPromotionAgain(MEMBER, promotionId).outcome()).isEqualTo("404/CP020");
 		}
 
 		@Test
