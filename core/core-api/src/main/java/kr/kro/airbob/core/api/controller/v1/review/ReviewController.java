@@ -3,6 +3,7 @@ package kr.kro.airbob.core.api.controller.v1.review;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -27,6 +28,7 @@ import kr.kro.airbob.core.domain.review.ReviewSortType;
 import kr.kro.airbob.core.support.cursor.annotation.CursorParam;
 import kr.kro.airbob.core.support.cursor.dto.CursorRequest;
 import kr.kro.airbob.core.support.response.ApiResponse;
+import kr.kro.airbob.core.support.validation.ListSizeFirst;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -80,7 +82,7 @@ public class ReviewController {
 	public ApiResponse<ImageResponseDto.IssueImageUploads> issueReviewImageUploads(
 		@PathVariable
 		Long reviewId,
-		@Valid
+		@Validated(ListSizeFirst.class)
 		@RequestBody
 		ImageRequestDto.IssueImageUploads request,
 		@CurrentMemberId
@@ -94,7 +96,7 @@ public class ReviewController {
 	public ApiResponse<ImageResponseDto.ImageUploadResult> confirmReviewImages(
 		@PathVariable
 		Long reviewId,
-		@Valid
+		@Validated(ListSizeFirst.class)
 		@RequestBody
 		ImageRequestDto.ConfirmImages request,
 		@CurrentMemberId

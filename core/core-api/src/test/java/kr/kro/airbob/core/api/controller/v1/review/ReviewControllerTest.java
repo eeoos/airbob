@@ -431,6 +431,18 @@ class ReviewControllerTest extends ControllerDocsTest {
 		}
 
 		@Test
+		@DisplayName("파일이 100개를 넘으면 파일마다의 오류를 쌓지 않고 개수 오류 하나로 400(C001) 응답한다")
+		void rejectsTooManyFilesWithoutValidatingItems() throws Exception {
+			documentError(issue("{\"files\":[" + "{},".repeat(100) + "{}]}")
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("files")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("100개 이하여야 합니다."))),
+				ErrorType.INVALID_INPUT_VALUE, "files가 100개 초과(파일은 검증하지 않고 error.data에 files 한 항목)");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		@Test
 		@DisplayName("크기가 정수가 아니면 서비스 호출 없이 400(C004)과 그 필드로 거절한다")
 		void rejectsUnreadableSize() throws Exception {
 			documentError(issue("{\"files\":[{\"content_type\":\"image/png\",\"size\":1.5}]}")
@@ -526,6 +538,18 @@ class ReviewControllerTest extends ControllerDocsTest {
 		void rejectsInvalidUploadIds(String body, String field) throws Exception {
 			documentError(confirm(body).andExpect(jsonPath("$.error.data[*].field").value(contains(field))),
 				ErrorType.INVALID_INPUT_VALUE, "upload_ids가 없거나 비었거나, null이나 같은 값이 두 번 있음, 본문 null");
+
+			then(reviewImageService).shouldHaveNoInteractions();
+		}
+
+		@Test
+		@DisplayName("업로드 ID가 100개를 넘으면 값마다의 오류를 쌓지 않고 개수 오류 하나로 400(C001) 응답한다")
+		void rejectsTooManyUploadIdsWithoutValidatingItems() throws Exception {
+			documentError(confirm("{\"upload_ids\":[" + "null,".repeat(100) + "null]}")
+				.andExpect(jsonPath("$.error.data.length()").value(is(1)))
+				.andExpect(jsonPath("$.error.data[0].field").value(is("upload_ids")))
+				.andExpect(jsonPath("$.error.data[0].reason").value(is("100개 이하여야 합니다."))),
+				ErrorType.INVALID_INPUT_VALUE, "upload_ids가 100개 초과(값은 검증하지 않고 error.data에 upload_ids 한 항목)");
 
 			then(reviewImageService).shouldHaveNoInteractions();
 		}

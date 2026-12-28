@@ -6,7 +6,7 @@
 
 1. `POST /api/v1/accommodations/{accommodationId}/reviews`로 본문과 평점을 보낸다.
 2. 201 응답의 `data.id`를 리뷰 ID로 보관한다.
-3. 사진이 있으면 `POST /api/v1/reviews/{reviewId}/images`로 추가한다.
+3. 사진이 있으면 [이미지 추가](#이미지-추가와-삭제)의 세 단계로 올린다.
 
 ```json
 {"rating":5,"content":"숙소가 깨끗하고 교통이 편리했어요."}
@@ -90,11 +90,11 @@
 
 | 이미지 추가 오류 | HTTP / 코드 |
 |---|---|
-| 발급: `files`가 없거나 비었음, 파일의 `content_type`이나 `size`가 없음 | 400 / C001 |
+| 발급: `files`가 없거나 비었거나 100개를 넘음, 파일의 `content_type`이나 `size`가 없음 | 400 / C001 |
 | 발급: `size`가 1보다 작음 | 400 / I007 |
 | 발급: `content_type`이 `image/jpeg`나 `image/png`가 아님 | 400 / I003 |
 | 발급: `size`가 10MiB(10,485,760)를 넘음 | 413 / I009 |
-| 확정: `upload_ids`가 없거나 비었음, 같은 값이 두 번 있음 | 400 / C001 |
+| 확정: `upload_ids`가 없거나 비었거나 100개를 넘음, 같은 값이 두 번 있음 | 400 / C001 |
 | 확정: `upload_ids`에 UUID가 아닌 값이 있음 | 400 / C004 |
 | 확정: 올라온 파일의 내용이 JPEG나 PNG가 아님 | 400 / I003 |
 | 확정: 올린 파일이 없거나, 이미 확정했거나, 다른 리뷰에서 발급함 | 409 / I011 |

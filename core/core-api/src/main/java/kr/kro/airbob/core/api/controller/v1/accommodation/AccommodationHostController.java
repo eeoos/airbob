@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.validation.Valid;
 import kr.kro.airbob.core.api.controller.v1.accommodation.request.AccommodationRequestDto;
 import kr.kro.airbob.core.api.controller.v1.accommodation.response.AccommodationResponseDto;
 import kr.kro.airbob.core.api.controller.v1.image.request.ImageRequestDto;
@@ -100,7 +99,7 @@ public class AccommodationHostController {
 	public ApiResponse<ImageResponseDto.IssueImageUploads> issueAccommodationImageUploads(
 		@PathVariable
 		Long accommodationId,
-		@Valid
+		@Validated(ListSizeFirst.class)
 		@RequestBody
 		ImageRequestDto.IssueImageUploads request,
 		@CurrentMemberId
@@ -114,7 +113,7 @@ public class AccommodationHostController {
 	public ApiResponse<ImageResponseDto.ImageUploadResult> confirmAccommodationImages(
 		@PathVariable
 		Long accommodationId,
-		@Valid
+		@Validated(ListSizeFirst.class)
 		@RequestBody
 		ImageRequestDto.ConfirmImages request,
 		@CurrentMemberId

@@ -7,9 +7,11 @@ import static org.mockito.BDDMockito.then;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -285,6 +287,31 @@ class AccommodationImageApiIntegrationTest extends ImageApiScenarioSupport {
 
 		assertThat(issue(host, accommodation, file, file).status()).isEqualTo(200);
 		assertThat(issue(host, accommodation, file, file, file).outcome()).isEqualTo("409/I010");
+	}
+
+	@ParameterizedTest(name = "{0}개이면 {1}")
+	@CsvSource({"100, 409/I010", "101, 400/C001"})
+	@DisplayName("한 요청의 파일과 업로드 ID는 100개까지 사진 수로 판정하고, 넘으면 목록의 개수 오류로 거절한다")
+	void limitsListSizeBeforeImageCount(int count, String outcome) {
+		NewFile[] files = Collections.nCopies(count, new NewFile(PNG_TYPE, PNG.length)).toArray(NewFile[]::new);
+		List<String> uploadIds = Stream.generate(() -> UUID.randomUUID().toString()).limit(count).toList();
+
+		assertThat(issue(host, accommodation, files).outcome()).isEqualTo(outcome);
+		assertThat(confirm(host, accommodation, uploadIds).outcome()).isEqualTo(outcome);
+
+		then(storage).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("30장째를 붙인 확정을 다시 보내면 409(I011)보다 사진 수의 409(I010)가 먼저이고 사진은 30장 그대로다")
+	void reportsImageLimitBeforeConfirmedUpload() {
+		insertImages(accommodation, 29);
+		List<String> uploadIds = upload(host, accommodation, new Upload(PNG_TYPE, PNG));
+		assertThat(confirm(host, accommodation, uploadIds).status()).isEqualTo(201);
+
+		assertThat(confirm(host, accommodation, uploadIds).outcome()).isEqualTo("409/I010");
+
+		assertThat(hostImageUrls(accommodation)).hasSize(30);
 	}
 
 	@Test
