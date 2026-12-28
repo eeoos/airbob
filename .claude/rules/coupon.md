@@ -18,7 +18,8 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
   the frontend formats them in `Asia/Seoul`. Calendar dates and times of day that repeat every day are not moments:
   keep them as Korean local values in the database and the API, and never convert them to UTC.
 - Each decision has one clock. Issuance uses Redis `TIME`; the event list, the event detail and admin changes use the database
-  clock; only the status of owned coupons and their use in a reservation use the application clock.
+  clock; only the status of owned coupons and their use in a reservation use the application clock. The event detail adds the
+  time elapsed since it read the database clock, measured with the monotonic clock and never with the application's calendar clock.
 
 ## Issuance
 
@@ -76,3 +77,6 @@ Operations: `docs/operations/coupon-issuance-operations.md` and
   `member_coupon` rows per request, and do not read Redis: the event list, the event detail, the
   member coupon list and the admin campaign list answer while the coupon Redis is down. The count lags
   behind issuance, so the issue script decides the real availability.
+- The event detail reuses what it read for one second in each app. Cache the data it read, never the finished response: a
+  cached response would show an issue start or end late. Do not evict it on admin changes: that reaches only one app, and
+  the specs already allow one second.
