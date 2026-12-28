@@ -405,7 +405,7 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 		}
 
 		@Test
-		@DisplayName("쉬는 회차가 하루든 열흘이든 SQL은 이벤트와 회차를 한 번씩 읽는 두 번이다")
+		@DisplayName("쉬는 회차가 하루든 열흘이든 SQL은 이벤트와 회차, 저장된 발급 수를 한 번씩 읽는 세 번이다")
 		void readsCouponsOnce() {
 			moveToKoreanTime("2026-12-28T00:03:00");
 			long oneDay = createActivePromotion(promotion());
@@ -414,8 +414,8 @@ class PromotionViewingApiIntegrationTest extends SharedRedisCouponApiScenarioSup
 			LocalDate.parse("2026-12-28").datesUntil(LocalDate.parse("2027-01-07"))
 				.forEach(date -> createCoupon(tenDays, couponOn(date.toString()).put("is_active", false)));
 
-			assertThat(countSql(() -> assertShown(oneDay, null, "2026-12-29T03:00:00Z"))).isEqualTo(2);
-			assertThat(countSql(() -> assertShown(tenDays, null, "2027-01-07T03:00:00Z"))).isEqualTo(2);
+			assertThat(countSql(() -> assertShown(oneDay, null, "2026-12-29T03:00:00Z"))).isEqualTo(3);
+			assertThat(countSql(() -> assertShown(tenDays, null, "2027-01-07T03:00:00Z"))).isEqualTo(3);
 		}
 
 		/** 상세의 오늘 회차 상태와 다음에 열리는 시각, 없어야 하면 null */
